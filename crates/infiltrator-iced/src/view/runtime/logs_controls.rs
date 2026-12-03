@@ -1,6 +1,6 @@
 //! Native query controls reuse the shared regex state; renderer choice is toolkit-local.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{form_input_style, style_accent, style_ghost};
 use crate::view::theme;
 use crate::view_root::interaction_regions::InteractionRegion;

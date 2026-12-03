@@ -1,7 +1,8 @@
 //! Native TEA adapter for the application-owned lifecycle command boundary.
 use crate::state::AppState;
 use crate::state::runtime::{CoreLifecycleRefusal, CoreLifecycleStage};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::core_control_outcome::CoreControlOutcome;
 use crate::types::runtime::RuntimeStatus;
 use iced::Task;
 use infiltrator_contract::core_control::CoreControlAction;
@@ -50,14 +51,14 @@ impl AppState {
                 )
             },
             move |(result, snapshot, requested_scope, terminal_scope)| {
-                Message::CoreControlFinished {
+                Message::CoreControlFinished(CoreControlOutcome {
                     action,
                     token,
                     result,
                     requested_scope,
                     terminal_scope,
                     snapshot: Box::new(snapshot),
-                }
+                })
             },
         )
     }

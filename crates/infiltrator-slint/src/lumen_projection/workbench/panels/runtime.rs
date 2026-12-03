@@ -1,7 +1,10 @@
 //! The business panels of the runtime workbench page.
 
 use super::Panel;
+use super::PanelControl;
+use crate::surface::action::workbench::IP_QUALITY_REFRESH;
 use crate::surface::business::BusinessId;
+use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::speedtest_detail_projection::project_details;
 use infiltrator_presentation::speedtest_summary_projection::{history_lines, metrics_label};
@@ -33,6 +36,7 @@ pub(super) fn panels(snapshot: &SurfaceSnapshot, catalog: &Lang<'_>) -> Vec<Pane
         .map(format_bps)
         .unwrap_or_else(|| catalog.text("shell_readout_unknown").into_owned());
     let public_ip = snapshot.public_ip.ip.clone().unwrap_or_default();
+    let ip_quality_button = ip_quality_refresh_button(snapshot, catalog);
     let speedtest = &snapshot.speedtest;
     let details = project_details(speedtest);
     let history = history_lines(speedtest, catalog);
@@ -56,6 +60,7 @@ pub(super) fn panels(snapshot: &SurfaceSnapshot, catalog: &Lang<'_>) -> Vec<Pane
                 vec![stale_note, public_ip],
             );
             panel.failure = failure.clone();
+            panel.controls.push(ip_quality_button);
             panel
         },
         Panel::new(
@@ -92,4 +97,30 @@ pub(super) fn panels(snapshot: &SurfaceSnapshot, catalog: &Lang<'_>) -> Vec<Pane
             panel
         },
     ]
+}
+
+/// The typed refresh control of the owner-published IP quality.
+///
+/// The owner's lifecycle status alone decides whether a refresh can start and
+/// what the control says. No local stage flag or cache age guess enters the
+/// decision.
+fn ip_quality_refresh_button(snapshot: &SurfaceSnapshot, catalog: &Lang<'_>) -> PanelControl {
+    let enabled = !matches!(
+        snapshot.ip_quality.status,
+        IpQualityStatus::Probing | IpQualityStatus::Unsupported
+    );
+    let label = match &snapshot.ip_quality.status {
+        IpQualityStatus::Unknown => catalog.text("ip_quality_refresh"),
+        IpQualityStatus::Probing => catalog.text("ip_quality_probing"),
+        IpQualityStatus::Ready => catalog.text("ip_quality_refresh"),
+        IpQualityStatus::Cooldown => catalog.text("ip_quality_refresh_cooldown"),
+        IpQualityStatus::RateLimited => catalog.text("ip_quality_refresh_rate_limited"),
+        IpQualityStatus::Failed(_) => catalog.text("ip_quality_retry"),
+        IpQualityStatus::Unsupported => catalog.text("ip_quality_unsupported"),
+    };
+    PanelControl {
+        id: IP_QUALITY_REFRESH,
+        label: label.into_owned(),
+        enabled,
+    }
 }

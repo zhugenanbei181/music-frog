@@ -1,17 +1,17 @@
 //! Subscription handlers: per-profile subscription settings, manual and
 //! scheduled (tick) updates, plus the subscription-editor sync helper.
 
-use crate::configs_dir::config_manager;
 use crate::host::runtime::{application_runtime, subscription_notifier};
 use crate::host::storage::subscription_source;
 use crate::notify::NotifyUrgency;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use chrono::Utc;
 use iced::Task;
 use infiltrator_application::subscription_refresh_application::SubscriptionRefreshApplication;
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::subscription_import::{
     SubscriptionBatchReport, SubscriptionContentEffectOutcome, SubscriptionScheduleDraft,
     SubscriptionUpdateOutcome, SubscriptionUpdateReport,
@@ -21,7 +21,7 @@ use infiltrator_ports::host_runtime::HostRuntime;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
 use infiltrator_shared::i18n_interpolator::localize;
 use infiltrator_shared::locales::{Lang, Localizer};
-use lurker_core_contract::error::InfiltratorError;
+use lurker_core_contract::error::{Failure, InfiltratorError};
 use std::sync::Arc;
 
 /// Install this surface's active profile applier for exact selected-workspace
@@ -215,10 +215,12 @@ impl AppState {
                     update_interval_hours: interval_raw,
                     cron_expression,
                 };
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let cm = config_manager().await?;
-                        let application = profiles_for_mihomo(cm);
+                        let application = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
 
                         // DUAL-07-14: the schedule draft and the reload
                         // preference are validated and persisted by the shared
@@ -261,83 +263,14 @@ impl AppState {
                     }
                 }
             }
-            Message::UpdateSubscriptionNow => {
-                let profile_name = self.profile.subscription_profile_name.clone();
-                if profile_name.is_empty() {
-                    return Task::done(Message::ShowToast(
-                        "Please select a profile".to_string(),
-                        ToastStatus::Error,
-                    ));
-                }
-                self.profile
-                    .begin_operation(ProfilesOperation::UpdateSubscription);
-                let core_owner = self.runtime.runtime.clone();
-                Task::perform(
-                    async move {
-                        let cm = config_manager().await?;
-                        let application = profiles_for_mihomo(cm);
-                        let source = subscription_source();
-                        // DUAL-07-05/06: retry with exponential backoff through
-                        // the injected runtime, guarded by the shared
-                        // single-flight slot so a scheduled tick cannot race
-                        // this manual refresh.
-                        // DUAL-07-09: the shared path also consumes the stored
-                        // `auto_reload_core` preference through the host reload
-                        // seam, so the surface no longer restarts the core
-                        // unconditionally.
-                        let refresh = SubscriptionRefreshApplication::with_default_policy(
-                            application.clone(),
-                            application_runtime(),
-                        )
-                        .with_notifier(subscription_notifier());
-                        let refresh = with_profile_reference_applier(refresh, core_owner);
-                        let report = refresh
-                            .refresh_profile(&source, &profile_name)
-                            .await
-                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                        if !report.applied_to_core() {
-                            // No live apply happened: the transient pre-save
-                            // backup of an unapplied update is cleared.
-                            application
-                                .clear_backup(&profile_name)
-                                .await
-                                .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                        }
-                        Ok(report)
-                    },
-                    Message::SubscriptionUpdatedNow,
-                )
-            }
-            Message::SubscriptionUpdatedNow(result) => {
-                self.profile
-                    .reset_operation(ProfilesOperation::UpdateSubscription);
-                self.refresh_tray();
-                match result {
-                    Ok(report) => {
-                        if report.applied_to_core()
-                            && let Some(runtime) = self.runtime.runtime.clone()
-                        {
-                            self.sync_runtime_slot(Some(runtime));
-                        }
-                        let lang = Lang(&self.shell.lang);
-                        let (text, status) = subscription_update_toast(&lang, &report);
-                        Task::batch(vec![
-                            Task::done(Message::LoadProfiles),
-                            Task::done(Message::ShowToast(text, status)),
-                        ])
-                    }
-                    Err(e) => {
-                        self.set_error(&e);
-                        Task::done(Message::ShowToast(e.to_string(), ToastStatus::Error))
-                    }
-                }
-            }
             Message::TickSubUpdate => {
                 let core_owner = self.runtime.runtime.clone();
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let manager = config_manager().await?;
-                        let application = profiles_for_mihomo(manager);
+                        let application = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
                         let profiles = application
                             .list_profiles()
                             .await
@@ -447,10 +380,12 @@ impl AppState {
                 self.profile
                     .begin_operation(ProfilesOperation::UpdateSubscription);
                 let core_owner = self.runtime.runtime.clone();
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let manager = config_manager().await?;
-                        let application = profiles_for_mihomo(manager);
+                        let application = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
                         let source = subscription_source();
                         // DUAL-07-05/06: the batch shares the retry/backoff and
                         // single-flight orchestration with the single-profile
@@ -498,48 +433,6 @@ impl AppState {
                     }
                 }
             }
-            Message::RestoreSubscriptionBackup => {
-                // DUAL-07-13: restore the selected profile's transient
-                // pre-save `.bak` copy through the shared application.
-                let profile_name = self.profile.subscription_profile_name.clone();
-                if profile_name.is_empty() {
-                    return Task::done(Message::ShowToast(
-                        "Please select a profile".to_string(),
-                        ToastStatus::Error,
-                    ));
-                }
-                Task::perform(
-                    async move {
-                        let cm = config_manager().await?;
-                        let application = profiles_for_mihomo(cm);
-                        application
-                            .restore_inactive_profile_backup(&profile_name)
-                            .await
-                            .map_err(|failure| InfiltratorError::Config(failure.message))
-                    },
-                    Message::SubscriptionBackupRestored,
-                )
-            }
-            Message::SubscriptionBackupRestored(result) => {
-                let lang = Lang(&self.shell.lang);
-                match result {
-                    Ok(restored) => {
-                        let (key, status) = if restored {
-                            ("profiles_backup_restored", ToastStatus::Success)
-                        } else {
-                            ("profiles_backup_missing", ToastStatus::Info)
-                        };
-                        Task::batch(vec![
-                            Task::done(Message::LoadProfiles),
-                            Task::done(Message::ShowToast(lang.tr(key).into_owned(), status)),
-                        ])
-                    }
-                    Err(e) => {
-                        self.set_error(&e);
-                        Task::done(Message::ShowToast(e.to_string(), ToastStatus::Error))
-                    }
-                }
-            }
             Message::SetProfileAutoUpdate { name, enabled } => {
                 // Tray checkmark entry: flip one profile's auto-update flag
                 // directly, without routing through the editor form state.
@@ -559,10 +452,12 @@ impl AppState {
                         ));
                     }
                 }
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let cm = config_manager().await?;
-                        let application = profiles_for_mihomo(cm);
+                        let application = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
                         let mut metadata = application
                             .load_metadata(&name)
                             .await
@@ -597,6 +492,208 @@ impl AppState {
                 }
             }
             _ => Task::none(),
+        }
+    }
+
+    pub(super) fn refresh_selected_subscription(&mut self) -> Task<Message> {
+        let profile_name = self.profile.subscription_profile_name.clone();
+        if profile_name.is_empty() {
+            return Task::done(Message::ShowToast(
+                "Please select a profile".to_string(),
+                ToastStatus::Error,
+            ));
+        }
+        self.profile
+            .begin_operation(ProfilesOperation::UpdateSubscription);
+        let core_owner = self.runtime.runtime.clone();
+        let profiles = self.profiles();
+        Task::perform(
+            async move {
+                let application = profiles
+                    .into_result()
+                    .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                let source = subscription_source();
+                // DUAL-07-05/06: retry with exponential backoff through the
+                // injected runtime, guarded by the shared single-flight slot
+                // so a scheduled tick cannot race this manual refresh.
+                // DUAL-07-09: the shared path also consumes the stored
+                // `auto_reload_core` preference through the host reload seam,
+                // so the surface no longer restarts the core unconditionally.
+                let refresh = SubscriptionRefreshApplication::with_default_policy(
+                    application.clone(),
+                    application_runtime(),
+                )
+                .with_notifier(subscription_notifier());
+                let refresh = with_profile_reference_applier(refresh, core_owner);
+                let report = refresh
+                    .refresh_profile(&source, &profile_name)
+                    .await
+                    .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                if !report.applied_to_core() {
+                    // No live apply happened: the transient pre-save backup of
+                    // an unapplied update is cleared.
+                    application
+                        .clear_backup(&profile_name)
+                        .await
+                        .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                }
+                Ok(report)
+            },
+            |result| Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionRefreshed(result)),
+        )
+    }
+
+    pub(super) fn selected_subscription_refreshed(
+        &mut self,
+        result: Result<SubscriptionUpdateReport, InfiltratorError>,
+    ) -> Task<Message> {
+        self.profile
+            .reset_operation(ProfilesOperation::UpdateSubscription);
+        self.refresh_tray();
+        match result {
+            Ok(report) => {
+                if report.applied_to_core()
+                    && let Some(runtime) = self.runtime.runtime.clone()
+                {
+                    self.sync_runtime_slot(Some(runtime));
+                }
+                let lang = Lang(&self.shell.lang);
+                let (text, status) = subscription_update_toast(&lang, &report);
+                Task::batch(vec![
+                    Task::done(Message::LoadProfiles),
+                    Task::done(Message::ShowToast(text, status)),
+                ])
+            }
+            Err(e) => {
+                self.set_error(&e);
+                Task::done(Message::ShowToast(e.to_string(), ToastStatus::Error))
+            }
+        }
+    }
+
+    pub(super) fn restore_selected_subscription_backup(&mut self) -> Task<Message> {
+        // DUAL-07-13: restore the selected profile's transient pre-save `.bak`
+        // copy through the shared application.
+        let profile_name = self.profile.subscription_profile_name.clone();
+        if profile_name.is_empty() {
+            return Task::done(Message::ShowToast(
+                "Please select a profile".to_string(),
+                ToastStatus::Error,
+            ));
+        }
+        let profiles = self.profiles();
+        Task::perform(
+            async move {
+                let application = profiles
+                    .into_result()
+                    .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                application
+                    .restore_inactive_profile_backup(&profile_name)
+                    .await
+                    .map_err(|failure| InfiltratorError::Config(failure.message))
+            },
+            |result| {
+                Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionBackupRestored(
+                    result,
+                ))
+            },
+        )
+    }
+
+    pub(super) fn selected_subscription_backup_restored(
+        &mut self,
+        result: Result<bool, InfiltratorError>,
+    ) -> Task<Message> {
+        let lang = Lang(&self.shell.lang);
+        match result {
+            Ok(restored) => {
+                let (key, status) = if restored {
+                    ("profiles_backup_restored", ToastStatus::Success)
+                } else {
+                    ("profiles_backup_missing", ToastStatus::Info)
+                };
+                Task::batch(vec![
+                    Task::done(Message::LoadProfiles),
+                    Task::done(Message::ShowToast(lang.tr(key).into_owned(), status)),
+                ])
+            }
+            Err(e) => {
+                self.set_error(&e);
+                Task::done(Message::ShowToast(e.to_string(), ToastStatus::Error))
+            }
+        }
+    }
+
+    pub(super) fn refresh_subscription_card(&mut self, profile_name: String) -> Task<Message> {
+        let Some(profile) = self
+            .profile
+            .profiles
+            .iter()
+            .find(|profile| profile.name.as_str() == profile_name.as_str())
+        else {
+            return Task::none();
+        };
+        if profile
+            .subscription_url
+            .as_deref()
+            .is_none_or(|url| url.trim().is_empty())
+        {
+            self.profile
+                .subscription_card_refreshes
+                .fail(&profile_name, "Profile is not a subscription");
+            return Task::none();
+        }
+        if !self
+            .profile
+            .subscription_card_refreshes
+            .begin(&profile_name)
+        {
+            return Task::none();
+        }
+        let Some(ingress) = self.command_ingress() else {
+            self.profile
+                .subscription_card_refreshes
+                .fail(&profile_name, "The profile command service is unavailable");
+            return Task::none();
+        };
+        let result_profile_name = profile_name.clone();
+        Task::perform(
+            async move {
+                ingress
+                    .execute(CommandIntent::UpdateProfile {
+                        profile_id: profile_name.clone(),
+                    })
+                    .await
+                    .into_unit()
+            },
+            move |result| {
+                Message::ProfilePage(ProfilePageIntent::SubscriptionCardRefreshed {
+                    profile_name: result_profile_name,
+                    result,
+                })
+            },
+        )
+    }
+
+    pub(super) fn subscription_card_refreshed(
+        &mut self,
+        profile_name: String,
+        result: Result<(), Failure>,
+    ) -> Task<Message> {
+        match result {
+            Ok(()) => {
+                self.profile
+                    .subscription_card_refreshes
+                    .succeed(&profile_name);
+                self.refresh_tray();
+                Task::done(Message::LoadProfiles)
+            }
+            Err(failure) => {
+                self.profile
+                    .subscription_card_refreshes
+                    .fail(&profile_name, failure.message);
+                Task::none()
+            }
         }
     }
 }

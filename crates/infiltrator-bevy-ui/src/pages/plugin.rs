@@ -8,6 +8,7 @@ use crate::pages::logs::LogsPagePlugin;
 use crate::pages::overview::OverviewPagePlugin;
 use crate::pages::profiles::ProfilesPagePlugin;
 use crate::pages::proxies::ProxiesPagePlugin;
+use crate::pages::requests::RequestsPagePlugin;
 use crate::pages::rules::RulesPagePlugin;
 use crate::pages::settings::SettingsPagePlugin;
 use crate::pages::sync::SyncPagePlugin;
@@ -35,6 +36,7 @@ impl Plugin for PageBindingsPlugin {
             ProxiesPagePlugin,
             ProfilesPagePlugin,
             RulesPagePlugin,
+            RequestsPagePlugin,
             ConnectionsPagePlugin,
             LogsPagePlugin,
             DnsPagePlugin,

@@ -62,8 +62,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot,
-        OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundProbeSnapshot, OutboundProbeState,
+        OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
     },
     preferences::{
         OutboundHealthFilter, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -266,7 +267,9 @@ fn typed_snapshot() -> SurfaceSnapshot {
             collections: vec![OutboundSelectionSet {
                 id: collection.clone(),
                 member_ids: vec![target.clone(), other.clone()],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: target.clone(),
                 },
@@ -618,7 +621,9 @@ fn native_inspection_keeps_identity_on_inventory_reorder_filter_and_refresh_then
                     .map(|collection| OutboundSelectionSet {
                         id: collection.id.clone(),
                         member_ids: vec![remaining.clone()],
+                        hidden: collection.hidden,
                         availability: collection.availability,
+                        preferred: collection.preferred.clone(),
                         selection: OutboundSelectionState::Ready {
                             selected: remaining.clone(),
                         },

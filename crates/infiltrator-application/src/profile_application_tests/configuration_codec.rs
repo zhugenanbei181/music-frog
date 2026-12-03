@@ -9,12 +9,11 @@ use async_trait::async_trait;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::profile_configuration;
 use infiltrator_contract::profile_configuration::ProfileConfigurationRequest;
+use infiltrator_contract::profile_configuration::{TunProfileConfiguration, TunProfilePatch};
 use infiltrator_contract::protocol_fidelity::{CodecAudit, NodeCodecFormat, ProtocolDraft};
 use infiltrator_contract::protocol_trust::TlsTrustParams;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_domain::apply::ApplyStrategy;
-use infiltrator_domain::rules::RuleEntry;
-use infiltrator_domain::tun::TunConfig;
-use infiltrator_domain::tun::TunConfigPatch;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationMutation, ProfileConfigurationQuery, ProfileConfigurationReadout,
@@ -187,7 +186,7 @@ async fn invalid_codec_update_is_rejected_before_profile_write() {
     let application = configuration_application(store.clone(), codec.clone());
 
     let failure = application
-        .save_tun_config(TunConfigPatch {
+        .save_tun_config(TunProfilePatch {
             mtu: Some(0),
             ..Default::default()
         })
@@ -215,7 +214,7 @@ async fn stale_source_rejected_after_pure_codec_transform_before_write() {
     let application = configuration_application(store.clone(), codec.clone());
 
     let failure = application
-        .save_tun_config(TunConfigPatch {
+        .save_tun_config(TunProfilePatch {
             enable: Some(true),
             ..Default::default()
         })
@@ -237,7 +236,7 @@ async fn committed_configuration_returns_codec_readback_for_exact_written_bytes(
     let codec = Arc::new(TestProfileDocumentCodec::mihomo());
     codec.queue_configuration_mutation(Ok(ProfileConfigurationMutation {
         document_bytes: b"tun:\n  enable: true\n  mtu: 9000\n".to_vec(),
-        readback: ProfileConfigurationReadout::Tun(TunConfig {
+        readback: ProfileConfigurationReadout::Tun(TunProfileConfiguration {
             enable: Some(true),
             mtu: Some(9000),
             ..Default::default()
@@ -246,7 +245,7 @@ async fn committed_configuration_returns_codec_readback_for_exact_written_bytes(
     let application = configuration_application(store.clone(), codec);
 
     let readback = application
-        .save_tun_config(TunConfigPatch {
+        .save_tun_config(TunProfilePatch {
             enable: Some(true),
             mtu: Some(9000),
             ..Default::default()
@@ -453,7 +452,7 @@ async fn rule_workspace_read_and_edit_dispatch_through_codec_without_storage_sid
         .apply_profile_rule_workspace(
             &workspace.identity(),
             &workspace.document.raw_bytes,
-            ProfileRuleWorkspaceUpdate::ReplaceRules(vec![RuleEntry {
+            ProfileRuleWorkspaceUpdate::ReplaceRules(vec![RuleDefinition {
                 rule: "MATCH,REJECT".to_owned(),
                 enabled: true,
             }]),

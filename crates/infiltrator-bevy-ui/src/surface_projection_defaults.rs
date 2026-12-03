@@ -40,7 +40,7 @@ pub(super) fn empty_rules() -> RulesProjection {
     RulesProjection {
         total_rules: 0,
         default_action: "—".to_owned(),
-        providers: Vec::new(),
+        manifest: Default::default(),
         rules: Vec::new(),
         tracer: Default::default(),
         hit_audit: Default::default(),
@@ -90,6 +90,7 @@ pub(super) fn empty_dns() -> DnsProjection {
         stun: StunProbeReport::default(),
         self_heal: DnsSelfHealSnapshot::default(),
         hosts: Vec::new(),
+        history: Default::default(),
     }
 }
 

@@ -4,7 +4,7 @@
 //! test-intent: behavior
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_contract::doctor::{
     BootstrapReport, BootstrapStep, DoctorAction, DoctorCheckResult, DoctorFixAction,
     DoctorFixReport, DoctorReport, DoctorStatus,

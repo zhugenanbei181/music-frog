@@ -65,13 +65,13 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # The guards need Python 3.11+ (tomllib); pin the version explicitly.
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Publish order, licence and neutrality guards
         shell: bash
@@ -103,18 +103,18 @@ jobs:
     timeout-minutes: 90
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
 
       # `cargo publish --dry-run` needs the crates.io index, so this step is
       # the only one that talks to the network.
@@ -142,18 +142,18 @@ jobs:
       CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
 
       # Fail loudly and early when the repository secret is absent: without a
       # token there is no publish, and there is no fallback to an anonymous

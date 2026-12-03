@@ -2,6 +2,7 @@
 //! application adapters, and error mapping into [`FfiStatus`].
 
 use crate::ffi::{FfiErrorCode, FfiFailureLocalization, FfiFailureLocalizationKey, FfiStatus};
+use infiltrator_application::backup_restore_application::BackupRestoreApplication;
 use infiltrator_application::cache_application::CacheApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
 use infiltrator_application::doctor_application::DoctorApplication;
@@ -11,6 +12,7 @@ use infiltrator_application::routing_application::RoutingApplication;
 use infiltrator_application::settings_application::SettingsApplication;
 use infiltrator_application::sync_application::SyncApplication;
 use infiltrator_core::app_routing_io::FileAppRoutingStore;
+use infiltrator_core::backup_restore_port::FileBackupRestorePort;
 use infiltrator_core::doctor_port::MihomoDoctor;
 use infiltrator_core::error::CoreError;
 use infiltrator_core::fake_ip_cache_io::FileFakeIpCache;
@@ -148,6 +150,36 @@ pub(super) async fn build_sync_application() -> Result<SyncApplication, FfiStatu
     let home = get_home_dir().map_err(map_port_error)?;
     let sync = FileWebDavSync::new(home, DefaultCredentialStore::default());
     Ok(SyncApplication::new(Arc::new(sync)))
+}
+
+pub(super) async fn build_backup_restore_application() -> Result<BackupRestoreApplication, FfiStatus>
+{
+    let config = build_config_manager().await?;
+    let home = get_home_dir().map_err(map_port_error)?;
+    let settings = for_current_home().map_err(map_core_error)?;
+    Ok(BackupRestoreApplication::new(Arc::new(
+        FileBackupRestorePort::new(
+            config.shared_engine_profile_store(),
+            Arc::new(settings),
+            home.join("mixin.yaml"),
+        ),
+    )))
+}
+
+/// Shared single-instance backup/restore owner.
+///
+/// The application state (last receipt, available bundles) is authoritative for
+/// the whole `:vpn` process, so it is built once and cloned per operation rather
+/// than rebuilt from scratch on every call.
+static BACKUP_RESTORE_APPLICATION: OnceLock<BackupRestoreApplication> = OnceLock::new();
+
+pub(super) async fn backup_restore_application() -> Result<BackupRestoreApplication, FfiStatus> {
+    if let Some(application) = BACKUP_RESTORE_APPLICATION.get() {
+        return Ok(application.clone());
+    }
+    let application = build_backup_restore_application().await?;
+    let _ = BACKUP_RESTORE_APPLICATION.set(application.clone());
+    Ok(application)
 }
 
 pub(super) fn map_core_error(error: CoreError) -> FfiStatus {

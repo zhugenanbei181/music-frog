@@ -13,6 +13,7 @@
 | 分层与依赖边界 | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | 功能域 owner | [FUNCTIONAL_MAP.md](FUNCTIONAL_MAP.md) |
 | Core 后端中性契约 | [CORE_BACKENDS.md](CORE_BACKENDS.md) |
+| 明确不纳入的可选集成裁决 | [OPTIONAL_INTEGRATIONS.md](OPTIONAL_INTEGRATIONS.md) |
 | 发布生态门禁（SemVer / 交叉构建 / 无头沙盒 / 开发者旅程） | [RELEASE_ECOSYSTEM.md](RELEASE_ECOSYSTEM.md) |
 | 中性 crate 用例展厅 | [EXAMPLES_GALLERY.md](EXAMPLES_GALLERY.md) |
 | 平台能力与交付状态 | [PLATFORM_MATRIX.md](PLATFORM_MATRIX.md) |
@@ -21,6 +22,7 @@
 | 跨表面空间利用率强制标准 | [SPACE_UTILIZATION_STANDARD.md](SPACE_UTILIZATION_STANDARD.md) |
 | 跨产品共享 UI 包与资源 | [SHARED_UI_PACKAGES.md](SHARED_UI_PACKAGES.md) |
 | 批次收口八问 | [CLOSURE_QUESTIONS.md](CLOSURE_QUESTIONS.md) |
+| 文档、私有工作区与 TODO 治理 | [DOCUMENT_AND_TODO_GOVERNANCE.md](DOCUMENT_AND_TODO_GOVERNANCE.md) |
 | 架构白皮书与跨 UI 框架选型指南 | [FRAMEWORK_SELECTION.md](FRAMEWORK_SELECTION.md) |
 | 中立内核接入与架构迁移指南 | [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md) |
 | 上游依赖升级 | [UPSTREAM.md](UPSTREAM.md) |

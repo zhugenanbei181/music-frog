@@ -113,7 +113,7 @@
    - **产品页搜索框**：`Connections`、`Logs`、`Rules`、`Proxy` 四页的搜索框是共享过滤的入口，取证用手势写入页面自己的搜索框。
 
 6. **在 Slint surface 上的键盘焦点与 IME 承载**：
-   - `shell-keyboard-focus`：Slint 表面通过 `focus_ime` 模型消费共享契约，实现窗口焦点与刷新率节拍追踪（Active 60FPS vs Background 2FPS）、Tab / Shift-Tab 焦点循环、Escape/Return 模态与动作分发，以及在中文输入法输入阶段（`ImePhase::Composing`）拦截并抑制全局快捷键组合键，确保打字时不误触快捷键；cursor 策略向契约报告 `ToolkitProvided`。
+   - `shell-keyboard-focus`：Slint 表面通过 `focus_ime` 模型消费共享契约，实现窗口焦点与刷新率节拍追踪（Active 60FPS vs Background 2FPS）、Tab / Shift-Tab 焦点循环、Escape/Return 模态与动作分发，以及在中文输入法输入阶段（`ImePhase::Composing`）拦截并抑制全局快捷键组合键，确保打字时不误触快捷键；cursor 策略向契约报告 `ToolkitProvided`。这些是窗口外壳与工具包的共享行为，不是独立产品页或可渲染业务载体；共享目录中的该 Slint 格保持 `pending`，不登记 scenario 锚点或双视口像素行。
 
 
 3. **Lumen 组件树模块化与质量规范**：
@@ -182,7 +182,7 @@
 
 4. **官方控件收口（UI-FRAMEWORK-001 的 Slint 半边）**：
    - **Profile-Settings 与 Profile-Add 类型下拉均改官方 `PopupMenu`**：`ui/components/profile_sheets.slint` 的 `ProfileSettingsSheet` 与 `ProfileAddSheet` 都不再自绘覆盖层与自持开-关布尔；下拉改为窗口级 `PopupMenu`（`ui/lumen-app.slint` 的 `profile-settings-type-menu` 与 `profile-add-type-menu`，组件在 `ui/components/app_chrome.slint`），与主题、语言、代理排序菜单同一形状（`items` / `current_index` / `activated(index)` / `close_policy: close_on_click_outside`），开关状态只由 popup 的 `is-open` 决定，返回手势按同一顺序关闭它们；
-   - **Android 复核（同一 pin）**：Slint 1.18.1 的 Android 后端 `i-slint-backend-android-activity` 的 `create_window_adapter` 对每个窗口返回**同一个** adapter（`lib.rs`），即 Android 上 popup 从不成为独立原生窗口，而是画在同一张 surface 里；winit 后端同样注明「We don't render popups as separate windows yet」。因此「popup 不能嵌套所以必须内联」这一 Android 理由在当前 pin 上**不成立**：嵌套 popup 与顶层 popup 的渲染路径一致——两个配置弹层的下拉已据此完成迁移；
+   - **Android 复核（同一 pin）**：Slint 1.19.1 的 Android 后端 `i-slint-backend-android-activity` 的 `create_window_adapter` 对每个窗口返回**同一个** adapter（`lib.rs`），即 Android 上 popup 从不成为独立原生窗口，而是画在同一张 surface 里；winit 后端同样注明「We don't render popups as separate windows yet」。因此「popup 不能嵌套所以必须内联」这一 Android 理由在当前 pin 上**不成立**：嵌套 popup 与顶层 popup 的渲染路径一致——两个配置弹层的下拉已据此完成迁移；
    - **返回手势补齐两个确认弹窗**：`ui/lumen-app.slint` 的 `go-back()` 现在先关 `clear-traffic-dialog` 与 `settings-overlays` 的网络模式确认弹窗（两者都是官方 `PopupWindow`，状态由 popup 自己持有），再依次关主题/语言菜单、代理排序菜单与各类弹层，语义与菜单一致；
    - **滑块改官方 `Slider`**：`ui/components/base_widgets.slint` 的手搓 `AppColorSlider`（自绘 focus scope、指针换算、步进钳制）已删除，`ui/components/settings_sheets.slint` 改用 Lumen 官方 `Slider`（`stop_count` / `value_changed` / `released`）。**皮肤契约**：滑块的外观（轨道、滑块手柄、按下/悬停态）由工具链唯一拥有，产品不再自绘 22px 手柄与可换肤轨道；产品保留的是语义契约——取值区间、步进（以 `stop_count` 表达）、可访问名称、拖动即预览。Lumen 调色板绑定产品的 `MaterialSchemes`，因此强调色仍随产品主题变化；
    - **关于/开源许可页接入产品词汇**：`ui/pages/page_about.slint` 的检索框改用 `SearchField`、动作改用 `PillButton`，错误文案颜色交还 `LumenTheme.error`，预览框的裸 `"monospace"` 字符串改用主题等宽族；`TextEdit` 只保留为许可证全文的多行只读查看器（官方件，产品无对应组件）。

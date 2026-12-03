@@ -30,6 +30,46 @@ pub enum SelectionAvailability {
     Unknown,
 }
 
+/// Whether the profile declares a collection as hidden from the normal list.
+///
+/// This is a typed fact rather than a bare `bool`: a backend that does not
+/// publish the declaration reports `Unknown`, while a published absence of the
+/// declaration means `Visible`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutboundGroupVisibility {
+    /// The collection is visible in the normal list.
+    #[default]
+    Visible,
+    /// The collection is declared hidden by its profile.
+    Hidden,
+    /// The backend did not publish enough information to decide.
+    Unknown,
+}
+
+/// The observed manual preference of an automatically selected collection.
+///
+/// Manual preference is a different fact from the current selected member: a
+/// URLTest/Fallback collection may be following health checks, or it may be
+/// pinned to one member. A selector is not an automatic collection at all, so
+/// its preference state is `Unsupported`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutboundPreferredSelectionState {
+    /// The collection type has no manual preferred member.
+    Unsupported,
+    /// The collection is following its automatic health selection.
+    Automatic,
+    /// The collection is fixed to one member.
+    Pinned {
+        /// Identity of the member the user pinned.
+        selected: OutboundId,
+    },
+    /// The backend did not publish a preference state.
+    #[default]
+    Unknown,
+}
+
 /// A selectable engine outbound, such as a Mihomo group or sing-box selector.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct OutboundSelectionSet {
@@ -37,8 +77,14 @@ pub struct OutboundSelectionSet {
     pub id: OutboundId,
     /// Identities of the outbounds that may be selected in this collection.
     pub member_ids: Vec<OutboundId>,
+    /// Whether the profile declares this collection hidden.
+    #[serde(default)]
+    pub hidden: OutboundGroupVisibility,
     /// Whether the current member may be changed.
     pub availability: SelectionAvailability,
+    /// Whether this collection exposes a manually pinned preferred member.
+    #[serde(default)]
+    pub preferred: OutboundPreferredSelectionState,
     /// The observed current member of the collection.
     pub selection: OutboundSelectionState,
 }
@@ -266,6 +312,15 @@ impl OutboundInventorySnapshot {
                     }
                 }
                 if let OutboundSelectionState::Ready { selected } = &collection.selection {
+                    if selected.engine_id() != &scope.identity.engine {
+                        return Err(OutboundContractError::EngineScopeMismatch);
+                    }
+                    if !collection.member_ids.contains(selected) {
+                        return Err(OutboundContractError::SelectedOutboundNotMember);
+                    }
+                }
+                if let OutboundPreferredSelectionState::Pinned { selected } = &collection.preferred
+                {
                     if selected.engine_id() != &scope.identity.engine {
                         return Err(OutboundContractError::EngineScopeMismatch);
                     }

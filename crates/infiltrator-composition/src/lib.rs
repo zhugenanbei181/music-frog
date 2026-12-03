@@ -17,6 +17,7 @@ use infiltrator_application::connection_application::ConnectionApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::core_capability_application::CoreCapabilityApplication;
 use infiltrator_application::geo_database_application::GeoDatabaseApplication;
+use infiltrator_application::geo_observation_application::GeoObservationApplication;
 use infiltrator_application::mtu_application::MtuApplication;
 use infiltrator_application::offline_startup_application::OfflineStartupApplication;
 use infiltrator_application::overview::{OverviewConfig, OverviewPump, UnavailableOverviewReader};
@@ -34,6 +35,7 @@ use infiltrator_ports::application_runtime::{
 };
 use infiltrator_ports::core_watchdog::CoreWatchdogPort;
 use infiltrator_ports::geo_database::GeoDatabasePort;
+use infiltrator_ports::geo_observation::GeoObservationPort;
 use infiltrator_ports::overview::OverviewReader;
 use infiltrator_ports::rule_provider_runtime::RuleProviderPort;
 use lurker_core_ports::core_scope::CoreScopeSource;
@@ -51,6 +53,7 @@ use mihomo_api::runtime_stream::MihomoRuntimeStreamPort;
 use mihomo_driver::api::client::MihomoClient;
 use mihomo_driver::driver::ControllerReadiness;
 use mihomo_driver::routing_intent::MihomoRoutingIntentAdapter;
+use std::mem::ManuallyDrop;
 use std::num::NonZeroU64;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -102,7 +105,7 @@ pub fn spawn_core_watchdog(application: Arc<CoreApplication>) -> CoreWatchdogHan
 /// application layer. Tokio is deliberately constructed here, at a
 /// composition root, rather than in `infiltrator-application`.
 pub struct TokioApplicationRuntime {
-    runtime: Runtime,
+    runtime: ManuallyDrop<Runtime>,
     background: SyncSender<BackgroundTaskMessage>,
     background_state: Arc<(Mutex<BackgroundSchedulerState>, Condvar)>,
     next_task_id: AtomicU64,
@@ -152,11 +155,22 @@ impl TokioApplicationRuntime {
             .spawn(move || background_task_worker(background_runtime, receiver, worker_state))
             .map_err(|error| error.to_string())?;
         Ok(Self {
-            runtime,
+            runtime: ManuallyDrop::new(runtime),
             background,
             background_state,
             next_task_id: AtomicU64::new(1),
         })
+    }
+}
+
+impl Drop for TokioApplicationRuntime {
+    fn drop(&mut self) {
+        // Runtime teardown must not block when this adapter is dropped from an
+        // async context. The adapter has no remaining users at this point, so
+        // completing the shutdown in the background is the safe ownership
+        // boundary.
+        let runtime = unsafe { ManuallyDrop::take(&mut self.runtime) };
+        runtime.shutdown_background();
     }
 }
 
@@ -509,6 +523,18 @@ where
     B: IosBridge + 'static,
 {
     MtuApplication::new(Arc::new(IosHostAdapter::new(bridge)))
+}
+
+/// Build the production geo observation application for a host.
+///
+/// The host supplies the observation port: an operator-configured file, a
+/// GeoIP lookup or an endpoint-reported coordinate. A port that has no source
+/// configured returns a typed rejection, and the application publishes
+/// `Unsupported`; no coordinate is ever fabricated to fill the globe.
+pub fn build_geo_observation_application(
+    port: Arc<dyn GeoObservationPort>,
+) -> GeoObservationApplication {
+    GeoObservationApplication::new(port)
 }
 
 /// Assemble the iOS application together with its host scheduler. Native

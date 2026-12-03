@@ -1,7 +1,6 @@
 use crate::error::{DomainContext, DomainError};
+use infiltrator_contract::profile_configuration::SnifferConfiguration;
 use serde::{Deserialize, Serialize};
-use serde_yaml_ng::{Mapping, Value};
-use std::collections::BTreeMap;
 
 /// Sniffer protocol configuration for a single protocol (e.g. HTTP, TLS, QUIC).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -26,120 +25,6 @@ impl ProtocolSniffConfig {
 
     pub fn to_json_value(&self) -> Result<serde_json::Value, DomainError> {
         serde_json::to_value(self).domain_context("serialize protocol sniff config")
-    }
-}
-
-/// Typed representation of the `sniffer:` section in Mihomo configuration.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct SnifferConfig {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enable: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sniff: Option<BTreeMap<String, serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skip_domain: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub force_domain: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub port_whitelist: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sniffing: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub force_dns_mapping: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parse_pure_ip: Option<bool>,
-}
-
-/// Patch structure for updating fields of `SnifferConfig`.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub struct SnifferConfigPatch {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub enable: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sniff: Option<BTreeMap<String, serde_json::Value>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skip_domain: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub force_domain: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub port_whitelist: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub sniffing: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub force_dns_mapping: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub parse_pure_ip: Option<bool>,
-}
-
-impl From<SnifferConfig> for SnifferConfigPatch {
-    fn from(c: SnifferConfig) -> Self {
-        Self {
-            enable: c.enable,
-            sniff: c.sniff,
-            skip_domain: c.skip_domain,
-            force_domain: c.force_domain,
-            port_whitelist: c.port_whitelist,
-            sniffing: c.sniffing,
-            force_dns_mapping: c.force_dns_mapping,
-            parse_pure_ip: c.parse_pure_ip,
-        }
-    }
-}
-
-impl From<SnifferConfigPatch> for SnifferConfig {
-    fn from(p: SnifferConfigPatch) -> Self {
-        Self {
-            enable: p.enable,
-            sniff: p.sniff,
-            skip_domain: p.skip_domain,
-            force_domain: p.force_domain,
-            port_whitelist: p.port_whitelist,
-            sniffing: p.sniffing,
-            force_dns_mapping: p.force_dns_mapping,
-            parse_pure_ip: p.parse_pure_ip,
-        }
-    }
-}
-
-impl SnifferConfig {
-    pub fn apply_patch(&mut self, patch: SnifferConfigPatch) {
-        if let Some(v) = patch.enable {
-            self.enable = Some(v);
-        }
-        if let Some(v) = patch.sniff {
-            self.sniff = Some(v);
-        }
-        if let Some(v) = patch.skip_domain {
-            self.skip_domain = Some(v);
-        }
-        if let Some(v) = patch.force_domain {
-            self.force_domain = Some(v);
-        }
-        if let Some(v) = patch.port_whitelist {
-            self.port_whitelist = Some(v);
-        }
-        if let Some(v) = patch.sniffing {
-            self.sniffing = Some(v);
-        }
-        if let Some(v) = patch.force_dns_mapping {
-            self.force_dns_mapping = Some(v);
-        }
-        if let Some(v) = patch.parse_pure_ip {
-            self.parse_pure_ip = Some(v);
-        }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.enable.is_none()
-            && self.sniff.as_ref().is_none_or(|m| m.is_empty())
-            && self.skip_domain.as_ref().is_none_or(|v| v.is_empty())
-            && self.force_domain.as_ref().is_none_or(|v| v.is_empty())
-            && self.port_whitelist.as_ref().is_none_or(|v| v.is_empty())
-            && self.sniffing.as_ref().is_none_or(|v| v.is_empty())
-            && self.force_dns_mapping.is_none()
-            && self.parse_pure_ip.is_none()
     }
 }
 
@@ -169,8 +54,8 @@ pub fn is_valid_domain_pattern(s: &str) -> bool {
     !s.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// Validate typed `SnifferConfig`.
-pub fn validate_typed_sniffer_config(config: &SnifferConfig) -> Result<(), DomainError> {
+/// Validate typed `SnifferConfiguration`.
+pub fn validate_typed_sniffer_config(config: &SnifferConfiguration) -> Result<(), DomainError> {
     if let Some(ref domains) = config.skip_domain {
         for domain in domains {
             if !is_valid_domain_pattern(domain) {
@@ -325,148 +210,10 @@ pub fn validate_sniffer_config(config: &serde_json::Value) -> Result<(), DomainE
     Ok(())
 }
 
-/// Extract typed `SnifferConfig` from a YAML document AST.
-pub fn extract_sniffer_config(doc: &Value) -> Result<SnifferConfig, DomainError> {
-    let json_val = extract_sniffer_config_from_doc(doc)?;
-    let config: SnifferConfig =
-        serde_json::from_value(json_val).domain_context("parse sniffer config")?;
-    validate_typed_sniffer_config(&config)?;
-    Ok(config)
-}
-
-/// Extract sniffer JSON value from a YAML document AST.
-pub fn extract_sniffer_config_from_doc(doc: &Value) -> Result<serde_json::Value, DomainError> {
-    let value = doc
-        .get("sniffer")
-        .cloned()
-        .unwrap_or(Value::Mapping(Mapping::new()));
-    let config = serde_json::to_value(value).domain_context("encode sniffer config")?;
-    validate_sniffer_config(&config)?;
-    Ok(config)
-}
-
-/// Apply a generic JSON sniffer configuration into a YAML document AST.
-pub fn apply_sniffer_config(
-    doc: &mut Value,
-    config: &serde_json::Value,
-) -> Result<(), DomainError> {
-    validate_sniffer_config(config)?;
-    let map = doc
-        .as_mapping_mut()
-        .ok_or_else(|| DomainError::invalid("profile config is not a mapping"))?;
-    let is_empty = config.as_object().is_some_and(|value| value.is_empty());
-    if is_empty {
-        map.remove(Value::String("sniffer".to_string()));
-        return Ok(());
-    }
-
-    let yaml_value = serde_yaml_ng::to_value(config).domain_context("decode sniffer config")?;
-    map.insert(Value::String("sniffer".to_string()), yaml_value);
-    Ok(())
-}
-
-/// Apply typed `SnifferConfig` into a YAML document AST.
-pub fn apply_typed_sniffer_config(
-    doc: &mut Value,
-    config: &SnifferConfig,
-) -> Result<(), DomainError> {
-    validate_typed_sniffer_config(config)?;
-    let map = doc
-        .as_mapping_mut()
-        .ok_or_else(|| DomainError::invalid("profile config is not a mapping"))?;
-    if config.is_empty() {
-        map.remove(Value::String("sniffer".to_string()));
-        return Ok(());
-    }
-
-    let yaml_value =
-        serde_yaml_ng::to_value(config).domain_context("serialize sniffer config to yaml")?;
-    map.insert(Value::String("sniffer".to_string()), yaml_value);
-    Ok(())
-}
-
-/// Apply a `SnifferConfigPatch` into an existing YAML document AST.
-pub fn apply_sniffer_patch(doc: &mut Value, patch: &SnifferConfigPatch) -> Result<(), DomainError> {
-    let mut current = extract_sniffer_config(doc).unwrap_or_default();
-    current.apply_patch(patch.clone());
-    apply_typed_sniffer_config(doc, &current)
-}
-
-/// Apply sniffer changes to an in-memory profile YAML string.
-pub fn apply_sniffer_to_yaml(
-    content: &str,
-    config: &serde_json::Value,
-) -> Result<String, DomainError> {
-    let mut doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
-    apply_sniffer_config(&mut doc, config)?;
-    serde_yaml_ng::to_string(&doc).domain_context("serialize profile yaml")
-}
-
-/// Apply typed `SnifferConfig` to an in-memory profile YAML string.
-pub fn apply_typed_sniffer_to_yaml(
-    content: &str,
-    config: &SnifferConfig,
-) -> Result<String, DomainError> {
-    let mut doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
-    apply_typed_sniffer_config(&mut doc, config)?;
-    serde_yaml_ng::to_string(&doc).domain_context("serialize profile yaml")
-}
-
-/// Apply a patch to an in-memory profile YAML string.
-pub fn apply_sniffer_patch_to_yaml(
-    content: &str,
-    patch: &SnifferConfigPatch,
-) -> Result<String, DomainError> {
-    let mut doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
-    apply_sniffer_patch(&mut doc, patch)?;
-    serde_yaml_ng::to_string(&doc).domain_context("serialize profile yaml")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_extract_sniffer_default() {
-        let doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-        let config = extract_sniffer_config_from_doc(&doc).expect("extract");
-        assert_eq!(config, serde_json::json!({}));
-
-        let typed = extract_sniffer_config(&doc).expect("extract typed");
-        assert_eq!(typed, SnifferConfig::default());
-        assert!(typed.is_empty());
-    }
-
-    #[test]
-    fn test_apply_sniffer_empty_removes_key() {
-        let mut doc: Value = serde_yaml_ng::from_str(
-            r#"
-sniffer:
-  enable: true
-"#,
-        )
-        .expect("yaml");
-
-        apply_sniffer_config(&mut doc, &serde_json::json!({})).expect("apply");
-        let map = doc.as_mapping().expect("mapping");
-        assert!(map.get(Value::String("sniffer".to_string())).is_none());
-    }
-
-    #[test]
-    fn test_apply_sniffer_writes_mapping() {
-        let mut doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-        let config = serde_json::json!({
-            "enable": true,
-            "sniff": {
-                "TLS": {
-                    "ports": [443, 8443]
-                }
-            }
-        });
-        apply_sniffer_config(&mut doc, &config).expect("apply");
-        let map = doc.as_mapping().expect("mapping");
-        assert!(map.get(Value::String("sniffer".to_string())).is_some());
-    }
+    use std::collections::BTreeMap;
 
     #[test]
     fn test_validate_sniffer_rejects_non_object() {
@@ -502,38 +249,6 @@ sniffer:
     }
 
     #[test]
-    fn test_typed_config_patching_and_roundtrip() {
-        let mut config = SnifferConfig {
-            enable: Some(true),
-            skip_domain: Some(vec!["example.com".into()]),
-            ..Default::default()
-        };
-
-        let patch = SnifferConfigPatch {
-            force_domain: Some(vec!["+.google.com".into()]),
-            port_whitelist: Some(vec!["80".into(), "443".into(), "8000-8080".into()]),
-            force_dns_mapping: Some(true),
-            parse_pure_ip: Some(true),
-            ..Default::default()
-        };
-
-        config.apply_patch(patch);
-        assert_eq!(config.enable, Some(true));
-        assert_eq!(config.skip_domain, Some(vec!["example.com".into()]));
-        assert_eq!(config.force_domain, Some(vec!["+.google.com".into()]));
-        assert_eq!(config.force_dns_mapping, Some(true));
-        assert_eq!(config.parse_pure_ip, Some(true));
-
-        assert!(validate_typed_sniffer_config(&config).is_ok());
-
-        let yaml = apply_typed_sniffer_to_yaml("port: 7890\n", &config).unwrap();
-        let parsed_doc: Value = serde_yaml_ng::from_str(&yaml).unwrap();
-        let extracted = extract_sniffer_config(&parsed_doc).unwrap();
-        assert_eq!(extracted.enable, Some(true));
-        assert_eq!(extracted.force_dns_mapping, Some(true));
-    }
-
-    #[test]
     fn test_protocol_sniff_config_helper() {
         let http = ProtocolSniffConfig::new(vec![80, 8080], Some(true));
         let tls = ProtocolSniffConfig::new(vec![443, 8443], None);
@@ -544,7 +259,7 @@ sniffer:
         sniff_map.insert("TLS".to_string(), tls.to_json_value().unwrap());
         sniff_map.insert("QUIC".to_string(), quic.to_json_value().unwrap());
 
-        let config = SnifferConfig {
+        let config = SnifferConfiguration {
             enable: Some(true),
             sniff: Some(sniff_map),
             ..Default::default()

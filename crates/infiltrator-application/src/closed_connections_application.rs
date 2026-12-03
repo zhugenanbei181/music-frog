@@ -12,9 +12,11 @@
 
 use crate::observation_clock::accepted_at;
 use chrono::{DateTime, Utc};
+use infiltrator_contract::command::ClosedConnectionId;
 use infiltrator_contract::traffic_history::ClosedConnectionsSnapshot;
 use infiltrator_domain::closed_connection_history::{
-    ClosedConnectionHistory, ClosedConnectionObservation, duration_since_connection_start,
+    ClosedConnectionHistory, ClosedConnectionObservation, ClosedConnectionRemoval,
+    duration_since_connection_start,
 };
 use infiltrator_ports::connection::ConnectionObservationSnapshot;
 use std::sync::{Arc, Mutex};
@@ -23,6 +25,35 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Default)]
 pub struct ClosedConnectionsApplication {
     history: Arc<Mutex<ClosedConnectionHistory>>,
+}
+
+/// The mutation token of the retained closed-connection history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub struct ClosedConnectionsRevision(u64);
+
+impl ClosedConnectionsRevision {
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// The authoritative readback after one retained row was deleted.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClosedConnectionDeletionReceipt {
+    pub id: ClosedConnectionId,
+    pub removed: usize,
+    pub revision: ClosedConnectionsRevision,
+    pub readback: ClosedConnectionsSnapshot,
+}
+
+/// The exhaustive outcome of deleting one retained closed connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClosedConnectionDeletion {
+    Deleted(ClosedConnectionDeletionReceipt),
+    NotFound {
+        id: ClosedConnectionId,
+        revision: ClosedConnectionsRevision,
+    },
 }
 
 impl ClosedConnectionsApplication {
@@ -66,6 +97,34 @@ impl ClosedConnectionsApplication {
             .lock()
             .expect("closed connection history lock")
             .clear()
+    }
+
+    /// Delete one retained row and return the owner's revision plus readback.
+    pub fn delete(&self, id: &ClosedConnectionId) -> ClosedConnectionDeletion {
+        let removal = self
+            .history
+            .lock()
+            .expect("closed connection history lock")
+            .remove(id);
+        match removal {
+            ClosedConnectionRemoval::Removed {
+                id,
+                removed,
+                readback,
+                revision,
+            } => ClosedConnectionDeletion::Deleted(ClosedConnectionDeletionReceipt {
+                id,
+                removed,
+                revision: ClosedConnectionsRevision(revision),
+                readback,
+            }),
+            ClosedConnectionRemoval::NotFound { id, revision } => {
+                ClosedConnectionDeletion::NotFound {
+                    id,
+                    revision: ClosedConnectionsRevision(revision),
+                }
+            }
+        }
     }
 }
 

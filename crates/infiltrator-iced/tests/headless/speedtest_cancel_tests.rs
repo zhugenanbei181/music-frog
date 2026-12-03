@@ -17,7 +17,7 @@ use infiltrator_contract::speedtest::{
     SpeedtestSnapshot, SpeedtestTarget,
 };
 use infiltrator_iced::state::AppState;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_iced::view::overview_hero::speedtest_cancel_message;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;

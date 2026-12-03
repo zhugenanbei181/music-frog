@@ -15,7 +15,8 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventoryState, OutboundProbeState, OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventoryState, OutboundPreferredSelectionState,
+        OutboundProbeState, OutboundSelectionState, SelectionAvailability,
     },
 };
 use lurker_core_ports::core_scope::{CoreScopeObservation, CoreScopeSource};
@@ -119,8 +120,8 @@ fn known_group_types_map_to_neutral_availability_and_unknown_types_fail_closed()
     let payload = serde_json::json!({
         "proxies": {
             "selector": {"type": "Selector", "name": "selector", "now": "proxy-a", "all": ["proxy-a"]},
-            "url-test": {"type": "URLTest", "name": "url-test", "now": "proxy-a", "all": ["proxy-a"]},
-            "fallback": {"type": "Fallback", "name": "fallback", "now": "proxy-a", "all": ["proxy-a"]},
+            "url-test": {"type": "URLTest", "name": "url-test", "now": "proxy-a", "all": ["proxy-a"], "hidden": true, "fixed": "proxy-a"},
+            "fallback": {"type": "Fallback", "name": "fallback", "now": "proxy-a", "all": ["proxy-a"], "fixed": ""},
             "load-balance": {"type": "LoadBalance", "name": "load-balance", "now": "proxy-a", "all": ["proxy-a"]},
             "relay": {"type": "Relay", "name": "relay", "now": "proxy-a", "all": ["proxy-a"]},
             "mystery": {"type": "MysteryGroup", "name": "mystery", "now": "proxy-a", "all": ["proxy-a"]},
@@ -153,6 +154,25 @@ fn known_group_types_map_to_neutral_availability_and_unknown_types_fail_closed()
         .find(|collection| collection.id.value() == "mystery")
         .expect("unknown collection");
     assert_eq!(unknown.selection, OutboundSelectionState::Unknown);
+    let url_test = collections
+        .iter()
+        .find(|collection| collection.id.value() == "url-test")
+        .expect("URLTest collection");
+    assert_eq!(url_test.hidden, OutboundGroupVisibility::Hidden);
+    assert_eq!(
+        url_test.preferred,
+        OutboundPreferredSelectionState::Pinned {
+            selected: outbound_id("proxy-a")
+        }
+    );
+    let fallback = collections
+        .iter()
+        .find(|collection| collection.id.value() == "fallback")
+        .expect("Fallback collection");
+    assert_eq!(
+        fallback.preferred,
+        OutboundPreferredSelectionState::Automatic
+    );
 }
 
 #[test]
@@ -700,3 +720,6 @@ fn unknown_wire_group_never_maps_as_a_manually_selectable_group() {
     assert_eq!(collections[0].availability, SelectionAvailability::Unknown);
     assert_eq!(collections[0].selection, OutboundSelectionState::Unknown);
 }
+
+#[path = "outbound_preferred_tests.rs"]
+mod preferred;

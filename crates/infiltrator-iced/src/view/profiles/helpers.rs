@@ -1,6 +1,6 @@
 //! Formatting, clipboard and per-profile traffic widgets for the Profiles page.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::{BadgeKind, badge};
 use crate::view::theme;
 use crate::view::theme::tokens;

@@ -1,242 +1,34 @@
-//! Rule-provider declarations, kernel cache layout and honest payload
-//! deconstruction (DUAL-11-06/07).
-//!
-//! mihomo resolves a provider's on-disk file exactly like this module does:
-//! `type: http` without an explicit `path` caches the download under
-//! `<home>/rules/<md5(url)>` (`constant.Path.GetPathByHash("rules", url)`),
-//! an explicit `path` (and every `type: file` entry) resolves relative to the
-//! same home directory, and `type: inline` never touches the filesystem.
+//! Rule-provider declarations and honest payload deconstruction
+//! (DUAL-11-06/07).
 //!
 //! Everything here is pure: the caller supplies the profile declaration and
-//! the bytes it read, and gets back real [`RuleEntry`] values with an honest
+//! the bytes it read, and gets back real [`RuleDefinition`] values with an honest
 //! skipped count. Nothing fabricates a rule when a source is missing.
 
-use super::{RuleEntry, RuleProviders};
+use super::{RuleDefinition, RuleProviderSection};
 use crate::mrs::unpack_mrs_to_rule_entries;
-use serde_json::Value;
-use std::path::{Path, PathBuf};
+use infiltrator_contract::profile_configuration::{
+    ProviderBehavior, ProviderFormat, RuleProviderDeclaration,
+};
 use std::str::from_utf8;
-
-/// Directory mihomo uses for downloaded rule-provider files.
-pub const PROVIDER_CACHE_DIR_NAME: &str = "rules";
 
 /// Refuse to load an absurd cache file instead of exhausting memory.
 pub const MAX_PROVIDER_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
-/// `behavior:` of a rule provider, which decides how a payload line becomes a
-/// routing rule.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderBehavior {
-    Domain,
-    IpCidr,
-    Classical,
-    Unknown,
-}
-
-impl ProviderBehavior {
-    pub fn parse(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "domain" => Self::Domain,
-            "ipcidr" | "ip-cidr" => Self::IpCidr,
-            "classical" => Self::Classical,
-            _ => Self::Unknown,
-        }
-    }
-
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Domain => "domain",
-            Self::IpCidr => "ipcidr",
-            Self::Classical => "classical",
-            Self::Unknown => "unknown",
-        }
-    }
-}
-
-/// `format:` of a provider payload.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderFormat {
-    Yaml,
-    Text,
-    Mrs,
-    Unknown,
-}
-
-impl ProviderFormat {
-    pub fn parse(value: &str) -> Self {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "yaml" => Self::Yaml,
-            "text" => Self::Text,
-            "mrs" => Self::Mrs,
-            _ => Self::Unknown,
-        }
-    }
-
-    /// mihomo defaults `http`/`file` providers to YAML and `inline` payloads
-    /// to already-parsed text lines.
-    pub fn default_for(provider_type: &str) -> Self {
-        match provider_type.trim().to_ascii_lowercase().as_str() {
-            "inline" => Self::Text,
-            "mrs" => Self::Mrs,
-            _ => Self::Yaml,
-        }
-    }
-}
-
-/// One `rule-providers.<name>` declaration, flattened to typed fields.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RuleProviderDeclaration {
-    pub name: String,
-    /// `http` | `file` | `inline` (never invented: an absent `type` stays
-    /// empty and the provider is treated as undeclared).
-    pub provider_type: String,
-    pub behavior: ProviderBehavior,
-    pub format: ProviderFormat,
-    pub url: Option<String>,
-    pub path: Option<String>,
-    pub payload: Vec<String>,
-}
-
-impl RuleProviderDeclaration {
-    pub fn from_value(name: &str, value: &Value) -> Self {
-        let provider_type = value
-            .get("type")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .trim()
-            .to_ascii_lowercase();
-        let behavior = value
-            .get("behavior")
-            .and_then(Value::as_str)
-            .map(ProviderBehavior::parse)
-            .unwrap_or(ProviderBehavior::Unknown);
-        let format = value
-            .get("format")
-            .and_then(Value::as_str)
-            .map(ProviderFormat::parse)
-            .unwrap_or_else(|| ProviderFormat::default_for(&provider_type));
-        let url = value
-            .get("url")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|url| !url.is_empty())
-            .map(str::to_owned);
-        let path = value
-            .get("path")
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|path| !path.is_empty())
-            .map(str::to_owned);
-        let payload = value
-            .get("payload")
-            .and_then(Value::as_array)
-            .map(|values| {
-                values
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::trim)
-                    .filter(|line| !line.is_empty())
-                    .map(str::to_owned)
-                    .collect()
-            })
-            .unwrap_or_default();
-        Self {
-            name: name.to_owned(),
-            provider_type,
-            behavior,
-            format,
-            url,
-            path,
-            payload,
-        }
-    }
-
-    /// Whether the kernel keeps this provider's rules in the profile itself.
-    pub fn is_inline(&self) -> bool {
-        self.provider_type == "inline"
-    }
-
-    /// Whether the kernel caches this provider's rules on disk itself.
-    pub fn is_remote(&self) -> bool {
-        self.provider_type == "http"
-    }
-}
-
 /// Flatten the profile's `rule-providers` mapping in declaration order.
-pub fn parse_rule_provider_declarations(providers: &RuleProviders) -> Vec<RuleProviderDeclaration> {
+pub fn parse_rule_provider_declarations(
+    providers: &RuleProviderSection,
+) -> Vec<RuleProviderDeclaration> {
     providers
         .iter()
         .map(|(name, value)| RuleProviderDeclaration::from_value(name, value))
         .collect()
 }
 
-/// mihomo's `GetPathByHash("rules", url)`: the lowercase hex MD5 of the URL.
-pub fn provider_cache_file_name(url: &str) -> String {
-    format!("{:x}", md5::compute(url.as_bytes()))
-}
-
-/// Which real location a candidate path came from.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ProviderSourceKind {
-    DeclaredFile,
-    KernelCacheFile,
-}
-
-/// One on-disk location a provider's rules may live in, in read order.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProviderSourceCandidate {
-    pub path: PathBuf,
-    pub kind: ProviderSourceKind,
-}
-
-fn resolve_declared(home: &Path, path: &str) -> PathBuf {
-    let declared = Path::new(path);
-    if declared.is_absolute() {
-        declared.to_path_buf()
-    } else {
-        home.join(declared)
-    }
-}
-
-/// On-disk candidates for `declaration`, resolved against the kernel home
-/// (`-d <config dir>`, the directory that also holds the profiles).
-///
-/// An inline provider has no file; a `file`/`http` provider with an explicit
-/// `path` reads that path first, then the kernel's `rules/<md5(url)>` cache.
-pub fn provider_source_candidates(
-    declaration: &RuleProviderDeclaration,
-    home: &Path,
-) -> Vec<ProviderSourceCandidate> {
-    if declaration.is_inline() {
-        return Vec::new();
-    }
-    let mut candidates = Vec::new();
-    if let Some(path) = declaration.path.as_deref() {
-        candidates.push(ProviderSourceCandidate {
-            path: resolve_declared(home, path),
-            kind: ProviderSourceKind::DeclaredFile,
-        });
-    }
-    if declaration.is_remote()
-        && let Some(url) = declaration.url.as_deref()
-    {
-        let cached = home
-            .join(PROVIDER_CACHE_DIR_NAME)
-            .join(provider_cache_file_name(url));
-        if !candidates.iter().any(|candidate| candidate.path == cached) {
-            candidates.push(ProviderSourceCandidate {
-                path: cached,
-                kind: ProviderSourceKind::KernelCacheFile,
-            });
-        }
-    }
-    candidates
-}
-
 /// The real rules read out of one provider payload.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProviderDeconstruction {
-    pub entries: Vec<RuleEntry>,
+    pub entries: Vec<RuleDefinition>,
     /// Non-comment payload lines that were rejected (empty/unsupported).
     pub skipped: usize,
     /// Rules the payload contained before mapping.
@@ -255,7 +47,7 @@ pub fn unpack_provider_rules_with_behavior(
     rules: &[String],
     behavior: ProviderBehavior,
     target: &str,
-) -> (Vec<RuleEntry>, usize) {
+) -> (Vec<RuleDefinition>, usize) {
     let target = target.trim();
     let mut entries = Vec::new();
     let mut skipped = 0usize;
@@ -287,7 +79,7 @@ pub fn unpack_provider_rules_with_behavior(
                 }
             }
         };
-        entries.push(RuleEntry {
+        entries.push(RuleDefinition {
             rule,
             enabled: true,
         });
@@ -406,6 +198,7 @@ mod tests {
     use crate::mrs::MAGIC_STANDARD_MRS;
     #[cfg(test)]
     use crate::mrs::build_mrs_bytes;
+    use serde_json::Value;
     use serde_json::json;
 
     fn declaration(name: &str, value: Value) -> RuleProviderDeclaration {
@@ -438,59 +231,6 @@ mod tests {
         assert!(inline.is_inline());
         assert_eq!(inline.format, ProviderFormat::Text);
         assert_eq!(inline.payload, vec!["a.com".to_owned(), "b.com".to_owned()]);
-    }
-
-    #[test]
-    fn cache_name_matches_mihomo_url_hash() {
-        // Reference values produced by mihomo's `utils.MakeHash` (hex MD5).
-        assert_eq!(
-            provider_cache_file_name("https://example.com/ads.mrs"),
-            "a14446282dba250d073427778acf560b"
-        );
-        assert_eq!(
-            provider_cache_file_name(
-                "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.yaml"
-            ),
-            "07225f3cebe3fe2955706742c6cbe5b0"
-        );
-        assert_ne!(
-            provider_cache_file_name("https://example.com/ads.mrs"),
-            provider_cache_file_name("https://example.com/other.mrs")
-        );
-    }
-
-    #[test]
-    fn candidates_follow_mihomo_resolution_order() {
-        let home = Path::new("/kernel");
-        let remote = declaration("ads", json!({ "type": "http", "url": "https://e.com/a" }));
-        let candidates = provider_source_candidates(&remote, home);
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].kind, ProviderSourceKind::KernelCacheFile);
-        assert_eq!(
-            candidates[0].path,
-            home.join("rules")
-                .join(provider_cache_file_name("https://e.com/a"))
-        );
-
-        let with_path = declaration(
-            "ads",
-            json!({ "type": "http", "url": "https://e.com/a", "path": "cache/ads.yaml" }),
-        );
-        let candidates = provider_source_candidates(&with_path, home);
-        assert_eq!(candidates.len(), 2);
-        assert_eq!(candidates[0].kind, ProviderSourceKind::DeclaredFile);
-        assert_eq!(candidates[0].path, home.join("cache/ads.yaml"));
-
-        let local = declaration(
-            "local",
-            json!({ "type": "file", "path": "assets/local.yaml" }),
-        );
-        let candidates = provider_source_candidates(&local, home);
-        assert_eq!(candidates.len(), 1);
-        assert_eq!(candidates[0].kind, ProviderSourceKind::DeclaredFile);
-
-        let inline = declaration("inline", json!({ "type": "inline", "payload": ["a.com"] }));
-        assert!(provider_source_candidates(&inline, home).is_empty());
     }
 
     #[test]

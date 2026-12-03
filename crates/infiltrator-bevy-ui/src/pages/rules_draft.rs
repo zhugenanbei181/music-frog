@@ -18,7 +18,7 @@ use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::scene::{Scene, bsn};
 use bevy::ui::widget::Text;
-use bevy::ui::{AlignItems, FlexDirection, FlexWrap, JustifyContent, Node, percent, px};
+use bevy::ui::{AlignItems, Display, FlexDirection, FlexWrap, JustifyContent, Node, percent, px};
 use bevy::ui_widgets::Activate;
 use infiltrator_bevy_widgets::button::{ButtonDisabled, ButtonVariant};
 use infiltrator_bevy_widgets::localization::{LocalizedText, UiLocale};
@@ -104,6 +104,7 @@ pub fn scene(palette: &UiPalette) -> impl Scene + use<> {
                 ]
             ]
             --
+            Node { display: Display::None }
             Text(String::new()) RuleListPreview TextRole(design_resources::TextRole::Body)
         ]
     }
@@ -198,13 +199,14 @@ pub fn finish(event: On<CommandExecutedEvent>, mut state: ResMut<RulesDraftState
         state.request = None;
     }
 }
+#[allow(clippy::type_complexity)]
 pub fn render(
     state: Res<RulesDraftState>,
     builder: Res<RulesBuilderState>,
     locale: Res<UiLocale>,
     mut controls: Query<(&RuleListControl, &mut ButtonDisabled)>,
     mut labels: Query<&mut Text, With<RuleListStatus>>,
-    mut previews: Query<&mut Text, (With<RuleListPreview>, Without<RuleListStatus>)>,
+    mut previews: Query<(&mut Text, &mut Node), (With<RuleListPreview>, Without<RuleListStatus>)>,
     mut mutations: Query<
         RuleMutationControl,
         (With<RuleDraftMutationButton>, Without<RuleListControl>),
@@ -231,8 +233,16 @@ pub fn render(
         text.0.clone_from(&status);
     }
     let preview = editor_preview(&state.model, &Lang(locale.code())).join("\n");
-    for mut text in &mut previews {
+    for (mut text, mut node) in &mut previews {
         text.0.clone_from(&preview);
+        let display = if preview.is_empty() {
+            Display::None
+        } else {
+            Display::Flex
+        };
+        if node.display != display {
+            node.display = display;
+        }
     }
 }
 

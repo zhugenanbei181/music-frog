@@ -2,6 +2,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import sys
 import unittest
 from unittest.mock import patch
@@ -11,6 +12,23 @@ sys.path.insert(0, str(ROOT / 'scripts/quality'))
 spec = importlib.util.spec_from_file_location('i18n_guard', ROOT / 'scripts/quality/i18n-guard.py')
 guard = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(guard)
+
+SLINT_UI = ROOT / 'crates/infiltrator-slint/ui'
+SLINT_TR_LITERAL = re.compile(r'@tr\(\s*("(?:[^"\\]|\\.)*")')
+
+
+def slint_ui_tr_msgids() -> set[str]:
+    """Derive the localizable Slint msgids straight from the product Slint UI tree.
+
+    The guard owns the production scan; this second derivation is the test
+    oracle, so the assertion follows the tree instead of pinning a count that
+    every copy edit invalidates.
+    """
+    msgids: set[str] = set()
+    for path in sorted(SLINT_UI.rglob('*.slint')):
+        for literal in SLINT_TR_LITERAL.findall(path.read_text(encoding='utf-8')):
+            msgids.add(json.loads(literal))
+    return msgids
 
 
 class LocalizationCoverageTests(unittest.TestCase):
@@ -57,9 +75,26 @@ class LocalizationCoverageTests(unittest.TestCase):
 
     def test_every_compiler_driven_slint_message_has_a_product_catalog_entry(self):
         msgids = guard.slint_tr_msgids()
-        self.assertEqual(len(msgids), 411)
+        self.assertEqual(msgids, slint_ui_tr_msgids())
         self.assertIn('内存信息', msgids)
         self.assertEqual(guard.check_slint_tr_catalog(), [])
+
+    def test_every_slint_translation_site_reaches_the_catalog_inventory(self):
+        msgids = guard.slint_tr_msgids()
+        for path in sorted(SLINT_UI.rglob('*.slint')):
+            source = path.read_text(encoding='utf-8')
+            if '@tr(' not in source:
+                continue
+            local = {json.loads(literal) for literal in SLINT_TR_LITERAL.findall(source)}
+            self.assertTrue(
+                local,
+                f'{path.relative_to(ROOT)}: @tr site without a localizable msgid',
+            )
+            self.assertTrue(
+                local <= msgids,
+                f'{path.relative_to(ROOT)}: @tr msgids missing from the catalog inventory: '
+                f'{sorted(local - msgids)}',
+            )
 
     def test_a_missing_compiler_driven_catalog_entry_is_caught(self):
         catalogs = {

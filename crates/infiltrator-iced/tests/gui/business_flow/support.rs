@@ -16,7 +16,7 @@
 use crate::configs_dir::config_manager;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_contract::tray_menu::TraySpec;
 use infiltrator_desktop::tray::TrayController;

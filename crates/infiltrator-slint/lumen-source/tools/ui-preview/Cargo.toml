@@ -7,5 +7,8 @@ publish = false
 [dependencies]
 anyhow = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }
-lumen = { path = "../.." }
-slint = { version = "1.18", default-features = false, features = ["compat-1-18", "renderer-software", "software-renderer-systemfonts", "std"] }
+infiltrator-contract = { path = "../../../../infiltrator-contract" }
+lumen = { package = "infiltrator-slint", path = "../../.." }
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "renderer-software", "software-renderer-systemfonts", "std"] }
+
+[workspace]

@@ -76,16 +76,6 @@ impl RuntimeStatus {
     }
 }
 
-/// Result of the user-requested public-egress probe. The provider and local
-/// completion time are kept beside the value so the UI never presents an
-/// opaque external request as if it were a core/controller metric.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IpProbeResult {
-    pub ip: String,
-    pub provider: String,
-    pub checked_at: String,
-}
-
 #[derive(Debug, Clone, PartialEq)]
 pub struct RuntimePatchSnapshot {
     pub ipv6_enabled: bool,

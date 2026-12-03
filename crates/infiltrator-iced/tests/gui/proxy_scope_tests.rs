@@ -11,7 +11,7 @@ use crate::test_mounts::identified_core_application::identified_core_application
 use crate::test_mounts::outbound_fixtures::{
     OutboundFixture, OutboundFixtureInput, OutboundMemberFixture,
 };
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_composition::capture_fixtures::populate_logs;
 use infiltrator_composition::surface_reader::ProductSurfaceReader;
@@ -40,8 +40,9 @@ use lurker_core_contract::outbound::{
     details::OutboundSnapshot,
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     probe::OutboundSelectionRequest,
 };
@@ -75,7 +76,9 @@ fn inventory(
             collections: vec![OutboundSelectionSet {
                 id: group,
                 member_ids: vec![first.clone(), second],
+                hidden: OutboundGroupVisibility::Visible,
                 availability,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready { selected: first },
             }],
         },
@@ -107,7 +110,9 @@ fn inventory_with_two_collections(scope: &CoreScope, revision: u64) -> OutboundI
                 OutboundSelectionSet {
                     id: group,
                     member_ids: vec![first.clone(), second.clone()],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: first.clone(),
                     },
@@ -115,7 +120,9 @@ fn inventory_with_two_collections(scope: &CoreScope, revision: u64) -> OutboundI
                 OutboundSelectionSet {
                     id: second_group,
                     member_ids: vec![second.clone()],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready { selected: second },
                 },
             ],
@@ -422,7 +429,13 @@ fn product_proxy_selection_captures_the_accepted_scope_and_inventory_revision() 
     };
     assert_eq!(captured_scope, scope);
     assert_eq!(request.collection_id().value(), "PROXY");
-    assert_eq!(request.outbound_id().value(), "node-b");
+    assert_eq!(
+        request
+            .target_outbound()
+            .expect("selection has a target")
+            .value(),
+        "node-b"
+    );
     assert_eq!(request.expected_revision(), SnapshotRevision::new(41));
 
     let mut newer = state.surface.latest().unwrap().clone();
@@ -470,9 +483,7 @@ fn product_proxy_selection_dispatches_only_the_typed_outbound_intent() {
     }));
     let Message::OutboundSelectionFinished {
         scope: result_scope,
-        collection_id,
-        outbound_id,
-        expected_revision,
+        request: finished_request,
         terminal_scope,
         result,
     } = terminal
@@ -481,9 +492,8 @@ fn product_proxy_selection_dispatches_only_the_typed_outbound_intent() {
     };
     assert_eq!(result_scope, captured_scope);
     assert_eq!(terminal_scope, Some(scope));
-    assert_eq!(&collection_id, request.collection_id());
-    assert_eq!(&outbound_id, request.outbound_id());
-    assert_eq!(expected_revision, SnapshotRevision::new(51));
+    assert_eq!(finished_request, request);
+    assert_eq!(request.expected_revision(), SnapshotRevision::new(51));
     assert!(result.is_err());
     assert!(matches!(
         handler.0.lock().unwrap().as_slice(),

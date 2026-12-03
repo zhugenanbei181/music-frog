@@ -4,7 +4,7 @@
 //! this module only dispatches to the first section that recognises a variant.
 //! Grouping keeps each file readable without a `pub use` forwarding layer.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use std::fmt;
 use std::fmt::{Debug, Formatter};
 

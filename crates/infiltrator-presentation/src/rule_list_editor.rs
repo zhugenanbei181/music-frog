@@ -1,15 +1,17 @@
 //! One draft, cancellation and source-fence model for either native rules surface.
+pub mod interaction;
+
 use infiltrator_contract::rule_document::{
-    RuleDocumentSnapshot, RuleListCommit, RuleListOperationId, RuleRowId,
+    RuleDefinition, RuleDocumentSnapshot, RuleListCommit, RuleListOperationId, RuleRowId,
 };
 use infiltrator_contract::rule_edit::{RuleDraft, RuleMoveDirection};
 use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::document::{definitions_from_entries, entries_from_definitions};
 use infiltrator_domain::rules::edit::{
     build_custom_rule, move_rule, prepend_rules, toggle_rule_enabled,
 };
 use infiltrator_domain::rules::game_routing_presets;
+use interaction::RuleListInteraction;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::{PageData, PageStatus};
 use std::collections::HashMap;
@@ -68,11 +70,12 @@ pub enum RuleListReadback {
 pub struct RuleListEditor {
     pub base: Option<RuleDocumentSnapshot>,
     pub latest: Option<RuleDocumentSnapshot>,
-    pub draft: Vec<RuleEntry>,
+    pub draft: Vec<RuleDefinition>,
     row_ids: Vec<RuleRowId>,
     base_row_indices: HashMap<RuleRowId, usize>,
     observation: RuleListObservationPhase,
     save: RuleListSavePhase,
+    interaction: RuleListInteraction,
 }
 
 impl RuleListEditor {
@@ -82,6 +85,10 @@ impl RuleListEditor {
 
     pub fn save_phase(&self) -> &RuleListSavePhase {
         &self.save
+    }
+
+    pub fn interaction(&self) -> &RuleListInteraction {
+        &self.interaction
     }
 
     pub fn pending_operation(&self) -> Option<RuleListOperationId> {
@@ -207,7 +214,7 @@ impl RuleListEditor {
     }
 
     pub fn can_save(&self) -> bool {
-        self.editable() && self.dirty()
+        self.editable() && self.dirty() && self.interaction.is_idle()
     }
 
     pub fn observe_readback(&mut self, readback: RuleListReadback) -> bool {
@@ -282,6 +289,7 @@ impl RuleListEditor {
         }
         self.draft = entries_from_definitions(&document.rules);
         self.reset_row_identities();
+        self.interaction = RuleListInteraction::Idle;
         self.base = Some(document);
         self.save = RuleListSavePhase::Idle;
         true
@@ -296,6 +304,7 @@ impl RuleListEditor {
         };
         self.draft = entries_from_definitions(&document.rules);
         self.reset_row_identities();
+        self.interaction = RuleListInteraction::Idle;
         self.base = Some(document);
         self.save = RuleListSavePhase::Idle;
         true
@@ -335,7 +344,7 @@ impl RuleListEditor {
         true
     }
 
-    pub fn prepend(&mut self, entries: impl IntoIterator<Item = RuleEntry>) -> bool {
+    pub fn prepend(&mut self, entries: impl IntoIterator<Item = RuleDefinition>) -> bool {
         if !self.editable() {
             return false;
         }
@@ -400,3 +409,7 @@ impl RuleListEditor {
         true
     }
 }
+
+#[cfg(test)]
+#[path = "rule_list_editor_test.rs"]
+mod tests;

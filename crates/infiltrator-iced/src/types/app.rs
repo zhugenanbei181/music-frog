@@ -1,5 +1,6 @@
 //! App-shell types: navigation routes, toast severity and page transitions.
 
+use infiltrator_contract::command::ClosedConnectionId;
 use infiltrator_contract::command_catalogue::ShellPage;
 use infiltrator_contract::rule_tracer::TracerRuleOverride;
 use infiltrator_contract::shell_navigation::{NavigationTarget, destination_for_route};
@@ -200,6 +201,12 @@ pub enum ConfirmAction {
     /// the exact core the rollback would select.
     RollbackCore(String),
     CloseAllConnections,
+    ClearTrafficHistory,
+    /// Delete one retained closed-connection record.
+    ///
+    /// The identity is the owner's own row id, so the confirmation names the
+    /// exact retained row the shared owner would drop.
+    DeleteClosedConnection(ClosedConnectionId),
     TracerOverride(TracerRuleOverride),
 }
 

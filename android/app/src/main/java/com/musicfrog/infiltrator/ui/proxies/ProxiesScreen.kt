@@ -628,6 +628,8 @@ private fun filterAndSortEntries(
         matchesQuery && matchesHealth
     }
     val comparator = when (preferences?.sortOrder) {
+        OutboundSortOrder.Default -> null
+
         OutboundSortOrder.LatencyAscending -> compareBy<OutboundEntryObservation> {
             (details[it.id]?.currentLatencyMs as? OutboundObservation.Observed)?.value ?: Long.MAX_VALUE
         }.thenBy { it.displayName ?: it.id.value }
@@ -656,13 +658,15 @@ private fun orderCollections(
 }
 
 private fun OutboundSortOrder.next(): OutboundSortOrder = when (this) {
+    OutboundSortOrder.Default -> OutboundSortOrder.LatencyAscending
     OutboundSortOrder.LatencyAscending -> OutboundSortOrder.LatencyDescending
     OutboundSortOrder.LatencyDescending -> OutboundSortOrder.NameAscending
     OutboundSortOrder.NameAscending -> OutboundSortOrder.NameDescending
-    OutboundSortOrder.NameDescending -> OutboundSortOrder.LatencyAscending
+    OutboundSortOrder.NameDescending -> OutboundSortOrder.Default
 }
 
 private fun OutboundSortOrder.label(): String = when (this) {
+    OutboundSortOrder.Default -> "Default"
     OutboundSortOrder.LatencyAscending -> "Latency ↑"
     OutboundSortOrder.LatencyDescending -> "Latency ↓"
     OutboundSortOrder.NameAscending -> "Name A–Z"

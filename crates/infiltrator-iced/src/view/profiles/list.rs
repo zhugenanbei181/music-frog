@@ -2,13 +2,15 @@
 
 use super::helpers::{format_datetime, traffic_row};
 use crate::state::AppState;
+use crate::state::profiles::ProfileCardRefreshPhase;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::{ProfileMoveDirection, ProfilePageIntent};
 use crate::types::options::EditorPane;
 use crate::view::component_card::card;
 use crate::view::component_forms::{style_ghost, text_btn};
 use crate::view::components::{
-    BadgeKind, badge, chip, empty_state, icon_button, kbd_badge, section_header,
+    BadgeKind, badge, chip, empty_state, icon_button, icon_button_maybe, kbd_badge, section_header,
 };
 use crate::view::svg_icons::Icon;
 use crate::view::theme;
@@ -19,6 +21,7 @@ use iced::{Alignment, Border, Color, Element, Length, Theme, border};
 use infiltrator_contract::responsive_viewport::{ProfileGridForm, profile_columns};
 use infiltrator_domain::profiles::ProfileInfo;
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesOperation};
+use infiltrator_shared::i18n_interpolator::localize;
 use infiltrator_shared::locales::{Lang, Localizer};
 
 /// The profile facts the shared list filter reads.
@@ -93,6 +96,16 @@ pub(super) fn profiles_section<'a>(state: &'a AppState) -> Element<'a, Message> 
                 let profile = row_profile.0;
                 let is_active = profile.active;
                 let is_subscription = profile.subscription_url.is_some();
+                let catalog_index = state
+                    .profile
+                    .profiles
+                    .iter()
+                    .position(|candidate| candidate.name == profile.name)
+                    .unwrap_or_default();
+                let refresh_phase = state
+                    .profile
+                    .subscription_card_refreshes
+                    .phase(&profile.name);
 
                 let source_badge: Element<'_, Message> = if is_subscription {
                     badge(lang.tr("subscription").as_ref(), BadgeKind::Accent)
@@ -107,6 +120,66 @@ pub(super) fn profiles_section<'a>(state: &'a AppState) -> Element<'a, Message> 
                         style_ghost,
                         Some(Message::SetActiveProfile(profile.name.clone())),
                     ));
+                }
+                if state.profile.profiles.len() > 1 {
+                    actions = actions.push(
+                        row![
+                            icon_button_maybe(
+                                Icon::ArrowUp,
+                                14.0,
+                                (catalog_index > 0).then(|| {
+                                    Message::ProfilePage(ProfilePageIntent::MoveProfile {
+                                        profile_name: profile.name.clone(),
+                                        direction: ProfileMoveDirection::ToTop,
+                                    })
+                                }),
+                            ),
+                            icon_button_maybe(
+                                Icon::ChevronUp,
+                                14.0,
+                                (catalog_index > 0).then(|| {
+                                    Message::ProfilePage(ProfilePageIntent::MoveProfile {
+                                        profile_name: profile.name.clone(),
+                                        direction: ProfileMoveDirection::Up,
+                                    })
+                                }),
+                            ),
+                            icon_button_maybe(
+                                Icon::ChevronDown,
+                                14.0,
+                                (catalog_index + 1 < state.profile.profiles.len()).then(|| {
+                                    Message::ProfilePage(ProfilePageIntent::MoveProfile {
+                                        profile_name: profile.name.clone(),
+                                        direction: ProfileMoveDirection::Down,
+                                    })
+                                }),
+                            ),
+                        ]
+                        .spacing(0),
+                    );
+                }
+                if is_subscription {
+                    actions = actions.push(text_btn(
+                        lang.tr("profiles_share_qr_button").to_string(),
+                        style_ghost,
+                        Some(Message::ProfilePage(ProfilePageIntent::OpenShareQr {
+                            profile_name: profile.name.clone(),
+                        })),
+                    ));
+                    match &refresh_phase {
+                        ProfileCardRefreshPhase::Running => {
+                            actions = actions.push(chip(lang.tr("updating").into_owned()));
+                        }
+                        ProfileCardRefreshPhase::Idle | ProfileCardRefreshPhase::Failed(_) => {
+                            actions = actions.push(icon_button(
+                                Icon::RefreshCw,
+                                14.0,
+                                Message::ProfilePage(ProfilePageIntent::RefreshSubscriptionCard {
+                                    profile_name: profile.name.clone(),
+                                }),
+                            ));
+                        }
+                    }
                 }
                 actions = actions.push(icon_button(
                     Icon::Pencil,
@@ -194,6 +267,20 @@ pub(super) fn profiles_section<'a>(state: &'a AppState) -> Element<'a, Message> 
                             .spacing(theme::SP_XS);
                             if let Some(traffic_elem) = traffic_row(profile, &lang) {
                                 sub_details = sub_details.push(traffic_elem);
+                            }
+                            if let ProfileCardRefreshPhase::Failed(message) = &refresh_phase {
+                                sub_details = sub_details.push(
+                                    theme::role_body_text(localize(
+                                        &state.shell.lang,
+                                        "error_label",
+                                        &[("0", message.clone())],
+                                    ))
+                                    .style(|t: &Theme| {
+                                        text::Style {
+                                            color: Some(tokens(t).danger),
+                                        }
+                                    }),
+                                );
                             }
                             Element::from(sub_details)
                         } else {

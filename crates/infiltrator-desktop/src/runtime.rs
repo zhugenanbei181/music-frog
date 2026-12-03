@@ -8,19 +8,23 @@ use crate::service::ServiceManager;
 use crate::service_mode::DesktopServiceMode;
 use crate::storage::doctor;
 use crate::storage::{
-    palette_preference_store, settings_store, speedtest_history_store, subscription_source,
+    home_dir, palette_preference_store, settings_store, speedtest_history_store,
+    subscription_source,
 };
-use crate::surface::{SurfaceEngines, SurfacePumpParams, surface_pump};
+use crate::surface::{SurfaceEngines, SurfacePumpParams, ip_quality_application, surface_pump};
 use crate::system_dns_cache::DesktopSystemDnsCache;
 use crate::system_proxy::DesktopSystemProxy;
 use anyhow::anyhow;
+use infiltrator_application::backup_restore_application::BackupRestoreApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
+use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::dns_cache_application::DnsCacheApplication;
 use infiltrator_application::dns_latency_application::DnsLatencyApplication;
 use infiltrator_application::dns_leak_application::{DnsLeakApplication, default_echo_sources};
 use infiltrator_application::dns_query_application::DnsQueryApplication;
 use infiltrator_application::doctor_application::DoctorApplication;
+use infiltrator_application::ip_quality_application::IpQualityApplication;
 use infiltrator_application::palette_preference_application::PalettePreferenceApplication;
 use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::rule_list_application::RuleListApplication;
@@ -42,6 +46,7 @@ use infiltrator_contract::system_proxy::SystemProxyRecoveryStatus;
 use infiltrator_core::apply::{
     ApplyOutcome, ApplyParams, ApplyResult, EndpointConfigReloader, apply_active_profile_reference,
 };
+use infiltrator_core::backup_restore_port::FileBackupRestorePort;
 use infiltrator_core::dns_latency_io::HttpDnsLatencyProber;
 use infiltrator_core::dns_leak_io::HttpDnsLeakEchoProbe;
 use infiltrator_core::snapshot_io::FileSnapshotStore;
@@ -94,6 +99,7 @@ pub(crate) struct MihomoRuntimeAssemblyInputs {
 
 pub(crate) struct MihomoRuntime {
     profiles: ProfileApplication,
+    controller_endpoint: ControllerEndpointApplication,
     configuration: ConfigurationApplication,
     snapshots: SnapshotApplication,
     scripts: ScriptApplication,
@@ -135,6 +141,10 @@ pub(crate) struct MihomoRuntime {
     /// egress as seen by a STUN server, never a browser WebRTC result.
     stun_probe: StunProbeApplication,
     palette_preference: PalettePreferenceApplication,
+    backup_restore: BackupRestoreApplication,
+    /// One IP quality owner shared by the command handler and the surface
+    /// reader.
+    ip_quality: IpQualityApplication,
 }
 
 struct PreparedMihomoRuntime {
@@ -298,6 +308,14 @@ impl MihomoRuntime {
             script_exports,
             palette_preference,
         } = prepared;
+        let backup_restore = BackupRestoreApplication::new(Arc::new(FileBackupRestorePort::new(
+            cm.shared_engine_profile_store(),
+            settings_store().await?,
+            home_dir()?.join("mixin.yaml"),
+        )));
+        let ip_quality = ip_quality_application();
+        let controller_endpoint =
+            ControllerEndpointApplication::new(endpoints.clone()).with_writer(endpoints.clone());
         let application = Arc::new(
             core_application(CoreApplicationInputs {
                 service: &service_manager,
@@ -310,6 +328,7 @@ impl MihomoRuntime {
                 secret: endpoint_secret.clone(),
                 engines: SurfaceEngines {
                     profiles: profiles.clone(),
+                    controller_endpoint: controller_endpoint.clone(),
                     configuration: configuration.clone(),
                     snapshots: snapshots.clone(),
                     scripts: scripts.clone(),
@@ -323,6 +342,8 @@ impl MihomoRuntime {
                     dns_leak: dns_leak.clone(),
                     stun_probe: stun_probe.clone(),
                     palette_preference: palette_preference.clone(),
+                    backup_restore: backup_restore.clone(),
+                    ip_quality: ip_quality.clone(),
                 },
                 speedtest: speedtest.clone(),
                 profile_store: cm.shared_engine_profile_store(),
@@ -366,6 +387,7 @@ impl MihomoRuntime {
 
         Ok(Self {
             profiles,
+            controller_endpoint,
             configuration,
             snapshots,
             scripts,
@@ -396,6 +418,8 @@ impl MihomoRuntime {
             stun_probe,
             network_roaming_port,
             palette_preference,
+            backup_restore,
+            ip_quality,
         })
     }
 
@@ -459,6 +483,7 @@ impl MihomoRuntime {
     fn surface_engines(&self) -> SurfaceEngines {
         SurfaceEngines {
             profiles: self.profiles.clone(),
+            controller_endpoint: self.controller_endpoint.clone(),
             configuration: self.configuration.clone(),
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
@@ -472,6 +497,8 @@ impl MihomoRuntime {
             dns_leak: self.dns_leak.clone(),
             stun_probe: self.stun_probe.clone(),
             palette_preference: self.palette_preference.clone(),
+            backup_restore: self.backup_restore.clone(),
+            ip_quality: self.ip_quality.clone(),
         }
     }
 

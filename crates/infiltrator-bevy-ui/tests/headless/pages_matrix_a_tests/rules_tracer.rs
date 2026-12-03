@@ -155,13 +155,13 @@ fn test_rules_tracer_override_submits_and_consumes_shared_result() {
 
     // The demo fixture matched rule #42 (0-based index 41) with target PROXY,
     // so the shared `can_reverse_apply` fact mounts the chooser.
-    let mut rules: Vec<RuleEntry> = (0..42)
-        .map(|index| RuleEntry {
+    let mut rules: Vec<RuleDefinition> = (0..42)
+        .map(|index| RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,rule{index}.com,PROXY"),
             enabled: true,
         })
         .collect();
-    rules[41] = RuleEntry {
+    rules[41] = RuleDefinition {
         rule: "DOMAIN-SUFFIX,github.com,PROXY".to_owned(),
         enabled: true,
     };

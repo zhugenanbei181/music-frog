@@ -6,7 +6,7 @@
 
 use super::modals::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::style_ghost;
 use crate::view::components::{BadgeKind, badge};
 use crate::view::scrollbar::auto_hide_scrollable;

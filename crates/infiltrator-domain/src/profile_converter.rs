@@ -1,17 +1,18 @@
-//! High-fidelity profile converter and aggregator for Mihomo / Clash.Meta.
+//! High-fidelity profile converter for Mihomo / Clash.Meta plus the structured
+//! inputs consumed by the aggregation domain.
 //!
 //! Provides bidirectional lossless translation between Clash YAML,
 //! Shadowrocket/V2Ray/QuantumultX URI formats, raw JSON, and Base64 subscriptions.
 
 use crate::error::DomainError;
 use crate::filter::{ContentDedupStrategy, DeduplicationStrategy, NodeSortOrder};
-use crate::profile_aggregator::ProfileAggregator;
 use crate::proxy_nodes::model::PortHopping;
+use crate::proxy_nodes::model::ProxyNode;
 use base64::engine::general_purpose::{STANDARD_NO_PAD, URL_SAFE, URL_SAFE_NO_PAD};
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use infiltrator_contract::aggregator::{AggregationCustomGroup, AggregationRenameRule};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 #[path = "profile_converter/uri_export.rs"]
 pub(crate) mod uri_export;
@@ -486,69 +487,58 @@ impl ProfileConverter {
 
     pub fn detect_and_convert(input: &str) -> Result<String, DomainError> {
         let trimmed = input.trim();
-        if trimmed.starts_with("proxies:")
-            || (trimmed.contains("proxies:") && trimmed.contains("port:"))
-        {
+        let Some(format) = detect_subscription_format(trimmed) else {
+            return Err(DomainError::invalid(
+                "Unrecognized subscription or node format",
+            ));
+        };
+        if format == ProfileFormat::ClashYaml {
             return Ok(trimmed.to_string());
         }
-        if (trimmed.starts_with('{') || trimmed.starts_with('['))
-            && let Ok(nodes) = Self::parse_nodes(trimmed, ProfileFormat::RawJson)
-        {
-            return Self::export_nodes(&nodes, ProfileFormat::ClashYaml);
-        }
-        if trimmed.starts_with("ss://")
-            || trimmed.starts_with("vmess://")
-            || trimmed.starts_with("trojan://")
-            || trimmed.starts_with("vless://")
-            || trimmed.starts_with("hysteria2://")
-            || trimmed.starts_with("hy2://")
-            || trimmed.starts_with("tuic://")
-            || trimmed.starts_with("wireguard://")
-            || trimmed.starts_with("wg://")
-            || trimmed.starts_with("awg://")
-            || trimmed.starts_with("amnezia-wg://")
-            || trimmed.starts_with("anytls://")
-            || trimmed.starts_with("ssh://")
-        {
-            let nodes = Self::parse_nodes(trimmed, ProfileFormat::ShadowrocketUriList)?;
-            return Self::export_nodes(&nodes, ProfileFormat::ClashYaml);
-        }
-        if let Ok(nodes) = Self::parse_nodes(trimmed, ProfileFormat::Base64Subscription) {
-            return Self::export_nodes(&nodes, ProfileFormat::ClashYaml);
-        }
-        Err(DomainError::invalid(
-            "Unrecognized subscription or node format",
-        ))
+        let nodes = Self::parse_nodes(trimmed, format)?;
+        Self::export_nodes(&nodes, ProfileFormat::ClashYaml)
     }
 
-    pub fn aggregate_profiles(profile_yamls: &[&str]) -> Result<String, DomainError> {
-        let mut all_nodes = Vec::new();
-        let mut seen_names = HashSet::new();
-
-        for yaml in profile_yamls {
-            if let Ok(nodes) = Self::parse_nodes(yaml, ProfileFormat::ClashYaml) {
-                for mut node in nodes {
-                    if seen_names.contains(&node.name) {
-                        let mut idx = 2;
-                        let original = node.name.clone();
-                        while seen_names.contains(&format!("{original} ({idx})")) {
-                            idx += 1;
-                        }
-                        node.name = format!("{original} ({idx})");
-                    }
-                    seen_names.insert(node.name.clone());
-                    all_nodes.push(node);
-                }
-            }
-        }
-
-        if all_nodes.is_empty() {
+    /// Detect a subscription document and decode it directly into typed nodes.
+    ///
+    /// Aggregation uses this structured seam instead of converting through an
+    /// intermediate Clash YAML string; the format detector remains shared with
+    /// the existing format-conversion entry point.
+    pub fn parse_subscription_nodes(input: &str) -> Result<Vec<ProxyNodeItem>, DomainError> {
+        let trimmed = input.trim();
+        let Some(format) = detect_subscription_format(trimmed) else {
             return Err(DomainError::invalid(
-                "No valid proxy nodes found across profiles to aggregate",
+                "Unrecognized subscription or node format",
             ));
-        }
+        };
+        Self::parse_nodes(trimmed, format)
+    }
 
-        Self::export_nodes(&all_nodes, ProfileFormat::ClashYaml)
+    /// Decode the rich protocol model from already-structured flat nodes.
+    ///
+    /// The aggregation precheck needs the protocol-specific validators without
+    /// round-tripping through a document string. `None`-equivalent failures are
+    /// handled by the caller as "rich validation unavailable"; the flat
+    /// precheck still applies.
+    pub(crate) fn decode_rich_nodes(
+        nodes: &[ProxyNodeItem],
+    ) -> Result<Vec<ProxyNode>, DomainError> {
+        nodes
+            .iter()
+            .enumerate()
+            .map(|(index, node)| {
+                let value = serde_yaml_ng::to_value(node).map_err(|error| {
+                    DomainError::invalid(format!(
+                        "failed to encode proxies[{index}] for rich validation: {error}"
+                    ))
+                })?;
+                serde_yaml_ng::from_value(value).map_err(|error| {
+                    DomainError::invalid(format!(
+                        "failed to decode proxies[{index}] for rich validation: {error}"
+                    ))
+                })
+            })
+            .collect()
     }
 
     pub fn convert(
@@ -559,6 +549,37 @@ impl ProfileConverter {
         let nodes = Self::parse_nodes(input, from_fmt)?;
         Self::export_nodes(&nodes, to_fmt)
     }
+}
+
+fn detect_subscription_format(input: &str) -> Option<ProfileFormat> {
+    if input.starts_with("proxies:") || (input.contains("proxies:") && input.contains("port:")) {
+        return Some(ProfileFormat::ClashYaml);
+    }
+    if (input.starts_with('{') || input.starts_with('['))
+        && ProfileConverter::parse_nodes(input, ProfileFormat::RawJson).is_ok()
+    {
+        return Some(ProfileFormat::RawJson);
+    }
+    if input.starts_with("ss://")
+        || input.starts_with("vmess://")
+        || input.starts_with("trojan://")
+        || input.starts_with("vless://")
+        || input.starts_with("hysteria2://")
+        || input.starts_with("hy2://")
+        || input.starts_with("tuic://")
+        || input.starts_with("wireguard://")
+        || input.starts_with("wg://")
+        || input.starts_with("awg://")
+        || input.starts_with("amnezia-wg://")
+        || input.starts_with("anytls://")
+        || input.starts_with("ssh://")
+    {
+        return Some(ProfileFormat::ShadowrocketUriList);
+    }
+    if ProfileConverter::parse_nodes(input, ProfileFormat::Base64Subscription).is_ok() {
+        return Some(ProfileFormat::Base64Subscription);
+    }
+    None
 }
 
 pub(crate) fn decode_base64_flexible(input: &str) -> Result<String, DomainError> {
@@ -603,7 +624,7 @@ impl SourceSubscription {
     }
 }
 
-/// Aggregation tuning options for [`MultiSubscriptionAggregator`].
+/// Aggregation tuning options for [`crate::profile_aggregator::ProfileAggregator`].
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct AggregationOptions {
     pub content_dedup: ContentDedupStrategy,
@@ -618,16 +639,4 @@ pub struct AggregationOptions {
     pub custom_groups: Vec<AggregationCustomGroup>,
     /// DUAL-08-09: drop nodes failing the required-field precheck.
     pub availability_precheck: bool,
-}
-
-/// Multi-subscription aggregator that merges, deduplicates, cleans, and structures nodes from multiple subscriptions.
-pub struct MultiSubscriptionAggregator;
-
-impl MultiSubscriptionAggregator {
-    pub fn aggregate(
-        sources: &[SourceSubscription],
-        options: &AggregationOptions,
-    ) -> Result<String, DomainError> {
-        Ok(ProfileAggregator::plan(sources, options)?.yaml)
-    }
 }

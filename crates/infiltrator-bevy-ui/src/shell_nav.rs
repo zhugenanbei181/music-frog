@@ -23,7 +23,11 @@
 
 use crate::a11y::{nav_semantic_node, semantic_node};
 use crate::app::shell_focus::ShellFocusable;
-use crate::app::{NavSpacer, RailNavTooltip, SidebarExpandedOnly, SidebarNavItem};
+use crate::app::{
+    NavSpacer, RailNavTooltip, SidebarExpandedOnly, SidebarExpansionToggle,
+    SidebarExpansionToggleCollapsedGlyph, SidebarExpansionToggleExpandedGlyph, SidebarNavItem,
+    SidebarNavStack,
+};
 use crate::route::Route;
 use bevy::color::Alpha;
 use bevy::ecs::component::Component;
@@ -36,8 +40,9 @@ use bevy::ui::prelude::{
     Node, Overflow, PositionType, UiRect, Val, percent, px,
 };
 use bevy::ui_widgets::{Button, ScrollArea};
+use infiltrator_bevy_widgets::button::{ButtonVariant, ButtonVariantStyle, ControlVisual};
 use infiltrator_bevy_widgets::feathers_theme::Token;
-use infiltrator_bevy_widgets::icon::{icon_scene_val, plate_for_canonical_name};
+use infiltrator_bevy_widgets::icon::{IconId, icon_scene_val, plate_for_canonical_name};
 use infiltrator_bevy_widgets::localization::{LocalizedLabel, LocalizedText};
 use infiltrator_bevy_widgets::motion::Spring;
 use infiltrator_bevy_widgets::nav::{NavActive, NavItem, NavLabel, NavRowKind, nav_row_visual};
@@ -59,12 +64,11 @@ use infiltrator_contract::surface::SurfaceKind;
 /// rail's morphology system sets the row's padding and the tests assert the
 /// row's geometry, so neither restates it.
 ///
-/// The reference's row geometry, measured and adjudicated once for the
-/// desktop rail (`docs/reference/FLCLASH_DESKTOP_REFERENCE.md` §2): the same
-/// 44 the Slint surface publishes as `rail-row-height`. Seven rows at 44 plus
-/// their 4 gaps still clear the 480-pixel compact viewport, which is what the
-/// old 32 was justified by — that justification was counting the fifteen
-/// `Route::ALL` rows this column no longer mounts.
+/// The reference's row geometry (`docs/reference/FLCLASH_DESKTOP_REFERENCE.md`
+/// §2), shared with the Slint surface. The capability owner can hide rows on a
+/// short rail; `presentation::navigation_density` grows the row and glyph
+/// together only for that reduced stack, so this reference value remains the
+/// default for the labelled sidebar and the full eight-row rail.
 pub const NAV_ROW_HEIGHT_PX: f32 = 44.0;
 
 /// The destination row's icon edge in baseline pixels: the reference's
@@ -86,6 +90,11 @@ pub const NAV_TRAILING_PADDING_PX: f32 = space::S4;
 /// The gap between destination rows: the reference's `_itemGap = 4`.
 pub const NAV_ROW_GAP_PX: f32 = space::S4;
 
+/// The rail column's vertical inset, the same 18px Slint publishes as
+/// `rail-vertical-inset`. The first and last destination rows start this far
+/// inside the column; the shell's title-bar strip is separate.
+pub const NAV_COLUMN_VERTICAL_INSET_PX: f32 = 18.0;
+
 /// The selected row's indicator bar: the reference's `_indicatorWidth = 3`
 /// and `nav-indicator-height: 16`.
 pub const NAV_INDICATOR_WIDTH_PX: f32 = 3.0;
@@ -100,11 +109,8 @@ const HOVER_SPRING_STIFFNESS: f32 = 260.0;
 /// The hover fill's spring damping.
 const HOVER_SPRING_DAMPING: f32 = 20.0;
 
-/// The scroll feather's strip height in baseline pixels.
-const NAV_FEATHER_STRIP_PX: f32 = 4.0;
-
-/// The scroll feather's strip count.
-const NAV_FEATHER_STRIPS: usize = 4;
+/// The air below the toggle before the first destination row.
+pub const SIDEBAR_TOGGLE_GAP_PX: f32 = space::S4;
 
 /// The hover fill drawn under a route row.
 ///
@@ -210,6 +216,7 @@ pub fn sidebar_nav_item_scene(
             Node {
                 width: percent(100),
                 min_height: rem(NAV_ROW_HEIGHT_PX),
+                flex_shrink: 0.0,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::FlexStart,
                 border_radius: BorderRadius::all(rem(palette.control_radius_px)),
@@ -334,9 +341,9 @@ fn nav_hover_fill_scene(palette: &UiPalette) -> impl Scene + use<> {
 /// The navigation column: one uninterrupted row per mounted destination.
 ///
 /// The column is the shell's scroll area: when the rows do not fit the
-/// viewport they stay reachable instead of being cut off, and the feather at
-/// its foot says so — the last row dissolves into the rail rather than being
-/// sliced by the edge.
+/// viewport they stay reachable instead of being cut off. The collapse/expand
+/// affordance is the column's first child, never a footer: a footer band sits
+/// below the measured stack and is judged as chrome.
 ///
 /// Whether a group boundary is painted as a heading is the contract's
 /// separator policy, read here and never restated as a local boolean: the
@@ -367,9 +374,17 @@ pub fn nav_column_scene(palette: &UiPalette) -> Box<dyn Scene> {
                 flex_shrink: 1.0,
                 flex_direction: FlexDirection::Column,
                 position_type: PositionType::Relative,
+                padding: UiRect::new(
+                    px(0.0),
+                    px(0.0),
+                    rem(NAV_COLUMN_VERTICAL_INSET_PX),
+                    rem(NAV_COLUMN_VERTICAL_INSET_PX),
+                ),
             }
             nav_node
             Children [
+                @{ sidebar_toggle_scene(palette) }
+                --
                 Node {
                     width: percent(100),
                     min_height: px(0.0),
@@ -380,11 +395,63 @@ pub fn nav_column_scene(palette: &UiPalette) -> Box<dyn Scene> {
                     overflow: Overflow::scroll_y(),
                 }
                 ScrollArea
+                SidebarNavStack
                 Children [
                     { rows }
                 ]
+            ]
+    })
+}
+
+/// The collapse/expand affordance above the destinations.
+///
+/// It mounts in every form because the tree is not rebuilt on a preference
+/// change; the sync system shows it only where the contract's variant offers
+/// it. Both chevrons are mounted so changing the preference can restamp the
+/// direction without remounting the column.
+fn sidebar_toggle_scene(palette: &UiPalette) -> Box<dyn Scene> {
+    Box::new(bsn! {
+            Node {
+                width: percent(100),
+                min_height: rem(NAV_ROW_HEIGHT_PX),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::FlexStart,
+                padding: UiRect::new(
+                    rem(NAV_CONTENT_LEADING_PX),
+                    rem(NAV_TRAILING_PADDING_PX),
+                    px(0.0),
+                    px(0.0),
+                ),
+                border_radius: BorderRadius::all(rem(palette.control_radius_px)),
+            }
+            Button
+            ControlVisual(false)
+            ButtonVariantStyle(ButtonVariant::Ghost)
+            ShellFocusable
+            SidebarExpansionToggle
+            LocalizedLabel::plain("nav_sidebar_toggle_collapse")
+            Children [
+                Node {
+                    width: rem(NAV_ROW_ICON_PX),
+                    height: rem(NAV_ROW_ICON_PX),
+                    flex_shrink: 0.0,
+                }
+                SidebarExpansionToggleExpandedGlyph
+                Children [
+                    @{ icon_scene_val(IconId::ChevronLeft, rem(NAV_ROW_ICON_PX), palette.ink_dim) }
+                ]
                 --
-                @{ nav_scroll_feather_scene(palette) }
+                Node {
+                    width: rem(NAV_ROW_ICON_PX),
+                    height: rem(NAV_ROW_ICON_PX),
+                    flex_shrink: 0.0,
+                    display: Display::None,
+                }
+                SidebarExpansionToggleCollapsedGlyph
+                Children [
+                    @{ icon_scene_val(IconId::ChevronRight, rem(NAV_ROW_ICON_PX), palette.ink_dim) }
+                ]
             ]
     })
 }
@@ -410,41 +477,6 @@ pub(crate) fn route_for_destination(target: NavigationTarget) -> Route {
     }
 }
 
-/// The scroll-edge feather: the route list dissolves into the rail instead of
-/// being cut by the edge.
-///
-/// The feather never blocks the pointer, so the wheel keeps scrolling the
-/// rows underneath it.
-fn nav_scroll_feather_scene(palette: &UiPalette) -> impl Scene + use<> {
-    let strips: Vec<Box<dyn Scene>> = (0..NAV_FEATHER_STRIPS)
-        .map(|index| {
-            let alpha = (index + 1) as f32 / NAV_FEATHER_STRIPS as f32;
-            Box::new(bsn! {
-                    Node {
-                        width: percent(100),
-                        height: rem(NAV_FEATHER_STRIP_PX),
-                    }
-                    BackgroundColor({ palette.sidebar.with_alpha(alpha) })
-            }) as Box<dyn Scene>
-        })
-        .collect();
-    bsn! {
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(0.0),
-                right: px(0.0),
-                bottom: px(0.0),
-                height: rem(NAV_FEATHER_STRIP_PX * NAV_FEATHER_STRIPS as f32),
-                flex_direction: FlexDirection::Column,
-                justify_content: JustifyContent::FlexEnd,
-                overflow: Overflow::clip(),
-            }
-            picking::HOVER_PASSTHROUGH
-            Children [
-                { strips }
-            ]
-    }
-}
 /// The separator policy this column reads from the contract.
 ///
 /// `Standard` is the desktop default form and `Wide` shares its answer: the

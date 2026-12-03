@@ -307,37 +307,6 @@ fn test_parse_ssh() {
 }
 
 #[test]
-fn test_aggregate_profiles() {
-    let p1 = r#"
-proxies:
-  - name: "node-hk"
-    type: hysteria2
-    server: 1.1.1.1
-    port: 8443
-    password: pass
-"#;
-    let p2 = r#"
-proxies:
-  - name: "node-hk"
-    type: tuic
-    server: 2.2.2.2
-    port: 8443
-    uuid: test-uuid
-"#;
-
-    let merged = ProfileConverter::aggregate_profiles(&[p1, p2]).unwrap();
-    assert!(merged.contains("node-hk"));
-    assert!(merged.contains("node-hk (2)"));
-
-    let parsed = ProfileConverter::parse_nodes(&merged, ProfileFormat::ClashYaml).unwrap();
-    assert_eq!(parsed.len(), 2);
-    assert_eq!(parsed[0].name, "node-hk");
-    assert_eq!(parsed[0].node_type, "hysteria2");
-    assert_eq!(parsed[1].name, "node-hk (2)");
-    assert_eq!(parsed[1].node_type, "tuic");
-}
-
-#[test]
 fn test_detect_and_convert() {
     // 1. Raw JSON to Clash YAML
     let json_input = r#"[
@@ -368,6 +337,28 @@ fn test_detect_and_convert() {
     let yaml_out3 = ProfileConverter::detect_and_convert(&b64_input).unwrap();
     assert!(yaml_out3.contains("Trojan-Sub"));
     assert!(yaml_out3.contains("trojan"));
+}
+
+#[test]
+fn test_parse_subscription_nodes_returns_structured_nodes_without_yaml_roundtrip() {
+    let json_input = r#"[
+        {
+            "name": "json-node",
+            "type": "ss",
+            "server": "1.2.3.4",
+            "port": 8388,
+            "cipher": "aes-256-gcm",
+            "password": "pass"
+        }
+    ]"#;
+    let nodes = ProfileConverter::parse_subscription_nodes(json_input).unwrap();
+    assert_eq!(nodes.len(), 1);
+    assert_eq!(nodes[0].name, "json-node");
+    assert_eq!(nodes[0].node_type, "ss");
+
+    let uri_input = "hysteria2://secret@hy2.com:8443#Hy2-Test";
+    let nodes = ProfileConverter::parse_subscription_nodes(uri_input).unwrap();
+    assert_eq!(nodes[0].name, "Hy2-Test");
 }
 
 #[test]
@@ -417,66 +408,6 @@ proxies:
     let exported = ProfileConverter::export_nodes(&nodes, ProfileFormat::ClashYaml).unwrap();
     assert!(exported.contains("custom-future-meta-flag: true"));
     assert!(exported.contains("custom-numeric-parameter: 42"));
-}
-
-#[test]
-fn test_multi_subscription_aggregator_with_proxy_groups() {
-    let sub1 = SourceSubscription::with_prefix(
-        "Airport-A",
-        r#"
-proxies:
-  - name: "🇭🇰 香港 01"
-    type: ss
-    server: 1.1.1.1
-    port: 443
-    password: pass
-  - name: "🇯🇵 Tokyo 01"
-    type: ss
-    server: 2.2.2.2
-    port: 443
-    password: pass
-"#,
-        "AirportA",
-    );
-
-    let sub2 = SourceSubscription::with_prefix(
-        "Airport-B",
-        r#"
-proxies:
-  - name: "🇭🇰 香港 01"
-    type: ss
-    server: 1.1.1.1
-    port: 443
-    password: pass
-  - name: "🇺🇸 US West"
-    type: trojan
-    server: 3.3.3.3
-    port: 443
-    password: pass
-"#,
-        "AirportB",
-    );
-
-    let opts = AggregationOptions {
-        content_dedup: ContentDedupStrategy::KeepFirst,
-        normalize_country_code: true,
-        remove_emojis: true,
-        sort_by: NodeSortOrder::CountryCode,
-        generate_proxy_groups: true,
-        ..Default::default()
-    };
-
-    let result = MultiSubscriptionAggregator::aggregate(&[sub1, sub2], &opts).unwrap();
-    assert!(result.contains("proxies:"));
-    assert!(result.contains("proxy-groups:"));
-    assert!(result.contains("🚀 节点选择"));
-    assert!(result.contains("♻️ 自动选择"));
-    assert!(result.contains("香港自动测速"));
-    assert!(result.contains("日本自动测速"));
-    assert!(result.contains("美国自动测速"));
-    assert!(result.contains("[AirportA]"));
-    // Sub2's duplicate 1.1.1.1 should have been deduplicated by content fingerprint
-    assert!(!result.contains("[HK] [AirportB] 香港 01"));
 }
 
 #[test]

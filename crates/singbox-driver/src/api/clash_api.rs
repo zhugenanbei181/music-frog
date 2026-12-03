@@ -49,10 +49,8 @@ impl SingBoxClashApiClient {
         &self.base_url
     }
 
-    pub(crate) async fn get_json<T: DeserializeOwned>(
-        &self,
-        segments: &[&str],
-    ) -> Result<T, PortError> {
+    /// Reads one controller route and decodes its JSON body.
+    pub async fn get_json<T: DeserializeOwned>(&self, segments: &[&str]) -> Result<T, PortError> {
         let response = self
             .send(SingBoxClashMethod::Get, segments, None, API_TIMEOUT)
             .await?;
@@ -66,13 +64,49 @@ impl SingBoxClashApiClient {
         segments: &[&str],
         body: serde_json::Value,
     ) -> Result<(), PortError> {
+        let status = self.put_json_status(segments, body).await?;
+        require_status(
+            &SingBoxClashResponse {
+                status,
+                body: Vec::new(),
+            },
+            204,
+            "PUT",
+        )
+    }
+
+    pub(crate) async fn put_json_status(
+        &self,
+        segments: &[&str],
+        body: serde_json::Value,
+    ) -> Result<u16, PortError> {
         let body = serde_json::to_vec(&body).map_err(|_| {
             PortError::Failed("sing-box request JSON could not be encoded".to_owned())
         })?;
         let response = self
             .send(SingBoxClashMethod::Put, segments, Some(body), API_TIMEOUT)
             .await?;
-        require_status(&response, 204, "PUT")
+        Ok(response.status)
+    }
+
+    /// Deletes one controller route and requires the engine's `204` answer.
+    pub async fn delete(&self, segments: &[&str]) -> Result<(), PortError> {
+        let status = self.delete_status(segments).await?;
+        require_status(
+            &SingBoxClashResponse {
+                status,
+                body: Vec::new(),
+            },
+            204,
+            "DELETE",
+        )
+    }
+
+    pub(crate) async fn delete_status(&self, segments: &[&str]) -> Result<u16, PortError> {
+        let response = self
+            .send(SingBoxClashMethod::Delete, segments, None, API_TIMEOUT)
+            .await?;
+        Ok(response.status)
     }
 
     /// Asks the engine for the delay of one outbound.

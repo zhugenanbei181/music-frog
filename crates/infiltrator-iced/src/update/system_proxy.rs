@@ -3,7 +3,7 @@
 use crate::state::AppState;
 use crate::state::runtime::SystemProxyRefusal;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::system_proxy::{
     SystemProxyOwnership, SystemProxyRecoverySnapshot, SystemProxyRecoveryStatus,

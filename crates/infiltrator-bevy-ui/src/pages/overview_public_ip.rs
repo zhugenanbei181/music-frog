@@ -4,18 +4,22 @@
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::pages::overview::{AccentContainerFill, SurfaceElevatedFill};
 use bevy::a11y::AccessibilityNode;
+use bevy::color::Color;
 use bevy::ecs::component::Component;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::observer::On;
+use bevy::ecs::query::Has;
 use bevy::ecs::system::{Query, Res};
 use bevy::feathers::theme::ThemeBackgroundColor;
 use bevy::feathers::theme::ThemeTextColor;
 use bevy::scene::{Scene, bsn};
+use bevy::ui::InteractionDisabled;
 use bevy::ui::prelude::{
     AlignItems, BorderRadius, FlexDirection, JustifyContent, Node, UiRect, percent,
 };
 use bevy::ui::widget::Text;
 use bevy::ui_widgets::{Activate, Button};
+use infiltrator_bevy_widgets::button::ButtonDisabled;
 use infiltrator_bevy_widgets::feathers_theme::Token;
 use infiltrator_bevy_widgets::icon::{IconId, icon_scene};
 use infiltrator_bevy_widgets::localization::{LocalizedLabel, LocalizedText, UiLocale};
@@ -25,17 +29,33 @@ use infiltrator_bevy_widgets::surface::surface_scene;
 use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::design_resources;
+use infiltrator_contract::ip_quality::{IpQualitySnapshot, IpQualityStatus};
 use infiltrator_contract::public_ip::{PublicIpProbeSnapshot, PublicIpProbeStatus};
 
 /// Public IP probe card (BEVY-GAP-023 / DUAL-03-11).
 #[cfg(any(feature = "capture-tools", test))]
 pub fn public_ip_probe_card_scene(palette: &UiPalette) -> impl Scene + use<> {
-    public_ip_probe_card_scene_with_snapshot(&PublicIpProbeSnapshot::demo_fixture(), palette)
+    public_ip_probe_card_scene_with_snapshots(
+        &PublicIpProbeSnapshot::demo_fixture(),
+        &IpQualitySnapshot::demo_fixture(),
+        palette,
+    )
 }
 
 /// Public IP probe card with real IP, location, ISP and refresh affordance.
 pub fn public_ip_probe_card_scene_with_snapshot(
     snapshot: &PublicIpProbeSnapshot,
+    palette: &UiPalette,
+) -> impl Scene + use<> {
+    public_ip_probe_card_scene_with_snapshots(snapshot, &IpQualitySnapshot::default(), palette)
+}
+
+/// Public IP probe card driven solely by the owner's public-IP and IP-quality
+/// readbacks. The quality status decides the refresh affordance; the card
+/// never keeps a quality cache or probes the network itself.
+pub fn public_ip_probe_card_scene_with_snapshots(
+    snapshot: &PublicIpProbeSnapshot,
+    quality: &IpQualitySnapshot,
     palette: &UiPalette,
 ) -> impl Scene + use<> {
     let mut a11y = accesskit::Node::new(accesskit::Role::Region);
@@ -45,6 +65,10 @@ pub fn public_ip_probe_card_scene_with_snapshot(
     let isp = public_ip_text_value(snapshot, PublicIpTextKind::Isp);
     let provider = public_ip_text_value(snapshot, PublicIpTextKind::Provider);
     let status = public_ip_text_value(snapshot, PublicIpTextKind::Status);
+    let quality_status = ip_quality_text_value(quality);
+    let quality_refresh = ip_quality_refresh_label(quality);
+    let quality_reason = ip_quality_reason_label(quality);
+    let quality_button_disabled = ip_quality_refresh_disabled(quality);
 
     surface_scene(
         vec![Box::new(bsn! {
@@ -87,20 +111,42 @@ pub fn public_ip_probe_card_scene_with_snapshot(
                                     Text({ provider }) PublicIpText(PublicIpTextKind::Provider) TextRole(design_resources::TextRole::Caption) ThemeTextColor({ Token::InkDim })
                                 ]
                                 --
-                                Button
-                                PublicIpRefreshButton
                                 Node {
-                                    padding: UiRect::axes(rem(space::S8), rem(space::S4)),
-                                    border_radius: BorderRadius::all(rem(palette.control_radius_px)),
+                                    flex_direction: FlexDirection::Row,
                                     align_items: AlignItems::Center,
                                     column_gap: rem(space::S4),
                                 }
-                                ThemeBackgroundColor({ Token::SurfaceElevated })
-                                SurfaceElevatedFill
                                 Children [
-                                    @{ icon_scene(IconId::Activity, 12.0, palette.ink) }
+                                    Button
+                                    PublicIpRefreshButton
+                                    Node {
+                                        padding: UiRect::axes(rem(space::S8), rem(space::S4)),
+                                        border_radius: BorderRadius::all(rem(palette.control_radius_px)),
+                                        align_items: AlignItems::Center,
+                                    }
+                                    ThemeBackgroundColor({ Token::SurfaceElevated })
+                                    SurfaceElevatedFill
+                                    Children [
+                                        @{ icon_scene(IconId::Globe, 12.0, palette.ink) }
+                                    ]
                                     --
-                                    LocalizedText::plain("refresh") TextRole(design_resources::TextRole::Caption) ThemeTextColor({ Token::Ink })
+                                    Button
+                                    ButtonDisabled({ quality_button_disabled })
+                                    PublicIpQualityRefresh
+                                    PublicIpQualityRefreshButton
+                                    Node {
+                                        padding: UiRect::axes(rem(space::S8), rem(space::S4)),
+                                        border_radius: BorderRadius::all(rem(palette.control_radius_px)),
+                                        align_items: AlignItems::Center,
+                                        column_gap: rem(space::S4),
+                                    }
+                                    ThemeBackgroundColor({ Token::SurfaceElevated })
+                                    SurfaceElevatedFill
+                                    Children [
+                                        @{ icon_scene(IconId::Activity, 12.0, palette.ink) }
+                                        --
+                                        Text({ quality_refresh }) PublicIpQualityRefreshText(IpQualityRefreshTextKind::Action) TextRole(design_resources::TextRole::Caption) ThemeTextColor({ Token::Ink })
+                                    ]
                                 ]
                             ]
                         ]
@@ -121,6 +167,10 @@ pub fn public_ip_probe_card_scene_with_snapshot(
                             }
                             Children [
                                 Text({ ip }) PublicIpText(PublicIpTextKind::Ip) TextRole(design_resources::TextRole::BodyStrong) ThemeTextColor({ Token::Ink })
+                                --
+                                Text({ quality_status }) PublicIpQualityText(IpQualityTextKind::Status) TextRole(design_resources::TextRole::Caption) ThemeTextColor({ Token::InkDim })
+                                --
+                                Text({ quality_reason }) PublicIpQualityText(IpQualityTextKind::Reason) TextRole(design_resources::TextRole::Caption) ThemeTextColor({ Token::InkDim })
                                 --
                                 Node {
                                     align_items: AlignItems::Center,
@@ -159,9 +209,39 @@ pub struct PublicIpProbeCard;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PublicIpRefreshButton;
 
+/// Marker on the quality refresh action carried by the public IP card.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PublicIpQualityRefresh;
+
+/// Marker on the card's native quality refresh button.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[require(Button, ButtonDisabled)]
+pub struct PublicIpQualityRefreshButton;
+
 /// Marker on the public IP card's mutable facts.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PublicIpText(pub PublicIpTextKind);
+
+/// Marker on the card's mutable owner-authored quality facts.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PublicIpQualityText(pub IpQualityTextKind);
+
+/// Marker on the card's mutable quality refresh copy.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct PublicIpQualityRefreshText(pub IpQualityRefreshTextKind);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IpQualityTextKind {
+    #[default]
+    Status,
+    Reason,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum IpQualityRefreshTextKind {
+    #[default]
+    Action,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PublicIpTextKind {
@@ -222,4 +302,98 @@ pub(crate) fn on_overview_public_ip_refresh_activated(
         return;
     }
     handle.submit(UiCommand::RefreshPublicIpProbe);
+}
+
+pub(crate) fn on_ip_quality_refresh_activated(
+    activate: On<Activate>,
+    buttons: Query<(&PublicIpQualityRefreshButton, Has<InteractionDisabled>)>,
+    latest: Res<crate::surface::LatestSurfaceSnapshot>,
+    handle: Option<Res<CommandSinkHandle>>,
+) {
+    let Some(handle) = handle else {
+        return;
+    };
+    let Ok((_, disabled)) = buttons.get(activate.entity) else {
+        return;
+    };
+    if disabled {
+        return;
+    }
+    let ip = if latest.0.public_ip.is_drawable() {
+        latest.0.public_ip.ip.clone()
+    } else {
+        latest
+            .0
+            .ip_quality
+            .record
+            .as_ref()
+            .filter(|record| !record.ip.trim().is_empty())
+            .map(|record| record.ip.clone())
+    };
+    handle.submit(UiCommand::RefreshIpQuality { ip });
+}
+
+pub(crate) fn ip_quality_text_value(snapshot: &IpQualitySnapshot) -> String {
+    let base = match &snapshot.status {
+        IpQualityStatus::Unknown => "quality · not probed".to_owned(),
+        IpQualityStatus::Probing => "quality · probing".to_owned(),
+        IpQualityStatus::Ready => match &snapshot.record {
+            Some(record) => format!(
+                "quality · {} · {}",
+                record.usage_type.label_en(),
+                record.risk_level.label_en()
+            ),
+            None => "quality · ready".to_owned(),
+        },
+        IpQualityStatus::Cooldown => "quality · cooldown".to_owned(),
+        IpQualityStatus::RateLimited => "quality · rate limited".to_owned(),
+        IpQualityStatus::Failed(reason) => format!("quality · failed: {reason}"),
+        IpQualityStatus::Unsupported => "quality · unsupported".to_owned(),
+    };
+    if !snapshot.is_cached {
+        return base;
+    }
+    match snapshot.cache_age_seconds {
+        Some(age) => format!("{base} · cached {age}s"),
+        None => format!("{base} · cached"),
+    }
+}
+
+pub(crate) fn ip_quality_refresh_label(snapshot: &IpQualitySnapshot) -> String {
+    match &snapshot.status {
+        IpQualityStatus::Probing => "probing...".to_owned(),
+        IpQualityStatus::Unsupported => "unsupported".to_owned(),
+        _ => "refresh quality".to_owned(),
+    }
+}
+
+pub(crate) fn ip_quality_refresh_disabled(snapshot: &IpQualitySnapshot) -> bool {
+    match &snapshot.status {
+        IpQualityStatus::Probing | IpQualityStatus::Unsupported => true,
+        IpQualityStatus::Unknown
+        | IpQualityStatus::Ready
+        | IpQualityStatus::Cooldown
+        | IpQualityStatus::RateLimited
+        | IpQualityStatus::Failed(_) => false,
+    }
+}
+
+pub(crate) fn ip_quality_status_color(snapshot: &IpQualitySnapshot, palette: &UiPalette) -> Color {
+    match &snapshot.status {
+        IpQualityStatus::Ready => palette.success,
+        IpQualityStatus::Failed(_) | IpQualityStatus::Unsupported => palette.danger,
+        IpQualityStatus::Cooldown | IpQualityStatus::RateLimited => palette.warning,
+        IpQualityStatus::Unknown | IpQualityStatus::Probing => palette.ink_dim,
+    }
+}
+
+pub(crate) fn ip_quality_reason_label(snapshot: &IpQualitySnapshot) -> String {
+    let reason = snapshot.failure.as_deref().unwrap_or("");
+    if reason.trim().is_empty() {
+        return String::new();
+    }
+    match &snapshot.status {
+        IpQualityStatus::Unsupported => format!("unsupported: {reason}"),
+        _ => reason.to_owned(),
+    }
 }

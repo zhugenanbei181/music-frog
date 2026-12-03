@@ -2,7 +2,7 @@
 
 use crate::state::AppState;
 use crate::state::runtime::ProxyGroupOrderDialogState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -10,6 +10,9 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferenceIntent, OutboundUiPreferenceRequest, OutboundUiPreferencesSnapshot,
+};
+use lurker_core_contract::outbound::{
+    inventory::OutboundInventoryState, probe::OutboundSelectionRequest,
 };
 use lurker_core_contract::page::{PageData, PageStatus};
 use lurker_ui_presentation::proxy_group_order_editor::GroupOrderFinish;
@@ -53,6 +56,51 @@ pub struct ProxyPreferenceState {
 }
 
 impl AppState {
+    pub(crate) fn outbound_preferred_selection_message(
+        &self,
+        group: &str,
+        member: Option<&str>,
+    ) -> Option<Message> {
+        let scope = self.current_outbound_scope()?;
+        let inventory = self
+            .runtime
+            .outbound_inventory
+            .data
+            .as_ref()
+            .filter(|inventory| inventory.scope() == &scope)?;
+        let OutboundInventoryState::Ready {
+            entries,
+            collections,
+        } = inventory.inventory()
+        else {
+            return None;
+        };
+        let collection = collections
+            .iter()
+            .find(|collection| collection.id.value() == group)?;
+        let request = match member {
+            Some(member) => {
+                let outbound = entries.iter().find(|entry| entry.id.value() == member)?;
+                if !collection.member_ids.contains(&outbound.id) {
+                    return None;
+                }
+                OutboundSelectionRequest::pin_preferred(
+                    collection.id.clone(),
+                    outbound.id.clone(),
+                    inventory.revision(),
+                )
+                .ok()?
+            }
+            None => OutboundSelectionRequest::clear_preferred(
+                collection.id.clone(),
+                inventory.revision(),
+            ),
+        };
+        request
+            .is_supported_by(inventory)
+            .then_some(Message::SelectOutbound { scope, request })
+    }
+
     pub(crate) fn submit_current_outbound_ui_preference(
         &mut self,
         intent: OutboundUiPreferenceIntent,

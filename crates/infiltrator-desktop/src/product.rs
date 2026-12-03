@@ -83,6 +83,25 @@ impl Display for DesktopProductSessionActionFailure {
 impl Error for DesktopProductSessionActionFailure {}
 
 #[derive(Clone)]
+pub enum ProfileBinding {
+    Bound(ProfileApplication),
+    Unavailable(Failure),
+}
+
+impl ProfileBinding {
+    pub fn unavailable(message: impl Into<String>) -> Self {
+        Self::Unavailable(Failure::new(ErrorCode::NotReady, message, true))
+    }
+
+    pub fn into_result(self) -> Result<ProfileApplication, Failure> {
+        match self {
+            Self::Bound(application) => Ok(application),
+            Self::Unavailable(failure) => Err(failure),
+        }
+    }
+}
+
+#[derive(Clone)]
 pub struct DesktopProductSessionBinding {
     pub application: Arc<CoreApplication>,
     pub profiles: ProfileApplication,
@@ -111,6 +130,27 @@ impl DesktopProductSessionHandle {
         session
             .binding()
             .map_err(DesktopProductSessionActionFailure::SessionUnavailable)
+    }
+
+    /// The profile application owned by the same session snapshot as the
+    /// Core owner and host runtime. A session that is switching, recovering
+    /// or closed publishes a typed unavailable binding instead of rebuilding
+    /// a profile store from disk.
+    pub fn profiles(&self) -> ProfileBinding {
+        match self.binding() {
+            Ok(binding) => ProfileBinding::Bound(binding.profiles),
+            Err(DesktopProductSessionActionFailure::Core(failure))
+            | Err(DesktopProductSessionActionFailure::SessionUnavailable(failure)) => {
+                ProfileBinding::Unavailable(failure)
+            }
+            Err(DesktopProductSessionActionFailure::OwnerSwitch(failure)) => {
+                ProfileBinding::Unavailable(Failure::new(
+                    ErrorCode::NotReady,
+                    failure.to_string(),
+                    true,
+                ))
+            }
+        }
     }
 
     pub fn apply(
@@ -807,3 +847,7 @@ mod recomposition_tests {
         assert!(core_recomposition_resume(CoreLifecycle::Stopping).is_err());
     }
 }
+
+#[cfg(test)]
+#[path = "product_profile_binding_tests.rs"]
+mod profile_binding_tests;

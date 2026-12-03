@@ -4,7 +4,7 @@
 //! owner's real report and the review modal the owner's real bytes.
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::script::ScriptAction;
 use iced::Task;

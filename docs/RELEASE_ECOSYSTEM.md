@@ -6,7 +6,7 @@
 
 ## 1. SemVer 兼容守卫（PUB-006.10）
 
-已发布的中性 crate 的公开 API 是承诺：能对 `lurker-core-contract 0.68.1` 编译的消费者必须能对下一个版本继续编译。守卫用两层实现同一件事。
+已发布的中性 crate 的公开 API 是承诺：能对 `lurker-core-contract 0.68.1` 编译的消费者必须能对下一个版本继续编译。自 `1.0.0-rc.1` 起七个中性 crate 拥有**独立版本线**（不再继承产品 `[workspace.package].version`），因此产品版本（0.68.x）与中性 RC 是两个不同的事实；`semver-compat-guard` 逐 crate 读各自 `Cargo.toml` 的 `version` 判定，不再拿产品 workspace 版本比对。守卫用两层实现同一件事。
 
 | 层 | 实现 | 语义 |
 | --- | --- | --- |
@@ -93,6 +93,12 @@ RELEASE_KEYSTORE_BASE64=... RELEASE_KEYSTORE_PASSWORD=... RELEASE_KEY_ALIAS=... 
 ## 发布流程与链条契约
 
 中性 crate 发布到 crates.io 的拓扑顺序、dry-run 演练与本地脚本调用契约见 [中性 crate 发布说明](../scripts/neutral-crate-release.md)。
+
+## 候选发布物料
+
+`1.0.0-rc.1` 候选的校验和清单、GPG 签名草案与预发布说明归档在 [`release/`](../release/README.md)：
+校验和由 [发布链演练](../scripts/blocked/publish_chain.py) 的 `checksums` 模式生成，
+签名草案与发布说明登记签名身份与流程，真实签名材料与受控 tag 仍属用户材料。
 
 ## 验证入口
 

@@ -278,6 +278,7 @@ fn projection_from_snapshot(
             snapshot.revision.max(1),
             "overview-only controller source does not include public IP probe facts",
         ),
+        ip_quality: Default::default(),
         active_exit: ActiveExitSnapshot::unsupported(
             snapshot.generation,
             snapshot.revision.max(1),

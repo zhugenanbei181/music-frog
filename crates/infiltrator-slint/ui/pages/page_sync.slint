@@ -1,7 +1,7 @@
 import { DesignType } from "../components/design-type.slint";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { LumenTheme } from "../components/theme.slint";
-import { WorkbenchCard, ItemHeader, ItemText, ItemRow } from "../components/workbench_parts.slint";
+import { WorkbenchCard, ItemHeader, ItemText, ItemRow, DraftField } from "../components/workbench_parts.slint";
 import { WorkbenchButton } from "../components/workbench_button.slint";
 import { WorkbenchItem } from "../components/models.slint";
 
@@ -180,6 +180,49 @@ export component PageSync inherits VerticalLayout {
                     enabled: item.enabled;
                     danger: item.tone == "danger";
                     primary: item.id == "sync-now";
+                    clicked => { root.action(item.action-id, ""); }
+                }
+            }
+        }
+    }
+
+    // 4. Encrypted backup & restore (FLPARITY-013).
+    // The owner publishes the receipt; the surface binds the passphrase to the
+    // page's shared draft field and submits the typed command. The card never
+    // builds the archive, a filename rule or a temporary path.
+    WorkbenchCard {
+        for item in root.items: VerticalLayout {
+            if item.id == "backup-restore": ItemHeader { item: item; }
+            if item.id == "backup-receipt-headline": ItemText { item: item; }
+            if item.id == "backup-receipt-detail": ItemText { item: item; }
+            if item.id == "backup-target": ItemText { item: item; }
+            if item.id == "backup-bundles": ItemText { item: item; }
+        }
+
+        Rectangle { height: 12 * LumenUiScale.unit; }
+
+        DraftField {
+            draft-id: root.draft-id;
+            placeholder: root.draft-placeholder;
+            text <=> root.draft;
+            password: true;
+            edited(id, value) => { root.draft-edited(id, value); }
+        }
+
+        Rectangle { height: 12 * LumenUiScale.unit; }
+
+        HorizontalLayout {
+            spacing: 0;
+            alignment: end;
+
+            for item in root.items: HorizontalLayout {
+                if item.id == "backup-export" || item.id == "backup-restore": Rectangle {
+                    width: 10 * LumenUiScale.unit;
+                }
+                if item.id == "backup-export" || item.id == "backup-restore": WorkbenchButton {
+                    text: item.label;
+                    enabled: item.enabled;
+                    primary: item.id == "backup-export";
                     clicked => { root.action(item.action-id, ""); }
                 }
             }

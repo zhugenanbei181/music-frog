@@ -227,11 +227,52 @@ fn the_shared_order_ranks_favourites_first_and_unmeasured_latency_last() {
             .collect::<Vec<_>>(),
         ["Beta", "Alpha", "Gamma"]
     );
+
+    model.select_sort(OutboundSortOrder::NameDescending);
+    let ordered = model.ordered_members(&members);
+    assert_eq!(
+        ordered
+            .iter()
+            .map(|node| node.proxy_name())
+            .collect::<Vec<_>>(),
+        ["Beta", "Gamma", "Alpha"]
+    );
+}
+
+#[test]
+fn the_default_order_keeps_the_inventory_sequence() {
+    let model = ProxiesPageModel::default();
+    assert_eq!(model.sort_order(), OutboundSortOrder::Default);
+
+    let mut members = vec![
+        Node::new("Beta", "VLESS", Some(200)),
+        Node::new("Alpha", "VLESS", Some(50)),
+        Node::new("Gamma", "VLESS", None),
+    ];
+    members[1].favorite = true;
+
+    let ordered = model.ordered_members(&members);
+    assert_eq!(
+        ordered
+            .iter()
+            .map(|node| node.proxy_name())
+            .collect::<Vec<_>>(),
+        ["Beta", "Alpha", "Gamma"]
+    );
 }
 
 #[test]
 fn the_sort_control_has_one_shared_order_and_one_key_per_position() {
-    assert_eq!(PROXY_SORT_OPTIONS.len(), 4);
+    assert_eq!(
+        PROXY_SORT_OPTIONS,
+        [
+            OutboundSortOrder::Default,
+            OutboundSortOrder::LatencyAscending,
+            OutboundSortOrder::LatencyDescending,
+            OutboundSortOrder::NameAscending,
+            OutboundSortOrder::NameDescending,
+        ]
+    );
     for (index, order) in PROXY_SORT_OPTIONS.iter().enumerate() {
         assert_eq!(sort_option_index(*order), index);
         assert_eq!(sort_option_at(index), *order);

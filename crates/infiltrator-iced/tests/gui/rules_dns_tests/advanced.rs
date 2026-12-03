@@ -2,29 +2,30 @@
 //! test-intent: behavior
 
 use super::*;
-use infiltrator_domain::dns::DnsConfig;
-use infiltrator_domain::fake_ip::FakeIpConfig;
-use infiltrator_domain::tun::TunConfig;
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, FakeIpConfiguration, TunProfileConfiguration,
+};
 
 #[test]
 fn test_advanced_bundle_load_applies_form_drafts() {
     let (mut state, _) = AppState::new();
     let bundle = AdvancedConfigsBundle {
+        identity: None,
         dns_json: "{}".to_string(),
         fake_ip_json: "{}".to_string(),
         tun_json: "{}".to_string(),
-        dns: DnsConfig {
+        dns: DnsConfiguration {
             enable: Some(true),
             nameserver: Some(vec!["https://dns.google/dns-query".to_string()]),
             enhanced_mode: Some("fake-ip".to_string()),
             ..Default::default()
         },
-        fake_ip: FakeIpConfig {
+        fake_ip: FakeIpConfiguration {
             fake_ip_range: Some("198.18.0.1/16".to_string()),
             store_fake_ip: Some(true),
             ..Default::default()
         },
-        tun: TunConfig {
+        tun: TunProfileConfiguration {
             enable: Some(true),
             stack: Some("gvisor".to_string()),
             mtu: Some(1500),

@@ -124,11 +124,22 @@ fn only_explicitly_supported_operations_resolve_to_verified_support() {
     }
 
     let sing_box = validate_source(SING_BOX_DECLARATION, "sing-box", SING_BOX_EVIDENCE_LOCK);
-    assert!(
-        CoreOperation::all()
-            .iter()
-            .all(|operation| sing_box.verified_supported_evidence(*operation).is_none())
-    );
+    let sing_box_supported = CoreOperation::all()
+        .iter()
+        .filter(|operation| sing_box.verified_supported_evidence(**operation).is_some())
+        .copied()
+        .collect::<HashSet<_>>();
+    let expected_sing_box_supported = [
+        CoreOperation::Outbound(OutboundOperation::List),
+        CoreOperation::Outbound(OutboundOperation::Select),
+        CoreOperation::Outbound(OutboundOperation::Probe),
+        CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent),
+        CoreOperation::Connection(ConnectionOperation::List),
+        CoreOperation::Connection(ConnectionOperation::Close),
+    ]
+    .into_iter()
+    .collect::<HashSet<_>>();
+    assert_eq!(sing_box_supported, expected_sing_box_supported);
 
     let empty_lock = OperationEvidenceLock::new(
         EngineId::new("mihomo").expect("valid engine ID"),
@@ -202,7 +213,7 @@ fn only_explicitly_supported_operations_resolve_to_verified_support() {
 fn supported_evidence_is_bound_to_exact_version_target_and_adapter_revision() {
     let validated = validate_source(MIHOMO_DECLARATION, "mihomo", MIHOMO_EVIDENCE_LOCK);
     let operation = CoreOperation::Outbound(OutboundOperation::List);
-    let version = CoreVersion::new("v1.19.33").expect("valid version");
+    let version = CoreVersion::new("v1.19.34").expect("valid version");
 
     assert!(validated.has_verified_support_for_scope(
         operation,
@@ -212,17 +223,17 @@ fn supported_evidence_is_bound_to_exact_version_target_and_adapter_revision() {
     ));
     for (version, target, revision) in [
         (
-            CoreVersion::new("v1.19.32").expect("valid version"),
+            CoreVersion::new("v1.19.33").expect("valid version"),
             EngineBinaryTarget::X86_64UnknownLinuxGnu,
             AdapterRevision::new(2),
         ),
         (
-            CoreVersion::new("v1.19.33").expect("valid version"),
+            CoreVersion::new("v1.19.34").expect("valid version"),
             EngineBinaryTarget::Aarch64LinuxAndroid,
             AdapterRevision::new(2),
         ),
         (
-            CoreVersion::new("v1.19.33").expect("valid version"),
+            CoreVersion::new("v1.19.34").expect("valid version"),
             EngineBinaryTarget::X86_64UnknownLinuxGnu,
             AdapterRevision::new(1),
         ),
@@ -248,6 +259,16 @@ fn engine_decision_is_shared_for_owner_managed_supported_and_unsupported_operati
     );
 
     let outbound_list = CoreOperation::Outbound(OutboundOperation::List);
+    let sing_box_version = CoreVersion::new("v1.14.7").expect("valid version");
+    assert_eq!(
+        sing_box.engine_decision_for_scope(
+            outbound_list,
+            Some(&sing_box_version),
+            EngineBinaryTarget::X86_64UnknownLinuxGnu,
+            AdapterRevision::new(1),
+        ),
+        EngineCapabilityDecision::Supported
+    );
     assert!(matches!(
         sing_box.engine_decision_for_scope(
             outbound_list,
@@ -255,11 +276,11 @@ fn engine_decision_is_shared_for_owner_managed_supported_and_unsupported_operati
             EngineBinaryTarget::X86_64UnknownLinuxGnu,
             AdapterRevision::new(1),
         ),
-        EngineCapabilityDecision::Unsupported { .. }
+        EngineCapabilityDecision::VersionUnavailable { .. }
     ));
 
     let mihomo = validate_source(MIHOMO_DECLARATION, "mihomo", MIHOMO_EVIDENCE_LOCK);
-    let version = CoreVersion::new("v1.19.33").expect("valid version");
+    let version = CoreVersion::new("v1.19.34").expect("valid version");
     assert_eq!(
         mihomo.engine_decision_for_scope(
             outbound_list,

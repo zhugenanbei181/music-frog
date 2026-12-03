@@ -6,7 +6,7 @@
 //! host outcome) that the Bevy console reads from the same projection.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::script::ScriptAction;
 use crate::view::components::modern_scrollable;
 use crate::view::theme;

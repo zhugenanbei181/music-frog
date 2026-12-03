@@ -13,7 +13,7 @@ use crate::state::core_operations::{
 };
 use crate::state::runtime::SystemProxyStage;
 use crate::types::app::{CoreDownloadProgress, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use crate::version_application::{application, release_channel};
 use iced::futures::channel::mpsc;

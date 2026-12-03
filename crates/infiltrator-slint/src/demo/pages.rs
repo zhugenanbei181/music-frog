@@ -45,6 +45,7 @@ pub(super) fn settings_page(
         tun_auto_route: Some(true),
         tun_strict_route: Some(false),
         controller_port: Some(9090),
+        controller_revision: 1,
         log_level: Some("info".into()),
         core_channel: "alpha".into(),
         mini_hud: Default::default(),

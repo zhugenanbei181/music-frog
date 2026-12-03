@@ -6,9 +6,9 @@ use crate::host::storage;
 use crate::notify::NotifyUrgency;
 use crate::state::AppState;
 use crate::types::app::{SyncConflict, SyncProgress, SyncSummary, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::update::core::profile_apply::runtime_access;
-use crate::update::core::profile_apply::save_profile_content;
+use crate::update::core::profile_apply::save_profile_content_with_binding;
 use iced::futures::SinkExt;
 use iced::futures::channel::mpsc;
 use iced::{Task, stream};
@@ -282,12 +282,14 @@ impl AppState {
                     return Task::none();
                 };
                 let runtime = self.runtime.runtime.clone();
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
                         let content = read_conflict_file(&conflict).await?;
                         validate_yaml(&content)
                             .map_err(|error| InfiltratorError::Config(error.to_string()))?;
-                        save_profile_content(
+                        save_profile_content_with_binding(
+                            profiles,
                             runtime_access(runtime),
                             conflict.profile.clone(),
                             content,

@@ -2,7 +2,7 @@
 #[cfg(any(feature = "capture-tools", test))]
 use crate::capture_scenario;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 #[cfg(any(feature = "capture-tools", test))]
 use crate::view::sidebar::{selected_navigation_destination_count, sidebar_presentation};
 use iced::window::Screenshot;

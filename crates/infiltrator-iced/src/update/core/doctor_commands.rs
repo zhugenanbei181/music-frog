@@ -1,6 +1,6 @@
 //! Composed doctor actions use the same Core command service and shared observations as Bevy.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::doctor::DoctorAction;
 use infiltrator_presentation::doctor_actions::DoctorActionPhase;

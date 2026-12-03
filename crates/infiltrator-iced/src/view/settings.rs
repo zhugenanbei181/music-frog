@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::apply_guard_card::apply_guard_card;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
@@ -36,10 +36,12 @@ use infiltrator_presentation::settings_status_projection::format_runtime_status;
 use infiltrator_shared::locales::{Lang, Localizer};
 use integration::{CORE_CHANNEL_OPTIONS, secondary_text};
 
+mod controller;
 mod hotkeys;
 mod integration;
 mod kernel;
 pub mod language;
+mod startup;
 mod tun;
 
 pub fn view(state: &AppState) -> Element<'_, Message> {

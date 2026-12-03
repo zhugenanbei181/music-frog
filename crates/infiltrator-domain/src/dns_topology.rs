@@ -1,6 +1,6 @@
 //! DNS topology anti-leak auditing and diagnostics.
 
-use crate::dns::DnsConfig;
+use infiltrator_contract::profile_configuration::DnsConfiguration;
 use serde::{Deserialize, Serialize};
 
 /// Diagnostic severity for DNS topology auditing.
@@ -21,7 +21,7 @@ pub struct DnsTopologyDiagnostic {
 }
 
 /// Audits the entire DNS configuration against best practice topology anti-leak guidelines.
-pub fn validate_dns_topology(config: &DnsConfig) -> Vec<DnsTopologyDiagnostic> {
+pub fn validate_dns_topology(config: &DnsConfiguration) -> Vec<DnsTopologyDiagnostic> {
     let mut diagnostics = Vec::new();
 
     // Check if DNS is enabled

@@ -1,14 +1,18 @@
 use super::*;
+use crate::state::diagnostics::ConnectionFeedState;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::connection_view_preference::{
-    ConnectionColumn, ConnectionViewIntent, ConnectionViewMode,
+    ConnectionColumn, ConnectionColumnWidthDelta, ConnectionViewIntent, ConnectionViewMode,
 };
+use infiltrator_domain::connection_observation::ConnectionObservationInstant;
+use infiltrator_domain::connection_observation::ObservedConnections;
 use infiltrator_domain::connection_rate::{
     ConnectionRate, ConnectionRates, HIGH_THROUGHPUT_THRESHOLD_BPS, PULSE_MAX_INTENSITY,
     PULSE_MIN_INTENSITY,
 };
 use infiltrator_domain::connection_view::matches_search;
 use infiltrator_domain::connection_view::{ConnectionSortKey, aggregate_connections, route_chain};
+use infiltrator_domain::runtime::ConnectionSnapshot;
 use infiltrator_domain::runtime::{Connection, ConnectionMetadata};
 use infiltrator_presentation::connection_page_chrome::grouping_control_mounted;
 use infiltrator_presentation::connection_page_model::ConnectionsPageModel;
@@ -57,6 +61,35 @@ fn make_test_conn(id: &str, host: &str, process: &str, up: u64, down: u64) -> Co
         rule_payload: "example.com".to_string(),
         chains: vec!["DMIT".to_string(), "PROXY".to_string()],
     }
+}
+
+fn observed(upload_total: u64) -> ObservedConnections {
+    ObservedConnections::new(
+        ConnectionSnapshot {
+            upload_total,
+            ..Default::default()
+        },
+        ConnectionObservationInstant::unobserved(),
+    )
+}
+
+#[test]
+fn a_paused_connection_feed_keeps_only_the_newest_owner_frame() {
+    let mut feed = ConnectionFeedState::default();
+    assert_eq!(
+        feed.accept(observed(1))
+            .map(|frame| { frame.snapshot().upload_total }),
+        Some(1)
+    );
+
+    assert!(feed.toggle().is_none());
+    assert!(feed.is_paused());
+    assert!(feed.accept(observed(2)).is_none());
+    assert!(feed.accept(observed(3)).is_none());
+
+    let resumed = feed.toggle().expect("the newest paused frame");
+    assert_eq!(resumed.snapshot().upload_total, 3);
+    assert!(!feed.is_paused());
 }
 
 #[test]
@@ -308,6 +341,10 @@ fn view_mode_controls_publish_only_typed_preference_intents() {
         },
         ConnectionViewIntent::ToggleColumn {
             column: ConnectionColumn::Host,
+        },
+        ConnectionViewIntent::ResizeColumn {
+            column: ConnectionColumn::Host,
+            delta: ConnectionColumnWidthDelta::Wider,
         },
         ConnectionViewIntent::ResetColumns,
     ];

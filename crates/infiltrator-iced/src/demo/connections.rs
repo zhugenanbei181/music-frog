@@ -1,7 +1,7 @@
 //! The connections page performs its own grouping, search, drawer and confirmation.
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_composition::capture_fixtures::grouping_surface;
 use infiltrator_contract::parity::FeatureId;

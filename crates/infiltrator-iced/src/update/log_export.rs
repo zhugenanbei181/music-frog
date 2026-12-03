@@ -1,6 +1,6 @@
 //! Native confirmation submits exact typed commands; only an actual receipt shows a saved path.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_presentation::log_export_actions::LogExportPending;
 use lurker_core_contract::error::{ErrorCode, Failure};

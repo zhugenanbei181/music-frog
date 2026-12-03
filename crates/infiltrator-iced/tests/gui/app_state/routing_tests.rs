@@ -156,24 +156,10 @@ fn test_p0_runtime_stream_scope_and_failure_projection() {
 #[test]
 fn test_p0_ip_probe_metadata_and_explicit_language() {
     let (mut state, _) = AppState::new();
-    let task_id = state.shell.last_task_id;
-    let _ = state.update(Message::IpInfoReceived(
-        Ok(IpProbeResult {
-            ip: "203.0.113.10".to_string(),
-            provider: "test-provider".to_string(),
-            checked_at: "2026-08-30 12:00:00".to_string(),
-        }),
-        task_id,
-    ));
-    assert_eq!(state.diag.public_ip.as_deref(), Some("203.0.113.10"));
-    assert_eq!(
-        state.diag.public_ip_provider.as_deref(),
-        Some("test-provider")
-    );
-    assert_eq!(
-        state.diag.public_ip_checked_at.as_deref(),
-        Some("2026-08-30 12:00:00")
-    );
+    assert_eq!(state.diag.public_ip, None);
+    assert_eq!(state.diag.public_ip_provider, None);
+    assert_eq!(state.diag.public_ip_checked_at, None);
+    assert_eq!(state.diag.public_ip_error, None);
 
     let original_language = state.shell.lang.clone();
     assert_eq!(

@@ -1,7 +1,7 @@
 //! Slide-out Deep Link Telemetry drawer for inspecting single connection details.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view_root::interaction_regions::InteractionRegion;
 use infiltrator_shared::byte_units::format_bytes;
 

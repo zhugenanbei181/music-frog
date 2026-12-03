@@ -4,11 +4,16 @@
 //!
 //! test-intent: behavior
 
-use super::support::{FakeTray, TempHome, block_on, feed, fresh_state, subscribed_profile};
+use super::support::{FakeTray, feed, fresh_state, subscribed_profile};
+#[cfg(unix)]
+use super::support::{TempHome, block_on};
+#[cfg(unix)]
 use crate::state::core_operations::{CoreDownloadRunId, CoreDownloadStart};
+#[cfg(unix)]
 use crate::types::app::CoreDownloadProgress;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStreamState;
+#[cfg(unix)]
 use crate::version_application::application;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
@@ -20,19 +25,25 @@ use infiltrator_contract::tray_menu::{
 use infiltrator_contract::tray_status::{
     TrayEvent, TrayEventContext, TrayIntent, resolve_tray_event_in,
 };
-use infiltrator_contract::version::{CoreRollbackSnapshot, InstalledCoreVersion};
+#[cfg(unix)]
+use infiltrator_contract::version::CoreRollbackSnapshot;
+use infiltrator_contract::version::InstalledCoreVersion;
+#[cfg(unix)]
 use infiltrator_core::version_port::MihomoVersionPort;
 use infiltrator_domain::runtime::TrafficData;
-use infiltrator_platform::paths::get_home_dir;
 #[cfg(unix)]
+use infiltrator_platform::paths::get_home_dir;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
+#[cfg(unix)]
 use lurker_core_contract::error::InfiltratorError;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use lurker_core_contract::routing_intent::{
     EngineDefinedRoutingIntent, RoutingIntent, RoutingIntentExtensionId,
 };
+#[cfg(unix)]
 use mihomo_version::manager::VersionManager;
+#[cfg(unix)]
 use std::fs::Permissions;
 #[cfg(unix)]
 use std::fs::create_dir_all;
@@ -57,8 +68,7 @@ fn core_stopped_clears_transient_runtime_observations() {
     state.runtime.tun_enabled = Some(true);
     state.runtime.runtime_selected_group = "GLOBAL".into();
 
-    let units = feed(&mut state, Message::CoreStopped);
-    assert_eq!(units, 0);
+    feed(&mut state, Message::CoreStopped);
     assert!(state.diag.traffic.is_none(), "traffic cleared");
     assert!(state.diag.logs.is_empty(), "logs cleared");
     assert!(state.runtime.routing_intent.is_none(), "intent reset");
@@ -118,6 +128,7 @@ fn engine_defined_routing_intent_is_rejected_by_the_shared_ui_action() {
 /// Journey 10 — 内核管理：真实 VersionManager（temp HOME）列表→设默认→
 /// 回流；CoreDownloadProgress 节流（1s 内多次进度只刷一次托盘）+ 假 token
 /// 丢弃。
+#[cfg(unix)]
 #[test]
 fn kernel_management_round_trip_and_download_progress_tray_throttle() {
     let home = TempHome::acquire("kernels");

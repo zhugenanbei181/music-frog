@@ -514,11 +514,11 @@ pub fn assert_declared_operation_differences_match_case(
             ..
         } => assert_eq!(
             routing_read_support,
-            OperationDeclarationState::Unsupported,
-            "a standalone engine-defined read is not a supported Core operation before owner composition"
+            OperationDeclarationState::Supported,
+            "a read-only engine-defined observation still requires the supported read operation"
         ),
         RoutingBehavior::ReadOnlyUnsupported { .. } => {
-            assert_eq!(routing_read_support, OperationDeclarationState::Unsupported)
+            assert_eq!(routing_read_support, OperationDeclarationState::Supported)
         }
     }
 

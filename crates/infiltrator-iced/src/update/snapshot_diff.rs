@@ -7,7 +7,7 @@
 use crate::snapshot_commands::execute;
 use crate::state::AppState;
 use crate::state::editor::SnapshotDiffModalState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::snapshot_restore::RestoreAction;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;

@@ -4,29 +4,31 @@
 //! writes are submitted only as typed Core command intents; this module owns
 //! only the surface state around those observations.
 
-use crate::configs_dir::config_manager;
 use crate::state::AppState;
 use crate::state::runtime::CustomNodeSaveState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::protocol_codec_application::{
     ProtocolCodecApplication, publish_studio,
 };
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::dialer_chain::DialerChainReport;
 use infiltrator_contract::protocol_fidelity::ProtocolDraft;
 use infiltrator_contract::protocol_trust::CaTrustReport;
+use infiltrator_desktop::product::ProfileBinding;
 use infiltrator_ports::certificate_authority::CertificateAuthorityPort;
 use infiltrator_presentation::protocol_form::{ProtocolInputs, draft_from_uri, uri_from_draft};
 use lurker_core_contract::error::InfiltratorError;
 use std::sync::Arc;
 
 /// DUAL-05-09/10: load the active profile and run the shared dialer analyzer.
-async fn scan_dialer_chains() -> Result<DialerChainReport, InfiltratorError> {
-    let store = config_manager().await?;
-    let application = profiles_for_mihomo(store);
+async fn scan_dialer_chains(
+    profiles: ProfileBinding,
+) -> Result<DialerChainReport, InfiltratorError> {
+    let application = profiles
+        .into_result()
+        .map_err(|failure| InfiltratorError::Config(failure.message))?;
     let (_profile, content) = application
         .current_content()
         .await
@@ -87,9 +89,10 @@ impl AppState {
                 // modal scans the active profile through the shared analyzer.
                 Task::none()
             }
-            Message::ScanCustomNodeDialer => {
-                Task::perform(scan_dialer_chains(), Message::CustomNodeDialerScanned)
-            }
+            Message::ScanCustomNodeDialer => Task::perform(
+                scan_dialer_chains(self.profiles()),
+                Message::CustomNodeDialerScanned,
+            ),
             Message::CustomNodeDialerScanned(result) => match result {
                 Ok(report) => {
                     self.runtime.custom_node_studio.dialer = report;

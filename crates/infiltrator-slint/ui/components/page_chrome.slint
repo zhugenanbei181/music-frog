@@ -1,0 +1,27 @@
+// Slint-side vocabulary for the Rust-owned page-chrome projection.
+//
+// The shared presentation owner (`infiltrator_presentation::page_chrome`)
+// publishes where each control band of a page rides. The host maps that
+// published placement onto the one variant below, and a page only compares
+// that variant. A page that measured the window or named a viewport tier to
+// fold its own band would be a second copy of a rule the owner already states
+// for all three desktop surfaces.
+
+// Where the current page's filter band rides.
+export enum PageFilterBand {
+    // The filter owns the row under the page title.
+    own-row,
+    // The filter rides in the page title row.
+    title-band,
+}
+
+export global PageChromeBand {
+    // The placement the host projected from the owner's mount. Nothing in the
+    // tree writes it, and no page derives it from a width, a tier or the
+    // surface's own `compact-layout` density fact.
+    in-out property <PageFilterBand> filter-band: PageFilterBand.own-row;
+    // Whether the filter row is mounted under the title band. This is the only
+    // reading of the projected variant, so a page cannot pair the enum with a
+    // second boolean and invent a third state.
+    out property <bool> filter-owns-row: root.filter-band == PageFilterBand.own-row;
+}

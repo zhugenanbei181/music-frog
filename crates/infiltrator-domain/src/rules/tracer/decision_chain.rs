@@ -1,6 +1,6 @@
 //! Pure simulation facts for five stages; formatting belongs to the shared application fold.
 use super::evaluation::explain_logical_ast;
-use crate::rules::RuleEntry;
+use crate::rules::RuleDefinition;
 use crate::rules::tracer::{RuleTraceMatch, TrafficContext};
 use crate::rules::types::{ParsedRule, RuleType};
 use infiltrator_contract::rule_condition::{
@@ -13,7 +13,7 @@ use infiltrator_contract::rule_tracer::{
 
 #[allow(clippy::too_many_arguments)]
 pub fn build_decision_chain(
-    _rules: &[RuleEntry],
+    _rules: &[RuleDefinition],
     context: &TrafficContext,
     matched: Option<&RuleTraceMatch>,
     parsed_rule: Option<&ParsedRule>,

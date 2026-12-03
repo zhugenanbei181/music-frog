@@ -9,7 +9,7 @@
 use crate::state::AppState;
 use crate::state::diagnostics::StunProbeState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::stun_probe_application::NO_STUN_PORT_REASON;
 use infiltrator_contract::surface_snapshot::DnsPageSnapshot;

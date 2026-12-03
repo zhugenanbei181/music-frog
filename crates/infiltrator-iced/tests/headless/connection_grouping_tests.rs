@@ -3,7 +3,7 @@ use crate::test_support::demo_env;
 use infiltrator_domain::connection_view::ConnectionGroupingMode;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_test_support::connection_grouping_fixtures::{
     grouping_observation, grouping_snapshot, observed,
 };

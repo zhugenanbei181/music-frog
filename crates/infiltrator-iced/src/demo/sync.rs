@@ -4,7 +4,7 @@
 //! remote value for one key is a local decision the panel renders, so the
 //! demo performs it without touching the host's configuration directory.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 
 /// The conflicting key the demo resolves: the merge session's first key.

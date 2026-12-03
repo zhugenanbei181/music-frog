@@ -264,7 +264,8 @@ fn policy_group_grid_projection_preserves_ids_and_flags() {
     use lurker_core_contract::outbound::details::OutboundSnapshot;
     use lurker_core_contract::outbound::identity::SnapshotRevision;
     use lurker_core_contract::outbound::inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet,
     };
 
     let engine = EngineId::new("mihomo").expect("test engine ID is valid");
@@ -297,7 +298,9 @@ fn policy_group_grid_projection_preserves_ids_and_flags() {
             collections: vec![OutboundSelectionSet {
                 id: id("PROXY"),
                 member_ids: vec![id("HK-01"), id("JP-02")],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: id("HK-01"),
                 },

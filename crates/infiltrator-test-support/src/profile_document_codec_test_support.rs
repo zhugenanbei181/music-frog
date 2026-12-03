@@ -1,6 +1,7 @@
 use crate::rule_workspace_test_support::rule_workspace_with_identity;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_hosts::validate_hosts;
+use infiltrator_contract::profile_configuration::{DnsPatch, FallbackFilterPatch};
 use infiltrator_contract::provider_cache::KernelEtagSupportSnapshot;
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
 use infiltrator_contract::yaml_snippets::yaml_snippet;
@@ -9,8 +10,8 @@ use infiltrator_domain::filter::SubscriptionFilterPipeline;
 use infiltrator_domain::filter_policy_form;
 use infiltrator_domain::mixin::{MixinConfig, merge_profile_with_config_fidelity};
 use infiltrator_domain::profile_options::{ProfileOptions, strip_rule_lines};
+use infiltrator_domain::rules;
 use infiltrator_domain::yaml_edit::rule_location::replace_rule_at_location;
-use infiltrator_domain::{dns, dns_hosts, fake_ip, proxy_providers, rules, sniffer, tun};
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationCodecPort, ProfileConfigurationMutation, ProfileConfigurationQuery,
     ProfileConfigurationReadout, ProfileConfigurationUpdate, ProfileFilterMutation,
@@ -30,6 +31,7 @@ use lurker_core_ports::profile_document_codec::{
     ProfileDocumentCaret, ProfileDocumentCodecPort, ProfileDocumentCodecScope,
     ProfileDocumentSnippetInsertion, ProfileDocumentSnippetOutcome,
 };
+use mihomo_config::profile_section_parser;
 use mihomo_driver::codec::snippet::splice_at_caret;
 use std::collections::VecDeque;
 use std::fmt::Display;
@@ -415,13 +417,16 @@ fn fake_read_configuration(
         serde_yaml_ng::from_str(content).map_err(|error| PortError::Failed(error.to_string()))?;
     match query {
         ProfileConfigurationQuery::Dns => Ok(ProfileConfigurationReadout::Dns(
-            dns::extract_dns_config_from_doc(&document).map_err(configuration_failure)?,
+            profile_section_parser::extract_dns_config_from_doc(&document)
+                .map_err(configuration_failure)?,
         )),
         ProfileConfigurationQuery::FakeIp => Ok(ProfileConfigurationReadout::FakeIp(
-            fake_ip::extract_fake_ip_config_from_doc(&document).map_err(configuration_failure)?,
+            profile_section_parser::extract_fake_ip_config_from_doc(&document)
+                .map_err(configuration_failure)?,
         )),
         ProfileConfigurationQuery::Tun => Ok(ProfileConfigurationReadout::Tun(
-            tun::extract_tun_config_from_doc(&document).map_err(configuration_failure)?,
+            profile_section_parser::extract_tun_config_from_doc(&document)
+                .map_err(configuration_failure)?,
         )),
         ProfileConfigurationQuery::Rules => Ok(ProfileConfigurationReadout::Rules(
             rules::load_rules_from_yaml(content).map_err(configuration_failure)?,
@@ -431,12 +436,13 @@ fn fake_read_configuration(
         )),
         ProfileConfigurationQuery::ProxyProviders => {
             Ok(ProfileConfigurationReadout::ProxyProviders(
-                proxy_providers::extract_proxy_providers_from_doc(&document)
+                profile_section_parser::extract_proxy_providers_from_doc(&document)
                     .map_err(configuration_failure)?,
             ))
         }
         ProfileConfigurationQuery::Sniffer => Ok(ProfileConfigurationReadout::Sniffer(
-            sniffer::extract_sniffer_config(&document).map_err(configuration_failure)?,
+            profile_section_parser::extract_sniffer_config(&document)
+                .map_err(configuration_failure)?,
         )),
         ProfileConfigurationQuery::ProxyEndpoint => {
             let endpoint = [
@@ -467,9 +473,9 @@ fn fake_read_configuration(
             ),
         )),
         ProfileConfigurationQuery::Hosts => Ok(ProfileConfigurationReadout::Hosts {
-            entries: dns_hosts::entries_from_document(&document, false)
+            entries: profile_section_parser::entries_from_document(&document, false)
                 .map_err(configuration_failure)?,
-            legacy_entries: dns_hosts::entries_from_document(&document, true)
+            legacy_entries: profile_section_parser::entries_from_document(&document, true)
                 .map_err(configuration_failure)?,
         }),
         ProfileConfigurationQuery::ProtocolNodes | ProfileConfigurationQuery::TrustAnchors => {
@@ -498,7 +504,8 @@ fn fake_apply_configuration(
         .map_err(|error| PortError::Failed(error.to_string()))?;
     let (output, query) = match update {
         ProfileConfigurationUpdate::Dns(patch) => (
-            dns::apply_dns_patch_to_yaml(content, patch).map_err(configuration_failure)?,
+            profile_section_parser::apply_dns_patch_to_yaml(content, patch)
+                .map_err(configuration_failure)?,
             ProfileConfigurationQuery::Dns,
         ),
         ProfileConfigurationUpdate::DnsSettings(patch) => (
@@ -506,11 +513,13 @@ fn fake_apply_configuration(
             ProfileConfigurationQuery::Dns,
         ),
         ProfileConfigurationUpdate::FakeIp(patch) => (
-            fake_ip::apply_fake_ip_patch_to_yaml(content, patch).map_err(configuration_failure)?,
+            profile_section_parser::apply_fake_ip_patch_to_yaml(content, patch)
+                .map_err(configuration_failure)?,
             ProfileConfigurationQuery::FakeIp,
         ),
         ProfileConfigurationUpdate::Tun(patch) => (
-            tun::apply_tun_patch_to_yaml(content, patch).map_err(configuration_failure)?,
+            profile_section_parser::apply_tun_patch_to_yaml(content, patch)
+                .map_err(configuration_failure)?,
             ProfileConfigurationQuery::Tun,
         ),
         ProfileConfigurationUpdate::Rules(entries) => {
@@ -526,12 +535,12 @@ fn fake_apply_configuration(
             ProfileConfigurationQuery::RuleProviders,
         ),
         ProfileConfigurationUpdate::ProxyProviders(providers) => (
-            proxy_providers::apply_proxy_providers_to_yaml(content, &providers)
+            profile_section_parser::apply_proxy_providers_to_yaml(content, &providers)
                 .map_err(configuration_failure)?,
             ProfileConfigurationQuery::ProxyProviders,
         ),
         ProfileConfigurationUpdate::Sniffer(config) => (
-            sniffer::apply_typed_sniffer_to_yaml(content, &config)
+            profile_section_parser::apply_typed_sniffer_to_yaml(content, &config)
                 .map_err(configuration_failure)?,
             ProfileConfigurationQuery::Sniffer,
         ),
@@ -577,20 +586,21 @@ fn fake_apply_dns_settings(content: &str, patch: DnsSettingsPatch) -> Result<Str
     };
     let remove_legacy = patch.remove_legacy_hosts;
     let dns_patch = fake_dns_patch_from_settings(patch);
-    let mut output = if dns_patch == dns::DnsConfigPatch::default() {
+    let mut output = if dns_patch == DnsPatch::default() {
         content.to_owned()
     } else {
-        dns::apply_dns_patch_to_yaml(content, dns_patch).map_err(configuration_failure)?
+        profile_section_parser::apply_dns_patch_to_yaml(content, dns_patch)
+            .map_err(configuration_failure)?
     };
     if let Some(hosts) = hosts {
-        output = dns_hosts::apply_hosts_patch_to_yaml(&output, &hosts, remove_legacy)
+        output = profile_section_parser::apply_hosts_patch_to_yaml(&output, &hosts, remove_legacy)
             .map_err(configuration_failure)?;
     }
     Ok(output)
 }
 
-fn fake_dns_patch_from_settings(patch: DnsSettingsPatch) -> dns::DnsConfigPatch {
-    let mut output = dns::DnsConfigPatch::default();
+fn fake_dns_patch_from_settings(patch: DnsSettingsPatch) -> DnsPatch {
+    let mut output = DnsPatch::default();
     if let Some(switches) = patch.switches {
         output.enable = Some(switches.enable);
         output.ipv6 = Some(switches.ipv6);
@@ -611,7 +621,7 @@ fn fake_dns_patch_from_settings(patch: DnsSettingsPatch) -> dns::DnsConfigPatch 
     output.nameserver = patch.nameserver;
     output.fallback = patch.fallback;
     if let Some(policy) = patch.fallback_policy {
-        output.fallback_filter_partial = Some(dns::FallbackFilterPatch {
+        output.fallback_filter_partial = Some(FallbackFilterPatch {
             geoip: Some(policy.geoip),
             geoip_code: (!policy.geoip_code.is_empty()).then_some(policy.geoip_code),
             ipcidr: Some(policy.trigger_ipcidr),

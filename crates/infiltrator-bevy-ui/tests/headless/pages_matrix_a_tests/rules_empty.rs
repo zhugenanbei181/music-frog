@@ -18,7 +18,7 @@ fn test_rules_empty_and_edge_case_projection() {
     let empty = RulesProjection {
         total_rules: 0,
         default_action: "DIRECT".to_owned(),
-        providers: vec![],
+        manifest: Default::default(),
         rules: vec![],
         tracer: Default::default(),
         hit_audit: Default::default(),

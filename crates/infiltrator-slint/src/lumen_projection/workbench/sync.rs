@@ -5,12 +5,13 @@
 use super::{Tone, button, header, row, row_action, text};
 use crate::WorkbenchItem;
 use crate::surface::action::workbench::{
-    RESTORE_CANCEL, RESTORE_CONFIRM, SYNC_BACKUP, SYNC_CONFLICT_CANCEL, SYNC_KEEP_LOCAL, SYNC_NOW,
-    SYNC_RESTORE, SYNC_TAKE_REMOTE,
+    RESTORE_CANCEL, RESTORE_CONFIRM, SYNC_BACKUP, SYNC_CONFLICT_CANCEL, SYNC_EXPORT_BACKUP,
+    SYNC_KEEP_LOCAL, SYNC_NOW, SYNC_RESTORE, SYNC_RESTORE_BACKUP, SYNC_TAKE_REMOTE,
 };
 use crate::surface::workbenches::Workbenches;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync::SyncStatus;
+use infiltrator_presentation::backup_restore_projection::project_backup_restore;
 use infiltrator_presentation::sync_projection;
 use infiltrator_shared::locales::Lang;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -143,5 +144,55 @@ pub(super) fn page(
         RESTORE_CANCEL,
         restore.can_cancel(),
     ));
-    (items, None, None, String::new(), String::new())
+    // The shared encrypted-backup owner's projection and its typed entry.
+    // The passphrase is the page's shared draft field; the surface never
+    // builds the archive, a filename rule or a temporary path.
+    let backup = project_backup_restore(&snapshot.backup_restore);
+    items.push(header(
+        "backup-restore",
+        &catalog.text("encpkg_title"),
+        &backup.status_badge_label,
+        backup_tone(&backup.status_badge_tone),
+    ));
+    items.push(text("backup-receipt-headline", &backup.receipt_headline));
+    items.push(text("backup-receipt-detail", &backup.receipt_detail));
+    items.push(text(
+        "backup-target",
+        &format!("{} · {}", backup.target_label, backup.scope_label),
+    ));
+    items.push(text(
+        "backup-bundles",
+        &catalog
+            .text("backup_bundle_count")
+            .replace("{count}", &backup.available_bundle_count.to_string()),
+    ));
+    items.push(button(
+        "backup-export",
+        &catalog.text("encpkg_btn_export"),
+        SYNC_EXPORT_BACKUP,
+        true,
+    ));
+    items.push(button(
+        "backup-restore",
+        &catalog.text("encpkg_btn_import"),
+        SYNC_RESTORE_BACKUP,
+        true,
+    ));
+    (
+        items,
+        None,
+        None,
+        "backup-passphrase".to_owned(),
+        String::new(),
+    )
+}
+
+/// Map the projected badge tone string to the workbench tone.
+fn backup_tone(tone: &str) -> Tone {
+    match tone {
+        "success" => Tone::Success,
+        "warning" => Tone::Warning,
+        "danger" => Tone::Danger,
+        _ => Tone::Neutral,
+    }
 }

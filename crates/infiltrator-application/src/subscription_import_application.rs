@@ -8,6 +8,7 @@
 //! surfaces a typed unsupported error instead of a fake success.
 
 use crate::profile_application::ProfileApplication;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::{
     SubscriptionImportChannel, SubscriptionImportReport,
 };
@@ -51,11 +52,12 @@ impl SubscriptionImportApplication {
         name: &str,
         channel: SubscriptionImportChannel,
         source_text: &str,
+        network_policy: &ProfileImportNetworkPolicy,
     ) -> Result<SubscriptionImportReport, Failure> {
         match channel {
             SubscriptionImportChannel::Url => {
                 self.profile
-                    .import_subscription_report(source, name, source_text)
+                    .import_subscription_report(source, name, source_text, network_policy)
                     .await
             }
             SubscriptionImportChannel::LocalFile => {
@@ -74,7 +76,7 @@ impl SubscriptionImportApplication {
                     .map_err(Failure::from)?;
                 if let Some(url) = extract_subscription_url(&text) {
                     self.profile
-                        .import_subscription_report(source, name, &url)
+                        .import_subscription_report(source, name, &url, network_policy)
                         .await
                 } else {
                     self.profile.import_document(name, &text, channel).await

@@ -3,7 +3,7 @@
 use crate::test_support::demo_env;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::inventory::{
     OutboundInventorySnapshot, OutboundInventoryState,

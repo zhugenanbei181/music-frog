@@ -37,7 +37,8 @@ use zhuge_ui_core::text::{CaseSensitivity, SearchTextRun, project_text_runs};
 ///
 /// A sort control position means the same thing on every surface, so a
 /// position maps to exactly one shared order.
-pub const PROXY_SORT_OPTIONS: [OutboundSortOrder; 4] = [
+pub const PROXY_SORT_OPTIONS: [OutboundSortOrder; 5] = [
+    OutboundSortOrder::Default,
     OutboundSortOrder::LatencyAscending,
     OutboundSortOrder::LatencyDescending,
     OutboundSortOrder::NameAscending,
@@ -422,15 +423,20 @@ impl ProxiesPageModel {
 
     /// The shared member order of the page.
     ///
-    /// Favourites come first on every surface, then the selected order, then
-    /// the name. A node without a measured latency always ranks last, in the
-    /// ascending order and in the descending order alike.
+    /// The default order keeps the inventory's original sequence untouched.
+    /// Every explicit order puts favourites first, then applies the selected
+    /// dimension, then the name. A node without a measured latency always
+    /// ranks last, in the ascending order and in the descending order alike.
     pub fn sort_members<T: ProxyFilterTarget>(&self, members: &mut [T]) {
+        if self.sort_order == OutboundSortOrder::Default {
+            return;
+        }
         members.sort_by(|left, right| {
             right
                 .proxy_favorite()
                 .cmp(&left.proxy_favorite())
                 .then_with(|| match self.sort_order {
+                    OutboundSortOrder::Default => Ordering::Equal,
                     OutboundSortOrder::NameAscending => name_order(left, right),
                     OutboundSortOrder::NameDescending => name_order(right, left),
                     OutboundSortOrder::LatencyAscending => latency_order(left, right, false),

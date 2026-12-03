@@ -2,7 +2,8 @@
 
 use super::helpers::{format_datetime, ua_preset_chip};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use crate::types::options::EditorPane;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
@@ -83,7 +84,9 @@ pub(super) fn subscription_section<'a>(state: &'a AppState) -> Element<'a, Messa
         text_btn(
             lang.tr("profiles_update_now").to_string(),
             style_ghost,
-            Some(Message::UpdateSubscriptionNow),
+            Some(Message::ProfilePage(
+                ProfilePageIntent::RefreshSelectedSubscription,
+            )),
         )
     };
 
@@ -196,7 +199,9 @@ pub(super) fn subscription_section<'a>(state: &'a AppState) -> Element<'a, Messa
                     text_btn(
                         lang.tr("profiles_restore_backup").to_string(),
                         style_ghost,
-                        Some(Message::RestoreSubscriptionBackup),
+                        Some(Message::ProfilePage(
+                            ProfilePageIntent::RestoreSelectedSubscriptionBackup,
+                        )),
                     )
                 } else {
                     text_btn(

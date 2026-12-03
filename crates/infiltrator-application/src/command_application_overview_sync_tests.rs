@@ -112,6 +112,28 @@ async fn a_layout_reset_restores_the_canonical_order() {
 }
 
 #[tokio::test]
+async fn a_layout_lock_is_owner_owned_and_read_back_verbatim() {
+    let application = layout_application();
+    let locked = application
+        .execute_output(CommandIntent::SetOverviewLayoutLock { locked: true })
+        .await
+        .expect("the layout owner answers");
+    let snapshot = locked.into_overview_layout().expect("layout readback");
+    assert!(snapshot.locked);
+
+    let blocked = application
+        .execute_output(CommandIntent::MoveOverviewCard {
+            kind: OverviewCardKind::Metrics,
+            direction: OverviewCardMoveDirection::Up,
+        })
+        .await
+        .expect("a locked move is a typed no-op");
+    let snapshot = blocked.into_overview_layout().expect("layout readback");
+    assert_eq!(snapshot.order, OverviewCardKind::DEFAULT_ORDER.to_vec());
+    assert!(snapshot.locked);
+}
+
+#[tokio::test]
 async fn a_layout_command_without_the_owner_is_refused_with_a_typed_failure() {
     let application = CommandApplication::new();
     let failure = application

@@ -1,0 +1,1037 @@
+{
+  "schema": 1,
+  "purpose": "Offline reviewed dependency freshness ledger for every shippable dependency source. latest_reviewed is a dated manual upstream observation, not a network lookup.",
+  "field_semantics": {
+    "declared": "Exact declaration or workflow/property pin in the owning source.",
+    "lock": "Expected resolved lock version, or the exact pin for lockless CI/toolchain sources.",
+    "latest_reviewed": "Latest upstream release observed during the recorded manual review; the guard is offline."
+  },
+  "review_policy": {
+    "offline": true,
+    "max_review_days": 180,
+    "latest_source": "Manual upstream release review recorded in each latest_reviewed field; the guard never contacts crates.io, PyPI, GitHub, or Maven."
+  },
+  "sources": {
+    "root_cargo": {
+      "reviewed_by": "REL-0744",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "accesskit": {
+          "package": "accesskit",
+          "declared": "0.24.1",
+          "lock": "0.24.1",
+          "latest_reviewed": "0.25.2"
+        },
+        "age": {
+          "package": "age",
+          "declared": "0.13.0",
+          "lock": "0.13.0",
+          "latest_reviewed": "0.13.0"
+        },
+        "android_logger": {
+          "package": "android_logger",
+          "declared": "0.15",
+          "lock": "0.15.1",
+          "latest_reviewed": "0.15.1"
+        },
+        "anyhow": {
+          "package": "anyhow",
+          "declared": "1.0.105",
+          "lock": "1.0.105",
+          "latest_reviewed": "1.0.105"
+        },
+        "async-trait": {
+          "package": "async-trait",
+          "declared": "0.1",
+          "lock": "0.1.92",
+          "latest_reviewed": "0.1.92"
+        },
+        "axum": {
+          "package": "axum",
+          "declared": "0.8",
+          "lock": "0.8.9",
+          "latest_reviewed": "0.8.9"
+        },
+        "bevy": {
+          "package": "bevy",
+          "declared": "=0.20.1",
+          "lock": "0.20.1",
+          "latest_reviewed": "0.20.1"
+        },
+        "boa_engine": {
+          "package": "boa_engine",
+          "declared": "0.22.0",
+          "lock": "0.22.0",
+          "latest_reviewed": "0.22.0"
+        },
+        "brotli": {
+          "package": "brotli",
+          "declared": "9.1",
+          "lock": "9.1.3",
+          "latest_reviewed": "9.1.3"
+        },
+        "chrono": {
+          "package": "chrono",
+          "declared": "0.4.45",
+          "lock": "0.4.45",
+          "latest_reviewed": "0.4.45"
+        },
+        "clap": {
+          "package": "clap",
+          "declared": "4.6.10",
+          "lock": "4.6.10",
+          "latest_reviewed": "4.6.10"
+        },
+        "dirs": {
+          "package": "dirs",
+          "declared": "7.0",
+          "lock": "7.0.0",
+          "latest_reviewed": "7.0.0"
+        },
+        "flate2": {
+          "package": "flate2",
+          "declared": "1.1.11",
+          "lock": "1.1.11",
+          "latest_reviewed": "1.1.11"
+        },
+        "futures-util": {
+          "package": "futures-util",
+          "declared": "0.3.34",
+          "lock": "0.3.34",
+          "latest_reviewed": "0.3.34"
+        },
+        "glob": {
+          "package": "glob",
+          "declared": "0.3",
+          "lock": "0.3.4",
+          "latest_reviewed": "0.3.4"
+        },
+        "ipnet": {
+          "package": "ipnet",
+          "declared": "2.12.3",
+          "lock": "2.12.3",
+          "latest_reviewed": "2.12.3"
+        },
+        "jni": {
+          "package": "jni",
+          "declared": "0.22.4",
+          "lock": "0.22.4",
+          "latest_reviewed": "0.22.4"
+        },
+        "keyring": {
+          "package": "keyring",
+          "declared": "4.2",
+          "lock": "4.2.0",
+          "latest_reviewed": "4.2.0"
+        },
+        "ksni": {
+          "package": "ksni",
+          "declared": "0.3.8",
+          "lock": "0.3.8",
+          "latest_reviewed": "0.3.8"
+        },
+        "libc": {
+          "package": "libc",
+          "declared": "0.2",
+          "lock": "0.2.191",
+          "latest_reviewed": "0.2.191"
+        },
+        "log": {
+          "package": "log",
+          "declared": "0.4.35",
+          "lock": "0.4.35",
+          "latest_reviewed": "0.4.35"
+        },
+        "md5": {
+          "package": "md5",
+          "declared": "0.8",
+          "lock": "0.8.1",
+          "latest_reviewed": "0.8.1"
+        },
+        "mockito": {
+          "package": "mockito",
+          "declared": "1.7.2",
+          "lock": "1.7.2",
+          "latest_reviewed": "1.7.2"
+        },
+        "muda": {
+          "package": "muda",
+          "declared": "0.22",
+          "lock": "0.22.1",
+          "latest_reviewed": "0.22.1"
+        },
+        "notify-rust": {
+          "package": "notify-rust",
+          "declared": "4.19",
+          "lock": "4.19.0",
+          "latest_reviewed": "4.19.0"
+        },
+        "quick-xml": {
+          "package": "quick-xml",
+          "declared": "0.42",
+          "lock": "0.42.0",
+          "latest_reviewed": "0.42.0"
+        },
+        "qrcode": {
+          "package": "qrcode",
+          "declared": "0.15.0",
+          "lock": "0.15.0",
+          "latest_reviewed": "0.15.0"
+        },
+        "regex": {
+          "package": "regex",
+          "declared": "1.13",
+          "lock": "1.13.2",
+          "latest_reviewed": "1.13.2"
+        },
+        "reqwest": {
+          "package": "reqwest",
+          "declared": "0.13",
+          "lock": "0.13.5",
+          "latest_reviewed": "0.13.5"
+        },
+        "rustls": {
+          "package": "rustls",
+          "declared": "0.23",
+          "lock": "0.23.47",
+          "latest_reviewed": "0.23.47"
+        },
+        "serde": {
+          "package": "serde",
+          "declared": "1.0",
+          "lock": "1.0.229",
+          "latest_reviewed": "1.0.229"
+        },
+        "serde_json": {
+          "package": "serde_json",
+          "declared": "1.0",
+          "lock": "1.0.154",
+          "latest_reviewed": "1.0.154"
+        },
+        "serde_yaml": {
+          "package": "serde_yaml_ng",
+          "declared": "0.10",
+          "lock": "0.10.0",
+          "latest_reviewed": "0.10.0"
+        },
+        "serde_yaml_ng": {
+          "package": "serde_yaml_ng",
+          "declared": "0.10",
+          "lock": "0.10.0",
+          "latest_reviewed": "0.10.0"
+        },
+        "sha2": {
+          "package": "sha2",
+          "declared": "0.11.3",
+          "lock": "0.11.3",
+          "latest_reviewed": "0.11.3"
+        },
+        "slint": {
+          "package": "slint",
+          "declared": "=1.19.1",
+          "lock": "1.19.1",
+          "latest_reviewed": "1.19.1"
+        },
+        "slint-build": {
+          "package": "slint-build",
+          "declared": "=1.19.1",
+          "lock": "1.19.1",
+          "latest_reviewed": "1.19.1"
+        },
+        "sqlx": {
+          "package": "sqlx",
+          "declared": "0.9.1",
+          "lock": "0.9.1",
+          "latest_reviewed": "0.9.1"
+        },
+        "syn": {
+          "package": "syn",
+          "declared": "=3.0.10",
+          "lock": "3.0.10",
+          "latest_reviewed": "3.0.10"
+        },
+        "sysinfo": {
+          "package": "sysinfo",
+          "declared": "0.40",
+          "lock": "0.40.5",
+          "latest_reviewed": "0.40.5"
+        },
+        "tar": {
+          "package": "tar",
+          "declared": "0.4.46",
+          "lock": "0.4.46",
+          "latest_reviewed": "0.4.46"
+        },
+        "tempfile": {
+          "package": "tempfile",
+          "declared": "3.27",
+          "lock": "3.27.0",
+          "latest_reviewed": "3.27.0"
+        },
+        "thiserror": {
+          "package": "thiserror",
+          "declared": "2.0",
+          "lock": "2.0.21",
+          "latest_reviewed": "2.0.21"
+        },
+        "tokio": {
+          "package": "tokio",
+          "declared": "1.54",
+          "lock": "1.54.1",
+          "latest_reviewed": "1.54.1"
+        },
+        "tokio-stream": {
+          "package": "tokio-stream",
+          "declared": "0.1.19",
+          "lock": "0.1.19",
+          "latest_reviewed": "0.1.19"
+        },
+        "tokio-tungstenite": {
+          "package": "tokio-tungstenite",
+          "declared": "0.30",
+          "lock": "0.30.0",
+          "latest_reviewed": "0.30.0"
+        },
+        "toml": {
+          "package": "toml",
+          "declared": "1.2",
+          "lock": "1.2.3+spec-1.1.0",
+          "latest_reviewed": "1.2.3+spec-1.1.0"
+        },
+        "tower-http": {
+          "package": "tower-http",
+          "declared": "0.7",
+          "lock": "0.7.1",
+          "latest_reviewed": "0.7.1"
+        },
+        "tracing": {
+          "package": "tracing",
+          "declared": "0.1",
+          "lock": "0.1.44",
+          "latest_reviewed": "0.1.44"
+        },
+        "tray-icon": {
+          "package": "tray-icon",
+          "declared": "0.28",
+          "lock": "0.28.0",
+          "latest_reviewed": "0.28.0"
+        },
+        "unicode-segmentation": {
+          "package": "unicode-segmentation",
+          "declared": "1.13",
+          "lock": "1.13.3",
+          "latest_reviewed": "1.13.3"
+        },
+        "uniffi": {
+          "package": "uniffi",
+          "declared": "0.33",
+          "lock": "0.33.0",
+          "latest_reviewed": "0.33.0"
+        },
+        "url": {
+          "package": "url",
+          "declared": "2.5.9",
+          "lock": "2.5.9",
+          "latest_reviewed": "2.5.9"
+        },
+        "windows-sys": {
+          "package": "windows-sys",
+          "declared": "0.101",
+          "lock": "0.101.0",
+          "latest_reviewed": "0.101.0"
+        },
+        "winreg": {
+          "package": "winreg",
+          "declared": "0.56",
+          "lock": "0.56.0",
+          "latest_reviewed": "0.56.0"
+        },
+        "yaml-rust2": {
+          "package": "yaml-rust2",
+          "declared": "0.13",
+          "lock": "0.13.2",
+          "latest_reviewed": "0.13.2"
+        },
+        "zhuge-ui-core": {
+          "package": "zhuge-ui-core",
+          "declared": "=0.1.19",
+          "lock": "0.1.19",
+          "latest_reviewed": "0.1.19"
+        },
+        "zhuge-ui-kit-bevy": {
+          "package": "zhuge-ui-kit-bevy",
+          "declared": "=0.4.2",
+          "lock": "0.4.2",
+          "latest_reviewed": "0.4.2"
+        },
+        "zhuge-ui-kit-iced": {
+          "package": "zhuge-ui-kit-iced",
+          "declared": "=0.3.0",
+          "lock": "0.3.0",
+          "latest_reviewed": "0.3.0"
+        },
+        "zhuge-ui-tokens": {
+          "package": "zhuge-ui-tokens",
+          "declared": "=0.1.2",
+          "lock": "0.1.2",
+          "latest_reviewed": "0.1.2"
+        },
+        "base64": {
+          "package": "base64",
+          "declared": "0.23",
+          "lock": "0.23.1",
+          "latest_reviewed": "0.23.1"
+        },
+        "blake3": {
+          "package": "blake3",
+          "declared": "1.8",
+          "lock": "1.8.9",
+          "latest_reviewed": "1.8.9"
+        },
+        "camino": {
+          "package": "camino",
+          "declared": "1.2.6",
+          "lock": "1.2.6",
+          "latest_reviewed": "1.2.6"
+        },
+        "data-encoding": {
+          "package": "data-encoding",
+          "declared": "2.6",
+          "lock": "2.11.1",
+          "latest_reviewed": "2.11.1"
+        },
+        "futures-channel": {
+          "package": "futures-channel",
+          "declared": "0.3",
+          "lock": "0.3.34",
+          "latest_reviewed": "0.3.34"
+        },
+        "futures-core": {
+          "package": "futures-core",
+          "declared": "0.3",
+          "lock": "0.3.34",
+          "latest_reviewed": "0.3.34"
+        },
+        "futures-executor": {
+          "package": "futures-executor",
+          "declared": "0.3",
+          "lock": "0.3.34",
+          "latest_reviewed": "0.3.34"
+        },
+        "futures-timer": {
+          "package": "futures-timer",
+          "declared": "3.0",
+          "lock": "3.0.4",
+          "latest_reviewed": "3.0.4"
+        },
+        "getrandom": {
+          "package": "getrandom",
+          "declared": "0.4",
+          "lock": "0.4.3",
+          "latest_reviewed": "0.4.3"
+        },
+        "iced": {
+          "package": "iced",
+          "declared": "0.14",
+          "lock": "0.14.0",
+          "latest_reviewed": "0.14.0"
+        },
+        "iced_runtime": {
+          "package": "iced_runtime",
+          "declared": "0.14",
+          "lock": "0.14.0",
+          "latest_reviewed": "0.14.0"
+        },
+        "image": {
+          "package": "image",
+          "declared": "0.25",
+          "lock": "0.25.10",
+          "latest_reviewed": "0.25.10"
+        },
+        "is_elevated": {
+          "package": "is_elevated",
+          "declared": "0.1",
+          "lock": "0.1.2",
+          "latest_reviewed": "0.1.2"
+        },
+        "naga": {
+          "package": "naga",
+          "declared": "27",
+          "lock": "27.0.3",
+          "latest_reviewed": "30.0.2"
+        },
+        "openssl": {
+          "package": "openssl",
+          "declared": "0.10",
+          "lock": "0.10.82",
+          "latest_reviewed": "0.10.82"
+        },
+        "rfd": {
+          "package": "rfd",
+          "declared": "0.18",
+          "lock": "0.18.0",
+          "latest_reviewed": "0.18.0"
+        },
+        "ring": {
+          "package": "ring",
+          "declared": "0.17",
+          "lock": "0.17.14",
+          "latest_reviewed": "0.17.14"
+        },
+        "signal-hook": {
+          "package": "signal-hook",
+          "declared": "0.4",
+          "lock": "0.4.6",
+          "latest_reviewed": "0.4.6"
+        },
+        "single-instance": {
+          "package": "single-instance",
+          "declared": "0.3",
+          "lock": "0.3.3",
+          "latest_reviewed": "0.3.3"
+        },
+        "sys-locale": {
+          "package": "sys-locale",
+          "declared": "0.3",
+          "lock": "0.3.2",
+          "latest_reviewed": "0.3.2"
+        },
+        "tower": {
+          "package": "tower",
+          "declared": "0.5",
+          "lock": "0.5.3",
+          "latest_reviewed": "0.5.3"
+        },
+        "tun2": {
+          "package": "tun2",
+          "declared": "4",
+          "lock": "4.0.0",
+          "latest_reviewed": "4.0.0"
+        },
+        "tun2proxy": {
+          "package": "tun2proxy",
+          "declared": "0.8.7",
+          "lock": "0.8.7",
+          "latest_reviewed": "0.8.7"
+        },
+        "urlencoding": {
+          "package": "urlencoding",
+          "declared": "2.1",
+          "lock": "2.1.3",
+          "latest_reviewed": "2.1.3"
+        },
+        "webbrowser": {
+          "package": "webbrowser",
+          "declared": "1.0",
+          "lock": "1.2.8",
+          "latest_reviewed": "1.2.8"
+        },
+        "wgpu": {
+          "package": "wgpu",
+          "declared": "27.0",
+          "lock": "27.0.1",
+          "latest_reviewed": "30.0.2"
+        },
+        "zip": {
+          "package": "zip",
+          "declared": "9.9",
+          "lock": "9.9.0",
+          "latest_reviewed": "9.9.0"
+        }
+      },
+      "reviewed_transitive": {
+        "icu_collections": {
+          "lock": "2.3.0",
+          "latest_reviewed": "2.4.0"
+        },
+        "icu_normalizer": {
+          "lock": "2.3.0",
+          "latest_reviewed": "2.4.0"
+        },
+        "icu_properties": {
+          "lock": "2.3.0",
+          "latest_reviewed": "2.4.0"
+        },
+        "matchit": {
+          "lock": "0.8.4",
+          "latest_reviewed": "0.9.2"
+        }
+      }
+    },
+    "android_driver": {
+      "reviewed_by": "REL-0744",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "android-activity": {
+          "package": "android-activity",
+          "declared": "0.6.1",
+          "lock": "0.6.1",
+          "latest_reviewed": "0.6.1"
+        },
+        "bevy_android": {
+          "package": "bevy_android",
+          "declared": "=0.20.1",
+          "lock": "0.20.1",
+          "latest_reviewed": "0.20.1"
+        },
+        "jni": {
+          "package": "jni",
+          "declared": "0.22.4",
+          "lock": "0.22.4",
+          "latest_reviewed": "0.22.4"
+        },
+        "serde": {
+          "package": "serde",
+          "declared": "1",
+          "lock": "1.0.229",
+          "latest_reviewed": "1.0.229"
+        },
+        "serde_json": {
+          "package": "serde_json",
+          "declared": "1",
+          "lock": "1.0.154",
+          "latest_reviewed": "1.0.154"
+        }
+      },
+      "reviewed_transitive": {
+        "blake3": {
+          "lock": "1.8.9",
+          "latest_reviewed": "1.8.9"
+        },
+        "naga": {
+          "lock": "30.0.2",
+          "latest_reviewed": "30.0.2"
+        },
+        "wgpu": {
+          "lock": "30.0.2",
+          "latest_reviewed": "30.0.2"
+        }
+      }
+    },
+    "lumen_tools": {
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "flag-renderer/anyhow": {
+          "package": "anyhow",
+          "declared": "1",
+          "lock": "1.0.105",
+          "latest_reviewed": "1.0.105"
+        },
+        "flag-renderer/image": {
+          "package": "image",
+          "declared": "0.25",
+          "lock": "0.25.10",
+          "latest_reviewed": "0.25.10"
+        },
+        "flag-renderer/resvg": {
+          "package": "resvg",
+          "declared": "=0.50.0",
+          "lock": "0.50.0",
+          "latest_reviewed": "0.50.0"
+        },
+        "ui-preview/anyhow": {
+          "package": "anyhow",
+          "declared": "1",
+          "lock": "1.0.105",
+          "latest_reviewed": "1.0.105"
+        },
+        "ui-preview/image": {
+          "package": "image",
+          "declared": "0.25",
+          "lock": "0.25.10",
+          "latest_reviewed": "0.25.10"
+        },
+        "ui-preview/slint": {
+          "package": "slint",
+          "declared": "=1.19.1",
+          "lock": "1.19.1",
+          "latest_reviewed": "1.19.1"
+        }
+      }
+    },
+    "ci": {
+      "reviewed_by": "REL-0744",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "runtime": {
+        "declared": "3.15.2",
+        "lock": "3.15.2",
+        "latest_reviewed": "3.15.2"
+      },
+      "requirements": {
+        "numpy": {
+          "declared": "==2.5.5",
+          "lock": "2.5.5",
+          "latest_reviewed": "2.5.5"
+        },
+        "pillow": {
+          "declared": "==13.0.0",
+          "lock": "13.0.0",
+          "latest_reviewed": "13.0.0"
+        }
+      },
+      "tools": {
+        "cargo-deny": {
+          "declared": "0.22.2",
+          "lock": "0.22.2",
+          "latest_reviewed": "0.22.2"
+        },
+        "cargo-nextest": {
+          "declared": "0.9.152",
+          "lock": "0.9.152",
+          "latest_reviewed": "0.9.152"
+        },
+        "cargo-semver-checks": {
+          "declared": "0.52.0",
+          "lock": "0.52.0",
+          "latest_reviewed": "0.52.0"
+        },
+        "cargo-zigbuild": {
+          "declared": "0.24.1",
+          "lock": "0.24.1",
+          "latest_reviewed": "0.24.1"
+        },
+        "zig": {
+          "declared": "0.17.1",
+          "lock": "0.17.1",
+          "latest_reviewed": "0.17.1"
+        }
+      },
+      "actions": {
+        "Swatinem/rust-cache": {
+          "declared": "v2.9.3",
+          "lock": "v2.9.3",
+          "latest_reviewed": "v2.9.3"
+        },
+        "actions/checkout": {
+          "declared": "v7.0.1",
+          "lock": "v7.0.1",
+          "latest_reviewed": "v7.0.1"
+        },
+        "actions/download-artifact": {
+          "declared": "v8.0.2",
+          "lock": "v8.0.2",
+          "latest_reviewed": "v8.0.2"
+        },
+        "actions/setup-java": {
+          "declared": "v6.3.0",
+          "lock": "v6.3.0",
+          "latest_reviewed": "v6.3.0"
+        },
+        "actions/setup-python": {
+          "declared": "v7.1.0",
+          "lock": "v7.1.0",
+          "latest_reviewed": "v7.1.0"
+        },
+        "actions/upload-artifact": {
+          "declared": "v7.0.2",
+          "lock": "v7.0.2",
+          "latest_reviewed": "v7.0.2"
+        },
+        "android-actions/setup-android": {
+          "declared": "v4.0.4",
+          "lock": "v4.0.4",
+          "latest_reviewed": "v4.0.4"
+        },
+        "dtolnay/rust-toolchain": {
+          "declared": "1.100.1",
+          "lock": "1.100.1",
+          "latest_reviewed": "1.100.1"
+        },
+        "gradle/actions/setup-gradle": {
+          "declared": "v6.4.1",
+          "lock": "v6.4.1",
+          "latest_reviewed": "v6.4.1"
+        },
+        "mlugg/setup-zig": {
+          "declared": "v2.2.1",
+          "lock": "v2.2.1",
+          "latest_reviewed": "v2.2.1"
+        },
+        "softprops/action-gh-release": {
+          "declared": "v3.0.5",
+          "lock": "v3.0.5",
+          "latest_reviewed": "v3.0.5"
+        },
+        "taiki-e/install-action": {
+          "declared": "v2.90.12",
+          "lock": "v2.90.12",
+          "latest_reviewed": "v2.90.12"
+        }
+      }
+    },
+    "bin_tools": {
+      "reviewed_by": "REL-0765",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "cargo-apk": {
+          "package": "cargo-apk",
+          "declared": "0.10.0",
+          "lock": "0.10.0",
+          "latest_reviewed": "0.10.0"
+        },
+        "cargo-xwin": {
+          "package": "cargo-xwin",
+          "declared": "0.24.2",
+          "lock": "0.24.2",
+          "latest_reviewed": "0.24.2"
+        }
+      }
+    },
+    "engine_assets": {
+      "reviewed_by": "REL-0765",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "mihomo": {
+          "declared": "v1.19.34",
+          "lock": "v1.19.34",
+          "latest_reviewed": "v1.19.34"
+        },
+        "sing-box": {
+          "declared": "v1.14.7",
+          "lock": "v1.14.7",
+          "latest_reviewed": "v1.14.7"
+        }
+      }
+    },
+    "packaging_tools": {
+      "reviewed_by": "REL-0771",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "appimage-runtime": {
+          "declared": "20251108",
+          "lock": "20251108",
+          "latest_reviewed": "20251108"
+        },
+        "appimagetool": {
+          "declared": "1.9.1",
+          "lock": "1.9.1",
+          "latest_reviewed": "1.9.1"
+        },
+        "nsis": {
+          "declared": "3.13",
+          "lock": "3.13",
+          "latest_reviewed": "3.13"
+        }
+      }
+    },
+    "android_toolchain": {
+      "reviewed_by": "REL-0744",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-05-31",
+      "entries": {
+        "jdk": {
+          "declared": "21.0.13.1+2",
+          "lock": "21.0.13.1+2",
+          "latest_reviewed": "21.0.13.1+2"
+        },
+        "ndk": {
+          "declared": "30.0.16248370",
+          "lock": "30.0.16248370",
+          "latest_reviewed": "30.0.16248370"
+        },
+        "cmdline_tools": {
+          "declared": "24.0",
+          "lock": "24.0",
+          "latest_reviewed": "24.0"
+        },
+        "cmdline_tools_revision": {
+          "declared": "17093898",
+          "lock": "17093898",
+          "latest_reviewed": "17093898"
+        },
+        "build_tools": {
+          "declared": "37.0.0",
+          "lock": "37.0.0",
+          "latest_reviewed": "37.0.0"
+        },
+        "platform_tools": {
+          "declared": "37.0.3",
+          "lock": "37.0.3",
+          "latest_reviewed": "37.0.3"
+        },
+        "emulator": {
+          "declared": "37.4.2",
+          "lock": "37.4.2",
+          "latest_reviewed": "37.4.2"
+        },
+        "emulator_image": {
+          "declared": "2",
+          "lock": "2",
+          "latest_reviewed": "2"
+        },
+        "sdk_platform": {
+          "declared": "37.2",
+          "lock": "37.2",
+          "latest_reviewed": "37.2"
+        },
+        "gradle": {
+          "declared": "9.9.3",
+          "lock": "9.9.3",
+          "latest_reviewed": "9.9.3"
+        },
+        "agp": {
+          "declared": "9.5.3",
+          "lock": "9.5.3",
+          "latest_reviewed": "9.5.3"
+        },
+        "kotlin": {
+          "declared": "2.5.0",
+          "lock": "2.5.0",
+          "latest_reviewed": "2.5.0"
+        },
+        "ktlint": {
+          "declared": "14.2.0",
+          "lock": "14.2.0",
+          "latest_reviewed": "14.2.0"
+        },
+        "detekt": {
+          "declared": "1.23.8",
+          "lock": "1.23.8",
+          "latest_reviewed": "1.23.8"
+        },
+        "activity-compose": {
+          "declared": "1.13.0",
+          "lock": "1.13.0",
+          "latest_reviewed": "1.13.0"
+        },
+        "appcompat": {
+          "declared": "1.8.0",
+          "lock": "1.8.0",
+          "latest_reviewed": "1.8.0"
+        },
+        "compose-bom": {
+          "declared": "2026.12.00",
+          "lock": "2026.12.00",
+          "latest_reviewed": "2026.12.00"
+        },
+        "core-ktx": {
+          "declared": "1.19.1",
+          "lock": "1.19.1",
+          "latest_reviewed": "1.19.1"
+        },
+        "jna": {
+          "declared": "5.19.1",
+          "lock": "5.19.1",
+          "latest_reviewed": "5.19.1"
+        },
+        "json-jvm": {
+          "declared": "20260814",
+          "lock": "20260814",
+          "latest_reviewed": "20260814"
+        },
+        "junit": {
+          "declared": "4.13.2",
+          "lock": "4.13.2",
+          "latest_reviewed": "4.13.2"
+        },
+        "lifecycle": {
+          "declared": "2.11.1",
+          "lock": "2.11.1",
+          "latest_reviewed": "2.11.1"
+        },
+        "test-ext-junit": {
+          "declared": "1.3.0",
+          "lock": "1.3.0",
+          "latest_reviewed": "1.3.0"
+        },
+        "test-runner": {
+          "declared": "1.7.0",
+          "lock": "1.7.0",
+          "latest_reviewed": "1.7.0"
+        },
+        "uiautomator": {
+          "declared": "2.4.1",
+          "lock": "2.4.1",
+          "latest_reviewed": "2.4.1"
+        }
+      }
+    }
+  },
+  "allowlist": [
+    {
+      "source": "root_cargo",
+      "entry": "accesskit",
+      "current": "0.24.1",
+      "latest_reviewed": "0.25.2",
+      "reason": "Bevy 0.20.1 pins accesskit 0.24; the product's accessibility components must use the same accesskit::Node type that bevy_a11y consumes.",
+      "owner": "REL-0763",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "naga",
+      "current": "27.0.3",
+      "latest_reviewed": "30.0.2",
+      "reason": "Iced 0.14.0 pins naga 27; naga 30 belongs to the Bevy driver graph and cannot be shared across the semver boundary.",
+      "owner": "REL-0763",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "wgpu",
+      "current": "27.0.1",
+      "latest_reviewed": "30.0.2",
+      "reason": "Iced 0.14.0 pins wgpu 27; wgpu 30 is the Bevy driver's paired graphics stack and cannot be substituted into Iced.",
+      "owner": "REL-0763",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "icu_collections",
+      "current": "2.3.0",
+      "latest_reviewed": "2.4.0",
+      "reason": "ICU 2.3 normalizer and properties selected by Boa 0.22 require the matching 2.3 collections crate.",
+      "owner": "REL-0764",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "icu_normalizer",
+      "current": "2.3.0",
+      "latest_reviewed": "2.4.0",
+      "reason": "Boa 0.22 requires the ICU normalizer's 2.3 compatibility line.",
+      "owner": "REL-0764",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "icu_properties",
+      "current": "2.3.0",
+      "latest_reviewed": "2.4.0",
+      "reason": "Boa 0.22 requires the ICU properties crate's 2.3 compatibility line.",
+      "owner": "REL-0764",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    },
+    {
+      "source": "root_cargo",
+      "entry": "matchit",
+      "current": "0.8.4",
+      "latest_reviewed": "0.9.2",
+      "reason": "Axum 0.8.9 pins matchit exactly to 0.8.4, and Axum owns its router dependency.",
+      "owner": "REL-0764",
+      "reviewed_by": "REL-0761",
+      "reviewed_at": "2026-12-02",
+      "review_by": "2027-03-01"
+    }
+  ]
+}

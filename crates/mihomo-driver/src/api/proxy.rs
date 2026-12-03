@@ -53,6 +53,16 @@ pub struct ProxyObservation {
     /// The currently selected member, when the controller reports it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub now: Option<String>,
+    /// The member manually fixed by the user, when the controller reports it.
+    ///
+    /// Mihomo publishes this field for URLTest and Fallback groups. An empty
+    /// string or an absent field means the group is following its automatic
+    /// health selection.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixed: Option<String>,
+    /// Whether the profile declares this group hidden.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
 }
 
 impl ProxyObservation {
@@ -80,6 +90,16 @@ impl ProxyObservation {
     /// Returns the currently selected member, when the controller reports it.
     pub fn now(&self) -> Option<&str> {
         self.now.as_deref()
+    }
+
+    /// Returns the manually fixed member, when one is published.
+    pub fn fixed(&self) -> Option<&str> {
+        self.fixed.as_deref().filter(|value| !value.is_empty())
+    }
+
+    /// Returns the profile visibility the controller published, when present.
+    pub fn hidden_observation(&self) -> Option<bool> {
+        self.hidden
     }
 
     /// Returns the published latency history, or an empty slice.

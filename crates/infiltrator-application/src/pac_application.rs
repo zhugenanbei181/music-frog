@@ -181,7 +181,7 @@ mod tests {
     #[cfg(test)]
     use infiltrator_contract::pac::PacServiceState;
     #[cfg(test)]
-    use infiltrator_domain::rules::RuleEntry;
+    use infiltrator_contract::rule_document::RuleDefinition;
     use infiltrator_ports::pac::PacServicePort;
     use infiltrator_ports::runtime_configuration::{
         ConfigurationObservation, ConfigurationRevision, PacRuleReadPort, ProxyPortsConfiguration,
@@ -243,11 +243,11 @@ mod tests {
         async fn observe_rules(
             &self,
             scope: &CoreScope,
-        ) -> Result<ConfigurationObservation<Vec<RuleEntry>>, PortError> {
+        ) -> Result<ConfigurationObservation<Vec<RuleDefinition>>, PortError> {
             Ok(ConfigurationObservation {
                 scope: scope.clone(),
                 revision: ConfigurationRevision::new(1),
-                value: vec![RuleEntry {
+                value: vec![RuleDefinition {
                     rule: "MATCH,DIRECT".to_owned(),
                     enabled: true,
                 }],

@@ -1,6 +1,9 @@
 //! Request tracker list row and page projections for UI surfaces (FLPARITY-003).
 
 use chrono::{DateTime, Utc};
+use infiltrator_contract::request_tracker::facets::{
+    RequestAppId, RequestMitmFacet, RequestRuleKind,
+};
 use infiltrator_contract::request_tracker::{
     RequestHistoryFilter, RequestRecord, RequestTrackerSnapshot, RequestTrackingState,
 };
@@ -29,6 +32,12 @@ pub struct RequestRowProjection {
     pub duration_text: String,
     /// Client process label.
     pub process_text: String,
+    /// Typed rule-family fact behind the upstream `rule` facet.
+    pub rule_kind: RequestRuleKind,
+    /// Typed app identity behind the upstream `app` facet.
+    pub app_id: Option<RequestAppId>,
+    /// Typed MITM facet value behind the upstream `MITM` facet.
+    pub mitm: Option<RequestMitmFacet>,
     /// Localized status badge text.
     pub status_label: &'static str,
     /// Semantic color role for status badge.
@@ -98,6 +107,9 @@ impl RequestRowProjection {
             download_text,
             duration_text,
             process_text,
+            rule_kind: record.rule_kind(),
+            app_id: record.app_id(),
+            mitm: record.mitm_facet(),
             status_label: record.status.label_zh(),
             status_role: record.status.badge_color_role(),
             tooltip: tooltip_parts.join(" · "),
@@ -187,6 +199,9 @@ mod tests {
         assert_eq!(proj.outbound_label, "Proxy → US-Node-01");
         assert_eq!(proj.duration_text, "320ms");
         assert_eq!(proj.process_text, "curl");
+        assert_eq!(proj.rule_kind, RequestRuleKind::DomainSuffix);
+        assert_eq!(proj.app_id.as_ref().map(RequestAppId::as_str), Some("curl"));
+        assert_eq!(proj.mitm, None);
         assert_eq!(proj.status_label, "已关闭");
         assert_eq!(proj.status_role, "dim");
         assert!(proj.tooltip.contains("进程: curl"));

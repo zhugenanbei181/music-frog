@@ -4,6 +4,7 @@
 //! authenticated encryption verification, local/WebDAV delivery targets, and
 //! `ConfigOnly` vs `FullData` restore strategies (FlClash v0.9.2 parity).
 
+use lurker_core_contract::identity::EngineId;
 use serde::{Deserialize, Serialize};
 
 /// Supported delivery targets for encrypted backup bundles.
@@ -44,6 +45,105 @@ pub enum BackupRestoreScope {
     /// Restore full data including settings, mixin/override rules, and all profile documents.
     #[default]
     FullData,
+}
+
+/// A controlled, relative archive destination.
+///
+/// Passphrases never enter this type. Absolute paths, URLs, drive letters,
+/// traversal segments and empty names are rejected at construction.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BackupDestination {
+    /// A path relative to the product's local backup directory.
+    LocalRelative { path: String },
+    /// A key relative to the configured WebDAV backup prefix.
+    WebDavRelative { path: String },
+}
+
+/// Why a backup destination was rejected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BackupDestinationError {
+    Empty,
+    AbsolutePath,
+    Url,
+    Traversal,
+    UnsupportedCharacter,
+}
+
+impl BackupDestination {
+    /// Validates a local relative destination.
+    pub fn local_relative(path: impl Into<String>) -> Result<Self, BackupDestinationError> {
+        let path = validate_relative_destination(path.into())?;
+        Ok(Self::LocalRelative { path })
+    }
+
+    /// Validates a WebDAV-relative destination.
+    pub fn webdav_relative(path: impl Into<String>) -> Result<Self, BackupDestinationError> {
+        let path = validate_relative_destination(path.into())?;
+        Ok(Self::WebDavRelative { path })
+    }
+
+    /// The delivery target implied by the destination kind.
+    pub const fn target(&self) -> BackupDeliveryTarget {
+        match self {
+            Self::LocalRelative { .. } => BackupDeliveryTarget::LocalFile,
+            Self::WebDavRelative { .. } => BackupDeliveryTarget::WebDav,
+        }
+    }
+
+    /// The validated relative path.
+    pub fn path(&self) -> &str {
+        match self {
+            Self::LocalRelative { path } | Self::WebDavRelative { path } => path,
+        }
+    }
+}
+
+fn validate_relative_destination(path: String) -> Result<String, BackupDestinationError> {
+    if path.trim().is_empty() {
+        return Err(BackupDestinationError::Empty);
+    }
+    if path.contains("://") {
+        return Err(BackupDestinationError::Url);
+    }
+    if path.starts_with('/') || path.starts_with('\\') || path.as_bytes().get(1) == Some(&b':') {
+        return Err(BackupDestinationError::AbsolutePath);
+    }
+    if path
+        .split(['/', '\\'])
+        .any(|segment| segment.is_empty() || segment == "." || segment == "..")
+    {
+        return Err(BackupDestinationError::Traversal);
+    }
+    if !path.bytes().all(|byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'/' | b'\\')
+    }) {
+        return Err(BackupDestinationError::UnsupportedCharacter);
+    }
+    Ok(path)
+}
+
+/// A typed request to export the current state.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupExportIntent {
+    pub destination: BackupDestination,
+    pub scope: BackupRestoreScope,
+}
+
+/// A typed request to restore from a controlled archive location.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupRestoreIntent {
+    pub source: BackupDestination,
+    pub scope: BackupRestoreScope,
+}
+
+/// The host's honest backup capability.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum BackupRestoreCapability {
+    Available,
+    Unsupported { reason: String },
 }
 
 impl BackupRestoreScope {
@@ -183,6 +283,9 @@ pub struct BackupBundleHeader {
     pub sha256_digest: String,
     /// Number of profile documents stored inside the bundle.
     pub profile_count: usize,
+    /// Engine that produced the bundle, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_id: Option<EngineId>,
 }
 
 /// Read-model snapshot of the encrypted backup and restore owner.
@@ -225,6 +328,32 @@ mod tests {
         );
         assert!(!BackupRestoreScope::ConfigOnly.includes_profiles());
         assert!(BackupRestoreScope::FullData.includes_profiles());
+    }
+
+    #[test]
+    fn backup_destinations_reject_absolute_urls_and_traversal() {
+        assert_eq!(
+            BackupDestination::local_relative("backups/2026.encpkg")
+                .expect("relative archive")
+                .target(),
+            BackupDeliveryTarget::LocalFile
+        );
+        assert_eq!(
+            BackupDestination::webdav_relative("music-frog/2026.encpkg")
+                .expect("relative webdav key")
+                .target(),
+            BackupDeliveryTarget::WebDav
+        );
+        for rejected in [
+            "",
+            "/tmp/a",
+            "C:/a",
+            "https://example.com/a",
+            "../a",
+            "a//b",
+        ] {
+            assert!(BackupDestination::local_relative(rejected).is_err());
+        }
     }
 
     #[test]

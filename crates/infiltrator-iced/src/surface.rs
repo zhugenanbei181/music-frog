@@ -4,7 +4,7 @@
 //! but its canonical cross-surface input is now this contract projection.
 //! Toolkit-specific fields may be derived from it; they must not replace it.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::futures::channel::mpsc;
 use iced::futures::stream::BoxStream;
 use iced::{Subscription, stream};

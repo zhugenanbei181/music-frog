@@ -4,7 +4,7 @@
 
 ## 版本策略
 
-截至 2026-10-11，Slint 官方 release 页面将 `1.18.1` 标记为 Latest，发布日期为 2026-09-21。工作区将 `slint` 和 `slint-build` 都精确固定到 `=1.18.1`，锁文件随之记录 Rust 依赖解析结果。升级时先核对官方稳定 release，再一起升级运行库和编译器 crate，并重新构建三个目标平台。
+截至 2026-12-01，crates.io 将 `1.19.1` 标记为最新稳定版。工作区将 `slint` 和 `slint-build` 都精确固定到 `=1.19.1`，锁文件随之记录 Rust 依赖解析结果。**升级到 1.19 时不要顺手设置 `.with_edition()`**：本仓未启用 1.19 edition，布局保持 1.18 语义；一旦切换，`if`/`for` 生成的元素会计入父布局尺寸，页面像素回执全部失效。升级时先核对官方稳定 release，再一起升级运行库和编译器 crate，并重新构建三个目标平台。
 
 官方版本来源：[Slint releases](https://github.com/slint-ui/slint/releases)、[Slint changelog](https://github.com/slint-ui/slint/blob/master/CHANGELOG.md)。桌面依赖启用 Winit 与软件渲染；Linux release 使用 `static-openssl`，避免依赖构建机的 `libssl` soname。Android 依赖启用 `backend-android-activity-06`，使用 NativeActivity 入口。
 

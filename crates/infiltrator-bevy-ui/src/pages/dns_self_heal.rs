@@ -178,6 +178,7 @@ mod tests {
             stun: StunProbeReport::default(),
             self_heal: snapshot,
             hosts: Vec::new(),
+            history: Default::default(),
         }
     }
 

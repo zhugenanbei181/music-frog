@@ -6,6 +6,7 @@
 //! product-owned and live in `infiltrator-ports`.
 
 use crate::error::PortError;
+use crate::proxy_group::ProxyGroupConfigurationPort;
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document::DocumentValidation;
@@ -80,5 +81,15 @@ pub trait ProfileDocumentCodecPort: Send + Sync {
             Capability::Profiles,
             "profile editor snippets",
         ))
+    }
+
+    /// The engine-owned proxy-group codec, when this document format can
+    /// express proxy groups.
+    ///
+    /// A format without proxy groups has no codec at all, so a caller reads
+    /// a typed unsupported failure instead of an empty group list it would
+    /// have to guess the meaning of.
+    fn proxy_group_configuration(&self) -> Option<&dyn ProxyGroupConfigurationPort> {
+        None
     }
 }

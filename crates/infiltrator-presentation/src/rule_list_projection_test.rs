@@ -8,7 +8,7 @@ use infiltrator_contract::rule_hit_audit::RuleHitAuditSnapshot;
 use infiltrator_shared::locales::Lang;
 
 fn observed_page() -> RulesPageSnapshot {
-    let rule = RuleEntry {
+    let rule = RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     };
@@ -95,7 +95,7 @@ fn a_profile_without_a_name_is_named_by_the_unnamed_profile_copy() {
 #[test]
 fn duplicate_rule_text_keeps_each_original_rows_observation_after_reorder() {
     let mut page = observed_page();
-    let rule = RuleEntry {
+    let rule = RuleDefinition {
         rule: "DOMAIN,example.com,DIRECT".into(),
         enabled: true,
     };

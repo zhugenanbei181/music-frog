@@ -12,10 +12,10 @@ use super::sync::sync_application;
 use crate::configs_dir::{config_manager, configs_dir};
 use crate::state::AppState;
 use crate::types::app::{SyncConflict, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::{SyncDiffBundle, SyncDiffState};
 use crate::update::core::profile_apply::runtime_access;
-use crate::update::core::profile_apply::save_profile_content;
+use crate::update::core::profile_apply::save_profile_content_with_binding;
 use iced::Task;
 use infiltrator_domain::apply::ApplyStrategy;
 use infiltrator_domain::config::validate_yaml;
@@ -127,6 +127,7 @@ impl AppState {
                 self.profile
                     .begin_operation(ProfilesOperation::ApplySyncDiff);
                 let runtime = self.runtime.runtime.clone();
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
                         let removed_keys: HashSet<String> =
@@ -154,7 +155,8 @@ impl AppState {
                                 .map_err(|error| InfiltratorError::Config(error.to_string()))?;
                         validate_yaml(&merged)
                             .map_err(|error| InfiltratorError::Config(error.to_string()))?;
-                        save_profile_content(
+                        save_profile_content_with_binding(
+                            profiles,
                             runtime_access(runtime),
                             conflict.profile.clone(),
                             merged,

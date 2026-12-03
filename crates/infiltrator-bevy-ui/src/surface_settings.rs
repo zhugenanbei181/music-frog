@@ -30,6 +30,7 @@ pub(crate) fn empty_settings() -> SettingsProjection {
         tun_auto_route: None,
         tun_strict_route: None,
         controller_port: None,
+        controller_revision: 0,
         log_level: None,
         core_channel: String::new(),
         core_versions: CoreVersionSnapshot::for_engine(
@@ -65,6 +66,7 @@ impl From<SettingsProjection> for surface_snapshot::SettingsPageSnapshot {
             tun_auto_route: value.tun_auto_route,
             tun_strict_route: value.tun_strict_route,
             controller_port: value.controller_port,
+            controller_revision: value.controller_revision,
             log_level: value.log_level,
             core_channel: value.core_channel,
             mini_hud: value.mini_hud,

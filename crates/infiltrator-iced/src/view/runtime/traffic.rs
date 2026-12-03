@@ -4,9 +4,13 @@
 //! ranking of its own: it renders the readback the application answers with.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::app::ConfirmAction;
+use crate::types::message::bus::Message;
+use crate::types::message::traffic_page_intent::TrafficPageIntent;
+use crate::view::runtime::traffic_drilldown;
 use crate::view::runtime::traffic_legend::legend_indicator;
 use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_domain::traffic_audit_readback::{TrafficAuditReadback, TrafficAuditRow};
 use infiltrator_presentation::traffic_audit_options::{
     TRAFFIC_AUDIT_DIMENSIONS, TRAFFIC_AUDIT_WINDOWS, traffic_audit_dimension_at,
@@ -205,12 +209,16 @@ fn render_traffic_audit<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a,
     let window_selector = segmented_control(
         &window_labels,
         traffic_audit_window_index(state.diag.traffic_audit.window),
-        |index| Message::SetTrafficAuditWindow(traffic_audit_window_at(index)),
+        |index| Message::TrafficPage(TrafficPageIntent::SetWindow(traffic_audit_window_at(index))),
     );
     let dimension_selector = segmented_control(
         &dimension_labels,
         traffic_audit_dimension_index(state.diag.traffic_audit.dimension),
-        |index| Message::SetTrafficAuditDimension(traffic_audit_dimension_at(index)),
+        |index| {
+            Message::TrafficPage(TrafficPageIntent::SetDimension(traffic_audit_dimension_at(
+                index,
+            )))
+        },
     );
 
     let header = Some(
@@ -218,6 +226,15 @@ fn render_traffic_audit<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a,
             window_selector,
             Space::new().width(theme::SP_SM),
             dimension_selector,
+            Space::new().width(theme::SP_SM),
+            button(theme::role_body_text(
+                lang.tr("traffic_clear_history_btn").to_string(),
+            ))
+            .padding([2, 6])
+            .style(button::secondary)
+            .on_press(Message::RequestConfirmation(
+                ConfirmAction::ClearTrafficHistory,
+            )),
         ]
         .align_y(Alignment::Center)
         .into(),
@@ -255,28 +272,39 @@ fn render_traffic_audit<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a,
             format!("↓ {}", format_bytes(readback.totals.download_bytes)),
             BadgeKind::Accent,
         ),
+        badge(
+            lang.tr("traffic_sessions_count")
+                .replace("{count}", &readback.totals.session_count.to_string()),
+            BadgeKind::Neutral,
+        ),
         badge(format!("Top {}", readback.rows.len()), BadgeKind::Neutral),
     ]
     .spacing(theme::SP_SM)
     .align_y(Alignment::Center)
     .wrap();
 
-    container(card(
-        None,
-        column![
-            section_header(lang.tr("traffic_multidim_analysis").as_ref(), header),
-            Space::new().height(theme::SP_SM),
-            audit_trend_strip(&readback, lang, tokens(&state.shell.theme)),
-            Space::new().height(theme::SP_MD),
-            totals,
-            Space::new().height(theme::SP_MD),
-            render_audit_rankings(&readback, lang),
-        ]
-        .spacing(SP_XS),
-    ))
-    .id(InteractionRegion::TrafficAudit.id())
-    .width(Length::Fill)
-    .into()
+    let mut body = column![
+        section_header(lang.tr("traffic_multidim_analysis").as_ref(), header),
+        Space::new().height(theme::SP_SM),
+        audit_trend_strip(&readback, lang, tokens(&state.shell.theme)),
+        Space::new().height(theme::SP_MD),
+        totals,
+        Space::new().height(theme::SP_MD),
+        render_audit_rankings(&readback, lang),
+    ]
+    .spacing(SP_XS);
+
+    // The drilldown is the owner's cross-dimensional answer for the reader's
+    // own window: it is drawn under the ranking of that window and publishes
+    // the typed intent that expands one process.
+    if let Some(drilldown) = traffic_drilldown::drilldown_section(state, Lang(lang.0)) {
+        body = body.push(Space::new().height(theme::SP_MD)).push(drilldown);
+    }
+
+    container(card(None, body))
+        .id(InteractionRegion::TrafficAudit.id())
+        .width(Length::Fill)
+        .into()
 }
 
 /// How many ranked entities a surface shows for one dimension.
@@ -378,7 +406,21 @@ fn public_ip_tile<'a>(state: &'a AppState, lang: &Lang<'a>, accent: Color) -> El
     ))
     .padding([2, 6])
     .style(button::secondary)
-    .on_press(Message::FetchIpInfo);
+    .on_press_maybe(
+        (!matches!(state.diag.ip_quality.status, IpQualityStatus::Probing))
+            .then_some(Message::FetchIpInfo),
+    );
+
+    let quality_btn = button(theme::role_body_text(match state.diag.ip_quality.status {
+        IpQualityStatus::Probing => "probing...".to_string(),
+        _ => "quality".to_string(),
+    }))
+    .padding([2, 6])
+    .style(button::secondary)
+    .on_press_maybe(
+        (!matches!(state.diag.ip_quality.status, IpQualityStatus::Probing))
+            .then_some(Message::RefreshIpQuality),
+    );
 
     let sub_note = match (
         state.diag.public_ip_provider.as_deref(),
@@ -404,6 +446,7 @@ fn public_ip_tile<'a>(state: &'a AppState, lang: &Lang<'a>, accent: Color) -> El
             ),
             Space::new().width(Length::Fill),
             probe_btn,
+            quality_btn,
         ]
         .align_y(Alignment::Center),
         theme::role_body_text(ip_text.to_string()).style(|t: &Theme| text::Style {

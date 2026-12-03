@@ -54,9 +54,9 @@ use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::capability::Availability;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::connection::timing_availability;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::surface_snapshot::ConnectionSnapshot;
 use infiltrator_domain::connection_view;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_shared::locales::{Lang, Localizer};
 
 /// Maximum route-chain hops rendered in the drawer.
@@ -220,7 +220,7 @@ impl ConnectionsDrawerState {
 /// [`connection_view::append_draft_rule`].
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
 pub struct ConnectionsRuleDraft {
-    pub entries: Vec<RuleEntry>,
+    pub entries: Vec<RuleDefinition>,
 }
 
 /// Connection detail inspection drawer scene. Mounted closed; the inspect

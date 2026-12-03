@@ -306,6 +306,7 @@ pub fn theme_mode_setting(value: ThemeMode) -> &'static str {
 /// never picked.
 pub fn proxy_sort_order(value: &str) -> Option<OutboundSortOrder> {
     match value {
+        "default" => Some(OutboundSortOrder::Default),
         "latency_asc" => Some(OutboundSortOrder::LatencyAscending),
         "latency_desc" => Some(OutboundSortOrder::LatencyDescending),
         "name_asc" => Some(OutboundSortOrder::NameAscending),
@@ -321,6 +322,7 @@ pub fn proxy_sort_order(value: &str) -> Option<OutboundSortOrder> {
 /// dimension the user picked.
 pub fn proxy_sort_value(order: OutboundSortOrder) -> &'static str {
     match order {
+        OutboundSortOrder::Default => "default",
         OutboundSortOrder::LatencyAscending => "latency_asc",
         OutboundSortOrder::LatencyDescending => "latency_desc",
         OutboundSortOrder::NameAscending => "name_asc",

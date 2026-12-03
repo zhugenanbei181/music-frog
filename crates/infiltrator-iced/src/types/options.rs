@@ -105,6 +105,5 @@ impl SyncDiffState {
 #[derive(Debug, Clone, Default)]
 pub struct EncryptedBackupState {
     pub passphrase: String,
-    pub last_exported_path: Option<String>,
     pub is_processing: bool,
 }

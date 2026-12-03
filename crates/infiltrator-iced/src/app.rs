@@ -1,6 +1,5 @@
 use crate::admin_server::{ADMIN_DEFAULT_PORT, AdminServerManager, AdminSharedRuntime};
 use crate::animation::AnimationCoordinator;
-use crate::configs_dir::config_manager;
 use crate::host::desktop::{read_system_proxy_state, system_proxy_port};
 use crate::mini_hud_window::install_host_handle;
 use crate::notify::startup_probe_task;
@@ -18,6 +17,7 @@ use crate::state::runtime::{
     SystemProxyStage, TunServiceInstallState,
 };
 use crate::state::shell::ShellState;
+use crate::state::startup_policy::StartupPolicySurface;
 use crate::types::app::RouteHistory;
 use crate::types::dns::AdvancedValidationState;
 use crate::types::doctor::DoctorPanelState;
@@ -27,18 +27,17 @@ use crate::types::runtime::RuntimeStreamState;
 use iced::system::theme;
 use iced::theme::Mode;
 use iced::widget::text_editor::Content;
-use iced::window::latest;
 use infiltrator_application::connection_rate_application::ConnectionRateApplication;
 use infiltrator_application::system_proxy_application::SystemProxyApplication;
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_contract::command_catalogue::CommandCatalogue;
 use infiltrator_contract::dns::DnsEnhancedMode;
 use infiltrator_contract::dns_cache::DnsCacheFlushReport;
 use infiltrator_contract::dns_form::DnsWorkbenchForm;
 use infiltrator_contract::editor_viewport::EditorViewport;
 use infiltrator_contract::ime::ImeCompositionTracker;
+use infiltrator_contract::ip_quality::IpQualitySnapshot;
 use infiltrator_contract::mini_hud::MiniHudPlacement;
-use infiltrator_contract::overview_layout::OverviewCardKind;
+use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
 use infiltrator_contract::privileged_network::PrivilegedNetworkSnapshot;
 use infiltrator_contract::responsive_viewport::ResponsiveViewportSnapshot;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
@@ -72,17 +71,17 @@ use crate::tray;
 use crate::types::app::Route;
 use crate::types::dns::{FakeIpFormDraft, TunFormDraft};
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::{ConfigurationSaveState, RuntimeStatus};
 use iced::Task;
 use infiltrator_contract::tray_status::TrayIconColorMode;
+use infiltrator_desktop::startup_host::{DesktopHostStartup, HostExitPhase, HostStartupPlan};
 #[cfg(not(test))]
 use infiltrator_desktop::tray::TrayStartup;
 use infiltrator_presentation::dns_page_model::DnsPageModel;
 use infiltrator_presentation::profiles_page_model::ProfilesPageModel;
 use infiltrator_presentation::rules_page_model::RulesPageModel;
 use infiltrator_presentation::sync_page_model::SyncPageModel;
-use lurker_core_contract::error::InfiltratorError;
 use std::sync::{Arc, Mutex};
 
 /// `INFILTRATOR_LANG` 会话级语言覆写（非 demo 启动路径；demo 有自己的同名
@@ -184,6 +183,7 @@ impl AppState {
                 core_versions: CoreVersionSnapshot::unavailable(),
                 core_integrity: Default::default(),
                 controller_auth: Default::default(),
+                controller_endpoint_editor: Default::default(),
                 service_mode: Default::default(),
                 port_conflicts: Default::default(),
                 core_resources: Default::default(),
@@ -240,6 +240,7 @@ impl AppState {
                 runtime_panel_delay_sort_order: Default::default(),
                 group_order_editor: Default::default(),
                 group_order_dialog: ProxyGroupOrderDialogState::Closed,
+                proxy_group_editor: Default::default(),
                 custom_node_modal_open: false,
                 custom_node_uri_input: String::new(),
                 custom_node_studio: Default::default(),
@@ -259,6 +260,7 @@ impl AppState {
                 import_url: String::new(),
                 import_name: String::new(),
                 import_activate: false,
+                import_network_choice: Default::default(),
                 local_import_path: String::new(),
                 local_import_name: String::new(),
                 local_import_activate: false,
@@ -270,6 +272,8 @@ impl AppState {
                 subscription_user_agent: String::new(),
                 subscription_insecure_skip_verify: false,
                 subscription_auto_reload_core: false,
+                subscription_card_refreshes: Default::default(),
+                share_qr: Default::default(),
                 webdav_url: String::new(),
                 webdav_user: String::new(),
                 webdav_pass: String::new(),
@@ -351,6 +355,7 @@ impl AppState {
                 dns_model: DnsPageModel::default(),
                 dns_heavy_ready: true,
                 advanced_configs_loaded_once: false,
+                advanced_config_identity: None,
                 dns_json_dirty: false,
                 fake_ip_json_dirty: false,
                 tun_json_dirty: false,
@@ -428,6 +433,7 @@ impl AppState {
                 public_ip_provider: None,
                 public_ip_checked_at: None,
                 public_ip_error: None,
+                ip_quality: IpQualitySnapshot::default(),
                 connections: None,
                 connections_page: 0,
                 connections_page_size: 100,
@@ -449,6 +455,7 @@ impl AppState {
                 log_export: Default::default(),
                 traffic_stream_state: RuntimeStreamState::Idle,
                 connections_stream_state: RuntimeStreamState::Idle,
+                connections_feed: Default::default(),
                 doctor: DoctorPanelState::default(),
                 inspecting_connection_id: None,
                 dns_cache_actions: Default::default(),
@@ -460,7 +467,7 @@ impl AppState {
                 pcap_state: Default::default(),
                 speedtest: Default::default(),
                 speedtest_detail_open: false,
-                overview_card_order: OverviewCardKind::DEFAULT_ORDER.to_vec(),
+                overview_card_layout: OverviewLayoutSnapshot::default(),
                 crash_watchdog: Default::default(),
                 connections_model: Default::default(),
                 connection_view: default_connection_view_projection(),
@@ -549,6 +556,9 @@ impl AppState {
                 uwp_loopback: Default::default(),
             },
             app_routing: Default::default(),
+            startup_policy: StartupPolicySurface::default(),
+            host_startup: DesktopHostStartup::new(HostStartupPlan::interactive()),
+            host_exit: HostExitPhase::default(),
             surface: Default::default(),
             surface_bridge: None,
             commands: None,
@@ -564,10 +574,20 @@ impl AppState {
     }
 
     pub fn new() -> (Self, Task<Message>) {
+        Self::new_with_startup_plan(HostStartupPlan::interactive())
+    }
+
+    /// The production constructor for one host startup plan.
+    ///
+    /// The plan is the desktop host's decision, read from the persisted
+    /// startup-policy owner before the first window exists; the surface only
+    /// executes the operations the plan hands out.
+    pub fn new_with_startup_plan(plan: HostStartupPlan) -> (Self, Task<Message>) {
         // `mut` is only consumed by the tray spawn block, which is absent
         // from the test build by design (tests never spawn a tray).
         #[cfg_attr(test, allow(unused_mut))]
         let mut state = Self::empty();
+        state.host_startup = DesktopHostStartup::new(plan);
 
         // Startup: try the system tray; on Unavailable continue window-only
         // with a warning. Never spawn a real tray in unit tests.
@@ -616,20 +636,7 @@ impl AppState {
                         }))
                     },
                 ),
-                Task::perform(
-                    async {
-                        let store = config_manager().await?;
-                        profiles_for_mihomo(store)
-                            .list_profiles()
-                            .await
-                            .map_err(|failure| InfiltratorError::Config(failure.message))
-                    },
-                    Message::ProfilesLoaded,
-                ),
                 Task::done(Message::LoadKernels),
-                // 单窗口桌面宿主：启动即解析窗口 id，Mini HUD 的移动/置顶
-                // 任务需要它（未解析前所有窗口任务都是 no-op）。
-                latest().map(Message::WindowIdResolved),
                 // 启动即读取 OS 外观：`system` 偏好下冷启动就与系统一致。
                 theme().map(|mode| {
                     let appearance = AppearanceMode::from_prefers_dark(matches!(mode, Mode::Dark));

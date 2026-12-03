@@ -11,8 +11,6 @@ pub mod query_access;
 use self::query_access::RuleProjectionTargets;
 
 use super::rules::{LastRulesProjection, RulesProjectionUpdated};
-use crate::pages::command_outcome::CommandOutcomes;
-use crate::pages::rules_outcome::fold_provider_failures;
 use bevy::ecs::component::Component;
 use bevy::ecs::observer::On;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
@@ -156,7 +154,6 @@ pub(crate) fn apply_rules_projection(
     locale: Res<UiLocale>,
     mut commands: Commands,
     targets: RuleProjectionTargets,
-    outcomes: Option<Res<CommandOutcomes>>,
 ) {
     let RuleProjectionTargets {
         type_inks,
@@ -176,11 +173,7 @@ pub(crate) fn apply_rules_projection(
         mut provider_buttons,
     } = targets;
 
-    let mut projection = update.0.clone();
-    if let Some(outcomes) = outcomes.as_deref() {
-        fold_provider_failures(&mut projection, outcomes);
-    }
-    let projection = &projection;
+    let projection = &update.0;
     // The badge's ink follows the shared type family: the chip reads as a tag
     // of that family instead of one flat blue pill.
     for (entity, current, marker) in &type_inks {
@@ -199,7 +192,7 @@ pub(crate) fn apply_rules_projection(
         let want = match line.0 {
             RulesLineKind::Summary => rules_summary(
                 projection.total_rules,
-                projection.providers.len(),
+                projection.manifest.rule_provider_count(),
                 &Lang(locale.code()),
             ),
             RulesLineKind::DefaultAction => {
@@ -344,7 +337,7 @@ pub(crate) fn apply_rules_projection(
     }
 
     for (mut text, marker) in &mut provider_names {
-        if let Some(provider) = projection.providers.get(marker.0)
+        if let Some(provider) = projection.manifest.rule_providers.get(marker.0)
             && text.0 != provider.name
         {
             text.0 = provider.name.clone();
@@ -352,7 +345,7 @@ pub(crate) fn apply_rules_projection(
     }
 
     for (mut text, marker) in &mut provider_counts {
-        if let Some(provider) = projection.providers.get(marker.0) {
+        if let Some(provider) = projection.manifest.rule_providers.get(marker.0) {
             let want = provider_count(
                 provider.rule_count,
                 &provider.behavior,
@@ -365,7 +358,7 @@ pub(crate) fn apply_rules_projection(
     }
 
     for (mut text, marker) in &mut provider_updates {
-        if let Some(provider) = projection.providers.get(marker.0) {
+        if let Some(provider) = projection.manifest.rule_providers.get(marker.0) {
             let want = provider_lifecycle_line(
                 &provider.updated_at,
                 provider.source_url.as_deref(),
@@ -389,7 +382,7 @@ pub(crate) fn apply_rules_projection(
     }
 
     for (mut disabled, marker) in &mut provider_buttons {
-        if let Some(provider) = projection.providers.get(marker.0) {
+        if let Some(provider) = projection.manifest.rule_providers.get(marker.0) {
             let want = provider.controller.is_none();
             if disabled.0 != want {
                 disabled.0 = want;

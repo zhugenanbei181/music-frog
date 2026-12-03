@@ -20,6 +20,7 @@ use crate::host_support::{
 };
 use chrono::Utc;
 use infiltrator_application::profile_application::ProfileApplication;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::config::validate_yaml;
 use infiltrator_domain::profiles;
 use infiltrator_domain::profiles::{ProfileInfo, sanitize_profile_name};
@@ -140,7 +141,10 @@ pub(super) async fn create_owner_profile(name: String, url: String) -> FfiStatus
                 Err(status) => return status,
             };
             let source = subscription_source();
-            match application.import_subscription(&source, &name, &url).await {
+            match application
+                .import_subscription(&source, &name, &url, &ProfileImportNetworkPolicy::Direct)
+                .await
+            {
                 Ok(_) => FfiStatus::ok(),
                 Err(failure) => map_application_failure(failure),
             }

@@ -53,7 +53,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # 托管 runner 根分区约 14 GB，Android SDK/NDK + 模拟器 + 双 ABI cargo 构建装不下；
       # 先回收本 job 用不到的重型工具链，但保留 Android SDK（见 scripts/ci-free-disk.sh）。
@@ -66,18 +66,18 @@ jobs:
         run: python3 scripts/android-toolchain.py github-output "$GITHUB_OUTPUT"
 
       - name: Setup pinned Android build JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: ${{ steps.android-toolchain.outputs.java_distribution }}
           java-version: ${{ steps.android-toolchain.outputs.java_major }}
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6.4.1
         with:
           cache-read-only: false
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v4.0.4
         with:
           cmdline-tools-version: ${{ steps.android-toolchain.outputs.android_cmdline_tools_revision }}
 
@@ -107,22 +107,25 @@ jobs:
             "build-tools;${{ steps.android-toolchain.outputs.android_build_tools }}"
           )
           if [ "${{ inputs.run_emulator }}" != "false" ]; then
-            PACKAGES+=("emulator" "system-images;android-${{ steps.android-toolchain.outputs.android_emulator_api }};${{ steps.android-toolchain.outputs.android_emulator_image }}")
+            PACKAGES+=(
+              "emulator"
+              "system-images;android-${{ steps.android-toolchain.outputs.android_emulator_api }};${{ steps.android-toolchain.outputs.android_emulator_image }}"
+            )
           fi
           set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "${PACKAGES[@]}"
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=0 --install "${PACKAGES[@]}"
           rc=$?
           set -o pipefail
           [ "$rc" -eq 0 ] || { echo "::error::sdkmanager failed to install packages (rc=$rc)"; exit "$rc"; }
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: aarch64-linux-android, x86_64-linux-android
           components: clippy
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: android-gate
 
@@ -149,6 +152,12 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
           echo "$NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_PATH"
 
+      - name: Verify installed Android toolchain
+        shell: bash
+        run: |
+          python3 scripts/android-toolchain.py check \
+            ${{ inputs.run_emulator != false && '--emulator' || '' }}
+
       - name: Android Rust compile + Clippy gate
         shell: bash
         run: bash scripts/android-check.sh
@@ -164,7 +173,7 @@ jobs:
 
       - name: Upload Android Emulator reports and provenance
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: android-emulator-test-evidence
           path: |

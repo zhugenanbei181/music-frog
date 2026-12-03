@@ -2,7 +2,7 @@
 use crate::state::AppState;
 use crate::state::runtime::{OutboundProbeRefusal, OutboundProbeStage};
 use crate::types::app;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;

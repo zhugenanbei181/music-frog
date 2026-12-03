@@ -1,7 +1,7 @@
 //! Per-App Split Tunneling & Process Routing page (应用级分流控制台).
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{row_card_surface, search_input, style_accent};
 use crate::view::components::{
     BadgeKind, badge, empty_state, modern_scrollable, section_header, segmented_control,

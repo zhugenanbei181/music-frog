@@ -16,8 +16,8 @@ fn test_rules_projection_in_place_update() {
     updated.default_action = "REJECT (阻断)".to_owned();
     updated.rules[0].hit_count = Some(9999);
     updated.rules[0].proxy = "国外媒体".to_owned();
-    updated.providers[0].name = "custom-mrs-provider".to_owned();
-    updated.providers[0].rule_count = 2000;
+    updated.manifest.rule_providers[0].name = "custom-mrs-provider".to_owned();
+    updated.manifest.rule_providers[0].rule_count = 2000;
 
     app.world_mut()
         .commands()

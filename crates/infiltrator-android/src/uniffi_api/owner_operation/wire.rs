@@ -1,5 +1,14 @@
+use super::app_routing_state::{
+    APP_ROUTING_SERIALIZER, AppRoutingMutationPermission, advance_app_routing_revision,
+    app_routing_mutation_permission, app_routing_revision,
+};
+use super::backup::{
+    BackupMutation, backup_error_readback, backup_mutation_readback, backup_readback,
+    backup_snapshot_json,
+};
 use super::version::execute;
 use super::*;
+use crate::host_support::backup_restore_application;
 use crate::uniffi_api::vpn::{
     owner_tun_settings_read, owner_tun_settings_save, vpn_configuration_activation_status,
 };
@@ -615,6 +624,34 @@ pub(super) async fn execute_operation(
                     data: AndroidOwnerDataSnapshotData::WebDavSettings(snapshot),
                 }),
             )
+        }
+        AndroidOwnerOperation::BackupSnapshot => match backup_restore_application().await {
+            Ok(app) => backup_readback(FfiStatus::ok(), backup_snapshot_json(&app.snapshot())),
+            Err(status) => backup_error_readback(status),
+        },
+        AndroidOwnerOperation::BackupExport {
+            destination,
+            path,
+            scope,
+            passphrase,
+        } => {
+            backup_mutation_readback(BackupMutation::Export, destination, path, scope, passphrase)
+                .await
+        }
+        AndroidOwnerOperation::BackupRestore {
+            destination,
+            path,
+            scope,
+            passphrase,
+        } => {
+            backup_mutation_readback(
+                BackupMutation::Restore,
+                destination,
+                path,
+                scope,
+                passphrase,
+            )
+            .await
         }
     };
     let status = status_from_readback(&readback);

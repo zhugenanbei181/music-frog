@@ -8,6 +8,8 @@ use crate::error::{DomainContext, DomainError};
 use crate::rules::types::parse_rule_str;
 use crate::yaml_edit::SourceDoc;
 use crate::yaml_edit::rules_fidelity::apply_rule_list;
+use infiltrator_contract::profile_configuration::RuleProviderSection;
+use infiltrator_contract::rule_document::RuleDefinition;
 use serde::{Deserialize, Serialize};
 use serde_yaml_ng::{Mapping, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -23,22 +25,14 @@ pub mod tracer;
 pub mod types;
 pub mod view;
 
-pub type RuleProviders = BTreeMap<String, serde_json::Value>;
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RuleProvidersPayload {
-    pub providers: RuleProviders,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct RuleEntry {
-    pub rule: String,
-    pub enabled: bool,
+    pub providers: RuleProviderSection,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RulesPayload {
-    pub rules: Vec<RuleEntry>,
+    pub rules: Vec<RuleDefinition>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,45 +79,45 @@ pub fn diff_rule_provider_contents(
     }
 }
 
-pub fn game_routing_presets(target: &str) -> Vec<RuleEntry> {
+pub fn game_routing_presets(target: &str) -> Vec<RuleDefinition> {
     vec![
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,steam.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,steamwebhelper.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,EpicGamesLauncher.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,RiotClientServices.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,Battle.net.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,Origin.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("PROCESS-NAME,EADesktop.exe,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,steamcommunity.com,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,steampowered.com,{}", target),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,epicgames.com,{}", target),
             enabled: true,
         },
@@ -133,7 +127,7 @@ pub fn game_routing_presets(target: &str) -> Vec<RuleEntry> {
 /// Apply rule-provider changes to an in-memory profile document.
 pub fn apply_rule_providers_to_yaml(
     content: &str,
-    providers: &RuleProviders,
+    providers: &RuleProviderSection,
 ) -> Result<String, DomainError> {
     let mut doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
     apply_rule_providers(&mut doc, providers)?;
@@ -141,7 +135,7 @@ pub fn apply_rule_providers_to_yaml(
 }
 
 /// Extract the rule list from an already-loaded profile document.
-pub fn load_rules_from_yaml(content: &str) -> Result<Vec<RuleEntry>, DomainError> {
+pub fn load_rules_from_yaml(content: &str) -> Result<Vec<RuleDefinition>, DomainError> {
     let doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
     extract_rules_from_doc(&doc)
 }
@@ -153,7 +147,7 @@ pub fn load_rules_from_yaml(content: &str) -> Result<Vec<RuleEntry>, DomainError
 /// save. The splice self-verifies against the structural reader below; any
 /// shape it cannot express falls back to the structural rewrite with no
 /// behavior change.
-pub fn apply_rules_to_yaml(content: &str, rules: &[RuleEntry]) -> Result<String, DomainError> {
+pub fn apply_rules_to_yaml(content: &str, rules: &[RuleDefinition]) -> Result<String, DomainError> {
     validate_rules(rules)?;
     if let Ok(mut doc) = SourceDoc::parse(content)
         && apply_rule_list(&mut doc, rules).is_ok()
@@ -165,7 +159,7 @@ pub fn apply_rules_to_yaml(content: &str, rules: &[RuleEntry]) -> Result<String,
     serde_yaml_ng::to_string(&doc).domain_context("serialize profile yaml")
 }
 
-pub fn extract_rule_providers_from_doc(doc: &Value) -> Result<RuleProviders, DomainError> {
+pub fn extract_rule_providers_from_doc(doc: &Value) -> Result<RuleProviderSection, DomainError> {
     let value = doc
         .get("rule-providers")
         .cloned()
@@ -184,7 +178,10 @@ pub fn extract_rule_providers_from_doc(doc: &Value) -> Result<RuleProviders, Dom
     Ok(providers)
 }
 
-fn apply_rule_providers(doc: &mut Value, providers: &RuleProviders) -> Result<(), DomainError> {
+fn apply_rule_providers(
+    doc: &mut Value,
+    providers: &RuleProviderSection,
+) -> Result<(), DomainError> {
     let map = doc
         .as_mapping_mut()
         .ok_or_else(|| DomainError::invalid("profile config is not a mapping"))?;
@@ -205,7 +202,7 @@ fn apply_rule_providers(doc: &mut Value, providers: &RuleProviders) -> Result<()
     Ok(())
 }
 
-pub fn extract_rules_from_doc(doc: &Value) -> Result<Vec<RuleEntry>, DomainError> {
+pub fn extract_rules_from_doc(doc: &Value) -> Result<Vec<RuleDefinition>, DomainError> {
     let value = match doc.get("rules") {
         Some(v) => v.clone(),
         None => return Ok(Vec::new()),
@@ -222,7 +219,7 @@ pub fn extract_rules_from_doc(doc: &Value) -> Result<Vec<RuleEntry>, DomainError
     Ok(rules)
 }
 
-fn apply_rules(doc: &mut Value, rules: &[RuleEntry]) -> Result<(), DomainError> {
+fn apply_rules(doc: &mut Value, rules: &[RuleDefinition]) -> Result<(), DomainError> {
     let map = doc
         .as_mapping_mut()
         .ok_or_else(|| DomainError::invalid("profile config is not a mapping"))?;
@@ -238,22 +235,22 @@ fn apply_rules(doc: &mut Value, rules: &[RuleEntry]) -> Result<(), DomainError> 
     Ok(())
 }
 
-pub fn parse_rule_entry(value: &str) -> RuleEntry {
+pub fn parse_rule_entry(value: &str) -> RuleDefinition {
     let trimmed = value.trim_start();
     if let Some(rest) = trimmed.strip_prefix('#') {
-        RuleEntry {
+        RuleDefinition {
             rule: rest.trim_start().to_string(),
             enabled: false,
         }
     } else {
-        RuleEntry {
+        RuleDefinition {
             rule: trimmed.to_string(),
             enabled: true,
         }
     }
 }
 
-pub fn format_rule_entry(entry: &RuleEntry) -> String {
+pub fn format_rule_entry(entry: &RuleDefinition) -> String {
     let rule = entry.rule.trim();
     if entry.enabled {
         rule.to_string()
@@ -262,7 +259,7 @@ pub fn format_rule_entry(entry: &RuleEntry) -> String {
     }
 }
 
-pub fn validate_rules(rules: &[RuleEntry]) -> Result<(), DomainError> {
+pub fn validate_rules(rules: &[RuleDefinition]) -> Result<(), DomainError> {
     for entry in rules {
         if entry.rule.trim().is_empty() {
             return Err(DomainError::invalid("rule entry is empty"));

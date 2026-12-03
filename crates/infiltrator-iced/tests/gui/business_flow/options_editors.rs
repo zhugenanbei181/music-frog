@@ -19,7 +19,7 @@ use infiltrator_presentation::profile_edit_session::ProfileEditOperationPhase;
 use super::support::{SAMPLE_PROFILE_YAML, TempHome, block_on, feed, fresh_state, last_toast};
 use crate::configs_dir::config_manager;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::view::mixin_studio::{cascade_strip, preflight_banner, three_column_row, toggle_row};
 use crate::view::script_export::export_section;

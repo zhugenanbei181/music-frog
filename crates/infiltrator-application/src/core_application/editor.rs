@@ -3,6 +3,9 @@ use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 
@@ -17,6 +20,19 @@ impl CoreApplication {
     ) -> Result<DocumentInspection, Failure> {
         self.editor_command_handler()?
             .inspect_profile_buffer(identity, content)
+    }
+
+    /// Format an editor-owned buffer through the configured engine codec.
+    /// This synchronous path is pure and does not enter the Core command
+    /// queue or contact a running engine.
+    pub fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.editor_command_handler()?
+            .format_profile_buffer(identity, content, request)
     }
 
     /// Insert a codec-owned snippet into an editor buffer without mutating

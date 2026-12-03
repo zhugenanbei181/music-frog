@@ -1,11 +1,16 @@
 //! Scoped command contract shared by application entry points and host surfaces.
 
 use crate::command_capability::{CommandCapabilityRoute, classify_command};
+use crate::settings_application::SettingsApplication;
+use crate::traffic_audit_application::TrafficAuditApplication;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
+};
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
 };
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
@@ -47,6 +52,23 @@ impl CoreLifecycleChildPermit {
 pub trait CommandHandler: Send + Sync {
     fn handle(&self, intent: CommandIntent) -> CommandFuture;
 
+    /// The one persisted-settings owner when this handler composes one.
+    ///
+    /// Surfaces use this to read typed settings facts that are not carried by
+    /// a page snapshot, without opening a second settings store.
+    fn settings_application(&self) -> Result<SettingsApplication, Failure> {
+        Err(Failure::unsupported(
+            "persisted settings are not composed for this command handler",
+        ))
+    }
+
+    /// The one traffic-audit owner when this handler composes one.
+    fn traffic_audit_application(&self) -> Result<TrafficAuditApplication, Failure> {
+        Err(Failure::unsupported(
+            "traffic audit is not composed for this command handler",
+        ))
+    }
+
     /// Pure editor codec calls bypass the asynchronous Core command queue.
     /// Their document identity is the engine/format/schema fence, and the
     /// implementations must not touch profile storage or a running runtime.
@@ -57,6 +79,16 @@ pub trait CommandHandler: Send + Sync {
     ) -> Result<DocumentInspection, Failure> {
         Err(Failure::unsupported(
             "profile document inspection is not composed",
+        ))
+    }
+    fn format_profile_buffer(
+        &self,
+        _identity: &ProfileDocumentIdentity,
+        _content: &str,
+        _request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        Err(Failure::unsupported(
+            "profile document formatting is not composed",
         ))
     }
     fn insert_profile_snippet(
@@ -170,6 +202,7 @@ pub trait CommandHandler: Send + Sync {
                 | CommandIntent::PrepareLogExport
                 | CommandIntent::SaveLogExport { .. }
                 | CommandIntent::ResetRuleHitCounters { .. }
+                | CommandIntent::ApplyControllerEndpoint { .. }
         ) {
             return Box::pin(async {
                 Err(Failure::unsupported(

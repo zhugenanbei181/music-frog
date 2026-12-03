@@ -38,6 +38,7 @@ set -Eeuo pipefail
 script_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd -- "$script_dir/.." && pwd)"
 mihomo_lock="$repo_root/packaging/mihomo-evidence-assets.json"
+mihomo_product_lock="$repo_root/packaging/mihomo-assets.json"
 singbox_lock="$repo_root/packaging/sing-box-evidence-assets.json"
 
 summary_file=""
@@ -184,22 +185,25 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-mihomo_record="$(python3 - "$mihomo_lock" <<'PY'
+mihomo_record="$(python3 - "$mihomo_lock" "$mihomo_product_lock" <<'PY'
 import json
 import sys
 
 with open(sys.argv[1], encoding="utf-8") as source:
     lock = json.load(source)
+with open(sys.argv[2], encoding="utf-8") as source:
+    product_lock = json.load(source)
 if lock.get("schema_version") != 2:
     raise SystemExit("Mihomo evidence lock must use schema version 2")
+version = product_lock["version"]
 matches = [
     item for item in lock["assets"]
-    if item["version"] == "v1.19.33"
+    if item["version"] == version
     and item["binary_target"] == "x86_64-unknown-linux-gnu"
 ]
 if len(matches) != 1:
     raise SystemExit(
-        "Mihomo evidence lock must contain one v1.19.33 asset for "
+        f"Mihomo evidence lock must contain one {version} asset for "
         "x86_64-unknown-linux-gnu"
     )
 asset = matches[0]
@@ -243,11 +247,11 @@ matches = [
     if asset["binary_target"] == target
     and asset["target"] == target
     and asset["adapter_revision"] == 1
-    and asset["version"] == lock["release"]["version"] == "v1.14.3"
+    and asset["version"] == lock["release"]["version"]
 ]
 if len(matches) != 1:
     raise SystemExit(
-        "sing-box evidence lock must contain one v1.14.3 asset for "
+        f"sing-box evidence lock must contain one {lock['release']['version']} asset for "
         "x86_64-unknown-linux-gnu adapter revision 1"
     )
 asset = matches[0]

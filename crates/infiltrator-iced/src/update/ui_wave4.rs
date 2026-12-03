@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::utils::sanitize_ui_text;
 use iced::Task;
 use infiltrator_application::network_roaming_application::NetworkRoamingApplication;

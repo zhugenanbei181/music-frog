@@ -80,7 +80,7 @@ async fn spawn_daemon_runs_fake_core_with_death_signal() {
         .await
         .expect("spawn_daemon should succeed");
     assert!(
-        process::is_process_alive(spawned.pid),
+        process::is_process_alive(spawned.pid).expect("process table readable"),
         "core should be alive"
     );
 
@@ -102,7 +102,7 @@ async fn spawn_daemon_runs_fake_core_with_death_signal() {
     }
     assert!(reaped, "fake core was not reaped after kill");
     assert!(
-        !process::is_process_alive(spawned.pid),
+        !process::is_process_alive(spawned.pid).expect("process table readable"),
         "killed core should no longer be listed as alive"
     );
 }
@@ -184,7 +184,7 @@ async fn stop_waits_for_owned_process_exit_before_removing_pid_record() {
         .await
         .expect("stop waits until the process is no longer alive");
 
-    assert!(!process::is_process_alive(pid));
+    assert!(!process::is_process_alive(pid).expect("process table readable"));
     assert!(!pid_file.exists());
     assert_eq!(*controller.owned_pid.lock().expect("owned pid lock"), None);
     let _ = child.0.wait();
@@ -247,7 +247,7 @@ async fn start_admission_reclaims_a_live_expected_process() {
     assert_eq!(reclaimed, PidRecordReconciliation::StoppedOrphan { pid });
     let _ = child.0.wait();
     assert!(!pid_file.exists());
-    assert!(!process::is_process_alive(pid));
+    assert!(!process::is_process_alive(pid).expect("process table readable"));
 }
 
 #[tokio::test]
@@ -290,14 +290,14 @@ async fn start_admission_refuses_an_unrelated_live_process() {
         .await
         .expect_err("stop must refuse an unrelated process record");
     assert!(stop_error.to_string().contains("unrelated process"));
-    assert!(process::is_process_alive(pid));
+    assert!(process::is_process_alive(pid).expect("process table readable"));
 
     let error = controller
         .reconcile_stale_pid_record()
         .await
         .expect_err("unrelated process must be refused");
     assert!(error.to_string().contains("unrelated process"));
-    assert!(process::is_process_alive(pid));
+    assert!(process::is_process_alive(pid).expect("process table readable"));
     child.0.kill().expect("kill unrelated process");
     let _ = child.0.wait();
     let _ = process::remove_pid_file(&pid_file).await;

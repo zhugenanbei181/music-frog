@@ -1,9 +1,10 @@
 //! System integration cards: shell exports, inbounds, system proxy and
 //! appearance/autostart settings.
 
+use super::startup;
 use crate::state::AppState;
 use crate::types::app::{ConfirmAction, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
@@ -17,6 +18,9 @@ use crate::view::theme;
 use crate::view::theme::tokens;
 use iced::widget::{Space, button, column, container, row, text, text_input};
 use iced::{Alignment, Element, Length, Theme};
+use infiltrator_contract::optional_integration::{
+    OptionalIntegration, OptionalIntegrationDecision,
+};
 use infiltrator_presentation::network_status_projection::system_proxy_status;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
 use infiltrator_presentation::settings_status_projection::format_port_conflicts;
@@ -269,6 +273,8 @@ pub(super) fn system_integration_card<'a>(
     _is_en: bool,
     theme_selector: Element<'a, Message>,
 ) -> Element<'a, Message> {
+    let startup_controls = startup::startup_policy_controls(state, lang);
+    let optional_integrations = optional_integration_rows(lang);
     card(
         Some(lang.tr("settings_system_integration").to_string()),
         column![
@@ -300,6 +306,10 @@ pub(super) fn system_integration_card<'a>(
                 None::<&str>,
                 theme_selector,
             ),
+            Space::new().height(theme::SP_XS),
+            startup_controls,
+            Space::new().height(theme::SP_XS),
+            optional_integrations,
             Space::new().height(theme::SP_SM),
             row![
                 text_btn(
@@ -333,4 +343,29 @@ pub(super) fn system_integration_card<'a>(
         ]
         .spacing(theme::SP_SM),
     )
+}
+
+fn optional_integration_rows<'a>(lang: &Lang<'a>) -> Element<'a, Message> {
+    let mut rows = column![].spacing(theme::SP_XS);
+    for integration in OptionalIntegration::ALL {
+        let status = match integration.decision() {
+            OptionalIntegrationDecision::Unsupported { .. } => {
+                lang.tr("settings_status_unsupported").into_owned()
+            }
+        };
+        rows = rows.push(
+            row![
+                theme::role_body_text(integration.display_name().to_owned()).style(|t: &Theme| {
+                    text::Style {
+                        color: Some(tokens(t).text_primary),
+                    }
+                },),
+                Space::new().width(Length::Fill),
+                badge(status, BadgeKind::Neutral),
+            ]
+            .align_y(Alignment::Center)
+            .width(Length::Fill),
+        );
+    }
+    rows.into()
 }

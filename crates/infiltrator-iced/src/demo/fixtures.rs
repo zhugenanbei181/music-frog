@@ -1,13 +1,13 @@
 //! Demo data fixtures: traffic history, mihomo-style logs, connection
 //! snapshots, rules, profiles and the JSON/YAML editor cache contents.
 
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnapshot};
 use infiltrator_desktop::process_enumerator::{ExtendedProcessInfo, ProcessCategory};
 use infiltrator_domain::connection_observation::{
     ConnectionObservationInstant, ObservedConnections,
 };
 use infiltrator_domain::profiles::ProfileInfo;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::runtime::{Connection, ConnectionMetadata, ConnectionSnapshot};
 use std::collections::VecDeque;
 
@@ -274,7 +274,7 @@ pub(super) fn demo_connections() -> ConnectionSnapshot {
 }
 
 /// 15 rules covering the DOMAIN* / IP-CIDR / GEOIP / RuleSet / MATCH families.
-pub(super) fn demo_rules() -> Vec<RuleEntry> {
+pub(super) fn demo_rules() -> Vec<RuleDefinition> {
     let rules = [
         "DOMAIN-SUFFIX,google.com,PROXIES",
         "DOMAIN-SUFFIX,openai.com,AI",
@@ -294,7 +294,7 @@ pub(super) fn demo_rules() -> Vec<RuleEntry> {
     ];
     rules
         .into_iter()
-        .map(|rule| RuleEntry {
+        .map(|rule| RuleDefinition {
             rule: rule.to_string(),
             enabled: true,
         })

@@ -11,19 +11,20 @@
 use crate::state::AppState;
 
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::rule_provider_application::{
     ProviderUnpackPlan, RuleProviderApplication, RuleProviderRuntimeAccess,
 };
+use infiltrator_contract::profile_configuration::{RuleProviderDeclaration, RuleProviderSection};
 use infiltrator_contract::provider_cache::ProviderCachePurge;
 use infiltrator_contract::rule_provider_runtime::RuleProviderPayload;
 use infiltrator_contract::rules_workspace::RulesJsonSection;
+use infiltrator_domain::rules::diff_rule_provider_contents;
 use infiltrator_domain::rules::edit::DEFAULT_RULE_TARGET;
 use infiltrator_domain::rules::provider_store::{
-    RuleProviderDeclaration, deconstruct_provider_payload, parse_rule_provider_declarations,
+    deconstruct_provider_payload, parse_rule_provider_declarations,
 };
-use infiltrator_domain::rules::{RuleProviders, diff_rule_provider_contents};
 use infiltrator_presentation::rules_page_model::RulesOperation;
 use lurker_core_contract::error::ErrorCode;
 use lurker_core_contract::error::InfiltratorError;
@@ -312,7 +313,7 @@ impl AppState {
         if cached.is_empty() || cached == "{}" {
             return Vec::new();
         }
-        let Ok(providers) = serde_json::from_str::<RuleProviders>(cached) else {
+        let Ok(providers) = serde_json::from_str::<RuleProviderSection>(cached) else {
             return Vec::new();
         };
         parse_rule_provider_declarations(&providers)

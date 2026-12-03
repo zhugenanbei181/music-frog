@@ -1,15 +1,20 @@
 //! About, Disclaimer, Licenses and Tools hub page scenes for Bevy UI.
 
-use crate::route::{PageRoot, Route};
+use crate::localized_widgets::localized_button_scene;
+use crate::route::{PageRoot, Route, RouteChanged};
 use bevy::a11y::AccessibilityNode;
 use bevy::ecs::component::Component;
 use bevy::ecs::hierarchy::Children;
-use bevy::scene::{Scene, bsn};
+use bevy::ecs::message::Message;
+use bevy::ecs::observer::On;
+use bevy::ecs::system::{Commands, Query};
+use bevy::scene::{Scene, SceneList, bsn, bsn_list};
 use bevy::ui::prelude::{
     AlignItems, FlexDirection, JustifyContent, Node, Overflow, UiRect, percent, px,
 };
 use bevy::ui::widget::Text;
-use bevy::ui_widgets::ScrollArea;
+use bevy::ui_widgets::{Activate, ScrollArea};
+use infiltrator_bevy_widgets::button::ButtonVariant;
 use infiltrator_bevy_widgets::icon::IconId;
 use infiltrator_bevy_widgets::icon_tile::icon_tile_scene;
 use infiltrator_bevy_widgets::localization::{LocalizedLabel, LocalizedText, UiLocale};
@@ -19,6 +24,10 @@ use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::design_resources;
 use infiltrator_contract::surface::SurfaceKind;
+use infiltrator_presentation::tools_page_projection::{
+    ToolsPageAvailability, ToolsPageModel, ToolsPageRow, ToolsPageTarget, ToolsSection,
+    ToolsSectionKind,
+};
 use infiltrator_shared::assets::{
     disclaimer_text_zh, harmonyos_font_license_text, third_party_notices_text,
 };
@@ -45,6 +54,22 @@ pub struct LicensesPageRoot;
 /// Root marker on the Tools hub page scene.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ToolsPageRoot;
+
+/// Test and scenario anchor for the typed section order.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToolsSectionMarker(pub ToolsSectionKind);
+
+/// The route intent emitted by an available Tools row.
+#[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ToolsRouteIntent(pub Route);
+
+/// Typed target carried by one available Tools row.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToolEntryButton(pub Route);
+
+/// Marker for typed unavailable rows; a scene never mounts a control here.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToolsUnavailableRow;
 
 /// The About page: product version, architecture and license overview.
 pub fn about_page(palette: &UiPalette) -> impl Scene + use<> {
@@ -280,12 +305,13 @@ pub fn licenses_page(palette: &UiPalette) -> impl Scene + use<> {
     }
 }
 
-/// The Tools hub page: quick shortcuts to diagnostics, routing, sync, editor, and settings.
-pub fn tools_page(palette: &UiPalette) -> impl Scene + use<> {
+pub(crate) fn tools_page_from_model(
+    palette: &UiPalette,
+    model: &ToolsPageModel,
+) -> impl Scene + use<> {
     let mut header_a11y = accesskit::Node::new(accesskit::Role::Header);
     let label = LocalizedLabel::plain("nav_tools");
     header_a11y.set_label(label.0.render(&UiLocale::default()));
-
     bsn! {
         Node {
             width: percent(100),
@@ -319,40 +345,76 @@ pub fn tools_page(palette: &UiPalette) -> impl Scene + use<> {
                 palette,
             ) }
             --
-            @{ surface_scene(
-                vec![Box::new(bsn! {
-                    Node {
-                        width: percent(100),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: rem(space::S8),
-                    }
-                    Children [
-                        @{ tool_item_scene(IconId::Activity, "nav_doctor", "tools_doctor_desc", palette) }
-                        --
-                        @{ tool_item_scene(IconId::Target, "nav_app_routing", "tools_app_routing_desc", palette) }
-                        --
-                        @{ tool_item_scene(IconId::Server, "nav_sync", "tools_sync_desc", palette) }
-                        --
-                        @{ tool_item_scene(IconId::Shield, "nav_dns", "tools_dns_desc", palette) }
-                        --
-                        @{ tool_item_scene(IconId::Settings, "nav_settings", "tools_settings_desc", palette) }
-                        --
-                        @{ tool_item_scene(IconId::FileText, "nav_about", "tools_about_desc", palette) }
-                    ]
-                })],
-                palette,
-            ) }
+            { section_scenes(model, palette) }
         ]
     }
 }
 
-fn tool_item_scene(
-    icon: IconId,
-    title_key: &'static str,
-    desc_key: &'static str,
-    palette: &UiPalette,
-) -> impl Scene + use<> {
-    bsn! {
+fn section_scenes(model: &ToolsPageModel, palette: &UiPalette) -> impl SceneList + use<> {
+    let sections: Vec<Box<dyn Scene>> = model
+        .sections()
+        .iter()
+        .map(|section| section_scene(section, palette))
+        .collect();
+    bsn_list! { { sections } }
+}
+
+fn section_scene(section: &ToolsSection, palette: &UiPalette) -> Box<dyn Scene> {
+    let title_key = section.kind.title_key();
+    let rows: Vec<Box<dyn Scene>> = section
+        .rows
+        .iter()
+        .map(|row| tool_row_scene(row, palette))
+        .collect();
+    Box::new((
+        surface_scene(
+            vec![Box::new(bsn! {
+                Node {
+                    width: percent(100),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: rem(space::S8),
+                }
+                Children [
+                    Text({ LocalizedText::plain(title_key).render(&UiLocale::default()) })
+                        TextRole(design_resources::TextRole::Heading)
+                    --
+                    { rows }
+                ]
+            })],
+            palette,
+        ),
+        bsn! { ToolsSectionMarker({ section.kind }) },
+    ))
+}
+
+fn tool_row_scene(row: &ToolsPageRow, palette: &UiPalette) -> Box<dyn Scene> {
+    match row.availability() {
+        Some(ToolsPageAvailability::Available(target)) => {
+            tool_item_scene(tool_route(target), row, palette)
+        }
+        Some(ToolsPageAvailability::Unavailable(reason_key)) => {
+            unavailable_tool_scene(row.label_key(), reason_key)
+        }
+        None => Box::new(bsn! {}),
+    }
+}
+
+fn tool_item_scene(route: Route, row: &ToolsPageRow, palette: &UiPalette) -> Box<dyn Scene> {
+    let title_button: Box<dyn Scene> = Box::new((
+        localized_button_scene(
+            LocalizedText::plain(route.label_key()),
+            ButtonVariant::Ghost,
+            palette,
+        ),
+        bsn! { ToolEntryButton(route) },
+    ));
+    let mut details = vec![title_button];
+    if let Some(key) = row.description_key() {
+        details.push(Box::new(
+            bsn! { LocalizedText::plain(key) TextRole(design_resources::TextRole::Caption) },
+        ));
+    }
+    Box::new(bsn! {
         Node {
             width: percent(100),
             align_items: AlignItems::Center,
@@ -360,17 +422,62 @@ fn tool_item_scene(
             padding: UiRect::all(rem(space::S8)),
         }
         Children [
-            @{ icon_tile_scene(icon, TOOL_ITEM_ICON_TILE_PX, palette) }
+            @{ icon_tile_scene(route.icon(), TOOL_ITEM_ICON_TILE_PX, palette) }
             --
             Node {
                 flex_direction: FlexDirection::Column,
                 row_gap: rem(space::S4),
             }
             Children [
-                LocalizedText::plain(title_key) TextRole(design_resources::TextRole::Body)
-                --
-                LocalizedText::plain(desc_key) TextRole(design_resources::TextRole::Caption)
+                { details }
             ]
         ]
+    })
+}
+
+fn unavailable_tool_scene(label_key: &'static str, reason_key: &'static str) -> Box<dyn Scene> {
+    Box::new(bsn! {
+        Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            column_gap: rem(space::S12),
+            padding: UiRect::all(rem(space::S8)),
+        }
+        ToolsUnavailableRow
+        Children [
+            LocalizedText::plain(label_key)
+                TextRole(design_resources::TextRole::Body)
+            --
+            LocalizedText::plain(reason_key)
+                TextRole(design_resources::TextRole::Caption)
+        ]
+    })
+}
+
+pub const fn tool_route(target: ToolsPageTarget) -> Route {
+    match target {
+        ToolsPageTarget::Connections => Route::Connections,
+        ToolsPageTarget::Logs => Route::Logs,
+        ToolsPageTarget::Dns => Route::Dns,
+        ToolsPageTarget::Doctor => Route::Doctor,
+        ToolsPageTarget::AppRouting => Route::AppRouting,
+        ToolsPageTarget::Sync => Route::Sync,
+        ToolsPageTarget::Settings => Route::Settings,
+        ToolsPageTarget::About => Route::About,
+        ToolsPageTarget::Disclaimer => Route::Disclaimer,
+        ToolsPageTarget::Licenses => Route::Licenses,
+    }
+}
+
+/// Route one capability-published Tools entry through the normal typed router.
+pub fn on_tool_entry_activated(
+    activate: On<Activate>,
+    buttons: Query<&ToolEntryButton>,
+    mut commands: Commands,
+) {
+    if let Ok(button) = buttons.get(activate.entity) {
+        commands.write_message(ToolsRouteIntent(button.0));
+        commands.trigger(RouteChanged(button.0));
     }
 }

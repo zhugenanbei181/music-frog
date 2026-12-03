@@ -34,7 +34,8 @@ use infiltrator_bevy_widgets::localization::{LocalizedText, UiLocale};
 use infiltrator_bevy_widgets::text_input::TextField;
 use infiltrator_bevy_widgets::text_input::state::TextFieldState;
 use infiltrator_contract::aggregator::{
-    AggregationCustomGroup, AggregationDraft, AggregationRenameRule, AggregationTemplate,
+    AggregationCustomGroup, AggregationDraft, AggregationGroupKind, AggregationRenameRule,
+    AggregationTemplate,
 };
 use infiltrator_presentation::aggregation_preview_projection::aggregation_custom_groups;
 
@@ -335,7 +336,7 @@ pub(super) fn on_add_aggregator_custom_group(
         .collect();
     composer.custom_groups.push(AggregationCustomGroup {
         name,
-        group_type: "select".to_owned(),
+        group_type: AggregationGroupKind::Select,
         member_keywords: keywords,
     });
     refresh_custom_groups_text(&composer.custom_groups, &mut custom_lines);

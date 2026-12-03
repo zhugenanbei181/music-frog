@@ -7,6 +7,9 @@
 # * The locked sing-box release archive, verified against
 #   `packaging/sing-box-evidence-assets.json`, and the extracted binary.
 # * The product-level typed smoke against the running engine.
+# * The product-scoped Connections proof: a real SOCKS5 flow observed through
+#   `GET /connections`, closed by `DELETE /connections/{id}`, then a second
+#   flow closed by `DELETE /connections`, both confirmed by live readback.
 # * The `singbox-driver` real-binary proof: the named test target
 #   `real_process_evidence` proves the controller handshake, the typed node
 #   speed test, a real traffic flow through the engine's own listener and a
@@ -224,11 +227,11 @@ matches = [
     if asset["binary_target"] == target
     and asset["target"] == target
     and asset["adapter_revision"] == 1
-    and asset["version"] == release["version"] == "v1.14.3"
+    and asset["version"] == release["version"]
 ]
 if len(matches) != 1:
     raise SystemExit(
-        "sing-box evidence lock must contain one v1.14.3 asset for "
+        f"sing-box evidence lock must contain one {release['version']} asset for "
         "x86_64-unknown-linux-gnu adapter revision 1"
     )
 asset = matches[0]
@@ -237,10 +240,11 @@ print("\t".join((
     asset["archive"],
     asset["archive_sha256"],
     asset["download_url"],
+    asset["binary_sha256"],
 )))
 PY
 )"
-IFS=$'\t' read -r expected_version archive expected_digest download_url <<<"$asset_record"
+IFS=$'\t' read -r expected_version archive expected_digest download_url expected_binary_digest <<<"$asset_record"
 
 if [[ -n "${SINGBOX_REAL_BINARY:-}" ]]; then
     binary_path="$SINGBOX_REAL_BINARY"
@@ -249,6 +253,7 @@ if [[ -n "${SINGBOX_REAL_BINARY:-}" ]]; then
         exit 1
     fi
     actual_digest="$(sha256sum "$binary_path" | awk '{print $1}')"
+    summary_binary_sha256="$actual_digest"
     summary_add skipped "locked_release_asset" \
         "SINGBOX_REAL_BINARY was used; the locked release archive was not downloaded"
     summary_binary_source="environment"
@@ -272,6 +277,11 @@ else
         printf '[FAIL] expected binary is absent from the locked sing-box archive\n' >&2
         exit 1
     fi
+    summary_binary_sha256="$(sha256sum "$binary_path" | awk '{print $1}')"
+    if [[ "$summary_binary_sha256" != "$expected_binary_digest" ]]; then
+        printf '[FAIL] sing-box binary digest mismatch for %s\n' "$expected_version" >&2
+        exit 1
+    fi
     printf '[PASS] official sing-box archive and binary version verified: %s\n' "$expected_version"
     summary_binary_source="locked-release-asset"
 fi
@@ -288,7 +298,6 @@ if ! "$binary_path" version | head -n 1 | rg -Fx "sing-box version ${expected_ve
     fi
 fi
 summary_binary_path="$binary_path"
-summary_binary_sha256="$actual_digest"
 summary_binary_version="$("$binary_path" version 2>/dev/null | head -n 1 | awk '{print $3}' || true)"
 
 run_driver_evidence() {
@@ -490,6 +499,8 @@ if [[ "$driver_only" != true && "$product_smokes" == true ]]; then
     SINGBOX_REAL_VERSION="${expected_version#v}" \
         cargo nextest run --offline --locked -p infiltrator-composition \
             --test singbox_real_process_smoke --run-ignored only
+    summary_add proven "singbox_connections" \
+        "the typed SingBoxConnectionPort proved connection.list and connection.close against ${expected_version}"
 fi
 
 printf '[PASS] real sing-box evidence complete for %s\n' "$expected_version"

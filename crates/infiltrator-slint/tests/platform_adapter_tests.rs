@@ -9,6 +9,7 @@
 use infiltrator_slint::age_action::execute_slint_age_action;
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -244,6 +245,7 @@ fn qr_code_valid_url_imports_subscription() {
             profile_id: "qr-subscription".into(),
             channel: SubscriptionImportChannel::Url,
             source: "https://example.com/subs/nodes.yaml".into(),
+            network_policy: ProfileImportNetworkPolicy::Direct,
         }]
     );
 }

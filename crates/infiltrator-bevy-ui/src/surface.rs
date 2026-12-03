@@ -39,11 +39,14 @@ use infiltrator_bevy_widgets::surface::surface_scene;
 use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::design_resources;
+use infiltrator_contract::navigation_capability::{
+    NavigationCapabilitySnapshot, NavigationEntry, NavigationMode,
+};
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::lifecycle::CoreLifecycleSnapshot;
-use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::page::{PageData, PageStatus};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -68,6 +71,51 @@ pub struct SurfaceSnapshotUpdated(pub surface_snapshot::SurfaceSnapshot);
 /// tests can assert revision and status propagation.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct LatestSurfaceSnapshot(pub surface_snapshot::SurfaceSnapshot);
+
+/// The Bevy shell's typed mirror of the owner-published navigation capability.
+///
+/// The mirror keeps the owner state machine intact. A loading, unavailable or
+/// failed readback leaves the static registry reachable without inventing
+/// capability facts, while a ready or empty readback gates rows from the
+/// owner's explicit answer.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct NavigationCapabilityMirror(pub PageData<NavigationCapabilitySnapshot>);
+
+impl NavigationCapabilityMirror {
+    pub fn from_snapshot(snapshot: &surface_snapshot::SurfaceSnapshot) -> Self {
+        Self(snapshot.navigation_capability.clone())
+    }
+
+    pub fn allows(&self, mode: NavigationMode, target: &str) -> bool {
+        let Some(snapshot) = self.observed() else {
+            return true;
+        };
+        let entries = match mode {
+            NavigationMode::Desktop => &snapshot.desktop_rows,
+            NavigationMode::Mobile => &snapshot.mobile_rows,
+            NavigationMode::Tools | NavigationMode::ToolsFull => &snapshot.tool_entries,
+        };
+        entries.iter().any(|entry| entry.target == target)
+    }
+
+    pub fn active_destination(&self) -> Option<&str> {
+        self.observed()
+            .map(|snapshot| snapshot.active_destination.as_str())
+    }
+
+    pub fn tool_entries_or_default(&self) -> Vec<NavigationEntry> {
+        self.observed()
+            .map(|snapshot| snapshot.tool_entries.clone())
+            .unwrap_or_else(|| NavigationCapabilitySnapshot::default().tool_entries)
+    }
+
+    fn observed(&self) -> Option<&NavigationCapabilitySnapshot> {
+        match (&self.0.status, self.0.data.as_ref()) {
+            (PageStatus::Ready | PageStatus::Empty, Some(snapshot)) => Some(snapshot),
+            _ => None,
+        }
+    }
+}
 
 /// Bevy's lifecycle adapter is kept separately from page projections so all
 /// scenes can observe the same generation/session fencing data.
@@ -320,6 +368,10 @@ impl DemoSurfaceSource {
         Self {
             snapshot: surface_demo::demo_snapshot(),
         }
+    }
+
+    pub fn with_snapshot(snapshot: surface_snapshot::SurfaceSnapshot) -> Self {
+        Self { snapshot }
     }
 }
 

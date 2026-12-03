@@ -15,6 +15,7 @@ futures-util = { workspace = true }
 infiltrator-contract = { path = "../infiltrator-contract" }
 infiltrator-domain = { path = "../infiltrator-domain" }
 infiltrator-ports = { path = "../infiltrator-ports" }
+mihomo-config = { path = "../mihomo-config" }
 mihomo-driver = { path = "../mihomo-driver", default-features = false, features = [
   "codec",
 ] }

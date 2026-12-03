@@ -37,7 +37,7 @@ pub struct ShellState {
     pub current_route: Route,
     pub history: RouteHistory,
     /// Shared 4-tier responsive viewport projection. Updated from
-    /// [`crate::types::message::Message::WindowResized`]; both the sidebar form
+    /// [`crate::types::message::bus::Message::WindowResized`]; both the sidebar form
     /// and page grids derive from this single source.
     pub viewport: ResponsiveViewportSnapshot,
     pub error_msg: Option<String>,

@@ -4,7 +4,7 @@ use infiltrator_contract::core_capabilities::CoreCapabilitySnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_iced::state::AppState;
-use infiltrator_iced::types::message;
+use infiltrator_iced::types::message::bus::Message;
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::preferences::OutboundLayout;
@@ -17,8 +17,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{
         OutboundHealthFilter, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -106,7 +107,9 @@ impl OutboundFixture {
                 collections: vec![OutboundSelectionSet {
                     id: group_id.clone(),
                     member_ids,
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection,
                 }],
             },
@@ -216,6 +219,93 @@ impl OutboundFixture {
         surface.outbound_ui_preferences = PageData::ready(self.preferences.clone());
         assert!(state.apply_shared_surface_snapshot(surface));
     }
+
+    pub fn with_group_hidden(mut self) -> Self {
+        let OutboundInventoryState::Ready {
+            entries,
+            mut collections,
+        } = self.inventory.inventory().clone()
+        else {
+            panic!("outbound fixture inventory is ready");
+        };
+        collections[0].hidden = OutboundGroupVisibility::Hidden;
+        self.inventory = OutboundInventorySnapshot::new(
+            self.scope.clone(),
+            self.inventory.revision(),
+            OutboundInventoryState::Ready {
+                entries,
+                collections,
+            },
+        )
+        .expect("hidden-group test inventory is valid");
+        self
+    }
+
+    pub fn with_automatic_group(mut self) -> Self {
+        let OutboundInventoryState::Ready {
+            entries,
+            mut collections,
+        } = self.inventory.inventory().clone()
+        else {
+            panic!("outbound fixture inventory is ready");
+        };
+        collections[0].availability = SelectionAvailability::Automatic;
+        collections[0].preferred = OutboundPreferredSelectionState::Automatic;
+        self.inventory = OutboundInventorySnapshot::new(
+            self.scope.clone(),
+            self.inventory.revision(),
+            OutboundInventoryState::Ready {
+                entries,
+                collections,
+            },
+        )
+        .expect("automatic-group test inventory is valid");
+        self
+    }
+
+    pub fn with_preferred_member(mut self, member: &'static str) -> Self {
+        let OutboundInventoryState::Ready {
+            entries,
+            mut collections,
+        } = self.inventory.inventory().clone()
+        else {
+            panic!("outbound fixture inventory is ready");
+        };
+        collections[0].preferred = OutboundPreferredSelectionState::Pinned {
+            selected: self.ids[member].clone(),
+        };
+        self.inventory = OutboundInventorySnapshot::new(
+            self.scope.clone(),
+            self.inventory.revision(),
+            OutboundInventoryState::Ready {
+                entries,
+                collections,
+            },
+        )
+        .expect("preferred-member test inventory is valid");
+        self
+    }
+
+    pub fn preference_readback_with_hidden_groups(
+        &self,
+        show_hidden_groups: bool,
+    ) -> OutboundUiPreferencesSnapshot {
+        OutboundUiPreferencesSnapshot::new(
+            self.preferences.scope().clone(),
+            SnapshotRevision::new(self.preferences.revision().value() + 1),
+            OutboundUiPreferencesValues {
+                search_query: self.preferences.search_query.clone(),
+                favorite_outbound_ids: self.preferences.favorite_outbound_ids.clone(),
+                group_order: self.preferences.group_order.clone(),
+                collapsed_group_ids: self.preferences.collapsed_group_ids.clone(),
+                sort_order: self.preferences.sort_order,
+                health_filter: self.preferences.health_filter,
+                layout: self.preferences.layout,
+            },
+        )
+        .expect("preference readback is valid")
+        .with_show_hidden_groups(show_hidden_groups)
+    }
 }
 
 pub fn standard_members() -> Vec<OutboundMemberFixture> {
@@ -273,7 +363,7 @@ pub fn standard_members() -> Vec<OutboundMemberFixture> {
 }
 
 #[allow(dead_code)]
-pub fn terminal(task: iced::Task<message::Message>) -> message::Message {
+pub fn terminal(task: iced::Task<Message>) -> Message {
     use futures_util::StreamExt;
     use iced_runtime::Action;
     use iced_runtime::task::into_stream;

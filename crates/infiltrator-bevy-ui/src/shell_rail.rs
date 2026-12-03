@@ -2,14 +2,18 @@
 //! tooltips for the shell.
 
 use crate::app::{
-    BottomNavActive, BottomNavBar, BottomNavIconPill, BottomNavItem, LayoutMode, RailNavTooltip,
-    ShellLayoutState, SidebarExpandedOnly, SidebarNavItem,
+    BottomNavActive, BottomNavBar, BottomNavIconPill, BottomNavItem, RailNavTooltip,
+    ShellLayoutState, SidebarExpandedOnly, SidebarExpansionToggle,
+    SidebarExpansionToggleCollapsedGlyph, SidebarExpansionToggleExpandedGlyph, SidebarNavItem,
+    SidebarNavStack,
 };
 use crate::host_capabilities::{HostPreferences, MotionPreference};
 use crate::route::{ActiveRoute, Route};
 use crate::shell_scene::nav::{
-    NAV_CONTENT_LEADING_PX, NAV_TRAILING_PADDING_PX, NavHoverFill, NavIndicator,
+    NAV_CONTENT_LEADING_PX, NAV_ROW_GAP_PX, NAV_ROW_ICON_PX, NAV_TRAILING_PADDING_PX, NavHoverFill,
+    NavIndicator,
 };
+use crate::surface::NavigationCapabilityMirror;
 use bevy::color::Alpha;
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
@@ -23,7 +27,7 @@ use bevy::ui::prelude::{BackgroundColor, BorderColor, Display, JustifyContent, N
 use bevy::ui::{ComputedNode, UiGlobalTransform};
 use bevy::window::{PrimaryWindow, Window};
 use infiltrator_bevy_widgets::feathers_theme::Token;
-use infiltrator_bevy_widgets::icon::IconTint;
+use infiltrator_bevy_widgets::icon::{IconPlate, IconTint};
 use infiltrator_bevy_widgets::motion::lerp_color;
 use infiltrator_bevy_widgets::nav::NavActive;
 use infiltrator_bevy_widgets::palette::{UiPalette, rem};
@@ -32,6 +36,13 @@ use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::space;
 use infiltrator_bevy_widgets::tooltip::{TooltipPosition, compute_tooltip_rect};
 use infiltrator_contract::design_resources;
+use infiltrator_contract::navigation_capability::NavigationMode;
+use infiltrator_contract::responsive_viewport::SidebarForm;
+use infiltrator_contract::shell_navigation::SURFACE_LOCAL_REQUESTS;
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
+use infiltrator_presentation::navigation_density::{
+    labelled_navigation_row_height, rail_navigation_density,
+};
 
 /// The gap between a route row and the tooltip that names it.
 const TOOLTIP_GAP_PX: f32 = space::S8;
@@ -51,16 +62,43 @@ const TOOLTIP_GAP_PX: f32 = space::S8;
 /// page and would need its own fold table to avoid that.
 pub fn sync_sidebar_nav_active(
     active_route: Option<Res<ActiveRoute>>,
+    capability: Option<Res<NavigationCapabilityMirror>>,
     mut items: Query<(&SidebarNavItem, &mut NavActive)>,
 ) {
     let current = active_route
         .as_ref()
         .and_then(|r| r.0)
         .unwrap_or(Route::Overview);
+    let fallback_target = navigation_target_id(current);
+    let active_target = capability
+        .as_ref()
+        .and_then(|mirror| mirror.active_destination())
+        .unwrap_or(fallback_target);
     for (item, mut active_marker) in &mut items {
-        let is_active = item.0.destination_page() == current.destination_page();
+        let is_active = navigation_target_id(item.0) == active_target;
         if active_marker.0 != is_active {
             active_marker.0 = is_active;
+        }
+    }
+}
+
+/// Hide capability-gated desktop rows using the owner readback.
+pub fn sync_sidebar_nav_visibility(
+    capability: Option<Res<NavigationCapabilityMirror>>,
+    mut items: Query<(&SidebarNavItem, &mut Node)>,
+) {
+    for (item, mut node) in &mut items {
+        let visible = capability
+            .as_ref()
+            .map(|mirror| mirror.allows(NavigationMode::Desktop, navigation_target_id(item.0)))
+            .unwrap_or(true);
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
         }
     }
 }
@@ -101,6 +139,7 @@ pub struct BottomNavVisualParams<'w, 's> {
         (
             &'static BottomNavItem,
             &'static mut BottomNavActive,
+            &'static mut Node,
             &'static Children,
         ),
     >,
@@ -119,6 +158,7 @@ pub fn sync_bottom_nav_visuals(
     palette: Res<UiPalette>,
     theme: Res<UiTheme>,
     active_route: Option<Res<ActiveRoute>>,
+    capability: Option<Res<NavigationCapabilityMirror>>,
     mut commands: Commands,
     mut bars: Query<(Entity, &mut BorderColor, Option<&ThemeBackgroundColor>), With<BottomNavBar>>,
     nav: BottomNavVisualParams,
@@ -148,10 +188,27 @@ pub fn sync_bottom_nav_visuals(
         .as_ref()
         .and_then(|r| r.0)
         .unwrap_or(Route::Overview);
-    for (item, mut active_marker, children) in &mut items {
+    let fallback_target = navigation_target_id(current);
+    let active_target = capability
+        .as_ref()
+        .and_then(|mirror| mirror.active_destination())
+        .unwrap_or(fallback_target);
+    for (item, mut active_marker, mut node, children) in &mut items {
+        let visible = capability
+            .as_ref()
+            .map(|mirror| mirror.allows(NavigationMode::Mobile, navigation_target_id(item.0)))
+            .unwrap_or(true);
+        let display = if visible {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        if node.display != display {
+            node.display = display;
+        }
         // One rule for both nav surfaces: the dock's four destinations are
         // already unfolded, so this reads the same and states the same fact.
-        let is_active = item.0.destination_page() == current.destination_page();
+        let is_active = navigation_target_id(item.0) == active_target;
         if active_marker.0 != is_active {
             active_marker.0 = is_active;
         }
@@ -199,13 +256,74 @@ pub fn sync_bottom_nav_visuals(
     }
 }
 
+fn navigation_target_id(route: Route) -> &'static str {
+    match route {
+        Route::Requests => SURFACE_LOCAL_REQUESTS,
+        _ => route.destination_page().id(),
+    }
+}
+
 /// Synchronize internal sidebar element morphology between 64px Rail and Standard/Wide modes.
+#[allow(clippy::type_complexity)]
 pub fn sync_sidebar_rail_morphology(
     layout: Res<ShellLayoutState>,
-    mut nav_items: Query<&mut Node, (With<SidebarNavItem>, Without<SidebarExpandedOnly>)>,
-    mut expanded_only: Query<&mut Node, (With<SidebarExpandedOnly>, Without<SidebarNavItem>)>,
+    mut nav_items: Query<
+        (&mut Node, &Children),
+        (
+            With<SidebarNavItem>,
+            Without<SidebarExpandedOnly>,
+            Without<IconPlate>,
+        ),
+    >,
+    mut glyphs: Query<
+        &mut Node,
+        (
+            With<IconPlate>,
+            Without<SidebarNavItem>,
+            Without<SidebarExpandedOnly>,
+            Without<SidebarNavStack>,
+        ),
+    >,
+    mut stacks: Query<
+        &mut Node,
+        (
+            With<SidebarNavStack>,
+            Without<SidebarNavItem>,
+            Without<IconPlate>,
+            Without<SidebarExpandedOnly>,
+        ),
+    >,
+    mut expanded_only: Query<
+        &mut Node,
+        (
+            With<SidebarExpandedOnly>,
+            Without<SidebarNavItem>,
+            Without<IconPlate>,
+            Without<SidebarNavStack>,
+        ),
+    >,
 ) {
-    let is_rail = layout.mode == LayoutMode::Rail;
+    let is_rail = layout.navigation.form() == SidebarForm::Rail;
+    let visible_rows = nav_items
+        .iter()
+        .filter(|(node, _)| node.display != Display::None)
+        .count();
+    let density = rail_navigation_density(visible_rows);
+    let row_height = if is_rail {
+        density.row_height_px
+    } else {
+        labelled_navigation_row_height(visible_rows)
+    };
+    let row_gap = if is_rail {
+        density.row_gap_px
+    } else {
+        NAV_ROW_GAP_PX
+    };
+    let icon = if is_rail {
+        density.icon_px
+    } else {
+        NAV_ROW_ICON_PX
+    };
 
     let nav_justify = if is_rail {
         JustifyContent::Center
@@ -225,12 +343,33 @@ pub fn sync_sidebar_rail_morphology(
             px(0.0),
         )
     };
-    for mut node in &mut nav_items {
+    for (mut node, children) in &mut nav_items {
         if node.justify_content != nav_justify {
             node.justify_content = nav_justify;
         }
         if node.padding != nav_padding {
             node.padding = nav_padding;
+        }
+        let target_height = rem(row_height);
+        if node.min_height != target_height {
+            node.min_height = target_height;
+        }
+        for child in children.iter() {
+            if let Ok(mut glyph) = glyphs.get_mut(*child) {
+                let target_icon = rem(icon);
+                if glyph.width != target_icon {
+                    glyph.width = target_icon;
+                }
+                if glyph.height != target_icon {
+                    glyph.height = target_icon;
+                }
+            }
+        }
+    }
+    if let Ok(mut stack) = stacks.single_mut() {
+        let target_gap = rem(row_gap);
+        if stack.row_gap != target_gap {
+            stack.row_gap = target_gap;
         }
     }
 
@@ -242,6 +381,84 @@ pub fn sync_sidebar_rail_morphology(
     for mut node in &mut expanded_only {
         if node.display != card_display {
             node.display = card_display;
+        }
+    }
+}
+
+/// Show the toggle only where the contract's variant offers it, and paint the
+/// chevron that names the next transition of the user-owned preference.
+#[allow(clippy::type_complexity)]
+pub fn sync_sidebar_expansion_toggle(
+    layout: Res<ShellLayoutState>,
+    mut toggles: Query<
+        &mut Node,
+        (
+            With<SidebarExpansionToggle>,
+            Without<SidebarExpansionToggleExpandedGlyph>,
+            Without<SidebarExpansionToggleCollapsedGlyph>,
+        ),
+    >,
+    mut expanded: Query<
+        &mut Node,
+        (
+            With<SidebarExpansionToggleExpandedGlyph>,
+            Without<SidebarExpansionToggle>,
+            Without<SidebarExpansionToggleCollapsedGlyph>,
+        ),
+    >,
+    mut collapsed: Query<
+        &mut Node,
+        (
+            With<SidebarExpansionToggleCollapsedGlyph>,
+            Without<SidebarExpansionToggle>,
+            Without<SidebarExpansionToggleExpandedGlyph>,
+        ),
+    >,
+) {
+    let toggle_display = if layout.toggle_available() {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    let is_rail = layout.navigation.form() == SidebarForm::Rail;
+    let toggle_padding = if is_rail {
+        UiRect::ZERO
+    } else {
+        UiRect::new(
+            rem(NAV_CONTENT_LEADING_PX),
+            rem(NAV_TRAILING_PADDING_PX),
+            px(0.0),
+            px(0.0),
+        )
+    };
+    let toggle_justify = if is_rail {
+        JustifyContent::Center
+    } else {
+        JustifyContent::FlexStart
+    };
+    let (expanded_display, collapsed_display) = match layout.sidebar_expansion {
+        SidebarExpansionPreference::Expanded => (Display::Flex, Display::None),
+        SidebarExpansionPreference::Collapsed => (Display::None, Display::Flex),
+    };
+    for mut node in &mut toggles {
+        if node.display != toggle_display {
+            node.display = toggle_display;
+        }
+        if node.padding != toggle_padding {
+            node.padding = toggle_padding;
+        }
+        if node.justify_content != toggle_justify {
+            node.justify_content = toggle_justify;
+        }
+    }
+    for mut node in &mut expanded {
+        if node.display != expanded_display {
+            node.display = expanded_display;
+        }
+    }
+    for mut node in &mut collapsed {
+        if node.display != collapsed_display {
+            node.display = collapsed_display;
         }
     }
 }
@@ -306,7 +523,7 @@ pub fn sync_rail_nav_tooltips(
     >,
     mut tooltips: Query<(&RailNavTooltip, &mut Node, Option<&ComputedNode>), With<RailNavTooltip>>,
 ) {
-    let is_rail = layout.mode == LayoutMode::Rail;
+    let is_rail = layout.navigation.form() == SidebarForm::Rail;
     let viewport = windows.iter().next().map(|window| Rect {
         x: 0.0,
         y: 0.0,

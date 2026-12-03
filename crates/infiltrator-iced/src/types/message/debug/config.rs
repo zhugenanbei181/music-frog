@@ -3,7 +3,7 @@
 //! Split out of the single `Debug` impl along the message-family seam; the
 //! parent `debug` module dispatches to these sections in turn.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use std::fmt;
 
 pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result> {
@@ -107,17 +107,17 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         Message::EnsureFakeIpEditorLoaded => write!(f, "EnsureFakeIpEditorLoaded"),
         Message::EnsureTunEditorLoaded => write!(f, "EnsureTunEditorLoaded"),
         Message::ActivateDnsHeavyView => write!(f, "ActivateDnsHeavyView"),
-        Message::DnsConfigJsonLoaded(Ok(json)) => {
+        Message::DnsConfigJsonLoaded(Ok((_, json))) => {
             write!(f, "DnsConfigJsonLoaded(Ok({} chars))", json.len())
         }
         Message::DnsConfigJsonLoaded(Err(e)) => write!(f, "DnsConfigJsonLoaded(Err({:?}))", e),
-        Message::FakeIpConfigJsonLoaded(Ok(json)) => {
+        Message::FakeIpConfigJsonLoaded(Ok((_, json))) => {
             write!(f, "FakeIpConfigJsonLoaded(Ok({} chars))", json.len())
         }
         Message::FakeIpConfigJsonLoaded(Err(e)) => {
             write!(f, "FakeIpConfigJsonLoaded(Err({:?}))", e)
         }
-        Message::TunConfigJsonLoaded(Ok(json)) => {
+        Message::TunConfigJsonLoaded(Ok((_, json))) => {
             write!(f, "TunConfigJsonLoaded(Ok({} chars))", json.len())
         }
         Message::TunConfigJsonLoaded(Err(e)) => write!(f, "TunConfigJsonLoaded(Err({:?}))", e),
@@ -414,6 +414,9 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         Message::MoveOverviewCardUp(kind) => write!(f, "MoveOverviewCardUp({kind:?})"),
         Message::MoveOverviewCardDown(kind) => write!(f, "MoveOverviewCardDown({kind:?})"),
         Message::ResetOverviewCardOrder => write!(f, "ResetOverviewCardOrder"),
+        Message::SetOverviewCardLayoutLock(locked) => {
+            write!(f, "SetOverviewCardLayoutLock({locked})")
+        }
         Message::CancelSpeedtestRun(run_id) => write!(f, "CancelSpeedtestRun({run_id:?})"),
         Message::AdjustSpeedtestConcurrency(delta) => {
             write!(f, "AdjustSpeedtestConcurrency({delta})")

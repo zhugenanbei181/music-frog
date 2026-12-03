@@ -2,7 +2,7 @@
 //! auto-update scheduler settings, and profile card management with traffic quota and expiry tracking.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::modern_scrollable;
 use crate::view::subscription_quota::subscription_quota_card;
 use crate::view::theme;

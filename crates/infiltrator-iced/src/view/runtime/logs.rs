@@ -2,11 +2,12 @@
 //! scroll pin/freeze button, clear logs button, and structured log lines.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStreamState;
 use crate::view::component_forms::form_pick_style;
 use crate::view::components::{BadgeKind, badge, icon_button, section_header};
 use crate::view::observation_layout::ObservationListOwner;
+use crate::view::page_chrome::{FilterBandMount, filter_band_mount, mount_filter_band};
 use crate::view::runtime::logs_controls;
 use crate::view::svg_icons::Icon;
 use crate::view::theme;
@@ -16,6 +17,7 @@ use iced::advanced::text::Wrapping;
 use iced::widget::{Id, Scrollable, Space, column, container, pick_list, row};
 use iced::{Alignment, Element, Length};
 use infiltrator_contract::logs::LogLevel;
+use infiltrator_contract::surface_snapshot::PageId;
 use infiltrator_presentation::log_search::LogSearchRow;
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
@@ -108,12 +110,19 @@ pub(crate) fn logs_section_with_owner<'a>(
     ]
     .align_y(Alignment::Center);
 
-    let logs_trailing: Element<'_, Message> = if state.shell.viewport.tier.is_narrow() {
-        column![status_controls, actions].spacing(4).into()
-    } else {
-        row![status_controls, Space::new().width(Length::Fill), actions]
+    // The filter band rides where the shared page chrome mounts it, so this page
+    // states no tier rule of its own: a band in the title band stacks the page's
+    // controls, and a band with a row keeps their wide single row. The band
+    // itself is mounted once, by the shared helper, either inside the cluster or
+    // on the row under it.
+    let mount = filter_band_mount(PageId::Logs, state.shell.viewport.tier);
+    let logs_trailing: Element<'_, Message> = match mount {
+        FilterBandMount::TitleBand => column![status_controls, actions]
+            .spacing(theme::SP_XS)
+            .into(),
+        FilterBandMount::OwnRow => row![status_controls, Space::new().width(Length::Fill), actions]
             .align_y(Alignment::Center)
-            .into()
+            .into(),
     };
 
     let log_lines: Vec<Element<'_, Message>> = state
@@ -124,33 +133,37 @@ pub(crate) fn logs_section_with_owner<'a>(
         .filter(|row| row.visible)
         .map(|row| render_log_line(row, state))
         .collect();
-    column![
-        section_header(lang.tr("runtime_system_logs").as_ref(), None),
+    let mut section = column![section_header(
+        lang.tr("runtime_system_logs").as_ref(),
+        None
+    )];
+    section = section.extend(mount_filter_band(
+        mount,
         logs_trailing,
-        Space::new().height(theme::SP_XS),
         logs_controls::search(state),
-        failure_copy,
-        Space::new().height(theme::SP_SM),
-        container(
-            Scrollable::new(column(log_lines).spacing(4).padding(iced::Padding {
-                top: theme::SP_SM,
-                right: SCROLL_PAD,
-                bottom: theme::SP_SM,
-                left: theme::SP_SM,
-            }))
-            .id(Id::new("log_scroller"))
-            .on_scroll(|viewport| Message::LogsScrolled {
-                offset: viewport.absolute_offset().y,
-                content: viewport.content_bounds().height,
-                viewport: viewport.bounds().height
-            })
-            .height(owner.list_height())
-        )
-        .id(InteractionRegion::LogsResults.id())
-        .width(Length::Fill)
-        .height(Length::Fill),
-    ]
-    .into()
+    ));
+    section = section
+        .push(failure_copy)
+        .push(Space::new().height(theme::SP_SM));
+    let results = container(
+        Scrollable::new(column(log_lines).spacing(4).padding(iced::Padding {
+            top: theme::SP_SM,
+            right: SCROLL_PAD,
+            bottom: theme::SP_SM,
+            left: theme::SP_SM,
+        }))
+        .id(Id::new("log_scroller"))
+        .on_scroll(|viewport| Message::LogsScrolled {
+            offset: viewport.absolute_offset().y,
+            content: viewport.content_bounds().height,
+            viewport: viewport.bounds().height,
+        })
+        .height(owner.list_height()),
+    )
+    .id(InteractionRegion::LogsResults.id())
+    .width(Length::Fill)
+    .height(Length::Fill);
+    section.push(results).into()
 }
 
 pub(crate) fn logs_section<'a>(state: &'a AppState, lang: Lang<'a>) -> Element<'a, Message> {

@@ -252,14 +252,14 @@ fn parse_atomic_rule(source: &str, needs_target: bool) -> Result<ParsedRule, Dom
 
 #[cfg(test)]
 mod tests {
-    use super::super::RuleEntry;
+    use super::super::RuleDefinition;
     #[cfg(test)]
     use super::super::format_rule_entry;
     use super::*;
 
     #[test]
     fn test_parse_rule_entry() {
-        let entry = RuleEntry {
+        let entry = RuleDefinition {
             rule: "DOMAIN,example.com,DIRECT".to_string(),
             enabled: true,
         };
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn test_format_rule_entry() {
-        let entry = RuleEntry {
+        let entry = RuleDefinition {
             rule: "DIRECT".to_string(),
             enabled: false,
         };

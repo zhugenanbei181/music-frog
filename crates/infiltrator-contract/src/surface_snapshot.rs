@@ -29,6 +29,7 @@ use crate::dns_query_history::DnsQueryHistorySnapshot;
 use crate::dns_self_heal::DnsSelfHealSnapshot;
 use crate::doctor::{DoctorCheckKind, DoctorStatus};
 use crate::general_override::GeneralOverrideSnapshot;
+use crate::geo_observation::GeoObservationReadback;
 use crate::ip_quality::IpQualitySnapshot;
 use crate::ipv6::Ipv6RoutingSnapshot;
 use crate::lan::{LanSecuritySnapshot, LanSharingSnapshot};
@@ -559,6 +560,9 @@ pub struct SettingsPageSnapshot {
     #[serde(default)]
     pub tun_strict_route: Option<bool>,
     pub controller_port: Option<u16>,
+    /// The controller owner observation revision carried by `controller_port`.
+    #[serde(default)]
+    pub controller_revision: u64,
     pub log_level: Option<String>,
     #[serde(default)]
     pub core_channel: String,
@@ -741,6 +745,11 @@ pub struct SurfaceSnapshot {
     pub public_ip: PublicIpProbeSnapshot,
     #[serde(default)]
     pub ip_quality: IpQualitySnapshot,
+    /// Typed geo observation for the globe page. The surface reader projects
+    /// the Core owner's scope-bound readback; a host without a geo source
+    /// publishes `Unsupported`, never a fabricated coordinate.
+    #[serde(default)]
+    pub geo_observation: GeoObservationReadback,
     #[serde(default)]
     pub overview_layout: OverviewLayoutSnapshot,
     #[serde(default)]
@@ -861,6 +870,7 @@ impl SurfaceSnapshot {
             )),
             public_ip: PublicIpProbeSnapshot::default(),
             ip_quality: IpQualitySnapshot::default(),
+            geo_observation: GeoObservationReadback::default(),
             overview_layout: OverviewLayoutSnapshot::default(),
             reconnect_mask: ReconnectMaskSnapshot::default(),
             viewport: ResponsiveViewportSnapshot::default(),

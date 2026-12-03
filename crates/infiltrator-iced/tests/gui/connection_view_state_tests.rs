@@ -8,15 +8,15 @@ use crate::test_mounts::command_harness::{
     RecordingHandler, attach_product_application_with_accepted_owner_snapshot,
     recording_application,
 };
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use futures_util::StreamExt;
 use iced::Task;
 use iced_runtime::Action;
 use iced_runtime::task::into_stream;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::connection_view_preference::{
-    ConnectionColumn, ConnectionColumnSet, ConnectionViewIntent, ConnectionViewMode,
-    ConnectionViewPreference,
+    ConnectionColumn, ConnectionColumnSet, ConnectionColumnWidthDelta, ConnectionViewIntent,
+    ConnectionViewMode, ConnectionViewPreference,
 };
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::{SettingsPageSnapshot, SurfaceSnapshot};
@@ -54,6 +54,7 @@ fn settings_snapshot(preference: ConnectionViewPreference) -> SettingsPageSnapsh
         tun_auto_route: None,
         tun_strict_route: None,
         controller_port: None,
+        controller_revision: 0,
         log_level: None,
         core_channel: "stable".into(),
         mini_hud: Default::default(),
@@ -184,6 +185,33 @@ fn connection_view_message_dispatches_only_the_typed_owner_command() {
     let before = state.diag.connection_view.clone();
     let intent = ConnectionViewIntent::SetViewMode {
         mode: ConnectionViewMode::Table,
+    };
+
+    assert!(matches!(
+        terminal(state.update(Message::ApplyConnectionViewPreference {
+            intent: intent.clone()
+        })),
+        Message::Noop
+    ));
+
+    assert_eq!(
+        handler.0.lock().expect("handler calls").as_slice(),
+        [CommandIntent::ApplyConnectionViewPreference {
+            intent: intent.clone()
+        }]
+    );
+    assert_eq!(state.diag.connection_view, before);
+}
+
+#[test]
+fn connection_column_width_dispatches_only_the_typed_owner_command() {
+    let (application, handler): (_, Arc<RecordingHandler>) = recording_application();
+    let (mut state, _) = AppState::new();
+    attach_product_application_with_accepted_owner_snapshot(&mut state, application);
+    let before = state.diag.connection_view.clone();
+    let intent = ConnectionViewIntent::ResizeColumn {
+        column: ConnectionColumn::Host,
+        delta: ConnectionColumnWidthDelta::Wider,
     };
 
     assert!(matches!(

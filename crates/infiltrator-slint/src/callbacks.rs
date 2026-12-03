@@ -2,6 +2,7 @@
 
 mod navigation;
 mod outbound;
+mod page_chrome;
 mod product;
 mod profiles;
 mod runtime;
@@ -19,6 +20,7 @@ pub(super) fn register_callbacks(
     latest: Arc<Mutex<Option<SurfaceSnapshot>>>,
     workbenches: Arc<Workbenches>,
 ) {
+    page_chrome::register(window);
     navigation::register(window, requests.clone(), Arc::clone(&latest));
     profiles::register(window, requests.clone(), Arc::clone(&latest));
     runtime::register(window, requests.clone(), Arc::clone(&latest));

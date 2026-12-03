@@ -17,10 +17,11 @@ mod delay;
 pub(crate) mod logs;
 pub(crate) mod logs_controls;
 pub(crate) mod traffic;
+pub(crate) mod traffic_drilldown;
 pub(crate) mod traffic_legend;
 
 use crate::state::{AppState, RuntimeOutboundSelectionAvailability};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use crate::view::component_card::card;
 use crate::view::component_forms::{

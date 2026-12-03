@@ -26,7 +26,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Verify release version and product identity
         shell: bash
@@ -77,9 +77,9 @@ jobs:
             artifact_name: Infiltrator-Windows-aarch64
             bevy_artifact_name: Infiltrator-Bevy-Windows-aarch64
             slint_artifact_name: Infiltrator-Slint-Windows-aarch64
-          # Linux x64 —— cargo-zigbuild 把 glibc 下限定桩在 2.17（CentOS 7 /
-          # Debian 9 级别），产物兼容性不随构建机系统漂移，runner 始终跟最新
-          # LTS；OpenSSL 经 static-openssl feature 静态内联，产物不依赖用户机
+          # Linux x64 —— cargo-zigbuild 将 glibc 链接目标指定为 2.17；
+          # runner 跟最新 LTS，发布产物另行检查符号和运行兼容性。
+          # OpenSSL 经 static-openssl feature 静态内联，产物不依赖用户机
           # libssl（deb control 的 Depends 已同步）。iced 与 bevy 共用同一
           # runner/cache，各自出独立安装包（一碗水端平）。
           - os: ubuntu-26.04
@@ -114,7 +114,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # Linux 腿在同一台机上编译 iced + bevy + slint 三个 release 二进制并打包；
       # 托管 runner 根分区约 14 GB 装不下缓存恢复 + 构建，先回收用不到的重型工具链。
@@ -132,34 +132,52 @@ jobs:
         run: bash scripts/fetch-mihomo.sh --target ${{ matrix.target }}
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: ${{ matrix.target }}
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ${{ matrix.target }}-release
 
       - name: Install cargo-zigbuild
         if: matrix.tool == 'zigbuild'
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-zigbuild
+          tool: cargo-zigbuild@0.24.1
 
       - name: Setup zig
         if: matrix.tool == 'zigbuild'
-        uses: mlugg/setup-zig@v2
+        uses: mlugg/setup-zig@v2.2.1
         with:
-          # 与本地验证过的构建保持同一 zig 版本（GLIBC 2.17 定桩已实测）。
-          version: 0.14.1
+          version: 0.17.1
 
       - name: Install NSIS
         if: runner.os == 'Windows' && matrix.pkg_format == 'nsis'
         shell: pwsh
+        env:
+          NSIS_VERSION: '3.13'
+          NSIS_SHA256: db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3
         run: |
-          choco install nsis --no-progress -y
+          $ErrorActionPreference = 'Stop'
+          $version = $env:NSIS_VERSION
+          $installer = Join-Path $env:RUNNER_TEMP "nsis-$version-setup.exe"
+          $url = "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:NSIS_SHA256) {
+            throw "NSIS $version installer checksum mismatch"
+          }
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) {
+            throw "NSIS installer exited with $($setup.ExitCode)"
+          }
           $nsis = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+          $installedVersion = & (Join-Path $nsis 'makensis.exe') /VERSION
+          if ($LASTEXITCODE -ne 0 -or "$installedVersion".Trim() -ne "v$version") {
+            throw "Expected NSIS v$version, found '$installedVersion'"
+          }
+          Write-Host "Verified NSIS $installedVersion"
           $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install Linux Build Dependencies
@@ -381,7 +399,7 @@ jobs:
           find dist -maxdepth 1 -type f -size +0c -print
 
       - name: Upload Desktop Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.artifact_name }}
           path: dist/
@@ -399,7 +417,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # Android 发布腿要装 SDK/NDK 并做三 flavor 的 Gradle 构建，根分区约 14 GB
       # 装不下；先回收本 job 用不到的重型工具链，但保留 Android SDK。
@@ -416,13 +434,13 @@ jobs:
         run: python3 scripts/android-toolchain.py github-output "$GITHUB_OUTPUT"
 
       - name: Setup pinned Android build JDK
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@v6.3.0
         with:
           distribution: ${{ steps.android-toolchain.outputs.java_distribution }}
           java-version: ${{ steps.android-toolchain.outputs.java_major }}
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v4
+        uses: android-actions/setup-android@v4.0.4
         with:
           cmdline-tools-version: ${{ steps.android-toolchain.outputs.android_cmdline_tools_revision }}
 
@@ -441,13 +459,14 @@ jobs:
           cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
 
       # Install the registered Android platform and build-tools explicitly.
-      - name: Install Android platform 37 and build-tools
+      - name: Install Android platform and SDK tools
         shell: bash
         run: |
           set -euo pipefail
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           set +o pipefail
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
+          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=0 --install \
+            "platform-tools" \
             "platforms;android-${{ steps.android-toolchain.outputs.android_sdk_platform }}" \
             "build-tools;${{ steps.android-toolchain.outputs.android_build_tools }}"
           rc=$?
@@ -455,12 +474,12 @@ jobs:
           [ "$rc" -eq 0 ] || { echo "::error::sdkmanager failed to install platform 37 (rc=$rc)"; exit "$rc"; }
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           targets: aarch64-linux-android, x86_64-linux-android
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: android-release
 
@@ -603,19 +622,19 @@ jobs:
           find dist-android dist-android-bevy dist-android-slint -type f -name '*.apk' -size +0c -print
 
       - name: Upload Compose Android Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ env.COMPOSE_ARTIFACT_PREFIX }}-APKs
           path: dist-android/
 
       - name: Upload Bevy Android Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ env.BEVY_ARTIFACT_PREFIX }}-APKs
           path: dist-android-bevy/
 
       - name: Upload Slint Android Artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ env.SLINT_ARTIFACT_PREFIX }}-APKs
           path: dist-android-slint/
@@ -631,10 +650,10 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Download all build artifacts
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@v8.0.2
         with:
           path: all-artifacts/
 
@@ -729,7 +748,7 @@ jobs:
           EOF
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.5
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           name: MusicFrog Infiltrator ${{ github.ref_name }}

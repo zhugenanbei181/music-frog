@@ -1,7 +1,7 @@
 //! test-intent: behavior
 //! Native event dispatch with Iced's headless renderer; this does not claim pixel evidence.
 use super::modal_backdrop;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::advanced::Shell;
 use iced::advanced::clipboard::Null;
 use iced::advanced::layout::{Layout, Limits};

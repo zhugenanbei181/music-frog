@@ -5,7 +5,9 @@ use crate::profile_aggregator::{
     AggregationPlan, MASTER_SELECT_GROUP, ProfileAggregator, REGION_GROUP_SUFFIX,
 };
 use crate::profile_converter::{AggregationOptions, SourceSubscription};
-use infiltrator_contract::aggregator::{AggregationCustomGroup, AggregationRenameRule};
+use infiltrator_contract::aggregator::{
+    AggregationCustomGroup, AggregationGroupKind, AggregationRenameRule,
+};
 use std::slice::from_ref;
 
 fn hk_jp_source() -> SourceSubscription {
@@ -94,7 +96,7 @@ fn plan_generates_master_cascade_before_concrete_nodes() {
         .find(|group| group.name == MASTER_SELECT_GROUP)
         .expect("master selector group");
     assert!(master.is_master);
-    assert_eq!(master.group_type, "select");
+    assert_eq!(master.group_type, AggregationGroupKind::Select);
 
     // DUAL-08-05: the region groups cascade before the concrete node list.
     let region_names: Vec<String> = plan
@@ -124,12 +126,10 @@ fn plan_generates_master_cascade_before_concrete_nodes() {
             .iter()
             .find(|group| group.name == region.group_name())
             .expect("region url-test group");
-        assert_eq!(group.group_type, "url-test");
+        assert_eq!(group.group_type, AggregationGroupKind::UrlTest);
         assert_eq!(group.members, region.node_names);
-        assert!(plan.yaml.contains(&group.name));
     }
-    assert!(plan.yaml.contains("url-test"));
-    assert!(plan.yaml.contains("interval: 300"));
+    assert_eq!(plan.proxies.len(), plan.total_nodes);
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn plan_without_groups_keeps_regions_but_skips_topology() {
     let plan = ProfileAggregator::plan(&[hk_jp_source()], &no_groups).unwrap();
     assert!(!plan.regions.is_empty());
     assert!(plan.groups.is_empty());
-    assert!(!plan.yaml.contains("proxy-groups:"));
+    assert_eq!(plan.proxies.len(), 2);
 }
 
 #[test]
@@ -191,8 +191,12 @@ fn plan_applies_regex_rename_rules_before_clustering() {
         "rename rules must run before clustering: {:?}",
         plan.regions
     );
-    assert!(plan.yaml.contains("香港 01"));
-    assert!(!plan.yaml.contains("-Pro"));
+    assert!(
+        plan.proxies
+            .iter()
+            .any(|node| node.name.contains("香港 01"))
+    );
+    assert!(!plan.proxies.iter().any(|node| node.name.contains("-Pro")));
 
     let broken = AggregationOptions {
         rename_rules: vec![AggregationRenameRule {
@@ -253,8 +257,8 @@ proxies:
             .iter()
             .any(|sample| sample.contains("Broken Key") && sample.contains("uuid is required"))
     );
-    assert!(!plan.yaml.contains("Broken Port"));
-    assert!(!plan.yaml.contains("Broken Key"));
+    assert!(!plan.proxies.iter().any(|node| node.name == "Broken Port"));
+    assert!(!plan.proxies.iter().any(|node| node.name == "Broken Key"));
 
     // Without the precheck the same source keeps every node (opt-in cleaning).
     let unchecked = ProfileAggregator::plan(&[mixed], &options()).unwrap();
@@ -294,12 +298,12 @@ fn plan_synthesizes_custom_groups_with_keyword_members() {
         custom_groups: vec![
             AggregationCustomGroup {
                 name: "流媒体专用".to_string(),
-                group_type: "select".to_string(),
+                group_type: AggregationGroupKind::Select,
                 member_keywords: vec!["west".to_string()],
             },
             AggregationCustomGroup {
                 name: "游戏专用".to_string(),
-                group_type: "url-test".to_string(),
+                group_type: AggregationGroupKind::UrlTest,
                 member_keywords: Vec::new(),
             },
         ],
@@ -313,7 +317,7 @@ fn plan_synthesizes_custom_groups_with_keyword_members() {
         .find(|group| group.name == "流媒体专用")
         .expect("custom select group");
     assert!(streaming.is_custom);
-    assert_eq!(streaming.group_type, "select");
+    assert_eq!(streaming.group_type, AggregationGroupKind::Select);
     assert_eq!(streaming.members.len(), 1);
     assert!(streaming.members[0].contains("US West"));
 
@@ -338,12 +342,10 @@ fn plan_synthesizes_custom_groups_with_keyword_members() {
         streaming_position < node_position,
         "custom groups cascade before concrete nodes"
     );
-    assert!(plan.yaml.contains("流媒体专用"));
-
     let colliding = AggregationOptions {
         custom_groups: vec![AggregationCustomGroup {
             name: MASTER_SELECT_GROUP.to_string(),
-            group_type: "select".to_string(),
+            group_type: AggregationGroupKind::Select,
             member_keywords: Vec::new(),
         }],
         ..options()
@@ -354,7 +356,7 @@ fn plan_synthesizes_custom_groups_with_keyword_members() {
     let unknown_type = AggregationOptions {
         custom_groups: vec![AggregationCustomGroup {
             name: "自定义".to_string(),
-            group_type: "load-balance".to_string(),
+            group_type: AggregationGroupKind::Other("load-balance".to_string()),
             member_keywords: Vec::new(),
         }],
         ..options()

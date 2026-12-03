@@ -11,12 +11,12 @@ use crate::command_application::handler::ValidatedCoreCommandScope;
 use crate::configuration_application::ConfigurationApplication;
 use crate::core_capability_test_support::{core_scope, with_test_capabilities};
 use async_trait::async_trait;
+use infiltrator_contract::profile_configuration::RuleProviderDeclaration;
 use infiltrator_contract::provider_cache::{ProviderCachePurge, RuleProviderCacheSnapshot};
 use infiltrator_contract::rule_edit::{RuleDraft, RuleMoveDirection};
 use infiltrator_contract::subscription_import::SubscriptionScheduleDraft;
 use infiltrator_domain::profiles::{ProfileInfo, ProfileMetadata};
 use infiltrator_domain::rules::edit::build_custom_rule;
-use infiltrator_domain::rules::provider_store::RuleProviderDeclaration;
 use infiltrator_domain::rules::{game_routing_presets, load_rules_from_yaml};
 use infiltrator_domain::runtime::ConnectionSnapshot;
 use infiltrator_ports::connection::{

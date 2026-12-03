@@ -9,19 +9,20 @@ use crate::offline_startup::offline_startup_port;
 use crate::pac_service::DesktopPacServicePort;
 use crate::rule_provider_cache::DesktopRuleProviderCache;
 use crate::service_mode::DesktopServiceMode;
-use crate::storage::{
-    app_routing_store, endpoint_source, port_conflict, settings_store, version_factory,
-};
+use crate::storage::{app_routing_store, port_conflict, settings_store, version_factory};
 use crate::system_proxy::DesktopSystemProxy;
 use crate::system_theme::DesktopSystemTheme;
 use crate::uwp_loopback_port::DesktopUwpLoopbackPort;
+use infiltrator_application::backup_restore_application::BackupRestoreApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
+use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::dns_cache_application::DnsCacheApplication;
 use infiltrator_application::dns_latency_application::DnsLatencyApplication;
 use infiltrator_application::dns_leak_application::DnsLeakApplication;
 use infiltrator_application::dns_query_application::DnsQueryApplication;
 use infiltrator_application::doctor_application::DoctorApplication;
+use infiltrator_application::ip_quality_application::IpQualityApplication;
 use infiltrator_application::mtu_application::MtuApplication;
 use infiltrator_application::network_roaming_application::NetworkRoamingApplication;
 use infiltrator_application::offline_startup_application::OfflineStartupApplication;
@@ -50,6 +51,7 @@ use infiltrator_composition::surface_reader::ProductSurfaceReader;
 use infiltrator_contract::capability::{Availability, CapabilitySnapshot, CapabilityStatus};
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_core::ip_quality_io::{HttpIpQualityProbe, IpQualityEndpoint};
 use infiltrator_core::settings_io::app_config_manager;
 use infiltrator_core::version_port::MihomoVersionPort;
 use infiltrator_ports::connection::ConnectionPort;
@@ -108,6 +110,9 @@ pub fn desktop_capabilities() -> CapabilitySnapshot {
 /// reader, so UI intents and surface projections observe one instance each.
 pub struct SurfaceEngines {
     pub profiles: ProfileApplication,
+    /// The one controller policy owner shared by this surface reader and the
+    /// command facade.
+    pub controller_endpoint: ControllerEndpointApplication,
     pub configuration: ConfigurationApplication,
     pub snapshots: SnapshotApplication,
     pub scripts: ScriptApplication,
@@ -127,6 +132,11 @@ pub struct SurfaceEngines {
     /// report the DNS privacy area publishes.
     pub stun_probe: StunProbeApplication,
     pub palette_preference: PalettePreferenceApplication,
+    /// One backup/restore owner shared by the surface reader and command app.
+    pub backup_restore: BackupRestoreApplication,
+    /// One IP quality owner shared by the surface reader and the command
+    /// facade, so `RefreshIpQuality` fills the snapshot the UI reads.
+    pub ip_quality: IpQualityApplication,
 }
 
 /// Inputs for assembling the desktop application's runtime-neutral surface.
@@ -158,7 +168,9 @@ pub async fn product_surface_reader(
         network_roaming_port,
         engines,
     } = params;
+    let backup_restore = engines.backup_restore.clone();
     let profile = engines.profiles;
+    let controller_endpoint = engines.controller_endpoint;
     let config_dir = profile.config_dir();
     let configuration = engines.configuration;
     let settings_store = settings_store().await?;
@@ -167,7 +179,6 @@ pub async fn product_surface_reader(
     let version_factory = version_factory()?;
     let versions =
         VersionApplication::from_factory(MihomoVersionPort::engine_identifier(), &version_factory)?;
-    let endpoint_source = Arc::new(endpoint_source().await?);
     let port_conflicts = PortConflictApplication::new(Arc::new(port_conflict()?));
     let resources = ResourceApplication::new(core.clone(), resource_port);
     let config_path = app_config_manager().await?.get_current_path().await?;
@@ -192,6 +203,10 @@ pub async fn product_surface_reader(
     let rule_provider_runtime = core
         .rule_provider_port()
         .map(|port| RuleProviderRuntimeApplication::new(port, core.core_capability_application()));
+    let public_ip_probe = core.public_ip_probe_application();
+    let traffic_history = core.traffic_history_application();
+    let geo_observation = core.geo_observation_application();
+    let ip_quality = engines.ip_quality.clone();
 
     let mut reader = ProductSurfaceReader::new(core, surface, HostKind::Desktop)
         .with_capabilities(desktop_capabilities())
@@ -211,9 +226,10 @@ pub async fn product_surface_reader(
         .with_doctor(engines.doctor)
         .with_routing(routing)
         .with_settings(settings)
+        .with_backup_restore(backup_restore)
         .with_snapshots(engines.snapshots)
         .with_versions(versions)
-        .with_endpoint_source(endpoint_source)
+        .with_controller_endpoint(controller_endpoint)
         .with_service_mode(service_mode)
         .with_rule_tracer(engines.rule_tracer)
         .with_dns_query(engines.dns_query)
@@ -226,6 +242,16 @@ pub async fn product_surface_reader(
         .with_rule_provider_cache(rule_provider_cache)
         .with_overview_layout(OverviewLayoutApplication::new())
         .with_port_conflicts(port_conflicts);
+    if let Some(public_ip_probe) = public_ip_probe {
+        reader = reader.with_public_ip_probe(public_ip_probe);
+    }
+    reader = reader.with_ip_quality(ip_quality);
+    if let Some(geo_observation) = geo_observation {
+        reader = reader.with_geo_observation(geo_observation);
+    }
+    if let Some(traffic_history) = traffic_history {
+        reader = reader.with_traffic_history(traffic_history);
+    }
     if let Some(outbound) = outbound {
         reader = reader.with_outbound(outbound);
     }
@@ -233,6 +259,19 @@ pub async fn product_surface_reader(
         reader = reader.with_rule_provider_runtime(rule_provider_runtime);
     }
     Ok(reader)
+}
+
+pub(crate) fn ip_quality_application() -> IpQualityApplication {
+    let endpoint = std::env::var("INFILTRATOR_IP_QUALITY_ENDPOINT")
+        .ok()
+        .and_then(|url| {
+            let token = std::env::var("INFILTRATOR_IP_QUALITY_TOKEN").ok();
+            IpQualityEndpoint::new(url, token).ok()
+        });
+    let probe = endpoint
+        .map(HttpIpQualityProbe::with_endpoint)
+        .unwrap_or_else(HttpIpQualityProbe::unconfigured);
+    IpQualityApplication::new(Some(Arc::new(probe)))
 }
 
 /// Spawn the bounded desktop surface pump used by frame-driven UI hosts.
@@ -265,16 +304,37 @@ pub async fn surface_pump(params: SurfacePumpParams) -> anyhow::Result<SurfacePu
     spawn_surface_pump(reader, params.surface, params.sample_interval).await
 }
 
-/// Build a shared surface pump for a product that currently exposes only
-/// engine lifecycle state. Unconnected pages remain explicitly unsupported.
+/// Build a shared surface pump for a core-owned product.
+///
+/// The pump always projects the Core capability snapshot. When the product
+/// root installed an outbound port or a routing-intent observer, the same
+/// owner is handed to the surface reader so the UI reads the adapter's
+/// inventory instead of a second copy. Unconnected pages remain explicitly
+/// unsupported.
 pub async fn core_surface_pump(
     core: Arc<CoreApplication>,
     surface: SurfaceKind,
     capabilities: CapabilitySnapshot,
     sample_interval: Duration,
+    routing_intent_port: Option<Arc<dyn RoutingIntentPort>>,
+    connection_port: Option<Arc<dyn ConnectionPort>>,
+    controller_endpoint: Option<ControllerEndpointApplication>,
 ) -> anyhow::Result<SurfacePump> {
-    let reader =
+    let outbound_port = core.outbound_port();
+    let mut reader =
         ProductSurfaceReader::new(core, surface, HostKind::Desktop).with_capabilities(capabilities);
+    if let Some(port) = connection_port {
+        reader = reader.with_connection_port(port);
+    }
+    if let Some(port) = outbound_port {
+        reader = reader.with_outbound(OutboundApplication::new(port));
+    }
+    if let Some(port) = routing_intent_port {
+        reader = reader.with_routing_intent_port(port);
+    }
+    if let Some(controller) = controller_endpoint {
+        reader = reader.with_controller_endpoint(controller);
+    }
     spawn_surface_pump(reader, surface, sample_interval).await
 }
 

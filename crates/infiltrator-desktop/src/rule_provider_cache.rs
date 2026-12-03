@@ -10,14 +10,15 @@
 //! GeoIP databases and the kernel state database live elsewhere and stay
 //! untouched.
 
+use crate::rule_provider_layout::{
+    PROVIDER_CACHE_DIR_NAME, ProviderSourceKind, provider_source_candidates,
+};
 use async_trait::async_trait;
+use infiltrator_contract::profile_configuration::RuleProviderDeclaration;
 use infiltrator_contract::provider_cache::{
     ProviderCachePurge, ProviderContentOrigin, ProviderFileFingerprint, RuleProviderCacheSnapshot,
 };
-use infiltrator_domain::rules::provider_store::{
-    MAX_PROVIDER_FILE_BYTES, PROVIDER_CACHE_DIR_NAME, ProviderSourceKind, RuleProviderDeclaration,
-    provider_source_candidates,
-};
+use infiltrator_domain::rules::provider_store::MAX_PROVIDER_FILE_BYTES;
 use infiltrator_domain::snapshots::content_hash;
 use infiltrator_ports::rule_provider_cache::{
     ProviderCacheEntry, ProviderFileFact, RuleProviderCachePort,
@@ -292,7 +293,7 @@ pub fn missing_home_error() -> PortError {
 mod tests {
     use super::*;
     #[cfg(test)]
-    use infiltrator_domain::rules::provider_store::provider_cache_file_name;
+    use crate::rule_provider_layout::provider_cache_file_name;
     use serde_json::json;
     #[cfg(test)]
     use tokio::fs::create_dir_all;

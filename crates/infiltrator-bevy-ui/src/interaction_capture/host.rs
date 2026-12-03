@@ -11,6 +11,9 @@ use infiltrator_composition::tokio_application_runtime;
 use infiltrator_contract::command::RequestId;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::profile_document::DocumentInspection;
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceIntent;
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
@@ -264,6 +267,20 @@ impl UiCommandSink for CaptureCommandSink {
             CaptureRoute::Scoped(sink) => sink.inspect_profile_buffer(identity, content),
             CaptureRoute::Unscoped(_) => Err(Failure::unsupported(
                 "unscoped capture does not compose profile buffer inspection",
+            )),
+        }
+    }
+
+    fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        match &self.route {
+            CaptureRoute::Scoped(sink) => sink.format_profile_buffer(identity, content, request),
+            CaptureRoute::Unscoped(_) => Err(Failure::unsupported(
+                "unscoped capture does not compose profile document formatting",
             )),
         }
     }

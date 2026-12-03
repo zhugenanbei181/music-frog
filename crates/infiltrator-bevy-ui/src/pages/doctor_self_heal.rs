@@ -452,8 +452,8 @@ mod tests {
         details::OutboundSnapshot,
         identity::{OutboundId, SnapshotRevision},
         inventory::{
-            OutboundInventorySnapshot, OutboundSelectionSet, OutboundSelectionState,
-            SelectionAvailability,
+            OutboundGroupVisibility, OutboundInventorySnapshot, OutboundPreferredSelectionState,
+            OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
         },
     };
     use lurker_core_contract::page::PageData;
@@ -482,7 +482,9 @@ mod tests {
                 collections: vec![OutboundSelectionSet {
                     id: id("GLOBAL"),
                     member_ids: names.iter().map(|name| id(name)).collect(),
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Unknown,
                 }],
             },

@@ -4,7 +4,7 @@
 use super::*;
 use crate::support::subtree_in_tree_order;
 use infiltrator_contract::a11y::ShellA11yNode;
-use infiltrator_contract::shell_navigation::{NavigationTarget, desktop_items};
+use infiltrator_contract::shell_navigation::desktop_items;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_presentation::routing_intent_projection::routing_intent_copy;
 use infiltrator_shared::locales::{Lang, Localizer};
@@ -52,7 +52,7 @@ fn nav_entries_mode_pills_and_content_region_carry_semantics() {
     // Settings, where the settings index reaches them.
     let rail = rail_entity(world);
     let nav_labels = named_in_painted_order::<SidebarNavItem>(world, rail);
-    let mut expected_nav_labels: Vec<Named> = desktop_items(SurfaceKind::BevyDesktop)
+    let expected_nav_labels: Vec<Named> = desktop_items(SurfaceKind::BevyDesktop)
         .iter()
         .map(|item| Named {
             // The word comes from the target the registry publishes, so the

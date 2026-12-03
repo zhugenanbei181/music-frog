@@ -4,7 +4,7 @@
 //! receipt proves an interaction and never an empty panel. The fixtures are
 //! the shared contract's own types: the surface never invents a fact.
 
-use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport};
+use infiltrator_contract::aggregator::{AggregationDocument, AggregationDraft, AggregationReport};
 use infiltrator_contract::app_routing::{AppRoutingMode, AppRoutingRule};
 use infiltrator_contract::dns_cache::{
     DnsCacheFlushReport, DnsCacheOperation, DnsCacheSnapshot, DnsFlushOutcome,
@@ -339,7 +339,9 @@ pub fn aggregation_report() -> AggregationReport {
         invalid_node_samples: vec!["Example Node (missing port)".to_owned()],
         regions: Vec::new(),
         groups: Vec::new(),
-        yaml: "proxies:\n  - name: HK-01\n    server: hk-01.node.example.com\n".to_owned(),
+        yaml: AggregationDocument::mihomo_yaml(
+            "proxies:\n  - name: HK-01\n    server: hk-01.node.example.com\n",
+        ),
         generated_at: "2026-10-20T12:00:00Z".to_owned(),
     }
 }

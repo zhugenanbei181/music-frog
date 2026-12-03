@@ -5,7 +5,7 @@
 
 use crate::state::AppState;
 use crate::state::proxy_group_filters::ProxyGroupFilterState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_presentation::proxies_page_model::{
     ProxiesPageModel, ProxyFilterTarget, proxy_name_runs,
 };
@@ -18,8 +18,8 @@ use lurker_core_contract::outbound::{
     },
     identity::OutboundId,
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionState,
-        SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionState, SelectionAvailability,
     },
     probe::OutboundProbeBatchScope,
 };
@@ -86,7 +86,9 @@ pub(crate) struct OutboundGroupView {
     pub id: Option<OutboundId>,
     pub name: String,
     pub collection_kind: OutboundObservation<OutboundCollectionKind>,
+    pub hidden: OutboundGroupVisibility,
     pub availability: SelectionAvailability,
+    pub preferred: OutboundPreferredSelectionState,
     pub selection: OutboundSelectionViewState,
     pub expanded: bool,
     pub proxies: Vec<OutboundMemberView>,
@@ -149,6 +151,7 @@ pub(super) fn project_groups(
     model: &ProxiesPageModel,
     inventory_page: &PageData<OutboundInventorySnapshot>,
     details_page: &PageData<OutboundDetailsSnapshot>,
+    show_hidden_groups: bool,
 ) -> Vec<OutboundGroupView> {
     if !matches!(&inventory_page.status, PageStatus::Ready) {
         return Vec::new();
@@ -171,6 +174,9 @@ pub(super) fn project_groups(
         .filter(|_| matches!(&details_page.status, PageStatus::Ready));
     let mut groups = collections
         .iter()
+        .filter(|collection| {
+            show_hidden_groups || collection.hidden != OutboundGroupVisibility::Hidden
+        })
         .map(|collection| {
             let collection_detail = details.and_then(|snapshot| snapshot.detail(&collection.id));
             let collection_kind = collection_detail
@@ -202,7 +208,9 @@ pub(super) fn project_groups(
                 id: Some(collection.id.clone()),
                 name: collection.id.value().to_owned(),
                 collection_kind,
+                hidden: collection.hidden,
                 availability: collection.availability,
+                preferred: collection.preferred.clone(),
                 selection: selection_view(&collection.selection),
                 expanded,
                 proxies,

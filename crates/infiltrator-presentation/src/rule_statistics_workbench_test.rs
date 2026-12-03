@@ -3,18 +3,18 @@
 use super::*;
 use crate::rule_fixtures::list_document;
 use crate::rule_statistics_inspector_projection::project_inspector;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_hit_audit::{RuleDeadEntry, RuleDeadReason};
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_shared::locales::Lang;
 
 fn page(revision: u64) -> PageData<RulesPageSnapshot> {
     let document = list_document(vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,example.com,DIRECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,REJECT".into(),
             enabled: true,
         },

@@ -12,6 +12,7 @@ use infiltrator_application::configuration_application::ConfigurationApplication
 use infiltrator_application::connection_rate_application::{
     ConnectionRateApplication, connections_page_snapshot,
 };
+use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::core_capability_application::{
     CoreCapabilityApplication, CoreCapabilityGateFailure, CoreCapabilityLookup,
@@ -25,6 +26,8 @@ use infiltrator_application::dns_query_history_application::DnsQueryHistoryAppli
 use infiltrator_application::dns_workbench_application::leak_report;
 use infiltrator_application::doctor_application::DoctorApplication;
 use infiltrator_application::general_override_application::GeneralOverrideApplication;
+use infiltrator_application::geo_observation_application::GeoObservationApplication;
+use infiltrator_application::ip_quality_application::IpQualityApplication;
 use infiltrator_application::local_proxy_application::LocalProxyApplication;
 use infiltrator_application::mrs_acceleration_application::MrsAccelerationApplication;
 use infiltrator_application::mtu_application::MtuApplication;
@@ -60,6 +63,7 @@ use infiltrator_application::snapshot_application::SnapshotApplication;
 use infiltrator_application::stun_probe_application::StunProbeApplication;
 use infiltrator_application::subscription_quota_application::SubscriptionQuotaApplication;
 use infiltrator_application::system_proxy_application::SystemProxyApplication;
+use infiltrator_application::traffic_history_application::TrafficHistoryApplication;
 use infiltrator_application::traffic_scale_application::TrafficScaleApplication;
 use infiltrator_application::traffic_topology_application::TrafficTopologyApplication;
 use infiltrator_application::traffic_waveform_application::TrafficWaveformApplication;
@@ -73,7 +77,7 @@ use infiltrator_contract::core_capabilities::{
 };
 use infiltrator_contract::dns_cache::DnsCacheSnapshot;
 use infiltrator_contract::dns_query::DnsQuerySnapshot;
-use infiltrator_contract::ip_quality::IpQualitySnapshot;
+use infiltrator_contract::geo_observation::{GeoObservationReadback, GeoObservationUnknown};
 use infiltrator_contract::mrs_acceleration::MrsAccelerationSnapshot;
 use infiltrator_contract::named_override::NamedOverrideCatalog;
 use infiltrator_contract::provider_cache::RuleProviderCacheSnapshot;
@@ -117,12 +121,14 @@ use outbound_observation::{
     SurfaceReadScope, authorize_outbound_inventory, gate_outbound_observation,
     surface_read_scope_changed,
 };
-use page_builders::{app_routing_page, build_dns_page, build_settings_page, build_sync_page};
+use page_builders::{
+    app_routing_page, build_dns_page, build_settings_page_with_controller, build_sync_page,
+};
 use projections::{merge_applied_mtu, missing, page_from_result};
 use rules_page::{RulesTracerReplay, build_rules_page};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 #[path = "surface_reader_services.rs"]
 mod surface_reader_services;
@@ -160,6 +166,7 @@ pub struct ProductSurfaceReader {
     snapshots: Option<SnapshotApplication>,
     versions: Option<VersionApplication>,
     endpoint_source: Option<Arc<dyn EndpointSource>>,
+    controller_endpoint: Option<ControllerEndpointApplication>,
     service_mode: Option<ServiceModeApplication>,
     port_conflicts: Option<PortConflictApplication>,
     overview_layout: Option<OverviewLayoutApplication>,
@@ -173,7 +180,11 @@ pub struct ProductSurfaceReader {
     vpn: Option<VpnServiceApplication>,
     privileged_network: Option<PrivilegedNetworkApplication>,
     public_ip_probe: Option<PublicIpProbeApplication>,
+    ip_quality: Option<IpQualityApplication>,
+    geo_observation: Option<GeoObservationApplication>,
     traffic_waveform: TrafficWaveformApplication,
+    traffic_history: Option<TrafficHistoryApplication>,
+    traffic_history_revision: Arc<AtomicU64>,
     traffic_scale: TrafficScaleApplication,
     traffic_topology: TrafficTopologyApplication,
     active_exit: ActiveExitApplication,
@@ -247,8 +258,42 @@ impl SurfaceReader for ProductSurfaceReader {
             + 1;
         let revision = revision.max(core.revision);
         let traffic_waveform = self.traffic_waveform.record(&core);
+        if let Some(history) = self.traffic_history.as_ref() {
+            let previous_revision = self.traffic_history_revision.load(Ordering::SeqCst);
+            if traffic_waveform.revision > previous_revision {
+                if let (Some(latest), Some(previous)) = (
+                    traffic_waveform.samples.last(),
+                    traffic_waveform.samples.iter().rev().nth(1),
+                ) {
+                    if let (Some(latest_ms), Some(previous_ms)) =
+                        (latest.sampled_at_epoch_ms, previous.sampled_at_epoch_ms)
+                    {
+                        if let Some(elapsed_ms) =
+                            latest_ms.checked_sub(previous_ms).filter(|ms| *ms > 0)
+                        {
+                            history.record_rates_at_epoch_ms(
+                                latest.upload_bps,
+                                latest.download_bps,
+                                Duration::from_millis(
+                                    u64::try_from(elapsed_ms).unwrap_or_default(),
+                                ),
+                                latest_ms,
+                            );
+                        }
+                    }
+                }
+                self.traffic_history_revision
+                    .store(traffic_waveform.revision, Ordering::SeqCst);
+            }
+        }
+        let traffic_history = self
+            .traffic_history
+            .as_ref()
+            .map(TrafficHistoryApplication::snapshot)
+            .unwrap_or_default();
         let traffic_scale = self.traffic_scale.compute(&traffic_waveform);
         let versions = self.read_versions().await;
+        let controller_endpoint = self.read_controller_endpoint().await;
         let controller_auth = self.read_controller_auth().await;
         let service_mode = self.read_service_mode().await;
         let port_conflicts = self.read_port_conflicts().await;
@@ -279,6 +324,20 @@ impl SurfaceReader for ProductSurfaceReader {
                     "public IP probe application is not composed",
                 )
             });
+        let ip_quality = self
+            .ip_quality
+            .as_ref()
+            .map(|application| application.project_snapshot(&core, public_ip.ip.as_deref()))
+            .unwrap_or_default();
+        let geo_observation = match (self.geo_observation.as_ref(), core.scope()) {
+            (Some(owner), Some(scope)) => owner.observe(&scope).await,
+            (Some(_), None) => GeoObservationReadback::Unobserved {
+                reason: GeoObservationUnknown::NotObserved,
+            },
+            (None, _) => GeoObservationReadback::Unsupported {
+                reason: "geo observation owner is not composed for this surface".to_owned(),
+            },
+        };
         let speedtest = self.core.speedtest_snapshot();
         let outbound_observation = match (&self.outbound, core.scope()) {
             (Some(outbound), Some(scope)) => {
@@ -571,11 +630,12 @@ impl SurfaceReader for ProductSurfaceReader {
         )
         .await;
         let reconnect_mask = ReconnectMaskApplication.project(&core);
-        pages.settings = build_settings_page(
+        pages.settings = build_settings_page_with_controller(
             hydrated_settings.as_ref(),
             &runtime_control,
             &system_proxy,
             pac,
+            &controller_endpoint,
         );
 
         let navigation_capability = navigation_capability_readback(
@@ -666,13 +726,14 @@ impl SurfaceReader for ProductSurfaceReader {
             traffic_scale,
             traffic_topology,
             closed_connections,
-            traffic_history: Default::default(),
+            traffic_history,
             active_exit: active_exit_snapshot,
             outbound_inventory,
             outbound_details,
             outbound_ui_preferences,
             public_ip,
-            ip_quality: IpQualitySnapshot::default(),
+            ip_quality,
+            geo_observation,
             overview_layout: overview_layout_snapshot,
             reconnect_mask,
             viewport: Default::default(),

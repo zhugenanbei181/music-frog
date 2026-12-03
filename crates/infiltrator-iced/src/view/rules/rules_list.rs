@@ -3,7 +3,8 @@
 
 use super::{display_rule_type, semantic_badge_kind};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::RuleListInteractionAction;
+use crate::types::message::bus::Message;
 use crate::types::rule_list::RuleListAction;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
@@ -11,8 +12,7 @@ use crate::view::component_forms::{
     style_accent, style_ghost, text_btn,
 };
 use crate::view::components::{
-    BadgeKind, SCROLLBAR_GUTTER, badge, empty_state, icon_button, kbd_badge, modern_scrollable,
-    toggle_switch,
+    BadgeKind, SCROLLBAR_GUTTER, badge, empty_state, kbd_badge, modern_scrollable, toggle_switch,
 };
 use crate::view::rule_hit_card::rule_hit_card;
 use crate::view::rules_window::{
@@ -39,6 +39,8 @@ use infiltrator_presentation::rules_page_model::RulesOperation;
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
 use zhuge_ui_core::row_page::page_slots;
+
+use super::rule_interaction_panel::rule_interaction_panel;
 
 /// Rule hit statistics and recency metadata.
 /// Save / Saving… / Saved action used across rules panels.
@@ -174,6 +176,8 @@ struct RuleRowBand {
     target: String,
     can_move_up: bool,
     can_move_down: bool,
+    can_edit: bool,
+    actions_enabled: bool,
     /// #137: whether the row's action buttons are revealed. Part of the
     /// band's identity so a hover change lazily rebuilds exactly that row.
     actions_visible: bool,
@@ -209,6 +213,38 @@ fn rules_row_width(state: &AppState) -> u32 {
         .max(0.0) as u32
 }
 
+const RULE_ROW_ACTION_WIDTH: f32 = 14.0;
+
+fn rule_row_action_button(icon: Icon, on_press: Option<Message>) -> Element<'static, Message> {
+    let glyph = svg_icons::icon_themed(icon, 12.0, |t: &Theme| tokens(t).text_secondary);
+    button(glyph)
+        .padding(1)
+        .width(Length::Fixed(RULE_ROW_ACTION_WIDTH))
+        .height(Length::Fixed(20.0))
+        .style(|t: &Theme, status| {
+            let tk = tokens(t);
+            button::Style {
+                background: match status {
+                    button::Status::Hovered => Some(tk.hover.into()),
+                    button::Status::Pressed => Some(tk.pressed.into()),
+                    _ => None,
+                },
+                border: Border {
+                    radius: border::Radius::from(theme::R_CONTROL),
+                    ..Default::default()
+                },
+                text_color: match status {
+                    button::Status::Disabled => tk.text_tertiary,
+                    button::Status::Hovered | button::Status::Pressed => tk.text_primary,
+                    _ => tk.text_secondary,
+                },
+                ..Default::default()
+            }
+        })
+        .on_press_maybe(on_press)
+        .into()
+}
+
 /// Build the row the band owns.
 ///
 /// The band owns its facts, so the element owns them too: the toolkit's lazy
@@ -218,17 +254,64 @@ fn rule_row_element(band: &RuleRowBand) -> Element<'static, Message> {
     let is_enabled = band.enabled;
     // #137: the reorder actions fade in on row hover — the placeholders
     // keep the row geometry stable so nothing shifts when they reveal.
-    let actions_live = band.actions_visible && band.can_move_up;
+    let actions_live = band.actions_visible && band.actions_enabled && band.can_move_up;
     let up_button = if actions_live {
-        icon_button(Icon::ArrowUp, 13.0, Message::MoveRuleUp(row_id))
+        rule_row_action_button(Icon::ArrowUp, Some(Message::MoveRuleUp(row_id)))
     } else {
-        Space::new().width(26).height(26).into()
+        Space::new()
+            .width(RULE_ROW_ACTION_WIDTH)
+            .height(20.0)
+            .into()
     };
-    let actions_live = band.actions_visible && band.can_move_down;
+    let actions_live = band.actions_visible && band.actions_enabled && band.can_move_down;
     let down_button = if actions_live {
-        icon_button(Icon::ArrowDown, 13.0, Message::MoveRuleDown(row_id))
+        rule_row_action_button(Icon::ArrowDown, Some(Message::MoveRuleDown(row_id)))
     } else {
-        Space::new().width(26).height(26).into()
+        Space::new()
+            .width(RULE_ROW_ACTION_WIDTH)
+            .height(20.0)
+            .into()
+    };
+    let actions_live = band.actions_visible && band.actions_enabled && band.can_edit;
+    let edit_button = if actions_live {
+        rule_row_action_button(
+            Icon::Pencil,
+            Some(Message::RuleListInteraction(
+                RuleListInteractionAction::BeginEdit(row_id),
+            )),
+        )
+    } else {
+        Space::new()
+            .width(RULE_ROW_ACTION_WIDTH)
+            .height(20.0)
+            .into()
+    };
+    let actions_live = band.actions_visible && band.actions_enabled;
+    let insert_button = if actions_live {
+        rule_row_action_button(
+            Icon::Plus,
+            Some(Message::RuleListInteraction(
+                RuleListInteractionAction::BeginInsertAfter(row_id),
+            )),
+        )
+    } else {
+        Space::new()
+            .width(RULE_ROW_ACTION_WIDTH)
+            .height(20.0)
+            .into()
+    };
+    let delete_button = if actions_live {
+        rule_row_action_button(
+            Icon::Trash2,
+            Some(Message::RuleListInteraction(
+                RuleListInteractionAction::RequestDelete(row_id),
+            )),
+        )
+    } else {
+        Space::new()
+            .width(RULE_ROW_ACTION_WIDTH)
+            .height(20.0)
+            .into()
     };
     let target_label = if band.target.is_empty() {
         "—".to_owned()
@@ -282,9 +365,15 @@ fn rule_row_element(band: &RuleRowBand) -> Element<'static, Message> {
             Space::new().width(theme::SP_MD),
             target_group_pill(target_label, is_enabled),
             Space::new().width(theme::SP_SM),
-            row![up_button, down_button]
-                .spacing(2)
-                .align_y(Alignment::Center),
+            row![
+                edit_button,
+                insert_button,
+                delete_button,
+                up_button,
+                down_button
+            ]
+            .spacing(2)
+            .align_y(Alignment::Center),
         ]
         .align_y(Alignment::Center),
     )
@@ -549,6 +638,8 @@ pub(super) fn rules_list_view<'a>(
                 target: item.target.clone(),
                 can_move_up: source_index > 0,
                 can_move_down: source_index + 1 < state.editor.rule_list.draft.len(),
+                can_edit: item.failure.is_none() && !item.source_ip && !item.no_resolve,
+                actions_enabled: state.editor.rule_list.interaction().is_idle(),
                 actions_visible: state.editor.rules_row_focus == Some(row_id),
             };
             rules_list = rules_list.push(lazy(band, rule_row_element));
@@ -608,19 +699,25 @@ pub(super) fn rules_list_view<'a>(
             state.editor.rules_viewport_px.max(RULE_ROW_HEIGHT_PX),
         ));
 
-    column![
+    let mut body = column![
         search_bar,
         Space::new().height(theme::SP_SM),
         pager,
         Space::new().height(theme::SP_SM),
         window_scroller,
-        Space::new().height(theme::SP_MD),
-        add_rule_form,
-        Space::new().height(theme::SP_MD),
-        subrules_panel(state, lang),
-        Space::new().height(theme::SP_MD),
-        rule_hit_card(state, lang),
     ]
-    .spacing(theme::SP_SM)
-    .into()
+    .spacing(theme::SP_SM);
+    if !state.editor.rule_list.interaction().is_idle() {
+        body = body
+            .push(Space::new().height(theme::SP_MD))
+            .push(rule_interaction_panel(state, lang));
+    }
+    body = body
+        .push(Space::new().height(theme::SP_MD))
+        .push(add_rule_form)
+        .push(Space::new().height(theme::SP_MD))
+        .push(subrules_panel(state, lang))
+        .push(Space::new().height(theme::SP_MD))
+        .push(rule_hit_card(state, lang));
+    body.into()
 }

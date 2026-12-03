@@ -3,8 +3,8 @@
 use async_trait::async_trait;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::lan::LanCredentials;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::tun::TunStack;
-use infiltrator_domain::rules::RuleEntry;
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_ports::error::PortError;
@@ -245,7 +245,7 @@ pub trait PacRuleReadPort: Send + Sync {
     async fn observe_rules(
         &self,
         scope: &CoreScope,
-    ) -> Result<ConfigurationObservation<Vec<RuleEntry>>, PortError>;
+    ) -> Result<ConfigurationObservation<Vec<RuleDefinition>>, PortError>;
 }
 
 /// Typed port set provided by one active runtime adapter.
@@ -452,7 +452,7 @@ impl PacRuleReadPort for UnsupportedRuntimeConfiguration {
     async fn observe_rules(
         &self,
         _scope: &CoreScope,
-    ) -> Result<ConfigurationObservation<Vec<RuleEntry>>, PortError> {
+    ) -> Result<ConfigurationObservation<Vec<RuleDefinition>>, PortError> {
         Err(unsupported(Capability::PacService, "PAC rule read"))
     }
 }

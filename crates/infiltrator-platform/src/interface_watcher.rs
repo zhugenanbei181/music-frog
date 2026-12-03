@@ -1,5 +1,7 @@
 use broadcast::error::SendError;
 use std::cmp::Ordering;
+use std::error::Error;
+use std::fmt;
 #[path = "gateway_migration.rs"]
 mod gateway_migration;
 #[path = "interface_diff.rs"]
@@ -13,6 +15,28 @@ use sysinfo::Networks;
 use tokio::sync::{Mutex, broadcast, watch};
 use tokio::time;
 use tokio::time::Instant;
+
+/// Why the OS network interface table could not be read.
+///
+/// sysinfo 0.40 made `Networks::new_with_refreshed_list` fallible. Callers must
+/// distinguish "the machine has no interfaces" from "the table could not be
+/// read": an unreadable table must never be reported as an empty observation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InterfaceObservationUnavailable {
+    pub reason: String,
+}
+
+impl fmt::Display for InterfaceObservationUnavailable {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "cannot read the OS network interface table: {}",
+            self.reason
+        )
+    }
+}
+
+impl Error for InterfaceObservationUnavailable {}
 
 /// Physical or virtual classification of a network interface.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -732,11 +756,21 @@ impl NetworkInterfaceWatcher {
     }
 
     /// Queries currently available network interfaces on the system using sysinfo.
-    pub fn poll_interfaces() -> Vec<NetworkInterfaceSnapshot> {
-        let networks = Networks::new_with_refreshed_list();
+    ///
+    /// Fails closed: an unreadable interface table is an error, never an empty
+    /// list, because an empty observation would be diffed as "every interface
+    /// went down".
+    pub fn poll_interfaces()
+    -> Result<Vec<NetworkInterfaceSnapshot>, InterfaceObservationUnavailable> {
+        let networks = Networks::new_with_refreshed_list().map_err(|error| {
+            InterfaceObservationUnavailable {
+                reason: error.to_string(),
+            }
+        })?;
         let mut snapshots = Vec::new();
 
         for (name, network_data) in &networks {
+            let name = name.to_string_lossy();
             let is_loopback = name.eq_ignore_ascii_case("lo")
                 || name.eq_ignore_ascii_case("loopback")
                 || name.starts_with("lo");
@@ -750,12 +784,12 @@ impl NetworkInterfaceWatcher {
             let is_up = !ip_addresses.is_empty();
 
             snapshots.push(
-                NetworkInterfaceSnapshot::new(name.clone(), is_up, false, ip_addresses)
+                NetworkInterfaceSnapshot::new(name.as_ref(), is_up, false, ip_addresses)
                     .with_loopback(is_loopback),
             );
         }
 
-        snapshots
+        Ok(snapshots)
     }
 
     /// Starts the interface watcher background task.
@@ -776,7 +810,16 @@ impl NetworkInterfaceWatcher {
             loop {
                 tokio::select! {
                     _ = interval.tick() => {
-                        let current = Self::poll_interfaces();
+                        let current = match Self::poll_interfaces() {
+                            Ok(current) => current,
+                            Err(error) => {
+                                // Keep the previous snapshot: diffing against an
+                                // empty list would emit a spurious "everything
+                                // went down" event for a read failure.
+                                log::warn!("interface watcher: {error}");
+                                continue;
+                            }
+                        };
                         let now = Instant::now();
                         let mut prev_guard = last_snapshots.lock().await;
                         let mut detector_guard = detector.lock().await;

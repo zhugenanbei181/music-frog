@@ -96,16 +96,16 @@ use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::{radius, space};
 use infiltrator_contract::design_resources;
 use infiltrator_contract::mrs_acceleration::MrsAccelerationSnapshot;
-use infiltrator_contract::provider_cache::{
-    KernelEtagSupportSnapshot, ProviderCacheFingerprint, RuleProviderCacheSnapshot,
-};
+use infiltrator_contract::provider_cache::{KernelEtagSupportSnapshot, RuleProviderCacheSnapshot};
 use infiltrator_contract::rule_document::RuleRowId;
 use infiltrator_contract::rule_hit_audit::RuleHitAuditSnapshot;
-use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_tracer::RuleTracerSnapshot;
 use infiltrator_contract::rules_workspace::{RulesJsonDocumentSnapshot, RulesTab};
 use infiltrator_domain::rules::matrix::matrix_label;
 use infiltrator_domain::rules::view::{RULE_DEFAULT_VIEWPORT_PX, rule_window};
+use infiltrator_presentation::resource_manifest_projection::{
+    ResourceBulkRefreshScope, ResourceManifestProjection,
+};
 use infiltrator_presentation::rule_provider_projection::{
     default_action, published_truncation, rules_summary,
 };
@@ -165,41 +165,14 @@ pub struct RuleItem {
     pub shadow_reason: Option<String>,
 }
 
-/// A rule provider (MRS / geosite) entry.
-#[derive(Clone, Debug, PartialEq)]
-pub struct RuleProviderItem {
-    pub name: String,
-    pub provider_type: String,
-    pub rule_count: usize,
-    pub behavior: String,
-    pub vehicle_type: String,
-    pub updated_at: String,
-    /// DUAL-11-04: source URL declared in the active profile, when known.
-    pub source_url: Option<String>,
-    /// DUAL-11-05: automatic-refresh interval declared in the active profile
-    /// (seconds). The kernel owns the schedule and the conditional cache, so an
-    /// undeclared provider honestly reports `None`.
-    pub refresh_interval_secs: Option<u64>,
-    /// DUAL-11-05: the client's local cache-file fingerprint observation
-    /// (size + SHA-256 + last-modified, compared with the previous observation).
-    /// `None` means no local file was observed; this is never an HTTP validator.
-    pub cache_fingerprint: Option<ProviderCacheFingerprint>,
-    /// The owner-fenced controller identity and inventory revision of this
-    /// provider row. `None` means the owner published no live controller
-    /// observation for it, so this surface cannot refresh it.
-    pub controller: Option<RuleProviderControllerReference>,
-    /// The owner's typed answer to this provider's last refresh, when the
-    /// refresh was refused. `None` means the owner published no failure for
-    /// this provider — never "the refresh succeeded".
-    pub failure: Option<Failure>,
-}
-
 /// Snapshot of the Rules domain.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RulesProjection {
     pub total_rules: usize,
     pub default_action: String,
-    pub providers: Vec<RuleProviderItem>,
+    /// The shared external-resource catalogue. The surface renders these rows
+    /// and never keeps a second provider list.
+    pub manifest: ResourceManifestProjection,
     pub rules: Vec<RuleItem>,
     /// Shared live rule tracer read model published by the surface reader.
     pub tracer: RuleTracerSnapshot,
@@ -236,7 +209,7 @@ pub struct LastRulesProjection(pub Option<RulesProjection>);
 pub fn rules_page(projection: &RulesProjection, palette: &UiPalette) -> impl Scene + use<> {
     let summary = rules_summary(
         projection.total_rules,
-        projection.providers.len(),
+        projection.manifest.rule_provider_count(),
         &Lang("en-US"),
     );
     let default_action = default_action(&projection.default_action, &Lang("en-US"));
@@ -246,7 +219,7 @@ pub fn rules_page(projection: &RulesProjection, palette: &UiPalette) -> impl Sce
         &Lang("en-US"),
     );
 
-    let provider_scenes = provider_scenes(&projection.providers, palette);
+    let provider_scenes = provider_scenes(&projection.manifest.rule_providers, palette);
 
     // DUAL-11-08: the first paint mounts the shared render window at offset 0
     // instead of one row per published rule. Every later scroll/search mounts
@@ -286,6 +259,7 @@ pub fn rules_page(projection: &RulesProjection, palette: &UiPalette) -> impl Sce
                     flex_direction: FlexDirection::Column,
                     row_gap: rem(space::S16),
                 }
+                crate::app::FramedPageRhythm
                 Children [
                     @{ pull_to_refresh_scene(&PullToRefreshState::default(), palette) }
                     --
@@ -335,6 +309,7 @@ fn rules_list_partition(
                 flex_direction: FlexDirection::Column,
                 row_gap: rem(space::S16),
             }
+                crate::app::FramedPageRhythm
             Children [
                 @{ rules_draft::scene(palette) }
                 --
@@ -476,7 +451,7 @@ fn rules_table_scene(
                 ]
             ]
     }) as Box<dyn Scene>;
-    surface_scene(
+    let card = surface_scene(
         vec![
             Box::new(bsn! {
                             Node {
@@ -571,7 +546,11 @@ fn rules_table_scene(
             list_scroll_frame_with(list_container, list_scrollbar_scene()),
         ],
         palette,
-    )
+    );
+    bsn! {
+        @{ card }
+        crate::app::FramedPageCard
+    }
 }
 
 pub(crate) fn rule_row_scene(
@@ -854,13 +833,22 @@ impl Plugin for RulesPagePlugin {
 pub(crate) fn on_rules_action_activated(
     activate: On<Activate>,
     buttons: Query<(), With<RefreshRuleProvidersButton>>,
+    last: Option<Res<LastRulesProjection>>,
     handle: Option<Res<CommandSinkHandle>>,
 ) {
     let Some(handle) = handle else {
         return;
     };
-    if buttons.contains(activate.entity) {
-        handle.submit(UiCommand::RefreshRuleProviders);
+    if !buttons.contains(activate.entity) {
+        return;
+    }
+    let Some(projection) = last.as_ref().and_then(|last| last.0.as_ref()) else {
+        return;
+    };
+    match projection.manifest.bulk_refresh {
+        ResourceBulkRefreshScope::RuleProviders => {
+            handle.submit(UiCommand::RefreshRuleProviders);
+        }
     }
 }
 
@@ -873,9 +861,12 @@ mod tests {
         let proj = RulesProjection::demo();
         assert_eq!(proj.total_rules, 2842);
         assert_eq!(proj.default_action, "DIRECT");
-        assert_eq!(proj.providers.len(), 3);
-        assert_eq!(proj.providers[0].name, "geosite-geolocation-!cn");
-        assert_eq!(proj.providers[0].rule_count, 1420);
+        assert_eq!(proj.manifest.rule_provider_count(), 3);
+        assert_eq!(
+            proj.manifest.rule_providers[0].name,
+            "geosite-geolocation-!cn"
+        );
+        assert_eq!(proj.manifest.rule_providers[0].rule_count, 1420);
         assert_eq!(proj.rules.len(), 5);
         assert_eq!(proj.rules[0].rule_type, "DOMAIN-SUFFIX");
         assert_eq!(proj.rules[0].payload, "google.com");

@@ -4,7 +4,7 @@
 //! the typed Core application seam.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::modern_scrollable;
 use crate::view::theme::tokens;
 use crate::view::{editor_viewport, theme};

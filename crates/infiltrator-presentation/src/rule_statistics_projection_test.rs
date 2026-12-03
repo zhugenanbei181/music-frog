@@ -4,9 +4,9 @@
 use super::*;
 use crate::rule_fixtures::list_document;
 use crate::rule_list_editor::RuleListReadback::Observed;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_hit_audit::{RuleDeadEntry, RuleDeadReason};
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_shared::locales::Lang;
 
 #[test]
@@ -36,7 +36,7 @@ fn absent_and_measured_zero_statistics_have_distinct_localized_copy() {
 #[test]
 fn qualified_audit_and_duplicate_requests_cannot_disable_a_different_identical_row() {
     let document = list_document(vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,example.com,DIRECT".into(),
             enabled: true,
         };

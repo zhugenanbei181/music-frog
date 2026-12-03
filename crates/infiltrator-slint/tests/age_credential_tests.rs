@@ -17,6 +17,7 @@ use infiltrator_contract::profile_age_credential::{
     ProfileAgeCredentialOwnerRequest, ProfileAgeCredentialReadOutcome,
     ProfileAgeCredentialRevision, ProfileAgeCredentialSecret, ProfileAgeCredentialState,
 };
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::{
@@ -119,6 +120,7 @@ impl SlintProductHost for MockSlintHost {
                 profile_id,
                 channel: SubscriptionImportChannel::Url,
                 source,
+                network_policy: ProfileImportNetworkPolicy::Direct,
             }) => {
                 self.import_calls.fetch_add(1, Ordering::SeqCst);
                 *self.last_imported.lock().unwrap() = Some((profile_id, source));

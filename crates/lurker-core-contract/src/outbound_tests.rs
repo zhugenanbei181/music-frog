@@ -6,9 +6,9 @@ use super::details::{
 };
 use super::identity::{OutboundContractError, OutboundId, OutboundProtocolId, SnapshotRevision};
 use super::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-    OutboundProbeSnapshot, OutboundProbeState, OutboundSelectionSet, OutboundSelectionState,
-    SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundProbeSnapshot,
+    OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
 };
 use super::preferences::{
     OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
@@ -61,7 +61,9 @@ fn selection_set(
             .iter()
             .map(|member| outbound_id(engine, member))
             .collect(),
+        hidden: OutboundGroupVisibility::Visible,
         availability,
+        preferred: OutboundPreferredSelectionState::Unsupported,
         selection,
     }
 }

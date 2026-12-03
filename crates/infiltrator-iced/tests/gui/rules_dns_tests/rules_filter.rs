@@ -12,8 +12,8 @@ use infiltrator_domain::rules::view::{
 #[test]
 fn test_rules_filter_and_pagination_delegate_to_shared_reduction() {
     let (mut state, _) = AppState::new();
-    let rules: Vec<RuleEntry> = (0..5)
-        .map(|index| RuleEntry {
+    let rules: Vec<RuleDefinition> = (0..5)
+        .map(|index| RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,site{index}.com,DIRECT"),
             enabled: true,
         })

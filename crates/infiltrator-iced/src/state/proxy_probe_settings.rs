@@ -1,6 +1,6 @@
 //! Iced adapter for editing and persisting Core-owned runtime probe settings.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};

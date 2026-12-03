@@ -10,6 +10,7 @@ use futures_util::stream;
 use futures_util::stream::StreamExt;
 use infiltrator_contract::aggregator::AggregationTemplate;
 use infiltrator_contract::apply_transaction::ApplyTransactionSnapshot;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::{
     StoreForNextStartReason, SubscriptionBatchReport, SubscriptionContentEffectOutcome,
     SubscriptionImportChannel, SubscriptionImportReport, SubscriptionQuotaFacts,
@@ -26,6 +27,7 @@ use infiltrator_domain::subscription_scheduler_policy::{
     CronSchedule, FormatDetector, QuotaWarningPolicy, SubscriptionSchedule,
 };
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
+use infiltrator_ports::aggregation_renderer::AggregationRendererPort;
 use infiltrator_ports::profile_document_codec::ProfileConfigurationCodecPort;
 use infiltrator_ports::profile_store::ProfileStore;
 use infiltrator_ports::profile_workspace::{
@@ -53,13 +55,14 @@ use std::sync::{Arc, Mutex};
 mod active_selection;
 mod age_credential;
 mod document_codec;
-mod workspace;
+pub(crate) mod workspace;
 use workspace::{ProfileWorkspaceEffect, ProfileWorkspaceStoreReason};
 
 #[derive(Clone)]
 pub struct ProfileApplication {
     store: Arc<dyn ProfileStore>,
     document_codec: Option<Arc<dyn ProfileConfigurationCodecPort>>,
+    aggregation_renderer: Option<Arc<dyn AggregationRendererPort>>,
     pub(crate) editor_observations: Arc<Mutex<EditorObservations>>,
 }
 
@@ -157,8 +160,14 @@ impl ProfileApplication {
         Self {
             store,
             document_codec: None,
+            aggregation_renderer: None,
             editor_observations: Arc::new(Mutex::new(EditorObservations::default())),
         }
+    }
+
+    /// The engine-scoped profile store this application reads and mutates.
+    pub fn store(&self) -> Arc<dyn ProfileStore> {
+        self.store.clone()
     }
 
     pub fn apply_transaction(&self, profile: &str) -> Option<ApplyTransactionSnapshot> {

@@ -8,6 +8,7 @@
 
 use crate::error::CoreError;
 use crate::profile_options_io::apply_saved_options_for;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::subscription;
 use infiltrator_domain::subscription::{
     CheckedSubscriptionUrl, SubscriptionFetchOptions, SubscriptionUserInfo, UserAgentCatalog,
@@ -20,6 +21,7 @@ use infiltrator_http::reqwest::header::HeaderMap;
 use infiltrator_ports::subscription_source::{
     ConditionalDocumentResult, ConditionalFetchHeaders, SubscriptionDocument, SubscriptionSource,
 };
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_ports::error::PortError;
 
 /// 订阅本质上是配置文件；上限只为拦截把下载接口当无限代理用的滥用。
@@ -46,6 +48,23 @@ impl HttpSubscriptionSource {
         let raw_client = infiltrator_http::build_raw_http_client(&client);
         Self { client, raw_client }
     }
+
+    async fn fetch_with_clients(
+        &self,
+        profile: &str,
+        url: &CheckedSubscriptionUrl,
+        client: &HttpClient,
+        raw_client: &HttpClient,
+    ) -> Result<SubscriptionDocument, PortError> {
+        let (content, userinfo) = fetch_subscription_with_info(client, raw_client, url)
+            .await
+            .map_err(|error| PortError::Network(error.to_string()))?;
+        let content = strip_utf8_bom(&content);
+        let (content, _report) = apply_saved_options_for(profile, content)
+            .await
+            .map_err(|error| PortError::Io(error.to_string()))?;
+        Ok(SubscriptionDocument { content, userinfo })
+    }
 }
 
 #[async_trait::async_trait]
@@ -55,14 +74,34 @@ impl SubscriptionSource for HttpSubscriptionSource {
         profile: &str,
         url: &CheckedSubscriptionUrl,
     ) -> Result<SubscriptionDocument, PortError> {
-        let (content, userinfo) = fetch_subscription_with_info(&self.client, &self.raw_client, url)
+        self.fetch_with_clients(profile, url, &self.client, &self.raw_client)
             .await
-            .map_err(|error| PortError::Network(error.to_string()))?;
-        let content = strip_utf8_bom(&content);
-        let (content, _report) = apply_saved_options_for(profile, content)
-            .await
-            .map_err(|error| PortError::Io(error.to_string()))?;
-        Ok(SubscriptionDocument { content, userinfo })
+    }
+
+    async fn fetch_with_network_policy(
+        &self,
+        profile: &str,
+        url: &CheckedSubscriptionUrl,
+        policy: &ProfileImportNetworkPolicy,
+    ) -> Result<SubscriptionDocument, PortError> {
+        policy.validate().map_err(|error| {
+            PortError::Rejected(Failure::new(
+                ErrorCode::InvalidInput,
+                error.to_string(),
+                false,
+            ))
+        })?;
+        match policy {
+            ProfileImportNetworkPolicy::Direct => self.fetch(profile, url).await,
+            ProfileImportNetworkPolicy::RuntimeProxy { endpoint } => {
+                let client = infiltrator_http::build_http_client_with_proxy(endpoint)
+                    .map_err(PortError::Io)?;
+                let raw_client = infiltrator_http::build_raw_http_client_with_proxy(endpoint)
+                    .map_err(PortError::Io)?;
+                self.fetch_with_clients(profile, url, &client, &raw_client)
+                    .await
+            }
+        }
     }
 
     async fn fetch_conditional(
@@ -472,5 +511,53 @@ impl WafChallengeDetector {
 
     pub fn is_html_disguised(body: &str) -> bool {
         subscription::WafChallengeDetector::is_html_disguised(body)
+    }
+}
+
+#[cfg(test)]
+mod policy_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn an_explicit_runtime_proxy_receives_the_absolute_subscription_request() {
+        let listener = TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("proxy listener");
+        let address = listener.local_addr().expect("proxy address");
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let recorded = Arc::clone(&seen);
+        let proxy = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.expect("proxy connection");
+            let mut buffer = [0u8; 4096];
+            let read = socket.read(&mut buffer).await.expect("proxy request");
+            let request = String::from_utf8_lossy(&buffer[..read]).to_string();
+            recorded.lock().unwrap().push(request);
+            socket
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\nproxies: []",
+                )
+                .await
+                .expect("proxy response");
+        });
+
+        let source = HttpSubscriptionSource::with_default_clients();
+        let url = CheckedSubscriptionUrl::parse("http://example.com/sub.yaml").expect("url");
+        let policy = ProfileImportNetworkPolicy::runtime_proxy(format!("http://{address}"))
+            .expect("loopback proxy policy");
+        let document = source
+            .fetch_with_network_policy("proxy-test", &url, &policy)
+            .await
+            .expect("proxied subscription");
+        proxy.await.expect("proxy task");
+
+        assert_eq!(document.content.trim(), "proxies: []");
+        let request = seen.lock().unwrap().join("\n");
+        assert!(
+            request.starts_with("GET http://example.com/sub.yaml HTTP/1.1"),
+            "the proxy saw {request}"
+        );
     }
 }

@@ -2,19 +2,19 @@
 //! The Iced surface consumes the shared page models: every page renders from
 //! the shared owner and holds no second derivation of the page state.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::BadgeKind;
 use crate::view::lan_sharing_card::lan_sharing_status;
 use infiltrator_composition::capture_fixtures::list_document;
 use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::lan::LanSharingSnapshot;
 use infiltrator_contract::pac::{PacServiceState, PacSnapshot};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rules_workspace::{RulesJsonSection, RulesTab};
 use infiltrator_contract::runtime_control::{RuntimeControlSnapshot, RuntimeControlStatus};
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::{AppRoutingPageSnapshot, SurfaceSnapshot};
 use infiltrator_domain::app_routing;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_presentation::dns_page_model::{DnsEditMode, DnsOperation, DnsPageTab};
 use infiltrator_presentation::editable_draft::EditableDraft;
 use infiltrator_presentation::filter_query::FilterQuery;
@@ -63,7 +63,11 @@ fn the_proxies_page_reads_the_shared_page_model() {
     assert!(state.runtime.proxies_model.healthy_only());
 
     // The shared sort option table is the one the surface renders.
-    assert_eq!(PROXY_SORT_OPTIONS.len(), 4);
+    assert_eq!(PROXY_SORT_OPTIONS.len(), 5);
+    assert_eq!(
+        PROXY_SORT_OPTIONS.first(),
+        Some(&OutboundSortOrder::Default)
+    );
     assert_eq!(
         state.runtime.proxies_model.sort_index(),
         PROXY_SORT_OPTIONS
@@ -366,8 +370,8 @@ fn the_app_routing_mode_says_not_observed_instead_of_claiming_a_default() {
 #[test]
 fn the_rules_list_filters_through_the_shared_model() {
     let (mut state, _) = AppState::new();
-    let rules: Vec<RuleEntry> = (0..5)
-        .map(|index| RuleEntry {
+    let rules: Vec<RuleDefinition> = (0..5)
+        .map(|index| RuleDefinition {
             rule: format!("DOMAIN-SUFFIX,site{index}.com,DIRECT"),
             enabled: true,
         })

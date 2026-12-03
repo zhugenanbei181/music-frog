@@ -4,7 +4,7 @@
 
 use crate::test_support::{DEFAULT_WINDOW, demo_state};
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_iced::types::runtime::RuntimeStatus;
 use lurker_core_contract::outbound::inventory::OutboundInventoryState;
 use lurker_core_contract::outbound::inventory::SelectionAvailability;

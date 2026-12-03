@@ -1,7 +1,9 @@
 use super::{
-    ConnectionColumn, ConnectionColumnSet, ConnectionColumnSupport, ConnectionViewIntent,
-    ConnectionViewMode, ConnectionViewPreference, ConnectionViewPreferenceError,
-    apply_connection_view_intent,
+    CONNECTION_COLUMN_MAX_WIDTH_PX, CONNECTION_COLUMN_MIN_WIDTH_PX,
+    CONNECTION_COLUMN_WIDTH_STEP_PX, ConnectionColumn, ConnectionColumnSet,
+    ConnectionColumnSupport, ConnectionColumnWidth, ConnectionColumnWidthDelta,
+    ConnectionColumnWidths, ConnectionViewIntent, ConnectionViewMode, ConnectionViewPreference,
+    ConnectionViewPreferenceError, apply_connection_view_intent,
 };
 
 const DEFAULT_WIRE_IDS: [&str; 12] = [
@@ -63,6 +65,170 @@ fn default_preference_is_list_with_exact_ordered_default_columns() {
             "mode": "list",
             "visible_columns": DEFAULT_WIRE_IDS,
         })
+    );
+    assert!(preference.visible_columns.widths().is_default());
+}
+
+#[test]
+fn legacy_preferences_without_widths_migrate_to_the_contract_defaults() {
+    let preference: ConnectionViewPreference = serde_json::from_value(serde_json::json!({
+        "mode": "table",
+        "visible_columns": ["host", "process"],
+    }))
+    .expect("a preference written before per-column widths remains readable");
+
+    assert_eq!(
+        preference.visible_columns.widths(),
+        &ConnectionColumnWidths::default()
+    );
+    assert_eq!(
+        preference
+            .visible_columns
+            .width(ConnectionColumn::Host)
+            .px(),
+        ConnectionColumn::Host.default_width_px()
+    );
+}
+
+#[test]
+fn only_adjusted_widths_are_persisted_and_round_trip() {
+    let widths = ConnectionColumnWidths::default()
+        .adjusted(ConnectionColumn::Host, ConnectionColumnWidthDelta::Wider);
+    let preference = ConnectionViewPreference {
+        mode: ConnectionViewMode::Table,
+        visible_columns: ConnectionColumnSet::from_wire_ids(["host"])
+            .unwrap()
+            .with_widths(widths),
+    };
+
+    let encoded = serde_json::to_value(&preference).unwrap();
+    assert_eq!(
+        encoded["column_widths"],
+        serde_json::json!({
+            "host": ConnectionColumn::Host.default_width_px() + CONNECTION_COLUMN_WIDTH_STEP_PX,
+        })
+    );
+    assert_eq!(
+        serde_json::from_value::<ConnectionViewPreference>(encoded).unwrap(),
+        preference
+    );
+}
+
+#[test]
+fn widths_outside_the_contract_bounds_fail_closed() {
+    assert_eq!(
+        ConnectionColumnWidth::new(CONNECTION_COLUMN_MIN_WIDTH_PX - 1).unwrap_err(),
+        ConnectionViewPreferenceError::WidthOutsideBounds(CONNECTION_COLUMN_MIN_WIDTH_PX - 1)
+    );
+    assert_eq!(
+        ConnectionColumnWidth::new(CONNECTION_COLUMN_MAX_WIDTH_PX + 1).unwrap_err(),
+        ConnectionViewPreferenceError::WidthOutsideBounds(CONNECTION_COLUMN_MAX_WIDTH_PX + 1)
+    );
+    for invalid in [
+        serde_json::json!({
+            "mode": "table",
+            "visible_columns": ["host"],
+            "column_widths": { "host": CONNECTION_COLUMN_MIN_WIDTH_PX - 1 },
+        }),
+        serde_json::json!({
+            "mode": "table",
+            "visible_columns": ["host"],
+            "column_widths": { "host": CONNECTION_COLUMN_MAX_WIDTH_PX + 1 },
+        }),
+    ] {
+        assert!(
+            serde_json::from_value::<ConnectionViewPreference>(invalid.clone()).is_err(),
+            "out-of-bounds width must be rejected: {invalid}"
+        );
+    }
+}
+
+#[test]
+fn resize_intent_clamps_to_bounds_and_keeps_the_column_selection() {
+    let registry = ConnectionColumnSet::all();
+    let current = ConnectionViewPreference::default();
+    let wider = apply_connection_view_intent(
+        &current,
+        &registry,
+        ConnectionViewIntent::ResizeColumn {
+            column: ConnectionColumn::Host,
+            delta: ConnectionColumnWidthDelta::Wider,
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        wider.visible_columns.width(ConnectionColumn::Host).px(),
+        ConnectionColumn::Host.default_width_px() + CONNECTION_COLUMN_WIDTH_STEP_PX
+    );
+    assert_eq!(
+        wider.visible_columns.wire_ids(),
+        current.visible_columns.wire_ids()
+    );
+
+    let narrow = ConnectionViewPreference {
+        mode: ConnectionViewMode::Table,
+        visible_columns: current.visible_columns.clone().with_widths(
+            ConnectionColumnWidths::default()
+                .adjusted(ConnectionColumn::Host, ConnectionColumnWidthDelta::Narrower),
+        ),
+    };
+    let mut at_min = narrow;
+    for _ in 0..20 {
+        at_min = apply_connection_view_intent(
+            &at_min,
+            &registry,
+            ConnectionViewIntent::ResizeColumn {
+                column: ConnectionColumn::Host,
+                delta: ConnectionColumnWidthDelta::Narrower,
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(
+        at_min.visible_columns.width(ConnectionColumn::Host).px(),
+        CONNECTION_COLUMN_MIN_WIDTH_PX
+    );
+}
+
+#[test]
+fn hiding_and_showing_a_column_preserves_its_bounded_width() {
+    let registry = ConnectionColumnSet::all();
+    let current = ConnectionViewPreference::default();
+    let wider = apply_connection_view_intent(
+        &current,
+        &registry,
+        ConnectionViewIntent::ResizeColumn {
+            column: ConnectionColumn::Host,
+            delta: ConnectionColumnWidthDelta::Wider,
+        },
+    )
+    .unwrap();
+    let hidden = apply_connection_view_intent(
+        &wider,
+        &registry,
+        ConnectionViewIntent::ToggleColumn {
+            column: ConnectionColumn::Host,
+        },
+    )
+    .unwrap();
+    assert!(!hidden.visible_columns.contains(ConnectionColumn::Host));
+    assert_eq!(
+        hidden.visible_columns.width(ConnectionColumn::Host).px(),
+        ConnectionColumn::Host.default_width_px() + CONNECTION_COLUMN_WIDTH_STEP_PX
+    );
+
+    let shown = apply_connection_view_intent(
+        &hidden,
+        &registry,
+        ConnectionViewIntent::ToggleColumn {
+            column: ConnectionColumn::Host,
+        },
+    )
+    .unwrap();
+    assert!(shown.visible_columns.contains(ConnectionColumn::Host));
+    assert_eq!(
+        shown.visible_columns.width(ConnectionColumn::Host).px(),
+        ConnectionColumn::Host.default_width_px() + CONNECTION_COLUMN_WIDTH_STEP_PX
     );
 }
 
@@ -282,6 +448,7 @@ fn reset_columns_transition_restores_exact_default_order() {
     )
     .unwrap();
     assert_eq!(reset.mode, ConnectionViewMode::Table);
+    assert!(reset.visible_columns.widths().is_default());
     assert_eq!(
         reset,
         ConnectionViewPreference {

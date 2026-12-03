@@ -1,63 +1,63 @@
 {
-  "version": "v1.19.33",
-  "release": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.33",
+  "version": "v1.19.34",
+  "release": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34",
   "assets": [
     {
-      "archive": "mihomo-darwin-arm64-v1.19.33.gz",
-      "archive_sha256": "060b64b0f2c9a310831db0fe4adb2878de67bfa606c311813c1f13966aa504b6",
+      "archive": "mihomo-darwin-arm64-v1.19.34.gz",
+      "archive_sha256": "1a7a20eca63fbbaec90137717465bfde488d0db2a3a79b8fadebf9b2545b6e4c",
       "binary": "mihomo-darwin-arm64",
-      "binary_sha256": "f3e8ae41397c08cbf900ce1f7c8a168285d29954e9bca5d84d69a2b2561adfe9",
+      "binary_sha256": "a55a9073f9b7b1fa596a82c034d2dae3407ec34732102b6e42c5513ce3033f34",
       "target": "aarch64-apple-darwin"
     },
     {
-      "archive": "mihomo-android-arm64-v8-v1.19.33.gz",
-      "archive_sha256": "2ddbd3aaa884f52b4568f406876ec81dddeef9f1bb67b90d4004d356e2c6a708",
+      "archive": "mihomo-android-arm64-v8-v1.19.34.gz",
+      "archive_sha256": "48a71fc6a68e2909587176e0ab7185d8f2fac298fa96ccdacf30ea86ab2359b5",
       "binary": "mihomo-android-arm64-v8",
-      "binary_sha256": "cfa0be78846bfef7272fe5a73089f8cf0e1f15a6ffb601f5cc809f457f712f67",
+      "binary_sha256": "1369bebba2b7a6fe971fe6ece0cb5aa18c81e49c89dd8340f43e5e7583d3da36",
       "target": "aarch64-linux-android"
     },
     {
-      "archive": "mihomo-windows-arm64-v1.19.33.zip",
-      "archive_sha256": "a2a26869a14634c49f3fbcecc593b498ed8591fbdd7616b24475b3d60b148da3",
+      "archive": "mihomo-windows-arm64-v1.19.34.zip",
+      "archive_sha256": "076cb04a21377675bcf009b8d1dd83006ce2464aa537e37bce1faf6d3504f554",
       "binary": "mihomo-windows-arm64.exe",
-      "binary_sha256": "6f6e471b2fea55c54c0d98fc4b559fb06627456ed50febaf7a5572508b225529",
+      "binary_sha256": "aaec9e412c6dc5103bec026c697c9447e6001a55e0151e2cce0419837d357ce5",
       "target": "aarch64-pc-windows-msvc"
     },
     {
-      "archive": "mihomo-linux-arm64-v1.19.33.gz",
-      "archive_sha256": "ba408b317080ee265c46cb923a50018c1b82cbd708551cdd46a1e3e307396187",
+      "archive": "mihomo-linux-arm64-v1.19.34.gz",
+      "archive_sha256": "daaf78a6240a282cdfd75bcbf98fe321f6bd52765cc29e79f344191198f0b50f",
       "binary": "mihomo-linux-arm64",
-      "binary_sha256": "8c73570d9a5f388bc2f58eee0b347ccfab84fb3cf1a0f8f2cf5eac7005fbcdc0",
+      "binary_sha256": "022da41e03ce70641a2f50c485b4f69ade8f1c7aeeece2cf1ec45c614a029441",
       "target": "aarch64-unknown-linux-gnu"
     },
     {
-      "archive": "mihomo-darwin-amd64-v1.19.33.gz",
-      "archive_sha256": "551ae54ef8d77a5e21f7a8185a59b441fb13a0fb0514fcdef5ca2816f6f50015",
+      "archive": "mihomo-darwin-amd64-v1.19.34.gz",
+      "archive_sha256": "089b033be801ff365b6558851115238b443b237433aa0841bc3fa41ad75a3927",
       "binary": "mihomo-darwin-amd64",
-      "binary_sha256": "f036d657e73f53d3c9171fddf9cf4f559acca9391311292f01d2c7564c299d58",
+      "binary_sha256": "47e7907accf265c611d7a16ff1e922b25c080bb18f42de7d51f6714ac52065f9",
       "target": "x86_64-apple-darwin"
     },
     {
-      "archive": "mihomo-android-amd64-v1.19.33.gz",
-      "archive_sha256": "14181cdc0c1e77d7a751ea851a93c2c086557af5cd69433004c9644f04eb9249",
+      "archive": "mihomo-android-amd64-v1.19.34.gz",
+      "archive_sha256": "99ce9a0226e12c718e749436d7ae0f35300b6e19f757edd09994efd1eab5d2ff",
       "binary": "mihomo-android-amd64",
-      "binary_sha256": "fd1fb2773a0b723dbdc7d5f7e81aec8358b43d2674f689edc8f87d453e8687c7",
+      "binary_sha256": "070332fedbc1268df6f1d6f329a072b14b1ba8b102cd45465c3681bd12682fed",
       "target": "x86_64-linux-android"
     },
     {
-      "archive": "mihomo-windows-amd64-v1.19.33.zip",
-      "archive_sha256": "6ab2180875f9f6fff8b19386d760daec257f66b45f72b3afc650634272fa837a",
+      "archive": "mihomo-windows-amd64-v1.19.34.zip",
+      "archive_sha256": "f6b855de8722781caea62686f0301f89625fc558d48c1103ffdd98dad7f7f488",
       "binary": "mihomo.exe",
-      "binary_sha256": "1cde41cfffd3de0aedad63c0a8515e1ce5eea507e8133aed0f637d316c93800a",
+      "binary_sha256": "3252ed9449c0e904fd07452b18366b90da77e14a5696e567de11d7839d6cf4b6",
       "target": "x86_64-pc-windows-msvc"
     },
     {
-      "archive": "mihomo-linux-amd64-v1-v1.19.33.gz",
-      "archive_sha256": "8ec92e7b2fdc6b853ba00156bab7e4e965c8b0d843b8c4ac8ab98795f02ad524",
+      "archive": "mihomo-linux-amd64-v1-v1.19.34.gz",
+      "archive_sha256": "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c",
       "binary": "mihomo-linux-amd64",
-      "binary_sha256": "19cbe7ba1523a92ed2d0a30716ea093de57db05b7844db23de2b9c21fd7a1afa",
+      "binary_sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
       "target": "x86_64-unknown-linux-gnu"
     }
   ],
-  "source": "https://github.com/MetaCubeX/mihomo/archive/refs/tags/v1.19.33.tar.gz"
+  "source": "https://github.com/MetaCubeX/mihomo/archive/refs/tags/v1.19.34.tar.gz"
 }

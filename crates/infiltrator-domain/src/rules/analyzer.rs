@@ -1,4 +1,4 @@
-use super::RuleEntry;
+use super::RuleDefinition;
 use super::types::{ParsedRule, RuleType, parse_rule_str};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
@@ -115,9 +115,9 @@ fn cidr_contains(broader: &str, narrower: &str) -> bool {
 
 /// Checks if an earlier rule shadows a subsequent rule.
 fn check_shadow(
-    earlier_entry: &RuleEntry,
+    earlier_entry: &RuleDefinition,
     earlier_parsed: &ParsedRule,
-    later_entry: &RuleEntry,
+    later_entry: &RuleDefinition,
     later_parsed: &ParsedRule,
 ) -> Option<ShadowReason> {
     // 1. Unreachable after MATCH
@@ -194,7 +194,7 @@ fn check_shadow(
 }
 
 /// Static analysis for rule lists: scans active rules for shadowing, duplicates, and unreachability.
-pub fn find_shadowed_rules(rules: &[RuleEntry]) -> Vec<ShadowedRuleWarning> {
+pub fn find_shadowed_rules(rules: &[RuleDefinition]) -> Vec<ShadowedRuleWarning> {
     let mut warnings = Vec::new();
     let mut parsed_rules: Vec<Option<ParsedRule>> = Vec::with_capacity(rules.len());
 
@@ -457,19 +457,19 @@ mod tests {
     #[test]
     fn test_domain_shadowed_by_suffix() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN-SUFFIX,google.com,PROXY".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,www.google.com,DIRECT".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,mail.google.com,REJECT".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,example.com,DIRECT".into(),
                 enabled: true,
             },
@@ -488,11 +488,11 @@ mod tests {
     #[test]
     fn test_suffix_shadowed_by_suffix() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN-SUFFIX,google.com,PROXY".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN-SUFFIX,mail.google.com,DIRECT".into(),
                 enabled: true,
             },
@@ -510,15 +510,15 @@ mod tests {
     #[test]
     fn test_unreachable_after_match() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "MATCH,DIRECT".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,google.com,PROXY".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "IP-CIDR,1.1.1.1/32,PROXY".into(),
                 enabled: true,
             },
@@ -535,11 +535,11 @@ mod tests {
     #[test]
     fn test_duplicate_rules() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,example.com,PROXY".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,example.com,PROXY".into(),
                 enabled: true,
             },
@@ -554,15 +554,15 @@ mod tests {
     #[test]
     fn test_ip_cidr_shadowing() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "IP-CIDR,10.0.0.0/8,DIRECT".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "IP-CIDR,10.1.2.0/24,PROXY".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "IP-CIDR,192.168.1.0/24,PROXY".into(),
                 enabled: true,
             },
@@ -577,11 +577,11 @@ mod tests {
     #[test]
     fn test_disabled_rules_ignored() {
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "MATCH,DIRECT".into(),
                 enabled: false,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,google.com,PROXY".into(),
                 enabled: true,
             },

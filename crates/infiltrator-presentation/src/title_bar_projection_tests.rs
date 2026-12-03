@@ -1,5 +1,8 @@
 use super::*;
-use infiltrator_contract::window_chrome::{CHROME_DRAG_STRIP_HEIGHT_PX, TitleBarControlsPlacement};
+use infiltrator_contract::window_chrome::{
+    CHROME_DRAG_STRIP_HEIGHT_MACOS_PX, CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX,
+    TitleBarControlsPlacement,
+};
 
 #[test]
 fn traffic_capsule_projection_handles_zeros_and_activity() {
@@ -40,7 +43,10 @@ fn desktop_title_bar_projection_aligns_macos_and_windows() {
     );
     assert_eq!(mac.controls_placement, TitleBarControlsPlacement::Left);
     assert_eq!(mac.insets.left_px, 72);
-    assert_eq!(mac.insets.height_px, CHROME_DRAG_STRIP_HEIGHT_PX as u16);
+    assert_eq!(
+        mac.insets.height_px,
+        CHROME_DRAG_STRIP_HEIGHT_MACOS_PX as u16
+    );
     assert!(!mac.snap_layout.is_supported());
 
     let win = project_desktop_title_bar(
@@ -53,6 +59,10 @@ fn desktop_title_bar_projection_aligns_macos_and_windows() {
     );
     assert_eq!(win.controls_placement, TitleBarControlsPlacement::Right);
     assert_eq!(win.insets.right_px, 138);
+    assert_eq!(
+        win.insets.height_px,
+        CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX as u16
+    );
     assert!(win.snap_layout.is_supported());
     assert!(win.traffic_capsule.is_active);
 }

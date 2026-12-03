@@ -1,4 +1,5 @@
 use super::*;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 
 pub fn execute_slint_age_action(
     host: &dyn SlintProductHost,
@@ -98,6 +99,7 @@ pub fn execute_slint_age_action(
                     profile_id: name,
                     channel: SubscriptionImportChannel::Url,
                     source: url,
+                    network_policy: ProfileImportNetworkPolicy::Direct,
                 }),
             )
         }
@@ -115,6 +117,7 @@ pub fn execute_slint_age_action(
                     profile_id: name,
                     channel: SubscriptionImportChannel::LocalFile,
                     source: path,
+                    network_policy: ProfileImportNetworkPolicy::Direct,
                 }),
             )
         }
@@ -229,6 +232,7 @@ pub fn execute_slint_age_action(
                     profile_id: "qr-subscription".into(),
                     channel: SubscriptionImportChannel::Url,
                     source: url,
+                    network_policy: ProfileImportNetworkPolicy::Direct,
                 }),
             )
         }

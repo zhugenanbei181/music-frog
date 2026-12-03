@@ -111,6 +111,11 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
         tests = row["test_id"].split(";")
         if len(set(tests)) != len(tests) or any(not test.strip() for test in tests):
             invalid.append(f"duplicate or empty test ID: {key}")
+        if scope and row["surface"] not in scope:
+            # A scoped acceptance did not discover this surface's packages and
+            # cannot judge their anchors.  The registry structure is still
+            # checked above; discovery belongs to the run that covers it.
+            continue
         if discovery is not None:
             for test in tests:
                 owner = discovery.get(test)
@@ -120,7 +125,7 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
                         unverified.append(f"{key}: {test} (package {package} was not discovered)")
                     else:
                         dangling.append(f"{key}: {test}")
-                elif owner != SURFACES.get(row["surface"]) and not (row["level"] == "contract" and owner in {"infiltrator-contract", "lurker-core-contract", "infiltrator-domain", "infiltrator-application", "infiltrator-core", "infiltrator-presentation", "lurker-ui-presentation", "mihomo-driver", "singbox-driver"}):
+                elif owner != SURFACES.get(row["surface"]) and not (row["level"] == "contract" and owner in {"infiltrator-contract", "lurker-core-contract", "infiltrator-domain", "infiltrator-application", "infiltrator-core", "infiltrator-presentation", "lurker-ui-presentation", "mihomo-config", "mihomo-driver", "singbox-driver"}):
                     invalid.append(f"wrong package for {key}: {owner}")
         if specs is not None and row["level"] == "scenario" and key[0] in specs:
             if set(row["paths"].split(",")) != set(specs[key[0]]["required_paths"]):
@@ -137,13 +142,11 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
         if key[1] not in scope:
             # A certified cell of a surface outside this acceptance scope is
             # reported, not judged here: this run cannot hold its receipts.
-            for level in ("contract", "scenario"):
-                if anchors.get((*key, level), {}).get("status") != "anchored":
-                    out_of_scope_findings.append(f"ready without {level} evidence: {key}")
-            if judge_pixels:
-                for viewport in ("standard", "compact"):
-                    if receipts is None or (*key, viewport) not in receipts:
-                        out_of_scope_findings.append(f"ready without verified {viewport} pixels: {key}")
+            # Its pixel judgement belongs to the acceptance run that covers
+            # that surface.  Judging it here would make every single-surface
+            # acceptance fail on the two surfaces it never captured, and the
+            # anchors of the out-of-scope surface were not run either.
+            out_of_scope_findings.append(f"ready outside acceptance scope: {key}")
             continue
         for level in ("contract", "scenario"):
             if anchors.get((*key, level), {}).get("status") != "anchored":

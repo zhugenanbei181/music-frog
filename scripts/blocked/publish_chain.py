@@ -99,7 +99,13 @@ def run_dry_run(guard, root: Path, timeout: int, stop_at_first: bool) -> tuple[i
     return 0, results
 
 
-def run_checksums(guard, root: Path, rows: list[dict], timeout: int) -> tuple[int, list[dict]]:
+def run_checksums(
+    guard,
+    root: Path,
+    rows: list[dict],
+    timeout: int,
+    allow_dirty: bool = False,
+) -> tuple[int, list[dict]]:
     records: list[dict] = []
     failures = 0
     for row in rows:
@@ -107,6 +113,8 @@ def run_checksums(guard, root: Path, rows: list[dict], timeout: int) -> tuple[in
         version = row.get("version")
         artifact = root / "target" / "package" / f"{crate}-{version}.crate"
         command = ["cargo", "package", "-p", crate, "--locked", "--no-verify"]
+        if allow_dirty:
+            command.append("--allow-dirty")
         try:
             completed = subprocess.run(
                 command,
@@ -121,30 +129,29 @@ def run_checksums(guard, root: Path, rows: list[dict], timeout: int) -> tuple[in
             output = f"cargo package timed out after {timeout}s"
             completed = None
 
+        if artifact.is_file():
+            status = guard.STATUS_OK
+            reason = "packaged"
+            sha256 = sha256_file(artifact)
+            size_bytes = artifact.stat().st_size
+        else:
+            status, reason = guard.classify_failure(
+                output, guard._neutral_dependencies(row), crate
+            )
+            sha256 = None
+            size_bytes = 0
         record = {
             "crate": crate,
             "version": version,
             "artifact": str(artifact.relative_to(root)),
-            "sha256": sha256_file(artifact) if artifact.is_file() else None,
-            "size_bytes": artifact.stat().st_size if artifact.is_file() else 0,
-            "status": "ok" if artifact.is_file() else "order-gate",
+            "sha256": sha256,
+            "size_bytes": size_bytes,
+            "status": status,
             "reason": "",
         }
-        if record["status"] == "ok":
-            record["reason"] = "packaged"
-        else:
-            lowered = output.lower()
-            gated = any(
-                signature in lowered
-                for signature in guard.ORDER_GATE_SIGNATURES
-            )
-            record["status"] = "order-gate" if gated else "packaging-failure"
-            record["reason"] = (
-                "a neutral dependency is not on crates.io yet"
-                if gated
-                else "cargo package failed"
-            )
-            failures += 1 if record["status"] == "packaging-failure" else 0
+        record["reason"] = reason
+        if status == guard.STATUS_PACKAGING_FAILURE:
+            failures += 1
         records.append(record)
     return failures, records
 
@@ -158,6 +165,12 @@ def main() -> int:
         "--continue-on-defect",
         action="store_true",
         help="do not stop at the first real packaging defect",
+    )
+    parser.add_argument(
+        "--allow-dirty",
+        action="store_true",
+        help="pass --allow-dirty to cargo package so the working-tree candidate "
+        "can be checksummed without a commit",
     )
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args()
@@ -211,7 +224,9 @@ def main() -> int:
         for problem in problems:
             print(f"topology problem: {problem}", file=sys.stderr)
         return 1
-    failures, records = run_checksums(guard, ROOT, rows, args.timeout)
+    failures, records = run_checksums(
+        guard, ROOT, rows, args.timeout, allow_dirty=args.allow_dirty
+    )
     print(f"{'crate':<26} {'version':<10} {'status':<18} sha256")
     for record in records:
         print(

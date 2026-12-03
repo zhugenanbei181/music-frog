@@ -25,6 +25,7 @@ mod flag_assets;
 mod lumen_projection;
 pub mod mascot_driver;
 mod mobile_dock_driver;
+mod page_chrome_driver;
 pub mod shell_receipt_host;
 pub mod surface;
 pub mod theme_util;
@@ -67,7 +68,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-// Slint 1.18.1 的 codegen 对每个嵌套子组件都生成 `todo!()` 嵌入占位（永不执行，
+// Slint 1.19.1 的 codegen 对每个嵌套子组件都生成 `todo!()` 嵌入占位（永不执行，
 // 只存在于 build script 产物里）。工作区对 `clippy::todo` 的零容忍针对手写
 // 生产代码；内层 allow 只豁免生成模块自身，src/ 与 tests/ 依旧零违例。
 #[allow(clippy::todo)]
@@ -89,6 +90,10 @@ pub(crate) fn set_page(window: &AppWindow, page: &str) {
         .map(|target| target.id())
         .unwrap_or("");
     window.set_active_destination(destination.into());
+    // The published band placement belongs to the page that was just opened,
+    // so it is re-projected here as well as on the tree's own change hook: the
+    // pages read the owner's answer for the page they are showing.
+    page_chrome_driver::project(window);
 }
 
 /// Refresh a long-list property in place (EFFECTS-040 #18): when the window
@@ -400,6 +405,7 @@ fn run_with_host_prepared_impl(
         host.surface_kind(),
     );
     mobile_dock_driver::install(&window);
+    page_chrome_driver::install(&window);
 
     let (request_tx, request_rx) = channel::<WorkerRequest>();
     let (event_tx, event_rx) = channel::<WorkerEvent>();

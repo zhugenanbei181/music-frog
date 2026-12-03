@@ -183,3 +183,39 @@ fn an_out_of_order_older_membership_revision_cannot_reopen_a_closed_row() {
     assert_eq!(history.readback().total_closed, 1);
     assert_eq!(history.readback().records[0].id, "c-1");
 }
+
+#[test]
+fn removing_one_closed_connection_returns_readback_and_revision() {
+    let mut history = ClosedConnectionHistory::new(4);
+    let scope = scope("mihomo");
+    let connections = [
+        connection("c-1", "2026-11-12T05:00:00Z"),
+        connection("c-2", "2026-11-12T05:00:00Z"),
+    ];
+    history.observe(&scope, revision(1), &connections, observation());
+    history.observe(&scope, revision(2), &connections[1..], observation());
+    let id = ClosedConnectionId::new("c-1").expect("typed ID");
+
+    assert_eq!(
+        history.remove(&id),
+        ClosedConnectionRemoval::Removed {
+            id,
+            removed: 1,
+            readback: ClosedConnectionsSnapshot::default(),
+            revision: 1,
+        }
+    );
+    assert_eq!(history.revision(), 1);
+}
+
+#[test]
+fn removing_a_missing_closed_connection_is_a_typed_miss() {
+    let mut history = ClosedConnectionHistory::new(4);
+    let id = ClosedConnectionId::new("missing").expect("typed ID");
+
+    assert_eq!(
+        history.remove(&id),
+        ClosedConnectionRemoval::NotFound { id, revision: 0 }
+    );
+    assert_eq!(history.revision(), 0);
+}

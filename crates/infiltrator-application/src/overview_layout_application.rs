@@ -107,6 +107,9 @@ impl OverviewLayoutApplication {
     pub fn reorder(&self, order: Vec<OverviewCardKind>) -> Result<OverviewLayoutMutation, Failure> {
         let mut state = self.lock();
         validate_card_order(&order)?;
+        if state.snapshot.locked {
+            return Ok(state.commit(false));
+        }
         let changed = state.snapshot.order != order;
         if changed {
             state.snapshot = OverviewLayoutSnapshot::new(order);
@@ -126,6 +129,9 @@ impl OverviewLayoutApplication {
         let mut state = self.lock();
         state.require_revision(expected_revision)?;
         validate_card_order(&order)?;
+        if state.snapshot.locked {
+            return Ok(state.commit(false));
+        }
         let changed = state.snapshot.order != order;
         if changed {
             state.snapshot = OverviewLayoutSnapshot::new(order);
@@ -136,10 +142,20 @@ impl OverviewLayoutApplication {
     /// Restore the canonical default order.
     pub fn reset(&self) -> OverviewLayoutMutation {
         let mut state = self.lock();
+        if state.snapshot.locked {
+            return state.commit(false);
+        }
         let changed = state.snapshot.order != OverviewCardKind::DEFAULT_ORDER.to_vec();
         if changed {
             state.snapshot.reset_to_default();
         }
+        state.commit(changed)
+    }
+
+    /// Set the reorder lock and publish the exact layout the owner now holds.
+    pub fn set_locked(&self, locked: bool) -> OverviewLayoutMutation {
+        let mut state = self.lock();
+        let changed = state.snapshot.set_locked(locked);
         state.commit(changed)
     }
 

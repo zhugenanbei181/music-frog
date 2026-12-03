@@ -3,7 +3,8 @@
 
 use crate::ffi::{FfiErrorCode, FfiStatus};
 use crate::host_support::{build_configuration_application, map_application_failure};
-use infiltrator_domain::rules::{RuleEntry, RuleProviders};
+use infiltrator_contract::profile_configuration::RuleProviderSection;
+use infiltrator_contract::rule_document::RuleDefinition;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -60,7 +61,7 @@ const MAX_PROVIDER_JSON_DEPTH: usize = 128;
 
 pub(super) fn rule_provider_entries_to_map(
     entries: Vec<AndroidRuleProviderEntry>,
-) -> Result<RuleProviders, FfiStatus> {
+) -> Result<RuleProviderSection, FfiStatus> {
     let mut providers = BTreeMap::new();
     for entry in entries {
         let value = android_json_to_value(entry.configuration, 0)?;
@@ -75,7 +76,7 @@ pub(super) fn rule_provider_entries_to_map(
 }
 
 pub(super) fn rule_provider_map_to_entries(
-    providers: RuleProviders,
+    providers: RuleProviderSection,
 ) -> Vec<AndroidRuleProviderEntry> {
     providers
         .into_iter()
@@ -176,7 +177,7 @@ pub(super) async fn load_rules_local() -> AndroidRulesResult {
 }
 
 pub(super) async fn save_rules_local(rules: Vec<AndroidRuleEntry>) -> AndroidRulesResult {
-    let core_rules: Vec<RuleEntry> = rules.iter().map(record_to_core_rule).collect();
+    let core_rules: Vec<RuleDefinition> = rules.iter().map(record_to_core_rule).collect();
     let application = match build_configuration_application().await {
         Ok(application) => application,
         Err(status) => {
@@ -253,15 +254,15 @@ pub(super) async fn save_rule_providers_local(
     }
 }
 
-fn core_rule_to_record(entry: RuleEntry) -> AndroidRuleEntry {
+fn core_rule_to_record(entry: RuleDefinition) -> AndroidRuleEntry {
     AndroidRuleEntry {
         rule: entry.rule,
         enabled: entry.enabled,
     }
 }
 
-fn record_to_core_rule(entry: &AndroidRuleEntry) -> RuleEntry {
-    RuleEntry {
+fn record_to_core_rule(entry: &AndroidRuleEntry) -> RuleDefinition {
+    RuleDefinition {
         rule: entry.rule.trim().to_string(),
         enabled: entry.enabled,
     }

@@ -6,9 +6,9 @@ use crate::view::component_forms::style_ghost;
 use crate::view::svg_icons::{Icon, icon_themed};
 use crate::view::theme;
 use crate::view::theme::{SP_MD, SP_SM, tokens};
+use crate::window_chrome;
 use infiltrator_contract::responsive_viewport::{PAGE_PADDING_PX, ViewportTier};
 use infiltrator_contract::shared_copy::SharedCopyKey;
-use infiltrator_contract::window_chrome::WindowChrome;
 use infiltrator_shared::locales::{Lang, Localizer};
 use modals::add_node;
 use modals::confirmation::confirmation_modal;
@@ -17,6 +17,8 @@ use modals::dns_hosts::hosts_editor_modal;
 use modals::dns_query::query_modal;
 use modals::log_export;
 use modals::outbound_inspect::inspect_outbound_modal;
+use modals::profile_share_qr;
+use modals::proxy_group_editor::proxy_group_editor_modal;
 use modals::proxy_group_order::group_order_modal;
 use modals::proxy_probe_settings::probe_settings_modal;
 use modals::rule_provider_diff::rule_provider_diff_modal;
@@ -44,7 +46,7 @@ use crate::view_root::interaction_regions::InteractionRegion;
 use crate::state::AppState;
 use crate::state::runtime::ProbeSettingsDialogState;
 use crate::types::app::{Route, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::ConfigurationSaveState;
 use crate::view;
 use crate::view::theme::{HAIRLINE, R_CHIP, R_CONTROL};
@@ -129,11 +131,17 @@ impl AppState {
         if self.diag.dns_cache_actions.is_open() {
             layers.push(cache_modal(self));
         }
+        if self.profile.share_qr.is_open() {
+            layers.push(profile_share_qr::modal(self));
+        }
         if self.editor.dns_hosts_editor.is_open() {
             layers.push(hosts_editor_modal(self));
         }
         if self.runtime.group_order_dialog == ProxyGroupOrderDialogState::Editing {
             layers.push(group_order_modal(self));
+        }
+        if self.runtime.proxy_group_editor.phase().is_open() {
+            layers.push(proxy_group_editor_modal(self));
         }
         if matches!(
             self.runtime.probe_settings_dialog,
@@ -428,7 +436,7 @@ impl AppState {
             layers.push(snapshot_restore::modal(self));
         }
         let root: Element<Message> = stack(layers).into();
-        if WindowChrome::FRAMELESS.needs_custom_controls() {
+        if window_chrome::chrome().needs_custom_controls() {
             container(root)
                 .width(Length::Fill)
                 .height(Length::Fill)

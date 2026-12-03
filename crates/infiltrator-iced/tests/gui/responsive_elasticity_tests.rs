@@ -6,7 +6,7 @@
 //! test-intent: behavior
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::profiles::list::profile_grid_geometry;
 use crate::view::proxies::node_cards::proxy_node_grid_columns;
 use crate::view::sidebar::sidebar_form_for_width;
@@ -231,42 +231,65 @@ fn overview_card_order_follows_shared_layout_moves() {
         overview_layout_application(),
     );
     assert_eq!(
-        state.diag.overview_card_order,
+        state.diag.overview_card_layout.order,
         OverviewCardKind::DEFAULT_ORDER.to_vec()
     );
 
     // Move the first card down: it swaps with the second card.
     let moved = state.update(Message::MoveOverviewCardDown(OverviewCardKind::Traffic));
     drain_surface_task(&mut state, moved, AppState::update);
-    assert_eq!(state.diag.overview_card_order[0], OverviewCardKind::Metrics);
-    assert_eq!(state.diag.overview_card_order[1], OverviewCardKind::Traffic);
+    assert_eq!(
+        state.diag.overview_card_layout.order[0],
+        OverviewCardKind::Metrics
+    );
+    assert_eq!(
+        state.diag.overview_card_layout.order[1],
+        OverviewCardKind::Traffic
+    );
 
     // Move it back up restores the canonical order.
     let moved = state.update(Message::MoveOverviewCardUp(OverviewCardKind::Traffic));
     drain_surface_task(&mut state, moved, AppState::update);
     assert_eq!(
-        state.diag.overview_card_order,
+        state.diag.overview_card_layout.order,
         OverviewCardKind::DEFAULT_ORDER.to_vec()
     );
 
     // Moving the top card up is a no-op (already first).
     let moved = state.update(Message::MoveOverviewCardUp(OverviewCardKind::Traffic));
     drain_surface_task(&mut state, moved, AppState::update);
-    assert_eq!(state.diag.overview_card_order[0], OverviewCardKind::Traffic);
+    assert_eq!(
+        state.diag.overview_card_layout.order[0],
+        OverviewCardKind::Traffic
+    );
 
     // After a custom order, reset restores the default.
     let moved = state.update(Message::MoveOverviewCardUp(OverviewCardKind::Quota));
     drain_surface_task(&mut state, moved, AppState::update);
     assert_ne!(
-        state.diag.overview_card_order,
+        state.diag.overview_card_layout.order,
         OverviewCardKind::DEFAULT_ORDER.to_vec()
     );
     let moved = state.update(Message::ResetOverviewCardOrder);
     drain_surface_task(&mut state, moved, AppState::update);
     assert_eq!(
-        state.diag.overview_card_order,
+        state.diag.overview_card_layout.order,
         OverviewCardKind::DEFAULT_ORDER.to_vec()
     );
+
+    let locked = state.update(Message::SetOverviewCardLayoutLock(true));
+    drain_surface_task(&mut state, locked, AppState::update);
+    assert!(state.diag.overview_card_layout.locked);
+    let blocked = state.update(Message::MoveOverviewCardUp(OverviewCardKind::Quota));
+    drain_surface_task(&mut state, blocked, AppState::update);
+    assert_eq!(
+        state.diag.overview_card_layout.order,
+        OverviewCardKind::DEFAULT_ORDER.to_vec()
+    );
+
+    let unlocked = state.update(Message::SetOverviewCardLayoutLock(false));
+    drain_surface_task(&mut state, unlocked, AppState::update);
+    assert!(!state.diag.overview_card_layout.locked);
 }
 #[test]
 fn overview_topology_pipeline_adapts_to_viewport_tier() {

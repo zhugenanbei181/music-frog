@@ -8,15 +8,15 @@ use infiltrator_composition::capture_fixtures::list_document;
 fn test_rules_render_cache_and_filter() {
     let (mut state, _) = AppState::new();
     let _ = state.update(Message::RulesLoaded(Ok(list_document(vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,example.com,DIRECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,10.0.0.0/8,REJECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,example.net,GLOBAL".into(),
             enabled: true,
         },

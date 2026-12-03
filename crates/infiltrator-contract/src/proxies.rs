@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::fmt::{Display, Formatter};
 
-/// Five canonical proxy group classifications supported across all Mihomo kernels.
+/// Five canonical proxy group classifications, expressed in the shared
+/// engine-wire vocabulary every supported kernel recognises.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProxyGroupClassification {
@@ -29,7 +30,7 @@ pub enum ProxyGroupClassification {
 }
 
 impl ProxyGroupClassification {
-    /// Parse from wire string leniently, supporting Mihomo PascalCase,
+    /// Parse from wire string leniently, supporting engine-wire PascalCase,
     /// kebab-case, and snake_case variants.
     pub fn from_str_loose(s: &str) -> Option<Self> {
         let normalized = s.trim().to_ascii_lowercase().replace(['-', '_'], "");
@@ -40,17 +41,6 @@ impl ProxyGroupClassification {
             "loadbalance" | "lb" => Some(Self::LoadBalance),
             "relay" => Some(Self::Relay),
             _ => None,
-        }
-    }
-
-    /// Canonical kebab/wire string used by Mihomo configs and REST responses.
-    pub fn mihomo_wire_type(&self) -> &'static str {
-        match self {
-            Self::Selector => "Selector",
-            Self::UrlTest => "URLTest",
-            Self::Fallback => "Fallback",
-            Self::LoadBalance => "LoadBalance",
-            Self::Relay => "Relay",
         }
     }
 
@@ -87,21 +77,12 @@ impl ProxyGroupClassification {
         }
     }
 
-    /// Whether this strategy group supports user interactive node switching (`PUT /proxies/{group}`).
-    /// In Mihomo, only Selector groups accept manual node switching; automated groups manage
-    /// selected node internal to the core or relay in sequential order.
+    /// Whether this strategy group supports user interactive node switching.
+    /// In the engine-wire vocabulary only Selector groups accept manual node
+    /// switching; automated groups manage the selected node inside the core or
+    /// relay in sequential order.
     pub fn is_manual_selectable(&self) -> bool {
         matches!(self, Self::Selector)
-    }
-
-    /// Whether this strategy group runs automated node scheduling.
-    pub fn is_automated(&self) -> bool {
-        !self.is_manual_selectable()
-    }
-
-    /// Whether this group requires background periodic healthcheck benchmarking.
-    pub fn requires_healthcheck(&self) -> bool {
-        matches!(self, Self::UrlTest | Self::Fallback)
     }
 }
 
@@ -148,17 +129,6 @@ impl LatencyTier {
             Self::Timeout => LatencyBand::UnconfirmedZero,
         }
     }
-}
-
-/// Standardized human label and tier for node latency rendering.
-pub fn format_latency_standard(delay_ms: Option<u32>) -> (String, LatencyTier) {
-    let tier = LatencyTier::classify(delay_ms);
-    let label = match delay_ms {
-        Some(0) => "超时".to_owned(),
-        Some(ms) => format!("{ms} ms"),
-        None => "未测速".to_owned(),
-    };
-    (label, tier)
 }
 
 /// Canonical protocol badge representation for proxy node cards across all surfaces.
@@ -286,7 +256,6 @@ mod tests {
                 .unwrap_or_else(|| panic!("failed to parse {input}"));
             assert_eq!(parsed, expected);
             assert_eq!(parsed.is_manual_selectable(), selectable);
-            assert_eq!(parsed.is_automated(), !selectable);
         }
 
         assert_eq!(ProxyGroupClassification::from_str_loose("unknown"), None);
@@ -300,14 +269,6 @@ mod tests {
         assert_eq!(LatencyTier::classify(Some(350)), LatencyTier::Slow);
         assert_eq!(LatencyTier::classify(Some(0)), LatencyTier::Timeout);
         assert_eq!(LatencyTier::classify(None), LatencyTier::Timeout);
-
-        let (label, tier) = format_latency_standard(Some(88));
-        assert_eq!(label, "88 ms");
-        assert_eq!(tier, LatencyTier::Fast);
-
-        let (label, tier) = format_latency_standard(Some(0));
-        assert_eq!(label, "超时");
-        assert_eq!(tier, LatencyTier::Timeout);
     }
 
     #[test]

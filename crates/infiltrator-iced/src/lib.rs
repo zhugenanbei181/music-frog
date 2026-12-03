@@ -37,7 +37,6 @@ pub mod host;
 pub mod ime;
 pub mod mini_hud_store;
 pub mod mini_hud_window;
-pub mod network;
 mod notify;
 pub mod port_conflict_application;
 pub mod routing_application;

@@ -191,6 +191,7 @@ fn project_draft_placeholders(window: &AppWindow, page: &str, catalog: &Lang<'_>
         "Editor" => ("script_sandbox_code_input", ""),
         "Filters" => ("field_filter_include", "aggregator_name_placeholder"),
         "AppRouting" => ("", "app_routing_rules_hint"),
+        "Sync" => ("encpkg_pass_placeholder", ""),
         "ShellWorkbench" => ("hotkey_command_palette", ""),
         _ => ("", ""),
     };

@@ -24,7 +24,1015 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-11-15 第二百七十二批次 = **工作流把签名材料删在了构建之前批次**：Android 腿第二次真跑又挖出的步骤顺序缺陷；立守卫钉死「keystore 必须活过签名构建」；迭代小版本 v0.68.7；本批零 Rust 改动、零 Kotlin 改动、零像素重采；b111–b271 见下方批次八问摘要）
+## 当前状态（2026-12-03 第三百二十六批次 = **Linux 三产品安装/运行收口、desktop-smoke 夹具校正、0.70 缺口再拆分**；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `infiltrator-composition` 定向 nextest **69/69**、runtime drop 回归通过；aarch64 本批未重跑 |
+| 2 | 部分 | L/D | Linux 三产品 deb/AppImage staged install、窗口映射、卸载均 proven；真实桌面/TUN 与 Windows/macOS 目标产物未跑（`REL-0775`） |
+| 3 | 部分 | L | 本批零 Android 构建；三 flavor release/lint/截图归 `REL-0719`；iOS 0.70 不交付 |
+| 4 | 部分 | L/D | Iced tray/notify/proxy-isolation `all` 在私有虚拟合成器 PASS；Bevy/Slint 安装启动窗口 PASS；真实像素重采仍归 `REL-0710/0711/0712` |
+| 5 | 完整 | L | Tokio runtime 只在 composition adapter 析构；tray 菜单只由共享 presentation builder 发布，smoke 只修正过期夹具；`pin-project-lite 0.2.19` 是 dry-run 后唯一的可安全 patch；无 vendor/patch |
+| 6 | 部分 | L | `REL-0772` 已清零并迁入过去佛 §12.148；`REL-0773`～`0776` 已逐项登记；SemVer、TUN/真实桌面、Tools 设置分区与 page-chrome 仍未闭环 |
+| 7 | 完整 | L | runtime 析构归 composition、证据夹具归 `sni_check.py`、任务计数由 census 复算；无第二业务真源 |
+| 8 | 部分 | L | 定向 nextest、smoke、平台矩阵与台账门已跑；全仓 nextest/clippy、结构门全腿与三 flavor Gradle 留统一批次 |
+
+## 最近一批问答（2026-12-03 第三百二十六批次：Linux 安装/运行与 0.70 缺口登记）
+
+1. x86_64/aarch64：x86_64 的 composition 69/69 与三产品安装/运行通过；aarch64 未重跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 三产品 deb/AppImage 通过；Windows NSIS 与 macOS 仍 `Unsupported`，真实桌面/TUN 另立 `REL-0775` → 部分（L/D）。
+3. Android/iOS：本批零 Android 构建，三 flavor release/lint/截图仍归 `REL-0719`；iOS 0.70 不交付产品载体 → 部分（L）。
+4. 各 UI：Iced 的真实 tray/notify/proxy-isolation 全阶段 PASS；Bevy/Slint 安装启动窗口 PASS；三表面像素仍未重采 → 部分（L/D）。
+5. 复用：runtime 析构边界只在 composition adapter，tray 菜单只由共享 presentation builder 发布，smoke 夹具不复制产品事实；dry-run 只升 `pin-project-lite 0.2.19`，其余均为 paired pin，没有新增 vendor 或 `[patch]` → 完整（L）。
+6. 各处界面的功能接入：`REL-0772`（Slint stale reason）已清零并迁过去佛；`REL-0773`（Bevy Tools 设置分区）、`REL-0774`（page-chrome）、`REL-0775`（TUN/真实桌面）与 `REL-0776`（runtime 已修待统一验收）仍开放；SemVer 仍归 `REL-0768` → 部分（L）。
+7. 模块化：runtime 生命周期、平台证据渲染与 smoke 菜单断言各自有唯一 owner；todo census/guard findings=0 → 完整（L）。
+8. CI 与批次效率：定向 nextest **69/69**、smoke、`cargo deny check` 四项 ok、平台证据自检、台账门与 `cargo update --dry-run`（0 packages）已跑；全仓 nextest/clippy、结构门全腿与三 flavor Gradle 未在本批执行 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百二十五批次 = **`REL-0717` Iced 连接页控件带 + `FLPARITY-054` Bevy 能力消费**：五带 typed chrome、owner profile 订阅表、`NavigationCapabilityMirror` 与 Tools 条目；两条迁入过去佛 §12.146；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Bevy `--features capture-tools` 与 Iced 连接定向均在 x86_64 通过；aarch64 本批未跑 |
+| 2 | 部分 | L | Linux x86_64 代码路径通过；Windows/macOS 宿主构建与安装产物未跑 |
+| 3 | 部分 | L | 本批零 Android 构建；三 flavor release/lint/截图仍归 `REL-0719`；iOS 裁决不变 |
+| 4 | 部分 | L | Iced 连接定向 nextest **52/52**、Iced 全包 **640/640**、Bevy 全包 **866/866**、clippy RC=0、presentation QR 3/3；双视口真实像素仍归 `REL-0711/0712` |
+| 5 | 完整 | L | 连接页五带/placement/挂载规则唯一在 `connection_page_chrome`；订阅表只读 `SurfaceSnapshot.pages.profiles`，导航显隐只读 `navigation_capability` 与 `active_destination`；Tools 行只读 owner `tool_entries` |
+| 6 | 部分 | L | `REL-0717`、`FLPARITY-054` 与 `FLPARITY-056` 已迁过去佛；余 `REL-0719/0721` 发布条 |
+| 7 | 完整 | L | `bevy_bsn_guard` 422 files / 0、`bevy_rem_guard` 0/0、`line-guard` 3115 files / 0、`todo-governance` 0、`doc-governance` OK；SemVer 仍归 `REL-0768` |
+| 8 | 部分 | L | 定向 nextest/clippy/guard 已跑；全仓 nextest/clippy、结构门全腿与三 flavor Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百二十五批次：Iced 连接页控件带与 Bevy 能力消费）
+
+1. x86_64/aarch64：Bevy 全包与 Iced 连接定向在 x86_64 通过；aarch64 本批未重跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 代码路径通过；Windows/macOS 宿主构建与安装包未跑 → 部分（L）。
+3. Android/iOS：本批零 Android 构建；三 flavor release/lint/截图仍归 `REL-0719`；iOS 0.70 不交付 → 部分（L）。
+4. 各 UI：Iced 连接页 52/52、Iced 全包 640/640、Bevy 866/866、clippy RC=0、presentation QR 3/3；双视口真实像素仍归 `REL-0711/0712` → 部分（L）。
+5. 复用：连接页布局规则、订阅事实、导航能力与 Tools 条目都只在各自 owner 发布一次；UI 无第二业务真源 → 完整（L）。
+6. 各处界面的功能接入：`REL-0717`、`FLPARITY-054`、`FLPARITY-056` 已迁过去佛；余 `REL-0719/0721` 发布条 → 部分（L）。
+7. 模块化：Bevy 订阅表与导航镜像独立模块/资源；Iced 视图无私有 tier 分支与挂载规则；`bevy_bsn_guard`/`bevy_rem_guard`/`line-guard`/`todo-governance` 全绿 → 完整（L）。
+8. CI 与批次效率：定向 nextest/clippy/guard 已跑；全仓 nextest/clippy、结构门全腿与三 flavor Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百二十三批次：交叉构建工具链与宿主/引擎依赖配套最新 + import hygiene 清零）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Linux glibc 2.17 x86_64 Core check 与两条 aarch64 桌面交叉腿通过；Windows/macOS 目标产物未跑 |
+| 2 | 部分 | L | Linux 交叉链与 Android 工具链通过；Windows NSIS 产物、macOS 宿主未跑 |
+| 3 | 部分 | L | AGP 9.5.3 / Gradle 9.9.3 / KGP 2.5.0 / compileSdk 37.2 通过 AAR metadata 与 core-host 测试；三 flavor release/lint/截图归 `REL-0719`；iOS 裁决不变 |
+| 4 | 部分 | L | 七包定向 nextest **1856/1856**、四包 **1833/1833**；桌面像素仍未重采（归 `REL-0710/0711/0712`） |
+| 5 | 完整 | L | 版本事实只在 Cargo/lock、toolchain、catalogue、七源 ledger 各一处发布；宿主工具与引擎二进制已入账 |
+| 6 | 部分 | L | `REL-0749`、`FLPARITY-053/057` 已交付；`REL-0717`、`FLPARITY-054/056`、`REL-0719/0721` 仍开放 |
+| 7 | 完整 | L | `import-guard` **3111 files / 0 violations**、`test-layout` 0、`i18n` 0、`bevy_rem` 0/0、`todo-governance` 0；SemVer baseline 仍归 `REL-0768` |
+| 8 | 部分 | L | freshness 17/17 自测与 enforce 全绿；全仓 nextest/clippy、结构门全腿与三 flavor release 留统一批次 |
+
+## 历史问答（2026-12-02 第三百二十三批次：交叉构建工具链与宿主/引擎依赖配套最新）
+
+1. x86_64/aarch64：`x86_64-unknown-linux-gnu.2.17` Core check 与两条 aarch64 桌面交叉腿通过；目标产物仍缺 → 部分（L）。
+2. Windows/Linux/macOS：Linux 交叉链与 Android 工具链通过；Windows NSIS 与 macOS 宿主未跑 → 部分（L）。
+3. Android/iOS：Android 工具链通过 AAR metadata 与 core-host 测试；三 flavor release/lint/截图仍归 `REL-0719`；iOS 0.70 不交付 → 部分（L）。
+4. 各 UI：七包定向 nextest 1856/1856；桌面像素未重采 → 部分（L）。
+5. 复用：宿主工具、Zig、Mihomo/sing-box 与 Cargo/Android 版本只在各自 owner 与七源 ledger 发布一次 → 完整（L）。
+6. 各处界面的功能接入：`REL-0749`、`FLPARITY-053/057` 已交付；`REL-0717`、`FLPARITY-054/056`、`REL-0719/0721` 仍开放 → 部分（L）。
+7. 模块化：freshness 已拆为七源；`Message` 只有一个定义模块，import hygiene **0 违规**；SemVer baseline 仍归 `REL-0768` → 部分（L）。
+8. CI 与批次效率：freshness 17/17 自测与 enforce、交叉构建守卫已跑；全仓 nextest/clippy 与结构门全腿留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百二十批次补录 = **统一结构门首次完整执行暴露五条既有红腿**：import hygiene、Iced test-layout、i18n 计数、SemVer baseline、Bevy rem debt 已入 `REL-0765`～`0769`；依赖批本身已交付，不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 五包回归与 profile-store age 通过；结构门 5 条红腿不涉及架构目标架构回归；aarch64 未跑 |
+| 2 | 部分 | L | Android AAR/JVM 与 Linux 工具通过；Windows/macOS 宿主未跑 |
+| 3 | 部分 | L | Android compileSdk 37.1/AAR/JVM 通过；三 flavor release/截图归 `REL-0719`，iOS 裁决不变 |
+| 4 | 部分 | L | 依赖升级的 UI 受影响包已编译并测试；结构门红腿对应的 UI/contract 文件仍待各 owner 收口 |
+| 5 | 完整 | L | 五源 freshness 与 paired-pin allowlist 已有唯一真源；结构门红腿已逐项建立 owner，不用临时 baseline 绕过 |
+| 6 | 部分 | L | 依赖批已闭环；`REL-0765`～`0769` 与 0.70 主线功能/像素发布条目仍开放 |
+| 7 | 部分 | L | 依赖工具模块化已通过；import/test-layout/semver/rem 债务需 owner 批次清零 |
+| 8 | 部分 | L | 定向验证与依赖门通过；统一结构门需在五条红腿收口后重跑 |
+
+## 历史问答（2026-12-02 第三百二十批次补录：统一结构门红腿入账）
+
+1. x86_64/aarch64：五包 nextest 1767/1767、clippy 与 age 定向测试通过；aarch64 未跑，且结构门有五条既有红腿 → 部分（L）。
+2. Windows/Linux/macOS：Linux 本地依赖与 Android 工具链通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：AAR metadata、compileSdk 37.1、core-host tests 通过；三 flavor release/真机截图仍归 `REL-0719`，iOS 0.70 不交付 → 部分（L）。
+4. 各 UI：依赖升级后的五包编译/测试通过；import hygiene、Iced test-layout、Bevy rem debt 等表面质量问题仍在 `REL-0765`～`0769` → 部分（L）。
+5. 复用：依赖版本由 Cargo/lock、AndroidX catalogue、toolchain、五源 ledger 单一发布；结构门失败不以新增私有例外绕过 → 完整（L）。
+6. 各处界面的功能接入：本补录只登记结构质量红腿，`REL-0717`、`FLPARITY-053/056/057`、`REL-0719/0721` 仍开放 → 部分（L）。
+7. 模块化：五源 freshness、Lumen 独立 workspace、AndroidX catalogue 已模块化；剩余红腿按 owner 分批收口 → 部分（L）。
+8. CI 与批次效率：结构门完整执行已识别 5 条真实红腿并登记；修复后需统一重跑一次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百二十批次 = **`REL-0761`～`REL-0764` 依赖配套最新与五源 freshness 收口**：workspace 成员直接依赖、Lumen 工具、AndroidX catalogue、age/resvg/Slint 与 paired-pin 裁决；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 五包 x86_64 nextest **1767/1767** + clippy RC=0；age 定向 **10/10**；aarch64 交叉未跑 |
+| 2 | 部分 | L | Linux x86_64 Android AAR metadata/JVM 测试与两份 Lumen 工具通过；Windows/macOS 宿主未跑 |
+| 3 | 部分 | L | `compileSdk 37.1`、AAR metadata、`:core-host-tests:test` 通过；三 flavor release/交互截图仍归 `REL-0719`；iOS 裁决不变 |
+| 4 | 部分 | L | age、resvg、工具 Slint、AndroidX catalog 已升级/收口；桌面像素未重采（归 `REL-0710/0711/0712`） |
+| 5 | 完整 | L | 版本只在 Cargo/lock、`libs.versions.toml`、toolchain 与五源 ledger 各有一份真源；Gradle 私带版本会被 guard 拒绝 |
+| 6 | 部分 | L | 依赖与支持来源已闭环；`REL-0717`、`FLPARITY-053/056/057`、`REL-0719/0721` 仍是功能/发布缺口 |
+| 7 | 完整 | L | freshness guard 五源、工具独立 workspace、AndroidX catalogue 单一入口；无 vendor/patch |
+| 8 | 部分 | L | 定向 nextest/clippy、Android AAR/JVM、五源 guard、license/deny 已跑；全仓 nextest/clippy 与结构门留统一批次 |
+
+## 历史问答（2026-12-02 第三百二十批次：依赖配套最新与五源 freshness）
+
+1. x86_64/aarch64：五包 x86_64 nextest/clippy、profile-store age 与 Android JVM 测试通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：Android 平台 37.1、AAR metadata 与 core-host 测试通过，三 flavor release/截图仍归 `REL-0719`；iOS 0.70 裁决不变 → 部分（L）。
+4. 各 UI：Iced/Slint/Android 的依赖与工具链已配套；桌面真实像素未重采 → 部分（L）。
+5. 复用：依赖版本只在 Cargo/lock、catalogue、toolchain 与 freshness ledger 各一处发布；五源 guard 复算同一事实 → 完整（L）。
+6. 各处界面的功能接入：本批只收依赖与工具链；`REL-0717`、`FLPARITY-053/056/057` 与发布条仍开放 → 部分（L）。
+7. 模块化：guard 分离 workspace/driver/tools/CI/Android 五源；Lumen 工具声明独立 workspace；AndroidX 版本只走 catalogue → 完整（L）。
+8. CI 与批次效率：定向 nextest/clippy、Gradle AAR/JVM、license/deny 已跑；全仓门禁与结构门统一收口 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百一十九批次 = **`FLPARITY-055` 交付 + Iced 消息总线按业务族拆分**：连接流 typed 暂停、连接行 `ProcessIconToken`、`AggregatorAction` 收拢 29 个松散变体；跨表面编译与定向测试通过；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 五包 x86_64 `cargo check --all-targets` RC=0；aarch64 交叉未跑 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 宿主构建未跑 |
+| 3 | 部分 | L | 本批零 Android 构建；三 flavor 交互截图仍归 `REL-0719` |
+| 4 | 部分 | L | Iced 连接流暂停、进程图标、聚合器消息族已接；像素回执未采（归 `REL-0712`） |
+| 5 | 完整 | L | 连接帧阶段唯一由 `ConnectionFeedState` 表达；进程类别唯一由 `ProcessIconToken` 发布；聚合器动作唯一由 `AggregatorAction` 持有 |
+| 6 | 部分 | L | `FLPARITY-055` 已交付；`FLPARITY-053`/`056`/`057` 仍为 Planned；统一 workspace 验收未跑 |
+| 7 | 完整 | L | 消息总线拆到 typed 兄弟模块；无 UI 私有业务真源；`line-guard` 0（3089 files） |
+| 8 | 部分 | L | 定向 check/nextest/guard 已跑；全仓 nextest/clippy 与三 flavor Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百一十九批次：连接流暂停与消息总线拆分）
+
+1. x86_64/aarch64：五包 x86_64 全目标 check 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 本机通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：本批零 Android 构建；三 flavor 交互截图仍归 `REL-0719`；iOS 0.70 裁决不变 → 部分（L）。
+4. 各 UI：Iced 连接流暂停、进程图标与暂停徽标已接；Bevy/Slint 的共享文案键已收口；像素未采 → 部分（L）。
+5. 复用：`ConnectionFeedState` 唯一表达暂停阶段，`ProcessIconToken` 唯一表达进程类别，`AggregatorAction` 唯一承载聚合器动作；无第二业务真源 → 完整（L）。
+6. 各处界面的功能接入：`FLPARITY-055` 已交付；Iced 代理组编辑器、QR、静默启动 host 仍归 `FLPARITY-053`/`056`/`057` → 部分（L）。
+7. 模块化：消息总线拆出 `aggregator_action.rs`，连接表图标走共享投影；`line-guard` 3089/0、`typed-state` 0、`implicit-state` 24/0/0 → 完整（L）。
+8. CI 与批次效率：五包 check/clippy 通过、nextest 1767/1767，另有定向 16/16、7/7、1/1 与多项 guard；全仓 nextest/clippy 与三 flavor Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百一十五批次 = **`REL-0715`/`REL-0718` 迁入过去佛 + 三条 FLPARITY 子项部分交付**：Bevy Requests typed 交互、标题栏按平台 32/28、默认排序/规则行编辑/流量单一 owner；跨表面迁移与 SemVer 基线收口；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 全仓 `cargo check --all-targets` RC=0；aarch64 未跑 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android 构建；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Bevy Requests、Iced 规则/流量/代理排序、Slint 排序菜单已接；像素回执未采 |
+| 5 | 完整 | L | 标题栏高度唯一由 contract 发布；Requests 状态/facet 唯一由 contract 投影；流量审计唯一由 `TrafficAuditApplication` 持有；默认排序/规则交互单一定义 |
+| 6 | 部分 | L | `REL-0715`/`REL-0718` 已交付；`FLPARITY-053b/056a/057a+c` 只交付子项，父条仍 Planned |
+| 7 | 完整 | L | contract/presentation/application/domain/UI 分层；无 UI 私有业务真源；`line-guard` 0（3072 files） |
+| 8 | 部分 | L | workspace check、定向 nextest、fmt、八项 guard 已跑；全仓 nextest/clippy 与三 flavor Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百一十五批次：Requests/标题栏/排序/规则/流量）
+
+1. x86_64/aarch64：全仓 x86_64 `cargo check --all-targets` RC=0；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建；标题栏分支已有契约用例 → 部分（L）。
+3. Android/iOS：本批零 Android 构建；iOS 0.70 裁决已交付，`GAP-3.2` 仍 Blocked → 部分（L）。
+4. 各 UI：Bevy Requests、Iced 规则/流量/代理排序、Slint 排序菜单已接；像素回执未采 → 部分（L）。
+5. 复用：标题栏高度唯一由 contract 发布；Requests 状态/facet 唯一由 contract 投影；流量审计唯一由 `TrafficAuditApplication` 持有；默认排序/规则交互单一定义 → 完整（L）。
+6. 各处界面的功能接入：`REL-0715`/`REL-0718` 已交付；`FLPARITY-053b/056a/057a+c` 只交付子项，父条仍 Planned → 部分（L）。
+7. 模块化：contract/presentation/application/domain/UI 分层；无 UI 私有业务真源；`line-guard` 0（3072 files） → 完整（L）。
+8. CI 与批次效率：workspace check、定向 nextest、fmt、八项 guard 已跑；全仓 nextest/clippy 与三 flavor Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百一十二/三百一十三批次 = **`REL-0713` Bevy 资源清单 typed owner + `REL-0716` Iced Core 读回接线**：presentation 唯一 `ResourceManifestProjection`；Iced 启动/控制器/备份 typed 读回与 MCP/Sub-Store `Unsupported`；两路 recon 后补立 3 条 Core 缺口并撤销 1 条误判；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | presentation+bevy-ui 与 contract+application+iced 两批定向 check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Bevy Rules Providers 与 Iced Settings/集成卡已接 typed 读回；像素回执未采 |
+| 5 | 完整 | L | 资源清单唯一 owner 是 `ResourceManifestProjection`；Iced 启动策略/控制器/备份只消费 Core typed 读回；MCP/Sub-Store 唯一裁决在 contract；UI 无第二份业务真源 |
+| 6 | 部分 | L | 两条切片的表面消费已接；Iced 规则行编辑/订阅刷新/二维码等纯 UI 与三条新 Core 缺口未施工 |
+| 7 | 完整 | L | 资源投影在 presentation、消费在 Bevy；启动/控制器/备份读回在 application/contract、视图只渲染；无 UI 私有状态机 |
+| 8 | 部分 | L | 两批定向 check/clippy/nextest/fmt 已跑；全仓门禁与三 flavor Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百一十二/三百一十三批次：Bevy 资源清单与 Iced Core 读回）
+
+1. x86_64/aarch64：x86_64 两批定向 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Bevy Rules Providers 与 Iced Settings/集成卡已接 typed 读回；像素回执未采 → 部分（L）。
+5. 复用：资源清单唯一 owner 是 `ResourceManifestProjection`；Iced 启动策略/控制器/备份只消费 Core typed 读回；MCP/Sub-Store 唯一裁决在 contract；UI 无第二份业务真源 → 完整（L）。
+6. 各处界面的功能接入：两条切片的表面消费已接；Iced 规则行编辑/订阅刷新/二维码等纯 UI 与三条新 Core 缺口未施工 → 部分（L）。
+7. 模块化：资源投影在 presentation、消费在 Bevy；启动/控制器/备份读回在 application/contract、视图只渲染；无 UI 私有状态机 → 完整（L）。
+8. CI 与批次效率：两批定向 check/clippy/nextest/fmt 已跑；全仓门禁与三 flavor Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百一十一批次 = **结构门 `line-guard` 清零 + typed-state 回归修复**：7 个超预算文件按业务缝拆分、6 条 bool 参数改 typed `RuntimeToggle`；不办结、不注销、不新立）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | bevy-ui+android+application+iced check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | Android crate 编译/测试通过；无 APK 产物，三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Bevy/Iced 拆分后编译/测试通过；Slint 未涉及 |
+| 5 | 完整 | L | 只做模块搬移与 visible 调整；`RuntimeToggle` 单一定义，无第二份业务真源 |
+| 6 | 部分 | L | 无新功能接入；只做结构收口 |
+| 7 | 完整 | L | 7 个超预算文件按业务缝拆分；`line-guard --mode enforce` 0 violations（3054 files） |
+| 8 | 部分 | L | line/typed/implicit/core-boundary/fmt 与四包定向 check/clippy/nextest 已跑；全量结构门与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百一十一批次：结构门 line-guard 清零）
+
+1. x86_64/aarch64：x86_64 四包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：Android crate 编译/测试通过；无 APK 产物，三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Bevy/Iced 拆分后编译/测试通过；Slint 未涉及 → 部分（L）。
+5. 复用：只做模块搬移与可见性调整，`RuntimeToggle` 单一定义，无第二份业务真源 → 完整（L）。
+6. 各处界面的功能接入：无新功能接入，只做结构收口 → 部分（L）。
+7. 模块化：7 个超预算文件按业务缝拆分，`line-guard --mode enforce` 0 violations（3054 files） → 完整（L）。
+8. CI 与批次效率：line/typed/implicit/core-boundary/fmt 与四包定向 check/clippy/nextest 已跑，全量结构门与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百一十批次 = **`REL-0714` Bevy DNS history 消费与 Requests typed facet／三态**：`rule`/`MITM`/`app` typed facet、`RequestFeed` 三态、DNS history 真消费；迁入过去佛 §12.133；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | contract+presentation+bevy-ui check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Bevy DNS/Requests 已接 typed 消费；像素回执未采 |
+| 5 | 完整 | L | `rule`/`app`/`MITM` facet 在 contract 一次发布，`RequestFeed` 单一 typed 三态，DNS history 唯一来自 `project_dns_history_page`；UI 不自建过滤 |
+| 6 | 部分 | L | Bevy DNS/Requests 已接；Iced/Slint 同族消费与像素回执未涉及 |
+| 7 | 完整 | L | facet/三态在 contract、投影在 presentation、页面消费在 Bevy 分层；无 UI 私有过滤逻辑 |
+| 8 | 部分 | L | 三包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百一十批次：Bevy DNS history 与 Requests typed facet）
+
+1. x86_64/aarch64：x86_64 三包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Bevy DNS/Requests 已接 typed 消费；像素回执未采 → 部分（L）。
+5. 复用：三类 facet 在 contract 一次发布，`RequestFeed` 单一 typed 三态，DNS history 唯一来自 `project_dns_history_page`，UI 不自建过滤 → 完整（L）。
+6. 各处界面的功能接入：Bevy DNS/Requests 已接；Iced/Slint 同族消费与像素回执未涉及 → 部分（L）。
+7. 模块化：facet/三态在 contract、投影在 presentation、页面消费在 Bevy 分层，无 UI 私有过滤逻辑 → 完整（L）。
+8. CI 与批次效率：三包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零九批次 = **`REL-0704c3` UI formatter 边界接线**：typed `ProfileDocumentFormatRequest` + codec port seam、Iced/Bevy 直调清零；迁入过去佛 §12.132；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | presentation+ports+application+iced+bevy-ui+mihomo-config+bevy-desktop-host check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Iced/Bevy formatter 已走 typed seam；像素回执未采 |
+| 5 | 完整 | L | formatter 布局策略唯一由 codec port 的 typed 请求注入；Mihomo adapter 持 `clash_layout_policy()`；UI 无第二份 formatter/策略 |
+| 6 | 部分 | L | Iced/Bevy formatter 入口已收口；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | typed request 在 ports、identity/scope 校验在 application、策略在 adapter、命令在宿主 sink 分层；无 UI 私有 formatter |
+| 8 | 部分 | L | 七包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零九批次：UI formatter 边界接线）
+
+1. x86_64/aarch64：x86_64 七包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Iced/Bevy formatter 已走 typed seam；像素回执未采 → 部分（L）。
+5. 复用：布局策略唯一由 codec port 的 typed 请求注入，Mihomo adapter 持 `clash_layout_policy()`，UI 无第二份 formatter/策略 → 完整（L）。
+6. 各处界面的功能接入：Iced/Bevy formatter 入口已收口；Android/UI 实机与像素未涉及 → 部分（L）。
+7. 模块化：typed request 在 ports、identity/scope 校验在 application、策略在 adapter、命令在宿主 sink 分层，无 UI 私有 formatter → 完整（L）。
+8. CI 与批次效率：七包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零八批次 = **`REL-0704c2` D4 aggregation renderer 收口**：domain 只产结构化 plan、adapter 持 renderer、contract 改 typed document/group kind；迁入过去佛 §12.131；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | domain+contract+ports+application+mihomo-config check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS/UI 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Core 契约已 typed；下游 iced/slint/bevy fixture 已迁移到 typed，但 UI 像素未采 |
+| 5 | 完整 | L | aggregation renderer 唯一 owner 是 mihomo adapter；domain 只产结构化 plan；`group_type`/`yaml` 唯一 typed 契约，无第二份裸字符串 |
+| 6 | 部分 | L | Core 与下游编译已收口；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | contract 契约、domain 结构化 plan、port renderer 接缝、application fail-closed、adapter renderer 分层；无 UI 私有逻辑 |
+| 8 | 部分 | L | 五包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零八批次：D4 aggregation renderer 收口）
+
+1. x86_64/aarch64：x86_64 五包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Core 契约已 typed，下游 iced/slint/bevy fixture 已迁移；UI 像素未采 → 部分（L）。
+5. 复用：aggregation renderer 唯一 owner 是 mihomo adapter，domain 只产结构化 plan，`group_type`/`yaml` 唯一 typed 契约，无第二份裸字符串 → 完整（L）。
+6. 各处界面的功能接入：Core 与下游编译已收口；Android/UI 实机与像素未涉及 → 部分（L）。
+7. 模块化：contract 契约、domain 结构化 plan、port renderer 接缝、application fail-closed、adapter renderer 分层，无 UI 私有逻辑 → 完整（L）。
+8. CI 与批次效率：五包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零七批次 = **`REL-0708e` Bevy/Slint 消费统一备份投影**：两表面消费 `project_backup_restore`、typed export/restore、typed `Unsupported`；迁入过去佛 §12.130；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | presentation+bevy-ui+slint check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | Bevy/Slint 已接 typed 备份入口；像素回执未采 |
+| 5 | 完整 | L | 备份事实唯一来自 `project_backup_restore` 与共享 owner；UI 不自建归档格式/命名规则/临时路径 |
+| 6 | 部分 | L | Bevy/Slint 备份入口已接；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | projection 在 presentation、命令映射在 UI、owner 在 application/core；无 UI 私有业务真源 |
+| 8 | 部分 | L | 三包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零七批次：Bevy/Slint 备份投影）
+
+1. x86_64/aarch64：x86_64 三包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：Bevy/Slint 已接 typed 备份入口；像素回执未采 → 部分（L）。
+5. 复用：备份事实唯一来自 `project_backup_restore` 与共享 owner，UI 不自建归档格式/命名规则/临时路径 → 完整（L）。
+6. 各处界面的功能接入：Bevy/Slint 备份入口已接；Android/UI 实机与像素未涉及 → 部分（L）。
+7. 模块化：projection 在 presentation、命令映射在 UI、owner 在 application/core，无 UI 私有业务真源 → 完整（L）。
+8. CI 与批次效率：三包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零六批次 = **`REL-0704c1` 显式 YamlLayoutPolicy 与 provider 磁盘布局**：formatter 布局策略显式注入、顶键顺序归 adapter、provider 路径迁 desktop host；迁入过去佛 §12.129；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | domain+mihomo-config+desktop check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS/UI 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | 本批只改 Core 布局/磁盘边界；UI 未涉及（`format_yaml` 旧调用归 `REL-0704c3`） |
+| 5 | 完整 | L | 布局策略唯一 `YamlLayoutPolicy` 由 formatter 显式注入；顶键顺序归 adapter；provider 路径归 desktop 宿主，domain 无第二份路径事实 |
+| 6 | 部分 | L | Core 布局边界已收口；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | domain 纯值、mihomo adapter 布局、desktop 宿主磁盘布局分层；无 UI 私有逻辑 |
+| 8 | 部分 | L | 三包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零六批次：显式 YamlLayoutPolicy 与 provider 布局）
+
+1. x86_64/aarch64：x86_64 三包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：本批只改 Core 布局/磁盘边界，未改 UI；`format_yaml` 旧调用归 `REL-0704c3` → 部分（L）。
+5. 复用：布局策略唯一 `YamlLayoutPolicy` 显式注入，顶键顺序归 adapter，provider 路径归 desktop 宿主，无第二份路径事实 → 完整（L）。
+6. 各处界面的功能接入：Core 布局边界已收口；Android/UI 实机与像素未涉及 → 部分（L）。
+7. 模块化：domain 纯值、mihomo adapter 布局、desktop 宿主磁盘布局分层，无 UI 私有逻辑 → 完整（L）。
+8. CI 与批次效率：三包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零五批次 = **`REL-0704b` 五段解析器迁 mihomo adapter**：domain 只留纯校验、adapter 持 YAML 解析、三份 `SnifferConfiguration` 收口；迁入过去佛 §12.128；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | domain+mihomo-config+singbox-config+test-support check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS/UI 代码；Android 三 flavor 仍归 `REL-0719` |
+| 4 | 部分 | L | 本批只改 Core 解析边界；UI 未涉及 |
+| 5 | 完整 | L | YAML 解析唯一 owner 是 mihomo-config adapter，domain 只留纯校验；三份 `SnifferConfiguration` 收敛到 contract 单一定义，无第二份结构 |
+| 6 | 部分 | L | Core 解析边界已收口；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | contract 契约、domain 纯校验、mihomo adapter 解析、test-support fake 接线分层；无 UI 私有逻辑 |
+| 8 | 部分 | L | 四包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零五批次：五段解析器迁 mihomo adapter）
+
+1. x86_64/aarch64：x86_64 四包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动；Android 三 flavor 仍归 `REL-0719` → 部分（L）。
+4. 各 UI：本批只改 Core 解析边界，未改 UI → 部分（L）。
+5. 复用：YAML 解析唯一 owner 是 mihomo-config adapter，domain 只留纯校验，三份 `SnifferConfiguration` 收敛到 contract 单一定义 → 完整（L）。
+6. 各处界面的功能接入：Core 解析边界已收口；Android/UI 实机与像素未涉及 → 部分（L）。
+7. 模块化：contract 契约、domain 纯校验、mihomo adapter 解析、test-support fake 接线分层，无 UI 私有逻辑 → 完整（L）。
+8. CI 与批次效率：四包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零四批次 = **`REL-0742` Bevy 地球页 typed geo observation owner**：typed 观测契约/port/application、生产 producer、Bevy 只消费；迁入过去佛 §12.127；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | contract+ports+application+composition+bevy-ui check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | Android 三 flavor 实机回执仍归 `REL-0719`；iOS 不交付；Bevy 观测渲染未做像素回执 |
+| 4 | 部分 | L | Bevy 已接 typed 观测读回；Slint/Iced 未接 geo 观测 |
+| 5 | 完整 | L | 坐标唯一真源是 contract `GeoObservationSnapshot`；application 唯一 owner，port 拒绝归一为 typed `Unsupported`，未造第二份坐标或本地节点列表 |
+| 6 | 部分 | L | Bevy 地球页消费与发布机制已接；Slint/Iced 未接；像素回执未采 |
+| 7 | 完整 | L | contract 契约、port 窄口、application owner、composition 装配、Bevy 投影分层；Bevy 无坐标私有逻辑 |
+| 8 | 部分 | L | 五包定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零四批次：Bevy 地球页 typed geo 观测 owner）
+
+1. x86_64/aarch64：x86_64 五包 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android 改动；Android 三 flavor 仍归 `REL-0719`；iOS 不交付；Bevy 地球页像素回执未采 → 部分（L）。
+4. 各 UI：Bevy 地球页已接 typed 观测读回与发布；Slint/Iced 未接 → 部分（L）。
+5. 复用：坐标唯一真源是 contract `GeoObservationSnapshot`，application 唯一 owner，port 拒绝归一为 typed `Unsupported`，未造第二份坐标真源 → 完整（L）。
+6. 各处界面的功能接入：Bevy 地球页已接；Slint/Iced 未接，像素回执未采 → 部分（L）。
+7. 模块化：contract 契约、port、application owner、composition 装配、Bevy 纯投影分层，无 UI 私有坐标逻辑 → 完整（L）。
+8. CI 与批次效率：五包定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零三批次 = **`REL-0722` + `PUB-006.12` 1.0-RC 三件预发布物料**：校验和清单、GPG 签名草案、RC 预发布说明；迁入过去佛 §12.126；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `publish_chain.py` 与 `release/` 物料本机可复算；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android 三 flavor 仍归 `REL-0719`；iOS 不交付 |
+| 4 | 部分 | L | 本批只出发布物料；各 UI 未改 |
+| 5 | 完整 | L | 校验和/签名草案/Release Notes 各一处真源；`publish_chain.py` 复用 `neutral-release-guard` 分类，不另造第二套状态 |
+| 6 | 部分 | L | 发布物料已归档；Android/UI 实机与像素未涉及 |
+| 7 | 完整 | L | 物料按 `release/` 单目录归档，脚本/守卫/文档分层；无 UI 私有逻辑 |
+| 8 | 部分 | L | 本机校验和演练与守卫已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零三批次：1.0-RC 预发布物料）
+
+1. x86_64/aarch64：x86_64 本机演练与物料生成通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；Android 三 flavor 仍归 `REL-0719`；iOS 不交付 → 部分（L）。
+4. 各 UI：本批只出发布物料，未改任何 UI → 部分（L）。
+5. 复用：校验和清单唯一真源 `release/checksums.json`，分类复用 `neutral-release-guard`，未造第二套状态机 → 完整（L）。
+6. 各处界面的功能接入：发布物料已归档；UI 未涉及 → 部分（L）。
+7. 模块化：`release/` 单目录、脚本/守卫/文档分层，无 UI 私有逻辑 → 完整（L）。
+8. CI 与批次效率：本机 `publish_chain.py --self-test` 与 checksums 演练已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零二批次 = **`REL-0708c3` Android owner typed backup export/restore/snapshot**：共享单实例、受控 destination、权威 snapshot 读回；迁入过去佛 §12.125；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | infiltrator-android check/clippy/nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | Android Rust owner 已接；三 flavor APK 实机回执仍归 `REL-0719`；iOS 不交付 |
+| 4 | 部分 | L | Android typed IPC 已接；Bevy/Slint 仍归 `0708e` |
+| 5 | 完整 | L | `backup_restore_application()` 单实例复用 ConfigManager profile store + FileSettingsStore + mixin；无第二份 store |
+| 6 | 部分 | L | Android owner 已接 export/restore/snapshot；Bevy/Slint 未接 |
+| 7 | 完整 | L | FFI DTO 只持 scope/destination/result，wire 只做 typed mapping，application 持 receipt 与文件事务 |
+| 8 | 部分 | L | Android 定向 check/clippy/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零二批次：Android owner typed backup）
+
+1. x86_64/aarch64：x86_64 定向 check/clippy/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：Android Rust owner 已接并通过 **222/222**；三 flavor APK 实机回执归 `REL-0719`；iOS 不交付 → 部分（L）。
+4. 各 UI：Android owner IPC 已接；Bevy/Slint 备份入口仍归 `0708e` → 部分（L）。
+5. 复用：`backup_restore_application()` 单实例复用 ConfigManager profile store、FileSettingsStore 与 mixin 路径，未建第二份 store → 完整（L）。
+6. 各处界面的功能接入：Android owner 已接 export/restore/snapshot；Bevy/Slint 未接 → 部分（L）。
+7. 模块化：FFI DTO 只持 scope/destination/result，wire 只做 typed mapping，application 持 receipt 与文件事务 → 完整（L）。
+8. CI 与批次效率：Android 定向 check/clippy/nextest 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百零一批次 = **`REL-0708d` Iced 备份 typed command**：删除伪导出/伪导入、临时路径与视图内加解密；迁入过去佛 §12.124；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | application+iced check 与 Iced 定向 nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android owner 仍归 `0708c3` |
+| 4 | 部分 | L | Iced 已改为 typed command；Bevy/Slint 仍归 `0708e` |
+| 5 | 完整 | L | Iced 不再构造 bundle 或写临时路径；所有备份事实来自 shared owner |
+| 6 | 部分 | L | Iced 备份入口已接；Bevy/Slint/Android 未接 |
+| 7 | 完整 | L | UI 只发 intent，application/core 持 receipt 与文件事务 |
+| 8 | 部分 | L | 定向 check/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百零一批次：Iced 备份 typed command）
+
+1. x86_64/aarch64：x86_64 定向验证通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；Android owner 仍归 `0708c3` → 部分（L）。
+4. 各 UI：Iced 已接 typed command；Bevy/Slint 未接 → 部分（L）。
+5. 复用：Iced 不再构造 bundle/临时路径，统一走 shared owner → 完整（L）。
+6. 各处界面的功能接入：Iced 已接，Bevy/Slint/Android 未接 → 部分（L）。
+7. 模块化：UI intent、core local dispatch、application receipt/事务分层 → 完整（L）。
+8. CI 与批次效率：定向 check/nextest 已跑，全仓门禁留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第三百批次 = **`REL-0708c2` Desktop command 与 surface 共享备份 owner**：单实例注入、typed Export/Restore intent、dispatch receipt；迁入过去佛 §12.123；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | contract/application/desktop check 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android owner 仍归 `0708c3` |
+| 4 | 部分 | L | Desktop 两处共享 owner；Iced/Bevy/Slint 仍走旧伪流程 |
+| 5 | 完整 | L | 一个 `BackupRestoreApplication` 由 SurfaceEngines 只构造一次，command/surface 共享；无第二份 store |
+| 6 | 部分 | L | Desktop command/surface 已接；Android/IPC 与三表面未接 |
+| 7 | 完整 | L | contract 只持 intent，application 持 receipt/dispatch，desktop 持单实例注入 |
+| 8 | 部分 | L | 定向 check 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第三百批次：Desktop 共享备份 owner）
+
+1. x86_64/aarch64：x86_64 check 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；Android owner 仍归 `0708c3` → 部分（L）。
+4. 各 UI：Desktop 共享 owner 已接；三表面伪流程未改 → 部分（L）。
+5. 复用：单实例由 SurfaceEngines 持有，command/surface 共享 → 完整（L）。
+6. 各处界面的功能接入：Desktop command/surface 已接，Android/UI 未接 → 部分（L）。
+7. 模块化：contract intent、application receipt、desktop 注入分层 → 完整（L）。
+8. CI 与批次效率：定向 check 已跑，全仓门禁留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十九批次 = **`REL-0708c1` Desktop surface 备份读回**：真实 FileBackupRestorePort 注入 ProductSurfaceReader；command 同实例留 c2；迁入过去佛 §12.122；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | application+desktop check 与 surface 定向 nextest 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Android owner 仍归 `0708c2` |
+| 4 | 部分 | L | 本批只让 surface reader 读到真实备份 owner；UI 伪流程仍归 `0708d/e` |
+| 5 | 完整 | L | 一个 `FileBackupRestorePort` 由 ProfileStore/SettingsStore/mixin 构造；未在 UI 复制 store |
+| 6 | 部分 | L | Desktop surface 读回已接；command owner、Android、三表面意图未接 |
+| 7 | 完整 | L | adapter 在 core，surface reader 只读 snapshot；CommandApplication 只有可选 owner 字段 |
+| 8 | 部分 | L | 定向 check/nextest 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十九批次：Desktop surface 备份读回）
+
+1. x86_64/aarch64：x86_64 定向 check/nextest 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；Android owner 仍归 `0708c2` → 部分（L）。
+4. 各 UI：surface reader 已有真实 snapshot；UI 伪流程未改 → 部分（L）。
+5. 复用：一个 adapter 由 ProfileStore/SettingsStore/mixin 构造，UI 不复制 store → 完整（L）。
+6. 各处界面的功能接入：Desktop surface 已接，command/Android/UI 未接 → 部分（L）。
+7. 模块化：adapter 在 core，surface reader 只读 snapshot，command 只有可选字段 → 完整（L）。
+8. CI 与批次效率：定向 check/nextest 已跑，全仓门禁留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十八批次 = **`REL-0708b` 生产 backup/restore adapter**：ProfileStore/SettingsStore capture、ConfigOnly journal + 回滚、原子 settings/mixin 写；迁入过去佛 §12.121；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | core 定向 nextest 3/3 与 clippy 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码；Desktop/Android 组合仍归 `0708c` |
+| 4 | 部分 | L | 本批不改 UI；Iced/Bevy/Slint 伪流程仍归 `0708d/e` |
+| 5 | 完整 | L | 生产 adapter 只读 ProfileStore/SettingsStore，journal/destination 不复制到 UI；FullData 诚实 Unsupported |
+| 6 | 部分 | L | ConfigOnly 生产恢复已交付；FullData、Desktop/Android、UI 未接 |
+| 7 | 完整 | L | adapter 在 core，contract/domain 只持值；legacy backup_io 未冒充生产路径 |
+| 8 | 部分 | L | 定向测试/clippy/fmt 已跑；全仓门禁与 Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十八批次：生产 backup/restore adapter）
+
+1. x86_64/aarch64：x86_64 定向测试通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；组合仍归 `0708c` → 部分（L）。
+4. 各 UI：零 UI 代码；伪流程仍归 `0708d/e` → 部分（L）。
+5. 复用：生产 adapter 只读 ProfileStore/SettingsStore，journal/destination 不在 UI 复制 → 完整（L）。
+6. 各处界面的功能接入：ConfigOnly 已交付，FullData/Desktop/UI 未接 → 部分（L）。
+7. 模块化：adapter 在 core，contract/domain 只持值，legacy backup_io 未冒充 → 完整（L）。
+8. CI 与批次效率：定向测试/clippy/fmt 已跑，全仓门禁留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十七批次 = **`REL-0708a` engine-aware backup bundle v2**：engine/active/profile identity、精确 sidecar 字节、v1→v2 迁移与受控 destination；迁入过去佛 §12.120；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | contract/domain/application/core 定向 nextest 与 clippy 通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 与下游 iced/desktop/bevy/slint check 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；备份生产装配仍归 `0708c` |
+| 4 | 部分 | L | 本批不改 UI；Iced/Bevy/Slint 的伪备份流程仍归 `0708d/e` |
+| 5 | 完整 | L | bundle envelope 只在 domain 一处；contract 只发布 destination/intent/capability；无 UI 自建格式或第二份 digest |
+| 6 | 部分 | L | v2 契约已交付；生产 port、Desktop/Android 组合与三表面消费仍归 `0708b/c/d/e` |
+| 7 | 完整 | L | contract/domain/application 分层；v1 迁移器显式隔离，UI 不拥有文件格式 |
+| 8 | 部分 | L | 定向 nextest/clippy/fmt 已跑；全仓 nextest/结构门/cargo deny/Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十七批次：backup bundle v2）
+
+1. x86_64/aarch64：x86_64 定向测试与下游 check 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 与三表面 check 通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；备份生产装配仍归 `0708c` → 部分（L）。
+4. 各 UI：零 UI 代码；伪备份流程仍归 `0708d/e` → 部分（L）。
+5. 复用：bundle 只在 domain，destination/intent 只在 contract，迁移器唯一；无第二份 digest → 完整（L）。
+6. 各处界面的功能接入：v2 契约已交付，生产 port 与表面消费未接 → 部分（L）。
+7. 模块化：contract/domain/application 分层，v1 迁移显式隔离，UI 无文件格式 → 完整（L）。
+8. CI 与批次效率：定向测试/Clipy/fmt 已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十六批次 = **`REL-0707` + `REL-0706c`**：typed 启动路径/退出语义与持久化读回；doctor 带 secret、Desktop 单调 revision、设置页 controller_port 同源；迁入过去佛 §12.118／§12.119；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | contract/application startup 与 doctor/composition/desktop 定向测试通过；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 定向 check/test 通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；Android/iOS 现有 seam 只消费共享 endpoint，交互回执仍归 `REL-0719` |
+| 4 | 部分 | L | 本批不改 UI；startup 读回与 controller_port 的三表面消费仍留后续表面条目 |
+| 5 | 完整 | L | startup policy 只在 contract 一处；controller observation 只由 application owner 发布；doctor/Desktop/surface 共用同一 endpoint 语义 |
+| 6 | 部分 | L | Core 读回已交付；Iced/Bevy/Slint 尚未发送 `StartupPolicyIntent`，sing-box surface endpoint 切换仍未接线 |
+| 7 | 完整 | L | contract/domain/application 与 core/composition/desktop 分层；无 UI 私有状态机或第二份 controller 解析 |
+| 8 | 部分 | L | 定向 nextest/check 已跑；全仓 nextest/结构门/cargo deny/Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十六批次：启动路径与控制器消费面）
+
+1. x86_64/aarch64：x86_64 定向 nextest/check 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 定向验证通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零代码改动；现有 seam 只消费共享 endpoint，三 flavor 与 iOS 状态不变 → 部分（L）。
+4. 各 UI：零 UI 代码；startup 与 controller_port 的消费明确留给后续表面接线 → 部分（L）。
+5. 复用：startup policy 只在 contract，controller observation 只在 application owner；doctor/Desktop/surface 共用同一语义 → 完整（L）。
+6. 各处界面的功能接入：Core 读回与 doctor 修复已交付，三表面尚未消费 → 部分（L）。
+7. 模块化：contract/domain/application 与 core/composition/desktop 分层；无 UI 私有解析 → 完整（L）。
+8. CI 与批次效率：定向测试已跑，全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十五批次 = **`REL-0706b` sing-box 控制器策略对齐共享 owner**：neutral transport preflight 映射为 contract policy/auth；Desktop 两条生产路径改只读映射；迁入过去佛 §12.117；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `singbox-api + infiltrator-desktop` x86_64 nextest **325/325**、clippy RC=0；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 定向编译/测试通过；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；`REL-0706c` 仍开放 |
+| 4 | 部分 | L | 本批不改 UI；controller_port/auth 的三表面消费仍归 `REL-0706c` |
+| 5 | 完整 | L | controller policy 只在 contract 一处；sing-box 只做 transport preflight 后映射，Mihomo 复用同一 policy 类型；无第二套 loopback/secret 词表 |
+| 6 | 部分 | L | sing-box 生产入口已发布 typed policy/Unsupported；doctor 与三表面消费仍归 `REL-0706c` |
+| 7 | 完整 | L | singbox-api 产品层持有映射，neutral driver 零 contract 依赖；Desktop 只消费显式结果；无 UI 私有解析 |
+| 8 | 部分 | L | 一次 325/325、一次两包 clippy；全仓 nextest/结构门/cargo deny/Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十五批次：sing-box controller policy）
+
+1. x86_64/aarch64：x86_64 两包 325/325 与 clippy 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux 定向验证通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码与 APK 改动；消费面仍归 `REL-0706c` → 部分（L）。
+4. 各 UI：本批不改 UI；controller port/auth 的消费明确留给 `REL-0706c` → 部分（L）。
+5. 复用：sing-box 与 Mihomo 共用 contract `ControllerPolicy`；neutral driver 只保留 transport preflight，没有第二套策略 owner → 完整（L）。
+6. 各处界面的功能接入：sing-box 生产入口已返回 typed policy/Unsupported，三表面尚未消费 → 部分（L）。
+7. 模块化：contract → singbox-api → desktop 分层；neutral driver 零 contract 依赖；无 UI 私有解析 → 完整（L）。
+8. CI 与批次效率：定向 nextest/clippy 已跑；全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十四批次 = **`REL-0744` 四源依赖 freshness 台账与守卫**：根 Cargo、Android driver、CI Python/action、Android 工具链逐项记录 declared/lock/latest，守卫双腿入结构门；迁入过去佛 §12.116；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | N/A | N/A | 本批只新增 Python 依赖守卫与台账，不构建 Rust target；x86_64/aarch64 证据不变 |
+| 2 | N/A | N/A | 本批不构建桌面产物；Windows/Linux/macOS 证据不变 |
+| 3 | N/A | N/A | 本批不构建 Android/iOS；三 flavor 与 iOS 状态仍按各自条目 |
+| 4 | N/A | N/A | 本批零 UI 代码、零像素，无表面接入声明 |
+| 5 | 完整 | L | 四源依赖事实只在 `dependency_freshness_ledger.json` 记录一次；守卫只读声明、lock 与人工复核快照，不复制第二份版本表 |
+| 6 | N/A | N/A | 本批不改变业务能力或界面入口 |
+| 7 | 完整 | L | 守卫、台账、测试与结构门腿分层；无 UI/adapter 私有依赖解释 |
+| 8 | 部分 | L | 新增守卫 self-test 14/14、enforce 0 且双腿入结构门；全仓 nextest/clippy/结构门动态全腿仍留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十四批次：四源依赖 freshness）
+
+1. x86_64/aarch64：本批零 Rust 构建，架构证据不变 → N/A。
+2. Windows/Linux/macOS：本批零平台产物，证据不变 → N/A。
+3. Android/iOS：本批零 Android/iOS 代码与 APK 改动；状态不变 → N/A。
+4. 各 UI：零 UI 代码、零像素，无表面接入声明 → N/A。
+5. 复用：四源版本事实只在台账记录一次，守卫离线复算；没有在 CI、Gradle 或 UI 复制第二份解释 → 完整（L）。
+6. 各处界面的功能接入：本批不改变业务能力或界面入口 → N/A。
+7. 模块化：guard/ledger/tests 分层，`check-structure.sh` 只调用入口；无 UI/adapter 私有状态 → 完整（L）。
+8. CI 与批次效率：守卫 self-test 14/14 + enforce 0；下一批统一验证再跑全仓门禁，避免重复全量构建 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十三批次 = **`REL-0706a` 控制器策略与权威读回 owner**：typed policy/observation、secret-redacting endpoint、application revision owner、Mihomo 单次读取与 Mixin 旁路拒绝；迁入过去佛 §12.115；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `infiltrator-contract + infiltrator-application + mihomo-config` 在 x86_64 上 nextest **1495/1495**，三包 clippy RC=0；没有 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 定向 nextest/clippy 与 desktop+composition check 全绿；Windows/macOS 未跑宿主构建 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；`REL-0706b/c` 仍开放 |
+| 4 | 部分 | L | 本批只改 Core contract/ports/application/Mihomo，未改 UI；`controller_port` 与 doctor 消费面仍归 `REL-0706c` |
+| 5 | 完整 | L | controller policy/observation 只在 contract 一处定义；secret 不进入 contract 或 `Debug`；Mihomo 单次读取同一文档；Mixin 旁路被拒绝 |
+| 6 | 部分 | L | `0706a` 的 typed readback 已交付；sing-box 对齐与 doctor/Desktop/surface/Android/iOS 消费面仍分别归 `0706b/c` |
+| 7 | 完整 | L | contract/ports/application/adapter 分层；无 UI 私有解析或第二份 URL/secret 真源；新增测试钉住 Mixin 旁路与 secret redaction |
+| 8 | 部分 | L | 一次 1495/1495、一次 mihomo-config 164/164、一次三包 clippy、一次 desktop+composition check；全仓 nextest/结构门/cargo deny/Gradle 留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十三批次：控制器策略 owner）
+
+1. x86_64/aarch64：x86_64 上三包 1495/1495、mihomo-config 164/164、clippy 与下游 check 通过；aarch64 未跑 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 定向验证通过；Windows/macOS 未跑宿主构建 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码与 APK 改动；`0706b/c` 仍开放 → 部分（L）。
+4. 各 UI：本批不改 UI；controller port/auth 消费面明确留给 `REL-0706c` → 部分（L）。
+5. 复用：policy/observation 只在 contract 一处，secret 只在私有 transport adapter，Mihomo 同一文档一次读取，Mixin 旁路被拒绝 → 完整（L）。
+6. 各处界面的功能接入：typed readback 已具备，但 sing-box 与 UI/doctor 消费未接 → 部分（L）。
+7. 模块化：contract → ports → application → Mihomo adapter 分层；无 UI 私有格式或影子 secret → 完整（L）。
+8. CI 与批次效率：定向 nextest/clippy/check 已跑；全仓门禁与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十二批次 = **`REL-0743` RustSec `daemonize` 例外与 lock 漂移收口**：保留 unmaintained 例外但把 reason 对齐真实传递链路，迁入过去佛 §12.114；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | N/A | N/A | 本批只改 `deny.toml` 与看板，不构建任何 target；x86_64/aarch64 证据不变 |
+| 2 | N/A | N/A | 本批不构建平台产物，Windows/Linux/macOS 证据不变 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；三 flavor 与 iOS 状态仍按各自条目 |
+| 4 | N/A | N/A | 本批零 UI 代码、零像素；无表面接入声明 |
+| 5 | 完整 | L | `REL-0743` 的例外 owner、传递链路与审查日期只写在 `deny.toml`；无 `[patch]`、无 vendor 覆盖 |
+| 6 | N/A | N/A | 依赖审计只修正例外文本，不改变任何业务能力或表面入口 |
+| 7 | 完整 | L | `daemonize` 事实由 `cargo tree` 与 `Cargo.lock` 证明；不在 UI 或 adapter 复制第二份解释 |
+| 8 | 部分 | L | `cargo deny` 四项与依赖策略守卫通过；全仓 nextest/clippy/结构门/Gradle 仍留统一批次 |
+
+## 历史问答（2026-12-02 第二百九十二批次：`daemonize` 例外收口）
+
+1. x86_64/aarch64：本批零构建，架构证据不变 → N/A。
+2. Windows/Linux/macOS：本批零平台产物，证据不变 → N/A。
+3. Android/iOS：本批零 Android/iOS 代码与 APK 改动；三 flavor 与 iOS 状态不变 → 部分（L）。
+4. 各 UI：零 UI 代码、零像素，无表面接入声明 → N/A。
+5. 复用：`daemonize 0.5.0 -> tun2proxy 0.8.7 -> infiltrator-android` 由 `cargo tree` 证明，例外只在 `deny.toml` 一处 → 完整（L）。
+6. 各处界面的功能接入：本批不改变业务能力或界面入口 → N/A。
+7. 模块化：例外文本与依赖链路分层，不在 UI/adapter 复制解释 → 完整（L）。
+8. CI 与批次效率：`cargo deny` 四项 ok、依赖策略守卫 10/10 + enforce 0；全仓门禁留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-02 第二百九十一批次 = **0.70 规划再裁决**：控制器策略拆 `0706a/b/c`，备份恢复拆 `0708a`～`e`；依赖补 `0743/0744`，AGP/Gradle 越线评估留斗战胜佛；零产品代码、不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | N/A | N/A | 本批只改 L4 看板与收口文档，不构建 Rust/Android/iOS 目标；x86_64/aarch64 证据不变 |
+| 2 | N/A | N/A | 本批不构建桌面产物；Windows/Linux/macOS 平台证据不变 |
+| 3 | 部分 | L | 控制器与备份恢复均缺生产装配；Android 三 flavor 与 iOS 载体状态不变，仍按看板条目阻塞 |
+| 4 | 部分 | L | 五 UI 未改代码；Iced 伪备份流程与 Bevy/Slint 无生产备份消费者已如实登记，不能写成已接入 |
+| 5 | 完整 | L | `0706a/b/c` 与 `0708a`～`e` 各有唯一 owner 与串行依赖；`REL-0743/044` 只登记依赖审计缺口；AGP/Gradle 越线不伪造 patch |
+| 6 | 部分 | L | 控制器与备份恢复的功能接入仍为 Planned；Bevy/Slint 的备份入口按 `0708e` 做 typed Unsupported 或消费统一投影 |
+| 7 | 完整 | L | 审计只在看板与本文件登记，不复制实现真源；UI 禁区明确禁止解析 URL、猜端口、构造 bundle 或读写临时路径 |
+| 8 | N/A | N/A | 本批不改 CI、缓存或触发策略；依赖审计只补本地可复跑守卫，不创建 tag 或发布 |
+
+## 历史问答（2026-12-02 第二百九十一批次：0.70 规划再裁决）
+
+1. x86_64/aarch64：本批零构建，架构证据不变 → N/A。
+2. Windows/Linux/macOS：本批零平台产物，证据不变 → N/A。
+3. Android/iOS：控制器/备份的生产装配未完成，Android 三 flavor 与 iOS 载体状态不变 → 部分（L）。
+4. 各 UI：零 UI 代码；Iced 的伪备份流程、Bevy/Slint 无生产备份消费者均有明确 owner → 部分（L）。
+5. 复用：控制器策略、备份 bundle、恢复事务与 UI 消费面分别只登记一次；未新增第二份实现真源 → 完整（L）。
+6. 各处界面的功能接入：新增的任务明确要求 typed observation/intent 或 typed Unsupported，未声明任何未实现能力 → 部分（L）。
+7. 模块化：contract/ports/application/adapter/composition/UI 分层与串行依赖写入看板；无 UI 私有格式 → 完整（L）。
+8. CI 与批次效率：本批不改 CI；`REL-0744` 将把四源新鲜度变成可复跑守卫，避免下次依赖盘点靠人工 → N/A（本批未执行）。
+
+## 历史状态（2026-12-02 第二百九十批次 = **`REL-0720` iOS 0.70 正式裁决**：0.70 不交付 iOS 产品载体，保留 Rust host seam；明确未来独立 UI app + `NEPacketTunnelProvider` 进程模型与缺失 typed 端口；`GAP-3.2` 继续外部环境阻塞；迁入过去佛 §12.113；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | N/A | N/A | 本批只改平台矩阵与看板，不构建 Rust/Apple 目标；x86_64/aarch64 证据不变 |
+| 2 | N/A | N/A | 本批不构建 Windows/Linux/macOS 产物；平台证据矩阵由生成器持有，不手改 |
+| 3 | 部分 | L | iOS 正式裁决为 **0.70 不交付产品载体**；Android/iOS 都没有本批新 APK 或真机回执，`GAP-3.2` 仍在斗战胜佛 |
+| 4 | 部分 | L | 五 UI 均未改代码；iOS 从“待裁决”收敛为明确 `Unsupported in 0.70`，不移除未来实现边界 |
+| 5 | 完整 | L | iOS 裁决只在 `docs/PLATFORM_MATRIX.md` 发布一次；`GAP-3.2` 只消费该结论，不在两份文档给出不同承诺 |
+| 6 | 部分 | L | iOS 产品能力仍不支持，且已有明确裁决；其他四表面状态不变 |
+| 7 | 完整 | L | 裁决、锁定的外部阻塞与 host seam 边界分层；未新增 iOS UI 私有逻辑或影子端口 |
+| 8 | N/A | N/A | 本批不改 CI、缓存或触发策略；`apple-ci-deferral-guard` 保持不变 |
+
+## 历史问答（2026-12-02 第二百九十批次：iOS 0.70 裁决）
+
+1. x86_64/aarch64：本批零构建，架构证据不变 → N/A。
+2. Windows/Linux/macOS：本批零平台产物，证据不变 → N/A。
+3. Android/iOS：iOS 正式裁决为 0.70 不交付载体；Android/iOS 无本批新产物或真机回执，`GAP-3.2` 仍在斗战胜佛 → 部分（L）。
+4. 各 UI：零 UI 代码；iOS 的载体选择被明确为未来独立 UI app + `NEPacketTunnelProvider`，0.70 不新增 SwiftUI/WebView/Slint iOS 工程 → 部分（L）。
+5. 复用：裁决只在平台矩阵发布一次，`GAP-3.2` 只消费该结论；不新增第二份 iOS 状态表 → 完整（L）。
+6. 各处界面的功能接入：iOS 产品能力保持不支持且有明确范围裁决；其他表面状态不变 → 部分（L）。
+7. 模块化：host seam、未来进程模型与 0.70 排除范围分层，无 UI 私有业务真源 → 完整（L）。
+8. CI 与批次效率：不改 CI/缓存/触发策略，`apple-ci-deferral-guard` 不变 → N/A。
+
+## 历史状态（2026-12-01 第二百八十九批次 = **`REL-0704b0` Iced Fake-IP/TUN typed profile configuration**：contract 增加 typed update；application 发布 revision-bound observed readback 并在 Core owner 上走原生 apply；Iced load/refresh 保存 identity，保存只发 typed command；迁入过去佛 §12.112；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `infiltrator-application + infiltrator-iced` 在 x86_64 上 nextest **1281/1281**；contract/application/iced clippy `--all-targets -D warnings` RC=0；没有 aarch64 编译/运行回执 |
+| 2 | 部分 | L | Linux x86_64 上三包 clippy 与定向 nextest 全绿；Windows/macOS 未跑对应宿主构建或安装包 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；三 flavor release、模拟器交互与 iOS 载体仍开放 |
+| 4 | 部分 | L | 本批零 UI 布局与像素变化；Iced 的 Fake-IP/TUN 保存路径已改为 typed intent，但表面认证仍归 `REL-0712` |
+| 5 | 完整 | L | contract `ProfileConfigurationUpdate` 是 canonical typed update；application `ObservedConfiguration<T>` 是唯一 revision-bound readback；Iced 不再直接调用两处 domain YAML writer（测试夹具除外） |
+| 6 | 部分 | L | Fake-IP/TUN 保存已绑定编辑器载入时的 document identity，TUN 走 `AlwaysRestart`、其余 `PreferReload`；Core 停止/失败时显式 store-for-next-start；其他 Core 缺口仍在看板 |
+| 7 | 完整 | L | typed update / observed readback / command dispatch / UI intent 分层；无第二份 identity 或 UI 私有业务真源；旧 YAML writer 仅保留给后续 `REL-0704b` 迁移与测试 |
+| 8 | 部分 | L | 一次 1281/1281 nextest、一次三包 clippy、一次格式检查；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十九批次：Iced Fake-IP/TUN typed profile configuration）
+
+1. x86_64/aarch64：x86_64 上 application+iced 1281/1281、三包 clippy RC=0；aarch64 未跑编译/运行 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 定向 nextest 与 clippy 全绿；Windows/macOS 未跑宿主构建或安装包 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码与 APK 改动；三 flavor release、模拟器交互与 iOS 载体仍开放 → 部分（L）。
+4. 各 UI：Iced 的 Fake-IP/TUN 保存只发 typed intent，载入/刷新绑定 identity；零页面布局、零像素，表面认证仍归 `REL-0712` → 部分（L）。
+5. 复用：contract typed update、application observed readback、command dispatch 各只有一处；Iced 生产路径的两处 YAML 直写已清零 → 完整（L）。
+6. 各处界面的功能接入：Fake-IP/TUN 的保存与读回已走同一 typed 入口；其他 Core/表面缺口仍按看板推进 → 部分（L）。
+7. 模块化：contract/application/command/UI 分层，Core 停止/失败用显式 store-for-next-start，无 bool/Option 阶段表 → 完整（L）。
+8. CI 与批次效率：一次 1281/1281、一次三包 clippy、一次格式检查；全仓 nextest/clippy、结构门动态全腿、cargo deny 与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十八批次 = **`REL-0704a` 端口 profile section DTO 收归 contract**：canonical DTO 归 `infiltrator-contract::profile_configuration`；domain 去重只留临时 alias；四个 ports 文件改吃 contract；同批修掉 3 条旧版本声明测试；迁入过去佛 §12.111；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `infiltrator-contract` **634/634**、`infiltrator-domain` **647/647**、ports+adapters+test-support **267/267**（合计 **914/914**）均在 x86_64 上通过；没有 aarch64 编译/运行回执 |
+| 2 | 部分 | L | Linux x86_64 上六包 clippy、下游三包 check 与 fmt 全绿；Windows/macOS 未跑对应宿主构建或安装包 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；三 flavor release、模拟器交互与 iOS 载体仍开放 |
+| 4 | 部分 | L | 本批零 UI 代码、零页面布局、零像素；DTO 所有权变化不改变 Iced/Bevy/Slint/Android 的表面认证状态 |
+| 5 | 完整 | L | contract 是 profile section DTO 的唯一 canonical 定义；domain 只留临时 `pub use`；四个 ports 文件对 `domain::{dns,fake_ip,tun,sniffer,rules,proxy_providers}` 零命中；`core-boundary-guard` 有定向规则与 planted 负例 |
+| 6 | 部分 | L | 本批不新增用户能力；只把 profile 段的 wire 事实从 domain 收归 contract，并纠正旧 sing-box/Mihomo 声明断言；其他 Core 缺口仍归 `REL-0704b0`～`0708`、`REL-0742` |
+| 7 | 完整 | L | DTO、ports 抽象、adapter codec、test-support 与 UI 接线分层；没有新增第二份 DTO 或 UI 私有业务真源；`line-guard` 0 |
+| 8 | 部分 | L | 一次 914/914 定向 nextest、一次六包 clippy、一次 fmt、一次 core-boundary 与 line-guard；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十八批次：profile section DTO 收归 contract）
+
+1. x86_64/aarch64：x86_64 上 contract 634/634、domain 647/647、ports+adapters+test-support 267/267，合计 914/914；aarch64 未跑编译/运行 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 六包 clippy、下游三包 `cargo check --all-targets` 与 fmt 全绿；Windows/macOS 未跑宿主构建或安装包 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码与 APK 改动；三 flavor release、模拟器交互与 iOS 载体仍开放 → 部分（L）。
+4. 各 UI：零 UI 代码与像素变化；DTO 所有权变化不改变任何表面认证 → 部分（L）。
+5. 复用：contract canonical DTO 是唯一结构定义，domain 只留临时 alias；四个 ports 文件不再导入六类 domain YAML 段；test-support/application/composition/desktop 同批接线 → 完整（L）。
+6. 各处界面的功能接入：本批不新增用户能力；profile 段的 wire 事实已归 contract，旧声明测试已与当前证据集合同步；其他 Core 缺口仍在看板 → 部分（L）。
+7. 模块化：DTO/ports/adapter/test-support/UI 分层，无第二份 DTO、无跨 UI 私有真源；`line-guard` 0 → 完整（L）。
+8. CI 与批次效率：一次 914/914、一次六包 clippy、一次 fmt、一次 core-boundary 与 line-guard；全仓 nextest/clippy、结构门动态全腿、cargo deny 与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十七批次 = **0.70 规划补漏**：新立 `REL-0742` typed geo observation owner；零代码、零像素、零 Cargo；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | N/A | N/A | 本批只改看板，不构建任何目标；x86_64/aarch64 证据不变 |
+| 2 | N/A | N/A | 本批不构建平台产物；Windows/Linux/macOS 证据不变 |
+| 3 | N/A | N/A | 本批零 Android/iOS 代码与 APK 改动 |
+| 4 | 部分 | L | 本批零 UI 代码；`REL-0742` 明确 Bevy 地球页缺 typed geo owner，页面仍空态 |
+| 5 | 完整 | L | `REL-0742` 只在 §0.5.4 登记一次，§0.5.1a 与执行队列以依赖引用，不重复计数 |
+| 6 | 部分 | L | 缺口已立项但未实现；Bevy 仍不得自造节点列表 |
+| 7 | 完整 | L | 本批只改看板与收口文档，未引入代码层第二真源 |
+| 8 | N/A | N/A | 本批不改 CI、缓存或触发策略 |
+
+## 历史问答（2026-12-01 第二百八十七批次：0.70 规划补漏）
+
+1. x86_64/aarch64：本批零构建，架构证据不变 → N/A。
+2. Windows/Linux/macOS：本批零平台产物，证据不变 → N/A。
+3. Android/iOS：零代码与 APK 改动，证据不变 → N/A。
+4. 各 UI：零 UI 代码；`REL-0742` 登记 Bevy 地球页的 typed geo owner 缺口，页面仍空态 → 部分（L）。
+5. 复用：`REL-0742` 只在 §0.5.4 登记一次，其它表只引用依赖 → 完整（L）。
+6. 各处界面的功能接入：缺口已立项未实现，Bevy 不得自造节点列表 → 部分（L）。
+7. 模块化：只改看板/收口文档，无代码层第二真源 → 完整（L）。
+8. CI 与批次效率：本批不改 CI/缓存/触发策略 → N/A。
+
+## 历史状态（2026-12-01 第二百八十六批次 = **`REL-0705c2` Iced 产品 profile binding**：`ProfileBinding::{Bound,Unavailable}` 成为唯一入口；启动先 attach 会话再 `LoadProfiles`；17 个生产 `profiles_for_mihomo` 调用点全部迁走；engine-switch/recovery 刷新同源；迁入过去佛 §12.110；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `infiltrator-iced + infiltrator-desktop` 在 x86_64 上 nextest **896/896**；没有 aarch64 编译/运行回执，也没有像素回执 |
+| 2 | 部分 | L | Linux 上 iced/desktop 定向测试与 clippy 全绿；Windows/macOS 未跑对应宿主构建或安装包 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；Android 三 flavor 与 iOS 载体仍开放 |
+| 4 | 部分 | L | Iced 的 profile 读写入口已统一到 `ProfileBinding`；没有页面布局/像素变化，Iced 像素认证仍归 `REL-0712` |
+| 5 | 完整 | L | session/admin/`AppState` 只有一条 `ProfileBinding`；17 个生产调用点不再自建 `profiles_for_mihomo`；demo/capture 与测试夹具明确隔离 |
+| 6 | 部分 | L | Iced 的 list/save/activate/delete/subscription/aggregator/admin/startup 都消费同一 binding；Bevy/Slint/Android 未在本批迁移 |
+| 7 | 完整 | L | `ProfileBinding` 是 typed enum（非 bool/Option 组合）；startup 顺序、engine switch 与 recovery 由同一刷新路径表达 |
+| 8 | 部分 | L | 一次 896/896 nextest、一次两包 clippy、一次 fmt；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十六批次：Iced 产品 profile binding）
+
+1. x86_64/aarch64：x86_64 上 `infiltrator-iced + infiltrator-desktop` 896/896；aarch64 未跑编译/运行，也无像素 → 部分（L）。
+2. Windows/Linux/macOS：Linux 定向测试与 clippy 全绿；Windows/macOS 未跑宿主构建或安装包 → 部分（L）。
+3. Android/iOS：零 Android/iOS 代码与 APK 改动；三 flavor 与 iOS 载体仍开放 → 部分（L）。
+4. 各 UI：Iced 的 profile 入口已统一到 `ProfileBinding`；零页面布局、零像素，Iced 像素仍归 `REL-0712` → 部分（L）。
+5. 复用：session/admin/`AppState` 只有一个 `ProfileBinding`，17 个生产调用点不再自建 Mihomo application；demo/capture 与测试夹具隔离 → 完整（L）。
+6. 各处界面的功能接入：Iced 的 list/save/activate/delete/subscription/aggregator/admin/startup 都走同一 binding；Bevy/Slint/Android 未在本批迁移 → 部分（L）。
+7. 模块化：`ProfileBinding` 是 typed enum；startup 先 attach 再 `LoadProfiles`；engine switch/recovery 走同一刷新路径 → 完整（L）。
+8. CI 与批次效率：一次 896/896、一次两包 clippy、一次 fmt；全仓 nextest/clippy、cargo deny、结构门动态全腿与 Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十五批次 = **0.70 两条并行先收**：`REL-0729` 把 103 个 `ready` 像素引用按当前 corpus manifest 重导为 102 格；`REL-0705c1a` 把 sing-box Connections 真实适配放进产品侧 `singbox-api` 并用锁定 v1.14.7 Linux x86_64 真实 SOCKS smoke 证明 list/close/close-all；同时把 `REL-0704b/c` 拆成可顺序执行的原子条；迁入过去佛 §12.108/§12.109；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Connections 只在 Linux x86_64 / v1.14.7 / revision 1 有真实二进制回执；aarch64 Linux/Android 证据为空，能力矩阵正确返回 `HostUnavailable`/`VersionUnavailable` |
+| 2 | 部分 | L | Linux x86_64 有真实 SOCKS smoke 与二进制 SHA-256；Windows/macOS 无 sing-box Connections 运行回执或安装包 |
+| 3 | 部分 | L | 本批零 Android/iOS 代码与 APK 改动；Android 连接能力仍无三 flavor 交互截图；iOS 零改动 |
+| 4 | 部分 | L | 零 UI 代码改动、零像素重采；102 个 `ready` 引用已与 tracked manifest 对齐，但本机无 PNG，`visual_receipts.py` 仍不能通过 |
+| 5 | 完整 | L | Connections adapter 只在产品侧 `singbox-api`；neutral `singbox-driver` 无 `infiltrator-*` 依赖；citation 只在 `manifest_references.py`，corpus 路径只在 `corpus_layout.py` |
+| 6 | 部分 | L | 单一 target 上 `connection.list`/`connection.close`/`connections.close_all` 与 readback 已 proven；`shell-keyboard-focus` 因缺 manifest 行降级；其他 target 与平台不继承证据 |
+| 7 | 完整 | L | 产品 adapter 与 neutral driver 分层；Desktop 仅在 capability 证据覆盖时构造/安装端口，否则 command 与 surface 都 fail closed；parity 引用由同一 manifest 导出 |
+| 8 | 部分 | L | 定向 nextest **317/317** + core **275/275**、四包 clippy、fmt、neutrality/core-boundary/declaration/parity guards；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十五批次：三表面引用重导 + sing-box Connections）
+
+1. x86_64/aarch64：Connections 真实 smoke 只在 Linux x86_64 上执行并 `outcome=proven`；aarch64 Linux/Android 证据为空，运行时按证据锁返回 unavailable → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 有真实 SOCKS 流量与二进制 SHA-256；Windows/macOS 无 Connections 运行回执或安装包 → 部分（L）。
+3. Android/iOS：本批零 Android/iOS 代码与 APK 改动；Android 三 flavor 连接截图与 iOS 载体仍开放 → 部分（L）。
+4. 各 UI：零 UI 改动、零像素重采；102 个 `ready` 引用已对齐 manifest，但 PNG 仍不存在，像素认证仍归 `REL-0710`～`0712` → 部分（L）。
+5. 复用：Connections 只在产品侧 `singbox-api`，neutral driver 只留 HTTP primitive；parity citation/corpus 路径各只有一个 owner → 完整（L）。
+6. 各处界面的功能接入：Connections 的 list/close/close_all 与 readback 在单一 target 上 proven；其他 target/平台不继承；parity 1 格降级 → 部分（L）。
+7. 模块化：产品 adapter、neutral driver、Desktop 条件装配与 parity 导出器分层清楚；无跨层补丁 → 完整（L）。
+8. CI 与批次效率：定向 317/317 + 275/275、四包 clippy、fmt 与五项 guard 通过；全仓 nextest/clippy、cargo deny、结构门动态全腿与三 flavor Gradle 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十四批次 = **0.70 表外依赖收口**：`REL-0737`～`REL-0741` 五族分别施工、集中验收；Android driver lock、JDK 21.0.13.1+2、NDK 30/cmdline-tools 23、CI Python 3.15.2/action、vendor 缓存卫生全部落地；迁入过去佛 §12.107；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Android driver lock 的 `blake3 1.8.9` 与 `wgpu/naga 30.0.2` 全族已锁，aarch64/x86_64 Android `cargo check --locked` 均 RC=0；JDK 21.0.13.1+2 与 NDK 30 只做宿主构建，未取得 aarch64 运行回执 |
+| 2 | 部分 | L | Linux x86_64 宿主上 JDK/NDK/Gradle 构建链全绿；Windows/macOS 未跑对应宿主工具链，也无安装包回执 |
+| 3 | 部分 | L | Compose debug 的 universal/arm64/x86_64 三份 APK 均构建成功（SHA-256 已登记）；JVM 测试 1256/0/0；未跑三 flavor release、未安装真机；iOS 零改动 |
+| 4 | 部分 | L | 本批零 UI 代码改动；Iced/Bevy/Slint/Android 无新表面证据，像素认证仍归 `REL-0710`～`0712` |
+| 5 | 完整 | L | JDK 版本与 SHA-256 只在 `android/toolchain.properties` 发布并由 `android-toolchain.py` 校验；NDK/cmdline 同源；CI Python 版本只在 workflow 与 `ci-python-requirements.txt`，vendor 通知与 guard 同源 |
+| 6 | 部分 | L | 依赖族全部升到配套最新版，但未新增或改变业务能力；`main-gate` 未在本批重跑，表面功能接入状态不变 |
+| 7 | 完整 | L | 五族按「一次聚焦一个依赖族」分别验收，lock/toolchain/requirements/vendor 守卫各守一处事实，没有引入第二份版本镜像 |
+| 8 | 部分 | L | 所有 workflow Python 统一 3.15.2、requirements 锁 numpy/Pillow、`setup-gradle@v6.4.1`，`ci-dependencies-guard` 自测 10/10 + enforce 0；**未跑全仓 nextest、全量结构门、cargo deny、三 flavor release**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十四批次：0.70 表外依赖收口）
+
+1. x86_64/aarch64：Android driver lock 在 `aarch64-linux-android` 与 `x86_64-linux-android` 上 `cargo check --locked` 均 RC=0；JDK/NDK 只在本机 x86_64 宿主执行构建 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 的 JDK 21.0.13.1+2、NDK 30、Gradle 9.7.1 构建链全绿；Windows/macOS 未跑对应宿主工具链与安装包 → 部分（L）。
+3. Android/iOS：Compose debug 三份 APK（universal/arm64/x86_64）构建成功，JVM 测试 1256/0/0；未跑 release 与真机，iOS 零改动 → 部分（L）。
+4. 各 UI：零 UI 代码改动、零像素重采；三表面认证与 `REL-0710`～`0712` 保持原状 → 部分（L）。
+5. 复用：JDK 版本/摘要、NDK/cmdline、CI Python 依赖、vendor 哈希各只有一处权威，守卫从同一处读取 → 完整（L）。
+6. 各处界面的功能接入：本批只升级依赖与工具链，不改变任何 parity cell 或平台矩阵状态 → 部分（L）。
+7. 模块化：五族分别施工、分别验收，未把引擎资产与 CI/工具链混成一批，也未新增 vendor 补丁 → 完整（L）。
+8. CI 与批次效率：workflow Python 3.15.2、requirements 锁版本、setup-gradle v6.4.1，ci-dependencies-guard 10/10 + enforce 0；全仓门禁与三 flavor release 留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十三批次 = **Mihomo 资产 v1.19.34**：`REL-0736` 八 target 重锁，guard/夹具/可见文案同批迁移；1.19.34 与 1.19.18 双版本真实 smoke `outcome=proven`；同批修复 b280 遗留的 sing-box conformance 假期望；迁入过去佛 §12.106；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Linux x86_64 双版本真实 smoke `outcome=proven`（v1.19.34 binary SHA-256 `e1140de7…`；v1.19.18 `8ae1d385…`），`mihomo-api` **53/53**、`infiltrator-core` **275/275**、backend conformance **2/2**、clippy RC=0；aarch64/Android 只有摘要锁定、没有运行证据 |
+| 2 | 部分 | L | Linux x86_64 有八个 target 的官方摘要锁、双版本 driver 四项与产品级 smoke；Windows/macOS 无 Mihomo 运行回执与安装包（GAP-2.2） |
+| 3 | 部分 | L | Android 两资产已换到 v1.19.34 摘要，但没有 Gradle/APK/设备回执；iOS 零改动 |
+| 4 | 部分 | L | Slint 的 Android 核心说明改为不硬编码版本，属可见文案变化但未重采像素；Iced/Bevy/Android 无新表面证据，Slint 像素归 `REL-0710` |
+| 5 | 完整 | L | 产品发行版本只在产品锁、逐操作证据只在证据锁，guard 强制当前证据行与产品锁逐字节一致；conformance smoke 从产品锁读当前版本，Rust 夹具与两处 Slint 文案不再保存第二个可见版本事实 |
+| 6 | 部分 | L | 24 个既有操作在 v1.19.34/1.19.18 上重新 proven；sing-box Supported 能力在共享 conformance 中恢复与声明一致的 probe/read 期望；connections/proxy-provider 等冲突缺口不在本批 |
+| 7 | 完整 | L | 资产锁/证据锁/guard/适配器/表面分层保持；b280 的 sing-box 期望已归一到声明、fake 行为与真实端口三类事实，不再保留 Unsupported 假断言 |
+| 8 | 部分 | L | 一次双版本真实 smoke、一次 53/53、一次 275/275、一次 2/2 nextest、一次 clippy 与三项 guard；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十三批次：Mihomo 资产 v1.19.34）
+
+1. x86_64/aarch64：Linux x86_64 双版本真实 smoke `outcome=proven`，`mihomo-api` 53/53、`infiltrator-core` 275/275、backend conformance 2/2、clippy RC=0；aarch64 Linux/Android 只有摘要锁定，没有运行证据 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 有官方归档、二进制 SHA-256、双版本 driver 四项与产品级 smoke；Windows/macOS 无 Mihomo 运行回执与安装包（GAP-2.2）→ 部分（L）。
+3. Android/iOS：Android 两资产已换到 v1.19.34 摘要，但未跑 Gradle/APK/设备；iOS 零改动 → 部分（L）。
+4. 各 UI：Slint 的 Android 核心说明改为不硬编码版本，但未重采像素；Iced/Bevy/Android 无新证据，Slint 像素归 `REL-0710` → 部分（L）。
+5. 复用：产品发行版本只在产品锁，逐操作证据只在证据锁，guard 强制当前行与产品锁一致；conformance smoke 从产品锁读版本，测试夹具与 Slint 文案不再保存第二个可见版本事实 → 完整（L）。
+6. 各处界面的功能接入：24 个既有操作在双版本重新 proven；sing-box Supported 能力的 conformance 期望已与声明、fake 与真实端口统一；connections/proxy-provider 等冲突缺口不在本批 → 部分（L）。
+7. 模块化：资产锁/证据锁/guard/适配器/表面分层未混写；b280 的 sing-box 假期望已删除，测试与声明重新一致 → 完整（L）。
+8. CI 与批次效率：一次双版本真实 smoke、一次 53/53、一次 275/275、一次 2/2 nextest、一次 clippy 与三项 guard；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（cargo lane 与并行会话共享，按组批纪律留给统一批次）→ 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十二批次 = **sing-box 资产 v1.14.7**：`REL-0735` 四个 target 重锁，两个 smoke 入口不再硬编码版本，`backend_conformance_real` 与 capability 测试从同一证据锁读版本；新二进制真实 smoke `outcome=proven`；迁入过去佛 §12.105；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Linux x86_64 真实 smoke `outcome=proven`（二进制 SHA-256 `eb97a00e…`），`cargo nextest -p singbox-api` **4/4**、`cargo check -p infiltrator-core --tests` RC=0、`clippy -p singbox-api -D warnings` RC=0；aarch64/Android 只有摘要锁定、没有运行证据 |
+| 2 | 部分 | L | Linux x86_64 有锁定归档/二进制摘要与 driver 四项证明；Windows/macOS 无 sing-box 操作证据与安装包（GAP-2.2） |
+| 3 | 部分 | L | Android 两个资产已换到 v1.14.7 摘要，但没有 Gradle/APK/设备回执；iOS 零改动 |
+| 4 | 部分 | L | 零 UI 表面改动、零像素重采；Iced binding 仍归 `REL-0705c2`，Slint/Bevy/Android 无新证据 |
+| 5 | 完整 | L | 版本事实只在证据锁 JSON：两个 smoke 脚本、`backend_conformance_real`、`singbox-api` 测试全部从同一处读取；不再有四处手打版本 |
+| 6 | 部分 | L | 四条 outbound/routing observation 在新版本上重新 proven；provider/geo 的 0.70 否定裁决仍成立；connections、routing write、profile/config write 仍 `Unsupported` |
+| 7 | 完整 | L | 资产锁/声明/产品接线/guard 分层；v1.14.7 的上游 provider/geo 空壳结论已逐文件复核，裁决未漂移 |
+| 8 | 部分 | L | 一次真实 smoke、一次 4/4 nextest、一次 core tests check、一次 clippy；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（留统一批次） |
+
+## 历史问答（2026-12-01 第二百八十二批次：sing-box 资产 v1.14.7）
+
+1. x86_64/aarch64：Linux x86_64 新二进制 smoke `outcome=proven`；`singbox-api` 4/4、`infiltrator-core --tests` check RC=0、clippy RC=0；aarch64 Linux/Android 只有摘要锁定，没有运行证据 → 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 有锁定归档、二进制 SHA-256、driver 四项证明与产品级 smoke；Windows/macOS 无 sing-box 操作证据与安装包（GAP-2.2）→ 部分（L）。
+3. Android/iOS：Android 两资产已换到 v1.14.7 摘要，但未跑 Gradle/APK/设备；iOS 零改动 → 部分（L）。
+4. 各 UI：零 UI 表面改动、零像素重采；Iced binding 仍归 `REL-0705c2`，Slint/Bevy/Android 无新证据 → 部分（L）。
+5. 复用：版本事实只在证据锁 JSON；两个 smoke 脚本、`backend_conformance_real` 与 `singbox-api` 测试都从同一处读取，不再有第二份手打版本 → 完整（L）。
+6. 各处界面的功能接入：四条 outbound/routing observation 在新版本上重新 proven；provider/geo 的 0.70 否定裁决仍成立；connections、routing write、profile/config write 仍 `Unsupported` → 部分（L）。
+7. 模块化：资产锁/声明/产品接线/guard 分层；v1.14.7 的 provider/geo 空壳结论已逐文件复核，裁决未漂移 → 完整（L）。
+8. CI 与批次效率：一次真实 smoke、一次 4/4 nextest、一次 core tests check、一次 clippy；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（cargo lane 与并行会话共享，按组批纪律留给统一批次）→ 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十一批次 = **0.70 规划校正 + 0705c1**：`REL-0705c` 按真实施工面拆成 `0705c1`/`0705c1a`/`0705c2`；`0705c1` 用上游证据裁决 rule-provider/proxy-provider/geo 不纳入 0.70，并把 Desktop sing-box 产品 profile binding 装上 engine codec；同时补立 `REL-0735`～`REL-0741` 七族表外依赖落后；迁入过去佛 §12.104；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | `cargo nextest -p singbox-api -p infiltrator-desktop` **304/304**、两包 clippy `-D warnings` **RC=0**、改动文件 `rustfmt --check` 0；aarch64/Android 未复跑，引擎资产升级仍待 `REL-0735`/`0736` |
+| 2 | 部分 | L | 本批无平台构建/安装包复跑；Linux 只有 host nextest 证据，Windows/macOS 仍无 sing-box 操作证据与产物（GAP-2.2） |
+| 3 | 部分 | L | 零 Android/iOS 代码改动、未跑 Gradle；Android 独立 lock/JDK/NDK/cmdline 的落后已登记 `REL-0737`～`0739`，尚未施工 |
+| 4 | 部分 | L | 零 UI 表面改动；Iced 的 17 个 `profiles_for_mihomo` 产品调用点仍未迁，归 `REL-0705c2`；零像素重采 |
+| 5 | 完整 | L | 产品 profile codec 只有一个构造点（`SingBoxRuntime::compose_selected` → `DesktopCoreOwnerRuntime::profiles()`）；Core-only command application 只有一个定义位置（`singbox_runtime.rs`）；0.70 否定裁决只在 declaration + 两份文档 + guard 各一处 |
+| 6 | 部分 | L | provider/geo 的 0.70 否定裁决已机器钉住；connections 与 Iced binding 是明确排期的未实现能力，归 `0705c1a`/`0705c2`，没有冒充支持 |
+| 7 | 完整 | L | 证据锁/声明/产品接线/guard 分层；`composition.rs` 的 command application 移到唯一使用它的 `singbox_runtime.rs`，`line-guard` 0 违规；guard 自测 **17/17** |
+| 8 | 部分 | L | 一次 304/304 nextest、一次两包 clippy、一次 guard、一次 line guard；**未跑全仓 nextest、全量结构门、cargo deny、Gradle、引擎资产重锁 smoke**（按组批纪律留给统一批次） |
+
+## 最近一批问答（2026-12-01 第二百八十一批次：0705c 拆分、0.70 裁决与表外依赖补漏）
+
+1. x86_64/aarch64：`singbox-api` + `infiltrator-desktop` nextest **304/304**、clippy `-D warnings` RC=0、改动文件 fmt 0；aarch64/Android 未复跑，sing-box/Mihomo 资产仍是旧锁（`REL-0735`/`0736` 未施工）→ 部分（L）。
+2. Windows/Linux/macOS：本批零构建/安装包复跑；Linux 只有 host nextest，Windows/macOS 仍无 sing-box 操作证据与产物（GAP-2.2）→ 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动、未跑 Gradle；Android 独立 driver lock 的 blake3/wgpu-naga、JDK 21.0.13.1+2、NDK 30/cmdline 23 已登记 `REL-0737`～`0739`，尚未施工 → 部分（L）。
+4. 各 UI：零 UI 表面改动、零像素重采；Iced 的 17 个 `profiles_for_mihomo` 产品调用点仍待 `REL-0705c2`，Bevy/Slint 无新证据 → 部分（L）。
+5. 复用：产品 profile codec 只有一个构造点；Core-only command application 只有一个定义位置；0.70 否定裁决只在 declaration + 文档 + guard 各一处，没有第二份 supported 列表或 UI 私有词表 → 完整（L）。
+6. 各处界面的功能接入：provider/geo 的 0.70 否定裁决已由 guard 机器钉住；connections 与 Iced binding 是明确排期的未实现能力，分别归 `0705c1a`/`0705c2`，未冒充支持 → 部分（L）。
+7. 模块化：证据锁/声明/产品接线/guard 分层；`composition.rs` 的 `desktop_core_command_application` 移到唯一使用它的 `singbox_runtime.rs`，`line-guard` 0 违规；guard 自测 **17/17** → 完整（L）。
+8. CI 与批次效率：一次 304/304 nextest、一次两包 clippy、一次 adapter guard、一次 line guard；**未跑全仓 nextest、全量结构门、cargo deny、Gradle、引擎资产重锁 smoke**（cargo lane 与并行会话共享，按组批纪律留给统一批次）→ 部分（L）。
+
+## 历史状态（2026-12-01 第二百八十批次 = **0.70 Core 收口第二批**：`REL-0705b` 用锁定 sing-box v1.14.3 Linux x86_64 资产完成真实产品 smoke 与 driver 四项证明；证据锁只在该 target/revision 登记 `outbound.list/select/probe` 与 `routing.get_intent`；声明 4 条转 `Supported`；Desktop provider 补 `Outbound(Probe)`；guard 改为「声明↔证据↔产品接线」三方互证；迁入过去佛 §12.103；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 真实 smoke 在 Linux x86_64 证明 v1.14.3 的四条操作；`cargo nextest -p singbox-api -p infiltrator-desktop` **304/304**、两包 `clippy --all-targets -D warnings` **RC=0**、改动文件 `rustfmt --check` 0。aarch64 Linux/Android 的 sing-box 操作证据仍缺（证据锁保持 `operations: []`，运行时 `HostUnavailable`） |
+| 2 | 部分 | L | Linux x86_64 有锁定官方归档 + 二进制 SHA-256 + 真实进程回执；Windows/macOS 无 sing-box 操作证据，安装包未复跑（GAP-2.2） |
+| 3 | 部分 | L | 零 Android/iOS 代码改动、未跑 Gradle；三 flavor 产物仍待 `REL-0719`；iOS 零改动 |
+| 4 | 部分 | L | 零 UI 表面改动、零像素重采；本批只改产品能力矩阵与证据门禁，Iced/Bevy/Slint 的 `ready` 重导仍待 `REL-0729`/`0710`～`0712` |
+| 5 | 完整 | L | 一个证据锁、一个声明文件、一个 guard：supported 必须同时命中 target-scoped evidence ID，并由 provider 块、Core-only command wiring、surface pump 三处源码互证；没有第二条能力真源 |
+| 6 | 部分 | L | 锁定 target 上新增 `outbound.list/select/probe` 与 `routing.get_intent` 四项能力；其他 target/version、routing write、profile/config write、rule-provider、geo、connections 仍显式 `Unsupported`/`VersionUnavailable` |
+| 7 | 完整 | L | 证据锁（packaging）、声明（singbox-api）、产品接线（desktop）与门禁（scripts/quality）分层；guard 源码互证防止「声明 supported 但产品没装」；planted 负例逐条覆盖 |
+| 8 | 部分 | L | 一次真实 smoke（含 driver 四项证明与产品级 smoke）、一次 304/304 nextest、一次两包 clippy、一次 guard 16/16；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（按组批纪律留给统一批次） |
+
+## 最近一批问答（2026-12-01 第二百八十批次：sing-box 操作级证据与声明/门禁收口）
+
+1. x86_64/aarch64：Linux x86_64 真实 smoke `outcome=proven`，`singbox-api` + `infiltrator-desktop` nextest **304/304**、clippy `-D warnings` RC=0；aarch64 Linux/Android 没有 sing-box 操作证据，证据锁保持空并让运行时返回 `HostUnavailable`（GAP-1.1）→ 部分（L）。
+2. Windows/Linux/macOS：Linux x86_64 有官方归档摘要、二进制 SHA-256、driver 四项证明与产品级 smoke；Windows/macOS 没有 sing-box 操作证据，安装包未复跑（GAP-2.2）→ 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动、未跑 Gradle；三 flavor `assemble*Release` 与正式签名 APK 仍待 `REL-0719`；iOS 零改动 → 部分（L）。
+4. 各 UI：零 UI 表面改动、零像素重采；本批只改产品能力矩阵与证据门禁，Iced/Bevy/Slint 的 `ready` 重导与双视口回执仍待 `REL-0729`、`REL-0710`～`0712` → 部分（L）。
+5. 复用：能力事实只有一个证据锁（`packaging/sing-box-evidence-assets.json`）与一个声明文件；guard 要求 supported 必须命中 target-scoped evidence ID，并同时验证 provider 块、Core-only command wiring 与 surface pump 消费；没有第二份 supported 列表 → 完整（L）。
+6. 各处界面的功能接入：锁定 target 新增 `outbound.list/select/probe` 与 `routing.get_intent`；其他 target/version、routing write、profile/config write、rule-provider、geo、connections 仍显式 `Unsupported`/`VersionUnavailable` → 部分（L）。
+7. 模块化：证据锁（packaging）、声明（singbox-api）、产品接线（desktop）与门禁（scripts/quality）分层；guard 自测 **16/16**，planted 负例覆盖「删 provider 操作 / 删 command wiring / 删 surface 消费」三类漂移 → 完整（L）。
+8. CI 与批次效率：一次真实 smoke（driver 四项 + 产品级 smoke）、一次 304/304 nextest、一次两包 clippy、一次 guard 自测；**未跑全仓 nextest、全量结构门、cargo deny、Gradle**（cargo lane 与并行会话共享，按组批纪律留给统一批次）→ 部分（L）。
+
+## 历史状态（2026-12-01 第二百七十九批次 = **0.70 Core 收口第一批**：`REL-0704` 删除 `domain::proxy` 三个死文件（489 行）与 `contract::proxies` 的 4 个零调用方法；`REL-0703` 新增格式中立 `StructuredDocumentCodecPort`（`decode`/`encode`），application 的 override 校验与 Boa 脚本 IO 改走该端口，`serde_yaml_ng` 移入 `[dev-dependencies]`；`REL-0709` 以 typed `Unsupported` 裁决 0.70 不纳入 Sub-Store/MCP；`REL-0705a` 把 sing-box 的 outbound 端口、routing observer 与 Core-only command handler 装进 Desktop 产品根；四条迁入过去佛 §12.100～§12.102；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 本批改 6 个 Rust crate（domain / contract / ports / shared / application / desktop）：`cargo nextest -p infiltrator-domain -p infiltrator-contract` **1276/1276**、`-p infiltrator-application -p infiltrator-shared -p infiltrator-ports -p infiltrator-domain -p infiltrator-contract` **2080/2080**、`-p infiltrator-desktop` **300/300**、五包 `clippy --all-targets -D warnings` **RC=0**、`clippy -p infiltrator-desktop -D warnings` **RC=0**、下游六包 `cargo check --all-targets` **RC=0**。aarch64 交叉目标产物未复跑（GAP-1.1） |
+| 2 | 部分 | L | 零构建腿改动；Desktop sing-box 产品根已装 outbound/routing/command handler，但**没有真实 sing-box 进程 smoke**；Windows/macOS 安装包未复跑，macOS 沿用 `Unsupported`（GAP-2.2） |
+| 3 | 部分 | L | 零 Android/iOS 代码改动，未跑 Gradle；三 flavor 产物仍待 `REL-0719`；iOS 零改动 → 部分（L） |
+| 4 | 部分 | L | 零 UI 表面改动、零像素重采；只改共享契约的类型文档与 port 注入；Iced/Bevy/Slint 的 `ready` 重导仍待 `REL-0729`/`0710`～`0712` → 部分（L） |
+| 5 | 完整 | L | 结构化投影只有一个端口与一个默认实现（`StructuredDocumentCodecPort` + `YamlJsonCodec`）；application 不再持有第二份 YAML parser；`domain::proxy` 死岛与 4 个死方法已删，无并行旧入口 |
+| 6 | 部分 | L | 本批无新增业务能力；完成的是删除死代码、格式解析收归端口，以及 Sub-Store/MCP 的 typed 排除裁决（`nextest -p infiltrator-contract` 631/631）→ 部分（L） |
+| 7 | 完整 | L | 端口（abstraction）与默认实现（shared）分离；application 只通过注入的 `Arc<dyn StructuredDocumentCodecPort>` 工作，构造器保留默认实现与 `with_codec` 注入点；三个死模块与四个死方法整批删除，无 `mod.rs`/`include!` 规避 |
+| 8 | 部分 | L | 三次分组 nextest（domain+contract、application+shared+ports、desktop）、一次五包 clippy + 一次 desktop clippy、一次改动文件 rustfmt、一次下游六包 check；**未跑全仓 nextest、全量结构门、cargo deny、真实进程 smoke**（按组批纪律留给收口批）→ 部分（L） |
+
+## 最近一批问答（2026-12-01 第二百七十九批次：Core 收口第一批）
+
+1. x86_64/aarch64：本批改 6 个 Rust crate；domain+contract **1276/1276**、application+shared+ports+domain+contract **2080/2080**、desktop **300/300**、五包 clippy `-D warnings` RC=0、desktop clippy `-D warnings` RC=0、下游六包 `cargo check --all-targets` RC=0。aarch64 交叉目标产物未复跑（GAP-1.1）→ 部分（L）。
+2. Windows/Linux/macOS：零构建腿改动；Desktop sing-box 产品根已装 outbound/routing/command handler，但没有真实 sing-box 进程 smoke；Windows/macOS 安装包未复跑，macOS 沿用 `Unsupported`（GAP-2.2）→ 部分（L）。
+3. Android/iOS：零 Android/iOS 代码改动、未跑 Gradle；三 flavor `assemble*Release` 与正式签名 APK 仍待 `REL-0719`；iOS 零改动 → 部分（L）。
+4. 各 UI：零 UI 表面改动、零像素重采；本批只改共享契约文档与 port 注入，Iced/Bevy/Slint 的 `ready` 重导与双视口回执仍待 `REL-0729`、`REL-0710`～`0712` → 部分（L）。
+5. 复用：结构化投影只有一个端口（`StructuredDocumentCodecPort`）与一个默认实现（`YamlJsonCodec`）；application 不再直接持有 YAML parser；`domain::proxy` 与 4 个死方法整批删除，无新旧双轨 → 完整（L）。
+6. 各处界面的功能接入：本批无新增业务能力，也没有界面改动；完成的是删除死代码、格式解析收归端口，以及 Sub-Store/MCP 的 typed 排除裁决（生产代码命中 0、contract nextest 631/631）→ 部分（L）。
+7. 模块化：端口与默认实现分层，application 只消费注入的 trait object；三个死模块与四个死方法整批删除；`ProxyGroupClassification` 保留并改为中性文档 → 完整（L）。
+8. CI 与批次效率：三次分组 nextest（domain+contract、application+shared+ports、desktop）、一次五包 clippy + 一次 desktop clippy、一次改动文件 rustfmt、一次下游六包 check；**未跑全仓 nextest、全量结构门、cargo deny、真实进程 smoke**（cargo lane 与并行会话共享，按组批纪律留给收口批）→ 部分（L）。
+
+## 历史状态（2026-12-01 第二百七十八批次 = **看板点数从手算变成门禁 + 第三方声明与 lock 对齐 + b277 遗留六族依赖核实升级**：`REL-0733` 新增 `todo-points-census.py`（四板 task/pt、联合分母、交付率全部复算，9/9 自测，进结构门）；`REL-0732` 把第三方声明的 24 处版本漂移对齐 `Cargo.lock` 并给 `license-guard` 加版本判据（7/7）；`REL-0734` 把 `windows-sys 0.61→0.101`、`base64 0.22→0.23`、`getrandom 0.3→0.4`、`signal-hook 0.3→0.4`、`rfd 0.17→0.18`、`tun2 3→4` 全部升级并在 Windows/Linux/Android 目标实测编译；`REL-0730`／`0731` 的独立 workspace lock 也同步到 `yaml-rust2 0.13.2`；本批零产品源码改动、零 Kotlin、零像素；b111–b277 见下方历史批次八问摘要）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | **本批有五族依赖升级的定向编译证据**：`cargo check -p infiltrator-core -p infiltrator-domain -p lurker-profile-store -p infiltrator-profile-store --all-targets` RC=0（`base64 0.23` + `getrandom 0.4`）；`cargo check -p infiltrator-platform -p infiltrator-slint -p infiltrator-iced -p infiltrator-android --all-targets` RC=0（`signal-hook 0.4` + `rfd 0.18`）；`cargo check -p infiltrator-desktop -p infiltrator-platform -p lurker-profile-store -p mihomo-driver -p infiltrator-shared --target x86_64-pc-windows-gnu --all-targets` RC=0（`windows-sys 0.101`）；`cargo check -p infiltrator-android --target aarch64-linux-android` RC=0（`tun2 4.0.0`，NDK 29）；十二个受影响包 `cargo nextest run` **2976/2976 通过（7 skipped）**。**未跑全仓 `nextest --workspace` 与 clippy**，aarch64 交叉目标产物未复跑（GAP-1.1） |
+| 2 | 部分 | L | **Windows 目标第一次有真实编译证据**（`x86_64-pc-windows-gnu` 五包 `--all-targets` RC=0），但**没有 Windows 安装包产物、没有在真实 Windows 上运行托盘/Job Object**；macOS 沿用 `Unsupported`（GAP-2.2）→ 部分（L） |
+| 3 | 部分 | L | 本批同步了 `android/bevy-host/driver/Cargo.lock` 的 `yaml-rust2 0.13.2`（`cargo metadata --locked` RC=0），`infiltrator-android` 的 `tun2 3→4` 在 `aarch64-linux-android` 目标 `cargo check` RC=0、`tun2proxy`/`camino` 声明对齐，host `--all-targets` RC=0；**未跑 Gradle**，三 flavor `assemble*Release`、`ktlintCheck`/`detekt`/`lint` 与正式签名 APK 仍待统一批次（`REL-0719`）；iOS 零改动 → 部分（L） |
+| 4 | 部分 | L | 零 UI 表面改动、零像素重采；Iced/Bevy/Slint 的 `ready` 引用重导仍待 `REL-0710`～`0712`、`REL-0729` → 部分（L） |
+| 5 | 完整 | L | 三处「同一事实两个副本」同批清零：第三方声明版本必须等于 `Cargo.lock` 实解析值（可选未启用依赖须在 `NOT_LOCKED_BY_DESIGN` 写明理由）；`TODO.md` 点数表由 `todo-points-census.py` 从四板派生；`windows-sys` 不再靠「未核实」悬空，0.101 的 feature 与 12 个符号逐个核对并有真实编译回执 |
+| 6 | 部分 | L | 本批无新增业务能力；新增的是两条可执行判据（声明↔lock 版本一致、表↔板点数一致）与五族依赖升级 → 部分（L） |
+| 7 | 完整 | L | 两个新判据各自只有一处真源：`Cargo.lock` 是版本真源、四块看板是任务真源；`todo-points-census --self-test` **9/9**（含「守卫必须真的挂在结构门上」负例、叙述性 bullet 与跨板指针不重复计数、只写 state 不写点数被咬）、`license-guard --self-test` **7/7**（含漂移被咬、未入锁 crate 被咬、已声明例外放行） |
+| 8 | 部分 | L | 本批新增两条结构门腿（`todo-points-census --self-test` + `--mode enforce`），`bash -n check-structure.sh` OK；**未跑全量结构门、全仓 nextest、clippy、cargo deny**（cargo lane 与并行会话共享，按组批纪律留给收口批）→ 部分（L） |
+
+## 历史问答（2026-12-01 第二百七十八批次：口径写对了，算术终于跟上；b277 留下的「未核实」依赖全部核实）
+
+1. x86_64/aarch64：本批有六族依赖升级的定向编译证据（见上表第 1 行，含 aarch64 Android 目标），三组 `cargo check --all-targets` 全 RC=0，其中一组是 `x86_64-pc-windows-gnu` 真实 Windows 目标；**没有跑全仓 nextest/clippy**，aarch64 交叉目标产物未复跑（GAP-1.1）→ 部分（L）。
+2. Windows/Linux/macOS：Windows 目标第一次有真实编译证据（`windows-sys 0.101` 下五包 `--all-targets` RC=0），但**没有 Windows 安装包、没有真实 Windows 运行回执**；macOS 沿用 `Unsupported`（GAP-2.2）→ 部分（L）。
+3. Android/iOS：`android/bevy-host/driver/Cargo.lock` 的 `yaml-rust2` 从 `0.11.1` 同步到 `0.13.2`（独立 workspace，此前漏同步），`cargo metadata --locked` RC=0；`infiltrator-android` 的 `tun2` 从 `3.1.8` 升到 `4.0.0`，在 `aarch64-linux-android` 目标 `cargo check` RC=0（NDK 29 的 clang 在 PATH；此前 `sccache: cannot find binary path` 是环境故障），host `--all-targets` RC=0；**未跑 Gradle**，三 flavor `assemble*Release`、`ktlintCheck`/`detekt`/`lint` 与正式签名 APK 仍待统一批次（`REL-0719`）；iOS 零改动 → 部分（L）。
+4. 各 UI：零 UI 表面改动、零像素重采；Iced/Bevy/Slint 的 `ready` 引用重导与双视口回执仍待 `REL-0710`～`0712`、`REL-0729` → 部分（L）。
+5. 复用：三处第二真源同批清零——第三方声明版本改为必须等于 `Cargo.lock` 实解析值（`license-guard` 的 `version_problems()`），`TODO.md` 点数表改为由 `todo-points-census.py` 从四板派生，`windows-sys` 的「未核实」状态被真实 feature/符号核对与编译回执取代 → 完整（L）。
+6. 各处界面的功能接入：本批无新增业务能力，也没有任何界面改动；新增的是两条门禁判据（声明↔lock、表↔板）与五族依赖升级 → 部分（L）。
+7. 模块化：两条判据各自只有一个真源（`Cargo.lock` / 四块看板），守卫不保存第二份数字；`todo-points-census --self-test` **9/9**、`license-guard --self-test` **7/7**，负例分别钉住「漂移被咬」「未入锁 crate 被咬」「只有 state 没有点数被咬」「守卫没挂到结构门上被咬」→ 完整（L）。
+8. CI 与批次效率：本批新增两条结构门腿（`bash -n` OK），三组定向 `cargo check` + 一次十二包 `cargo nextest`（2976/2976，7 skipped）一次跑完；**未跑全量结构门、全仓 nextest、clippy、cargo deny**（cargo lane 与并行会话共享，按组批纪律留给收口批）→ 部分（L）。
+
+## 历史状态（2026-11-15 第二百七十二批次 = **工作流把签名材料删在了构建之前批次**：Android 腿第二次真跑又挖出的步骤顺序缺陷；立守卫钉死「keystore 必须活过签名构建」；迭代小版本 v0.68.7；本批零 Rust 改动、零 Kotlin 改动、零像素重采；b111–b271 见下方批次八问摘要）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +1045,7 @@
 | 7 | 完整 | L | 「步骤顺序」这类事实用**守卫**表达而不是靠注释与自觉：守卫自测 5/5（含「清理排在构建前拒」「缺清理步骤拒」「清理丢了 `always` 拒」三个负例），双腿入结构门；成因注释写在守卫与工作流里，避免下一个 Agent 把这条红腿误归因为「缺用户 secrets」 |
 | 8 | 部分 | L | 一次守卫自测、一次版本迭代、一次结构门 **225 腿 0 failed / 1 合法跳过**（新增本批的两条守卫腿；`--check-export` 因 clean 后导出器未构建 typed 跳过）、`structure-gate-guard` **226 腿 0**；**新 tag `v0.68.7`** 让 Android 腿在带顺序修复的代码上重跑（`gh run rerun` 需管理员权限，只能靠新 tag）；`--workspace` nextest 本批零代码改动且 cargo lane 与另一会话共享，留给统一批次 |
 
-## 最近一批问答（2026-11-15 第二百七十二批次：签名材料被清理步骤删在了构建之前）
+## 历史问答（2026-11-15 第二百七十二批次：签名材料被清理步骤删在了构建之前）
 
 1. x86_64/aarch64：本批零 Rust 改动、零 Kotlin 改动（只改工作流步骤顺序、新增 Python 守卫、迭代版本身份与台账）；新增证据全为本机 L——守卫自测 5/5 + enforce 0、`bash -n`/`py_compile` 通过、`android-product-identity-guard --release-tag v0.68.7` OK、`semver-compat-guard --mode check` OK、`cargo fmt --all --check` 0。aarch64 交叉目标产物未复跑（GAP-1.1）→ 部分（L）。
 2. Windows/Linux/macOS：零构建面改动；v0.68.6 的 `release` run `43687161753` 里四条桌面构建腿全 success（x86_64/aarch64 Linux + x86_64/aarch64 Windows），本批未复跑 Windows/macOS 构建腿，macOS 沿用 `Unsupported`（GAP-2.2）→ 部分（L）。

@@ -1,6 +1,8 @@
 //! Bind each isolated demo capture owner through its accepted shared surface.
 use crate::state::AppState;
+use infiltrator_application::command_application::CommandApplication;
 use infiltrator_application::core_application::CoreApplication;
+use infiltrator_application::traffic_audit_application::TrafficAuditApplication;
 use infiltrator_composition::tokio_application_runtime;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -21,6 +23,19 @@ pub(super) fn attach_capture_owner(state: &mut AppState, application: CoreApplic
         ),
     );
     attach_capture_owner_with_snapshot(state, application, snapshot);
+}
+
+pub(super) fn attach_capture_traffic_audit_owner(state: &mut AppState) {
+    let runtime = tokio_application_runtime().expect("isolated traffic audit runtime");
+    let application = CoreApplication::new(
+        Arc::new(LanguageCaptureProcess),
+        Arc::new(LanguageCaptureProcess),
+        runtime,
+    );
+    application.install_command_handler(Arc::new(
+        CommandApplication::new().with_traffic_audit(TrafficAuditApplication::new()),
+    ));
+    attach_capture_owner(state, application);
 }
 
 pub(super) fn attach_capture_owner_with_snapshot(

@@ -1,11 +1,10 @@
 //! Live runtime monitoring: scoped stream ingestion, shared resource snapshots,
 //! explicit public-egress probes, and scoped per-connection operations.
 
-use crate::network::application;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::{
-    IpProbeResult, RuntimeStatus, RuntimeStreamKind, RuntimeStreamState, current_unix_secs,
+    RuntimeStatus, RuntimeStreamKind, RuntimeStreamState, current_unix_secs,
 };
 use iced::Task;
 use iced::widget::Id;
@@ -13,14 +12,28 @@ use iced::widget::operation::{scroll_to, snap_to};
 use iced::widget::scrollable::{AbsoluteOffset, RelativeOffset};
 use infiltrator_application::connection_application::ConnectionApplication;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_domain::connection_observation::ObservedConnections;
 use infiltrator_domain::connection_view::matches_search;
-use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::InfiltratorError;
 use std::time::Instant;
 use zhuge_ui_core::row_page::{RowPage, clamped_page, rows_per_page};
 
 impl AppState {
+    /// Clear the shared traffic audit and the waveform through one Core command.
+    pub(crate) fn clear_traffic_history_task(&mut self) -> Task<Message> {
+        let Some(ingress) = self.command_ingress() else {
+            return Task::none();
+        };
+        self.diag.traffic_audit.clear();
+        Task::perform(
+            async move {
+                ingress.execute(CommandIntent::ClearTrafficHistory).await;
+            },
+            |_| Message::Noop,
+        )
+    }
+
     pub(crate) fn sync_logs_viewport_task(&self) -> Task<Message> {
         if self.diag.logs_page.follow().should_follow() {
             snap_to(Id::new("log_scroller"), RelativeOffset::END)
@@ -38,7 +51,6 @@ impl AppState {
     /// Kick one polling round: scoped streams own live connections and traffic,
     /// while the shared surface pump publishes scoped resource snapshots.
     /// This refreshes slower outbound/config read models.
-    /// Public-egress probing is intentionally explicit (`FetchIpInfo`).
     pub(super) fn schedule_runtime_refresh(&mut self, follow_auto_refresh: bool) -> Task<Message> {
         if follow_auto_refresh && !self.runtime.runtime_auto_refresh {
             return Task::none();
@@ -68,42 +80,41 @@ impl AppState {
     /// Unmatched messages fall through to the next domain in the
     /// `update_core` chain.
     pub(super) fn update_core_monitoring(&mut self, message: Message) -> Task<Message> {
-        let copy_locale = self.shell.lang.clone();
         match message {
             Message::FetchIpInfo => {
-                self.cancel_all_tasks();
-                let task_id = self.shell.last_task_id;
-                let runtime = self.runtime.runtime.clone();
+                let Some(ingress) = self.command_ingress() else {
+                    return Task::none();
+                };
+                if matches!(self.diag.ip_quality.status, IpQualityStatus::Probing) {
+                    return Task::none();
+                }
                 Task::perform(
                     async move {
-                        let runtime = runtime.ok_or_else(|| {
-                            InfiltratorError::Internal(
-                                Lang(&copy_locale)
-                                    .tr("core_egress_not_running")
-                                    .into_owned(),
-                            )
-                        })?;
-                        let snapshot = application()
-                            .probe_through_runtime(runtime)
+                        ingress
+                            .execute(CommandIntent::RefreshPublicIpProbe)
                             .await
-                            .map_err(|failure| InfiltratorError::Internal(failure.message))?;
-                        let checked_at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(
-                            snapshot.checked_at_epoch_ms,
-                        )
-                        .map(|value| {
-                            value
-                                .with_timezone(&chrono::Local)
-                                .format("%Y-%m-%d %H:%M:%S")
-                                .to_string()
-                        })
-                        .unwrap_or_default();
-                        Ok(IpProbeResult {
-                            ip: snapshot.ip,
-                            provider: snapshot.provider,
-                            checked_at,
-                        })
+                            .into_unit()
+                            .map_err(|failure| InfiltratorError::Internal(failure.message))
                     },
-                    move |res| Message::IpInfoReceived(res, task_id),
+                    Message::OperationResult,
+                )
+            }
+            Message::RefreshIpQuality => {
+                if matches!(self.diag.ip_quality.status, IpQualityStatus::Probing) {
+                    return Task::none();
+                }
+                let Some(ingress) = self.command_ingress() else {
+                    return Task::none();
+                };
+                Task::perform(
+                    async move {
+                        ingress
+                            .execute(CommandIntent::RefreshIpQuality { ip: None })
+                            .await
+                            .into_unit()
+                            .map_err(|failure| InfiltratorError::Internal(failure.message))
+                    },
+                    Message::OperationResult,
                 )
             }
             Message::RefreshRuntimeNow => self.schedule_runtime_refresh(false),
@@ -130,26 +141,10 @@ impl AppState {
                 }
                 Task::none()
             }
-            Message::IpInfoReceived(result, task_id) => {
-                if task_id == self.shell.last_task_id {
-                    match result {
-                        Ok(result) => {
-                            self.diag.public_ip = Some(result.ip);
-                            self.diag.public_ip_provider = Some(result.provider);
-                            self.diag.public_ip_checked_at = Some(result.checked_at);
-                            self.diag.public_ip_error = None;
-                        }
-                        Err(e) => {
-                            self.diag.public_ip_error = Some(e.to_string());
-                            self.set_error(&e);
-                        }
-                    }
-                }
-                Task::none()
-            }
-            Message::ConnectionsReceived(data) => {
-                self.apply_connections_snapshot(data, Instant::now())
-            }
+            Message::ConnectionsReceived(data) => match self.diag.connections_feed.accept(data) {
+                Some(data) => self.apply_connections_snapshot(data, Instant::now()),
+                None => Task::none(),
+            },
             Message::ConnectionsPrevPage => {
                 self.diag.connections_page = self.diag.connections_page.saturating_sub(1);
                 Task::none()
@@ -421,7 +416,7 @@ impl AppState {
                     )
                 }))
             }
-            other => self.update_core_doctor(other),
+            other => self.update_core_controller_policy(other),
         }
     }
 

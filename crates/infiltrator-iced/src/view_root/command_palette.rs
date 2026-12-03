@@ -8,7 +8,7 @@
 
 use crate::accessibility::labelled;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::style_ghost;
 use crate::view::components::{BadgeKind, badge, kbd_badge, modern_scrollable};
 use crate::view::svg_icons::{Icon, icon_themed};

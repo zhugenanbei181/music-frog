@@ -499,6 +499,61 @@ async fn apply_profile_configuration_updates_each_typed_section() {
         Some(true)
     );
 
+    // Fake-IP and TUN use the same revision-bound command and canonical DTOs.
+    use infiltrator_contract::profile_configuration::{FakeIpPatch, TunProfilePatch};
+    use infiltrator_contract::tun::{TunStack, TunStackUpdate};
+    configured
+        .handle_scoped(
+            scope(),
+            CommandIntent::ApplyProfileConfiguration {
+                request: Box::new(ProfileConfigurationRequest {
+                    identity: active_document_identity(&store).await,
+                    update: ProfileConfigurationUpdate::FakeIp(FakeIpPatch {
+                        fake_ip_range: Some("198.18.0.1/16".to_owned()),
+                        store_fake_ip: Some(true),
+                        ..Default::default()
+                    }),
+                }),
+            },
+        )
+        .await
+        .expect("fake-ip document");
+    let fake_ip = configured
+        .configuration()
+        .expect("configuration")
+        .load_fake_ip_config()
+        .await
+        .expect("reload fake-ip");
+    assert_eq!(fake_ip.fake_ip_range.as_deref(), Some("198.18.0.1/16"));
+    assert_eq!(fake_ip.store_fake_ip, Some(true));
+
+    configured
+        .handle_scoped(
+            scope(),
+            CommandIntent::ApplyProfileConfiguration {
+                request: Box::new(ProfileConfigurationRequest {
+                    identity: active_document_identity(&store).await,
+                    update: ProfileConfigurationUpdate::Tun(TunProfilePatch {
+                        enable: Some(true),
+                        stack: TunStackUpdate::Set(TunStack::System),
+                        mtu: Some(1500),
+                        ..Default::default()
+                    }),
+                }),
+            },
+        )
+        .await
+        .expect("tun document");
+    let tun = configured
+        .configuration()
+        .expect("configuration")
+        .load_tun_config()
+        .await
+        .expect("reload tun");
+    assert_eq!(tun.enable, Some(true));
+    assert_eq!(tun.stack.as_deref(), Some("system"));
+    assert_eq!(tun.mtu, Some(1500));
+
     // The rule list the same profile carries is untouched by the JSON writes.
     let rules = configured
         .configuration()

@@ -1,6 +1,7 @@
 use super::proxy_probe;
 use super::*;
 use infiltrator_contract::connection_view_preference::ConnectionColumnSet;
+use infiltrator_contract::public_ip::PublicIpProbeStatus;
 use infiltrator_contract::resources::CoreResourceSnapshot;
 use infiltrator_contract::system_proxy::SystemProxyStatus;
 use infiltrator_presentation::connection_view_projection::project_connection_view;
@@ -72,7 +73,7 @@ impl AppState {
             // The audit's buckets belong to the session that observed them, so
             // a core reset drops them with the connections they came from. The
             // reader's window selection is kept: it is a preference, not data.
-            self.diag.traffic_audit.audit.clear();
+            self.diag.traffic_audit.clear();
             self.diag.traffic_audit.observed_at_secs = None;
             self.diag.connection_activity = Default::default();
             self.diag.inspecting_connection_id = None;
@@ -188,6 +189,44 @@ impl AppState {
         self.runtime.active_exit = snapshot.active_exit.clone();
         self.runtime.subscription_quota = snapshot.subscription_quota.clone();
         self.diag.speedtest = snapshot.speedtest.clone();
+        self.diag.ip_quality = snapshot.ip_quality.clone();
+        match &snapshot.public_ip.status {
+            PublicIpProbeStatus::Ready => {
+                self.diag.public_ip = snapshot.public_ip.ip.clone();
+                self.diag.public_ip_provider = snapshot.public_ip.provider.clone();
+                self.diag.public_ip_checked_at = snapshot
+                    .public_ip
+                    .checked_at_epoch_ms
+                    .and_then(|millis| {
+                        chrono::DateTime::<chrono::Utc>::from_timestamp_millis(millis as i64)
+                    })
+                    .map(|checked_at| {
+                        checked_at
+                            .with_timezone(&chrono::Local)
+                            .format("%Y-%m-%d %H:%M:%S")
+                            .to_string()
+                    });
+                self.diag.public_ip_error = None;
+            }
+            PublicIpProbeStatus::Probing => {
+                self.diag.public_ip = None;
+                self.diag.public_ip_provider = None;
+                self.diag.public_ip_checked_at = None;
+                self.diag.public_ip_error = None;
+            }
+            PublicIpProbeStatus::Failed | PublicIpProbeStatus::Unsupported => {
+                self.diag.public_ip = None;
+                self.diag.public_ip_provider = None;
+                self.diag.public_ip_checked_at = None;
+                self.diag.public_ip_error = snapshot.public_ip.failure.clone();
+            }
+            PublicIpProbeStatus::Unknown | PublicIpProbeStatus::Empty => {
+                self.diag.public_ip = None;
+                self.diag.public_ip_provider = None;
+                self.diag.public_ip_checked_at = None;
+                self.diag.public_ip_error = None;
+            }
+        }
         self.apply_dns_leak_snapshot(&snapshot.dns_leak);
         self.diag.dns_cache_actions.observe(&snapshot.dns_cache);
         self.diag.dns_query.observe(&snapshot.dns_query);
@@ -264,7 +303,7 @@ impl AppState {
             // by the active profile, projected from the same shared read model.
             self.editor.rule_etag_support = rules_page.etag_support;
         }
-        self.diag.overview_card_order = snapshot.overview_layout.order.clone();
+        self.diag.overview_card_layout = snapshot.overview_layout.clone();
         self.runtime.system_toggles = system_toggle_projection::from_surface(&snapshot);
         // The overview page model folds the shared toggles and the routing
         // intent into the one typed run/traffic state the page renders.

@@ -22,6 +22,35 @@
 
 <!-- POINT_LEDGER:BEGIN -->
 
+- 2026-12-03 **第三百二十九批次（b329 证据/工具/依赖收口；0.70 组继续填满；不办结、不注销）**：① **真正找到的问题**：`shell-keyboard-focus` 被 acceptance 生成渲染行导致 capture 拒绝；单面验收判决所有 `ready` 面导致 Iced-only 运行被 Bevy/Slint 未采集事实永久判红；`--reclassify` 重做 discovery 重编译整套测试；`dns-hosts-editor` 的 contract 锚点仍指向迁移前的 `infiltrator-domain`。依赖侧 `cargo update --dry-run` 实测 10 个兼容 patch 可升，`tray-icon 0.28.0`/`muda 0.22.1` 配套，Compose BOM `2026.12.00` 与 ledger 漂移，freshness guard 误判 Gradle BOM 托管库。Bevy 修前 190 帧空间门仍有 27 条违规。② **交付**：`REL-0783`（acceptance 工具硬门 + 锚点迁移，20/20 + 10/10 tests，Iced 子集 4/4 certified）、`REL-0784`（10 patch + tray-icon 0.28 + BOM 门禁，freshness 8/157/7/0、self-test 20/20、`cargo update --dry-run` 0）、`REL-0786`（Windows all-targets 卫生，`cargo check --target x86_64-pc-windows-gnu` RC=0）；`REL-0785`（Bevy 空间全量重采）留现在佛，Turing 已修 `FramedPageCard`/shell 几何并用 17 帧定向验证 0 违规。③ **同时登记**：Android GMD 三 flavor **9/9、8/8、8/8**；Linux 六个 deb/AppImage 最大 GLIBC **2.17**、staged install/窗口/卸载 **3/3**。④ **诚实边界**：Iced 全量 acceptance 正在跑，Bevy 必须先重采 190 帧，Slint 待跑；修前 Bevy 语料不得当新证据；零 `vendor`、零 `[patch]`。⑤ **台账**：现在佛 **39→40 条 / 100→103 pt**、过去佛 **112→115 条 / 274→280 pt**、斗战胜佛 16/52、未来佛 15/26；联合 **182→186 条 / 452→461 pt**、已归档 **1,274 pt / 469 条**、累计 **1,735 pt**、严格交付率 **73.8%→73.4%**。
+
+- 2026-12-03 **第三百二十八批次（`REL-0778`/`REL-0779`/`REL-0780` 三条生产接线施工完成并迁入过去佛 §12.151～§12.153；依赖复核零可升；不办结、不注销）**：① **真正找到的问题**：b327 对“已归档功能”逐项复核生产装配时立的 4 个空端口里，3 个是「contract/application 已存在、生产 adapter/host 未接线」的真缺口——IP 质量只有端口面没有可配置 HTTP adapter、`SurfaceSnapshot.ip_quality` 在真实产品恒 `Unsupported`；公网 IP 探针早已存在却从不注入 `ProductSurfaceReader`，Bevy/Slint 恒 `Unsupported` 而 Iced 自建第二 owner；七日流量历史没有 Core owner，UI 只能吃 demo，`ClearTrafficHistory` 无真数据可清。② **本批交付**：`infiltrator-core/src/ip_quality_io.rs` 落地 `HttpIpQualityProbe`（端点 scheme/token 校验 + typed `Network`/`InvalidInput`/`Unsupported` 失败分类），`infiltrator-desktop/src/surface.rs:256-269` 按 `INFILTRATOR_IP_QUALITY_ENDPOINT`/`_TOKEN` 装配；`CoreApplication` 新增 `PublicIpProbeApplication` 作为唯一 owner，命令面与 `ProductSurfaceReader` 共用同一实例；`TrafficHistoryApplication` 由 `CoreApplication::install_traffic_history_application` 安装、`CommandApplication::with_traffic_history` 共享，`ProductSurfaceReader` 从 `traffic_waveform` 增量喂历史，清空走 typed `ClearTrafficHistory` 同一 owner。三处 UI 均只消费 typed 快照、不发 HTTP、不本地累计。③ **证据（L）**：`cargo nextest -p infiltrator-core -p infiltrator-application -p infiltrator-composition` **1082 passed / 9 skipped**；`cargo clippy -p infiltrator-core -p infiltrator-application -p infiltrator-composition -p infiltrator-desktop --all-targets -- -D warnings` RC=0（修掉测试内一处 `&format!` 的 `needless_borrows_for_generic_args`）；新增 `surface_reader_public_ip_tests.rs` 与 `command_application_traffic_history_tests.rs` 两条回归。④ **依赖复核（本轮实测，不是记忆）**：`cargo update --dry-run` **Locking 0 packages**；`--verbose` 的 18 个 behind 全部是上游配套 pin（`accesskit`→bevy_a11y 0.20、`wgpu/naga`→iced 0.14 renderer、`icu_*`→Boa 0.22、`matchit`→axum 0.8.9、`crypto-common`→避免 generic-array 反向降级），`cargo tree -i` 逐条证实；`dependency-freshness-guard` **8 sources / 157 entries / 7 allowlist / 0 findings**。**没有 vendor、没有 `[patch]`**。⑤ **诚实边界**：本机未配置真实 IP 质量端点，`Unsupported` 是唯一被真实执行的形态；Iced 的公网 IP 第二 owner 收敛归 `REL-0781`，IP 质量 UI 触发归 `REL-0782`，geo 生产源仍归 `REL-0777`；三表面像素回执归 `REL-0710/0711/0712`；全仓 `--workspace` nextest/clippy、结构门全腿与三 flavor Gradle 留统一验证批次。⑥ **台账**：三条 7 pt 由现在佛迁入过去佛；现在佛 **45→42 条 / 114→107 pt**、过去佛 **106→109 条 / 260→267 pt**、斗战胜佛 16 条 / 52 pt、未来佛 15 条 / 26 pt；联合 **182 条 / 452 pt 保持**、已归档 **1,274 pt / 469 条** 保持、累计 **1,726 pt**、严格交付率 **73.8%** 保持（3 条只是搬板，不新增交付声明）。
+- 2026-12-02 **第三百二十五批次（`REL-0717` 与 `FLPARITY-054` 实现完成并迁入过去佛 §12.146；不办结、不注销）**：① **真正找到的问题**：`REL-0717` 的 typed 宿主模型早已在 `infiltrator-presentation::connection_page_chrome` 发布，但 `REL-0711`/`0712` 之外没有任何验证把「Iced 视图仍私有 tier 分支或挂载规则」钉住；`FLPARITY-054` 的三项（仪表盘订阅表、能力驱动导航、Tools 交互）此前在 Bevy 生产代码“零消费者”，`SurfaceSnapshot.pages.profiles` 与 `navigation_capability` 读回都存在但页面只渲染静态注册表与不可点行。② **本批交付**：Iced 连接页改为只消费 `connection_control_stack(tier, mode)` 逐带组装 rows，五个 `ConnectionControlBand` 与 traffic/chooser 双 placement 全部由 owner 出版；Bevy 配额卡新增 owner-backed profile 订阅表（`OverviewSubscriptionTable` 按快照 revision + locale 增量重建表体，`OverviewSubscriptionTableBody` 只退役自身行，数据只读 `SurfaceSnapshot.pages.profiles.data`，流量文案复用 presentation `profile_metadata_projection` 与 shared byte formatter）；shell 新增 `NavigationCapabilityMirror`，sidebar/dock 的可见性与 active destination 只读 typed readback，未观测时诚实回退静态注册表；Tools 页改为渲染 owner 发布的 `tool_entries`，每行是官方 `Button` + `ToolEntryButton`，`Activate` 只发既有 `RouteChanged`。③ **证据（L）**：Iced 连接定向 nextest **52/52**、`iced-connection-view-guard` self-test **25/25** + enforce 0；Bevy `--features capture-tools` nextest **866/866 passed / 0 skipped**、clippy `-D warnings` RC=0、`bevy_bsn_guard` scanned=422 violations=0、`bevy_rem_guard` violations=0 drift=0、`line-guard` 3115 files / 0 violations；同批修掉 `profile_page_intent_tests` 的未使用 `Task` 警告。④ **诚实边界**：两条都未做真实像素重采——Bevy 190 帧与 Iced 194 帧仍归 `REL-0711` / `REL-0712`，双视口回执未取得前只能写「部分」；全仓 `cargo nextest --workspace`、clippy `--workspace` 与结构门全腿留统一验证批次；三 flavor Android release 归 `REL-0719`；SemVer baseline 仍归 `REL-0768`。
+
+- 2026-12-03 **第三百二十八批次交付补记（`REL-0777` 施工完成并迁入过去佛 §12.156；§0.5.4 生产接线缺口全部清空）**：① **真正找到的问题**：`REL-0742` 只建了 contract/port/application 三层，`build_geo_observation_application()` 全仓零调用者，`SurfaceSnapshot` 没有 geo 字段，Bevy `GlobeObservation` 只被测试插入——地球页在生产里永远 `Unobserved` 空态。② **收口**：`infiltrator-core/src/geo_io.rs` 新增 `ConfiguredGeoObservationPort`（operator JSON；越界坐标→`Unknown{SourceEmpty}`、country→`CountryOnly`、悬空 link→`Failed`、缺文件→typed `Unsupported`，revision 单调，6/6）；contract `GeoObservationReadback` 加 `Default`，`SurfaceSnapshot` 新增 `#[serde(default)] geo_observation`；`CoreApplication::install_geo_observation_application` 唯一 owner，`ProductSurfaceReader::with_geo_observation` 按 core scope 投影、无 owner 发布 typed `Unsupported`；桌面组合根用 `home_dir()/geo-observations.json` 装配；Bevy `replay_surface_snapshot` 把 `snapshot.geo_observation` 写入 `GlobeObservation`。③ **证据（L）**：core geo **6/6**、composition geo 投影 **2/2**、contract+application+composition+desktop **1788 passed / 5 skipped**、Bevy `--features capture-tools` **874/874**、六包 `clippy --all-targets -D warnings` RC=0、`cargo fmt --check` RC=0。④ **诚实边界**：本机没有 operator geo 文件，生产路径实际发布 typed `Unsupported`（正确的 fail-closed 形态）；GeoIP 数据库/HTTP 解析器可作为同一 `GeoObservationPort` 的后续 adapter；地球页像素归 `REL-0711`；全仓 `--workspace` nextest 与结构门留统一批次。⑤ **台账**：`REL-0777`（3 pt）由现在佛迁入过去佛；现在佛 **40→39 条 / 103→100 pt**、过去佛 **111→112 条 / 271→274 pt**，联合 **182 条 / 452 pt** 保持；严格交付率 **1,274 / 1,726 = 73.8%** 保持。
+
+- 2026-12-03 **第三百二十八批次交付补记（`REL-0781`/`0782` 施工完成并迁入过去佛 §12.154/§12.155；零 vendor、零 `[patch]`）**：① **真正找到的问题**：`REL-0778` 接好 adapter 后仍没有触发路径——`IpQualityApplication` 只被 surface reader 持有，快照永远停在 `Probing`/`Unsupported`；同时 Iced 仍自建 `NetworkApplication` 作为公网 IP 第二 owner。② **Core 收口**：contract 新增 `CommandIntent::RefreshIpQuality { ip: Option<String> }`（`CommandKind::Network`、`HostOnly(Capability::Speedtest)`，与 `RefreshPublicIpProbe` 同级——两者都是「对出口 IP 发一次网络测量」；`lurker-core-contract::capability` 没有独立 Quality 能力，不新造变体）；`IpQualityApplication::refresh` 统一 `ForceBypassCache`；`CommandApplication::with_ip_quality` 与桌面 `SurfaceEngines.ip_quality` 把**同一个**实例同时给命令 facade 与 surface reader，`IpQualityApplication` 的 `Arc<Mutex>` 共享缓存即唯一真源。③ **三桌面触发**：Iced 删除 `src/network.rs`、`FetchIpInfo` 只发 typed `RefreshPublicIpProbe`、`Probing` 时拦截 `RefreshIpQuality`；Bevy Overview 公网 IP 卡拆成「公网 IP 刷新」与「IP 质量刷新」两个独立按钮（原设计两标记同实体导致互相拦截），新增 `sync_ip_quality_refresh_disabled` observer 同帧迁移 `ButtonDisabled` 与 SDK `InteractionDisabled`，并修正 restamp 把 `Reason` 标记也写成 Status 文案的投影错误；Slint 遥测面板按 `IpQualityStatus` 投影按钮文案/可用性，点击只派发 `RefreshIpQuality { ip: None }`。三面都不直接发 HTTP、不本地缓存。④ **证据（L）**：`infiltrator-application` `ip_quality_command_tests` **7 passed**；`cargo nextest -p infiltrator-bevy-ui --features capture-tools` **873 passed / 0 failed**；`cargo nextest -p infiltrator-iced` **643 passed**；`cargo nextest -p infiltrator-slint` **406 passed**；三包 `clippy --all-targets -D warnings` RC=0；`cargo fmt --check` RC=0；`rg NetworkApplication crates/infiltrator-iced` 生产零命中。⑤ **诚实边界**：本机无真实 IP 质量端点，`Unsupported` 是唯一被真实执行的形态；Bevy 卡片新增一个按钮改变该卡布局，像素归 `REL-0711` 重采；三表面像素回执归 `REL-0710/0711/0712`；全仓 `--workspace` nextest 与结构门留统一批次。⑥ **台账**：两条 4 pt 由现在佛迁入过去佛；现在佛 **42→40 条 / 107→103 pt**、过去佛 **109→111 条 / 267→271 pt**、斗战胜佛 16 条 / 52 pt、未来佛 15 条 / 26 pt；联合 **182 条 / 452 pt 保持**、已归档 **1,274 pt / 469 条** 保持、累计 **1,726 pt**、严格交付率 **73.8%** 保持。
+
+- 2026-12-02 **b319 证据补记**：五包 `clippy --all-targets -D warnings` RC=0；五包 nextest **1767/1767**（Iced/Bevy/Slint/shared/presentation）；Bevy Requests 由 9 参数 observer 收为 `SystemParam`，既保持行增删/restamp 语义，也通过 `-D warnings`。
+- 2026-12-02 **第三百一十九批次（`FLPARITY-055` 交付并迁入过去佛 §12.140；Iced 消息总线按聚合器业务族拆出；不办结、不注销）**：① 连接流新增 typed `ConnectionFeedState::{Live,Paused{pending}}`，暂停只冻结表面帧并保留最新 owner observation，恢复时一次应用；新增 `ToggleConnectionsFeed` 与暂停状态徽标，Core 观察流不停止。② 连接表共享投影新增唯一 `ProcessIconToken`，Iced 仅把类别映射到既有 Lucide 图标；不再在视图解析进程路径。③ `Message::Aggregator(AggregatorAction)` 收拢 29 个聚合器松散变体，`bus.rs` 行预算从 803 回到预算内（3089 files / 0 violations）；Controller action 调试输出同步。④ 顺手把 Bevy/Slint/Iced 四处既有中英硬编码收归 `backup_bundle_count` / `traffic_sessions_count` 共享键，`i18n-guard` 0。⑤ 证据（L）：五包 `cargo check --all-targets` RC=0；presentation 连接表 **16/16**、Iced 聚合器 wave2 **7/7**、暂停帧 **1/1**；`i18n` 0、`shared-copy` 0、`line-guard` 0、`typed-state` 0、`implicit-state` 24/0/0、`iced-dead-input` 0、`doc-governance` OK、`cargo fmt` RC=0。⑥ 台账：现在佛 **45→44 条 / 143→135 pt**、过去佛 **83→84 条 / 188→196 pt**；联合 **160 条 / 410 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,684 pt**、严格交付率 **75.7%** 保持。⑦ 诚实边界：未采像素；应用图标为类别级 canonical Lucide，不是平台原生图标；统一 workspace nextest/clippy 与结构门留收尾批次。
+- 2026-12-02 **第三百一十六批次（路线图 0.71／0.72／0.73／0.80 版本行接回活条目；新立 `REL-0752`～`REL-0760` 共 9 条 / 19 pt；零代码、零像素、零 Cargo；不办结、不注销）**：① **真正找到的问题**：本批立项前，全仓 task 行的 `[release:]` 只有 `0.70`（148 条）与 `1.0.0`（2 条）两种取值，**`0.71`～`0.80` 的 task ID 数为 0**——路线图上除 0.70 外的每个版本行都没有对应活着的看板条目；0.72／0.73 行指向的 `BANDROID-044.1`／`044.2`／`044.4`／`044.5` **早已归档**，0.71／0.73 行指向的 `APPID-001.4`／`GAP-2.1` 实际在**未来佛**而不是路线图写的斗战胜佛。② **逐版本实测**：**0.71** 登记表**没有安装目录与发布者事实**、三份 `.nsi` 手写 `InstallDir`／`Publisher "Infiltrator Team"`、身份守卫 `android-product-identity-guard.py:718-733` 只钉三项、**WiX 全仓零资产**；**0.72** `:core-host-tests` 自有 6 个 Kotlin 文件**不在任何静态门范围**、release 变体**没有 Lint 覆盖**；**0.73** 架构红线那半段已覆盖并在 CI 跑、**桌面安装包那半段只有 tag 腿**；**0.80** `release.yml:526-538` 在 secret 缺失时**用仓库里写死的密码 `musicfrog-release-ci` 现生成 keystore 并继续签名**，与 L2 发布生态门禁 §5 直接矛盾，且 `release-keystore-evidence.sh:196` 报「fail-closed 已验证」是**假绿**，每轮新 key 让 `BANDROID-039.2` 永远无法成立。③ **另有一条与版本号直接相关的缺口**：产品版本在 Slint 共享 global 里是一份副本（`product-identity.slint:5` 写死 `"0.68.7"`，Iced／Bevy 都用 `env!("CARGO_PKG_VERSION")`，守卫 `slint-syntax-guard.py:51` 只拦 `product-version: "x.y.z"`、自测还写死 `"0.68.7"`）——**产品版本的真源只有 `[workspace.package].version` 一处**（`Cargo.toml:59` → `crates/infiltrator-contract/src/lib.rs:8` 的 `ProductVersion::SEMVER`），版本号体系只有这一条，本批**不新立任何版本**。④ **新立 9 条 / 19 pt（全部落在既有章节，不另开版本段）**：§0.5.7 `REL-0752`（2 pt，Slint 版本收归 typed 真源）、`REL-0753`（2 pt，版本副本守卫）、§7.2 `REL-0754`（3 pt，安装器身份进登记表）、`REL-0755`（3 pt，NSIS 身份面单一生成）、`REL-0756`（1 pt，0.71 的 WiX 范围裁决）、`REL-0757`（2 pt，`:core-host-tests` 纳入静态门）、`REL-0758`（2 pt，发布变体静态门裁决）、`REL-0759`（2 pt，安装包静态检验接进 CI push 腿）、§0.4.1 `REL-0760`（2 pt，发布作业对持久 keystore 硬依赖）。⑤ **改判版本归属**（板位／状态／points／owner 不动，依据是路线图版本行本身）：`APPID-001.4`→`0.71`、`GAP-2.1`→`0.73`、`BANDROID-039.1`→`0.80`、`BANDROID-015.2`／`039.2`／`GAP-3.1`→`0.81`；`GAP-2.2`（macOS 产物与签名）**不改判**。⑥ **诚实边界更正**：`BANDROID-039.1` 原写「无 secret 时发布 job 明确失败」只有 Gradle 那一半成立，作业那半不成立，同批改写为如实口径并归 `REL-0760`。⑦ **台账**：现在佛 **40→49 条 / 131→150 pt**、过去佛 **79 条 / 181 pt**、斗战胜佛 **17 条 / 53 pt**、未来佛 **15 条 / 26 pt** 保持；联合 **151→160 条 / 391→410 pt**；已归档 **1,274 pt / 469 条** 保持、累计 **1,665→1,684 pt**、严格交付率 **76.5%→75.7%**（如实登记新发现的 19 pt 缺口让分母变大，是记账而非倒退）。⑧ 顺手修掉既有治理违规：`todos/CODE_TODO_PAST.md` 的 `REL-0718` 行缺 `[release]/[surface]/[class]` 字段，同批补齐。⑨ 本批零 Rust、零 Kotlin、零像素、零 Cargo、零 Gradle。
+- 2026-12-02 **第二百九十批次（`REL-0720`：iOS 0.70 正式裁决；迁入过去佛 §12.113；不办结、不注销）**：① **真正找到的问题**：仓库有 626 行 iOS host seam，但平台矩阵四格全 `Unsupported`，没有 Apple target、应用包或 NetworkExtension；`GAP-3.2` 只写“依赖 Apple target 解禁”，没有说明 0.70 是否承诺交付，读者会把它误读成“在计划中”。② **裁决**：0.70 不交付 iOS 产品载体，保留既有 Rust host seam；未来采用独立 UI app + `NEPacketTunnelProvider` extension，`IosBridge` 只承载跨进程命令/读回；缺 `ProfileStore`/`SettingsStore`/备份恢复/命令 ingress/`SurfaceSnapshot`/VPN/TUN 产品组合；`GAP-3.2` 继续留在斗战胜佛并保留 Apple target 解锁条件。③ **证据（L）**：平台矩阵新增裁决段，iOS 行与 `GAP-3.2` 当前证据行同步；`doc-governance`、`todo-status-freshness`、`todo-points-census` 通过。④ **诚实边界**：零 Rust、零 Apple target、零包产物；这只是 0.70 范围裁决，不是 iOS 目标构建或 NetworkExtension 回执。⑤ **台账**：`REL-0720`（2 pt）迁入过去佛 §12.113；现在佛 **51→50 条 / 158→156 pt**、过去佛 **53→54 条 / 123→125 pt**；联合 **135 条 / 359 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.0%** 保持。
+- 2026-12-01 **第二百八十九批次（`REL-0704b0`：Iced Fake-IP/TUN 直写迁到 typed profile configuration；迁入过去佛 §12.112；不办结、不注销）**：① **真正找到的问题**：两处 advanced editor 仍直接调用 domain 的 YAML 写入器，且 advanced bundle 没有源 revision，无法证明保存的是载入时那份文档。② **收口方式**：contract 增加 canonical `FakeIp`/`Tun` update；application 增加 `ObservedConfiguration<T>` / `ObservedAdvancedConfigs` 与 revision-bound 读回，并在 Core owner 上走原生 apply、停止/失败时显式 store-for-next-start；Iced 的 load/refresh 保存 identity，保存只发 typed `ApplyProfileConfiguration`，缺 identity/命令服务时 fail closed；TUN 使用 `AlwaysRestart`，其余 `PreferReload`。③ **证据（L）**：`infiltrator-application + infiltrator-iced` nextest **1281/1281**；contract/application/iced clippy `--all-targets -D warnings` RC=0；生产 `apply_fake_ip_patch_to_yaml|apply_tun_patch_to_yaml` 零命中（测试夹具除外）；新增 Fake-IP/TUN command 读回用例。④ **诚实边界**：零页面布局、零像素、零 Gradle；全仓 nextest/clippy、结构门动态全腿、cargo deny 留统一批次。⑤ **台账**：`REL-0704b0`（1 pt）迁入过去佛 §12.112；现在佛 **52→51 条 / 159→158 pt**、过去佛 **52→53 条 / 122→123 pt**；联合 **135 条 / 359 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.0%** 保持。
+- 2026-12-01 **第二百八十八批次（`REL-0704a`：端口 profile section DTO 收归 contract；迁入过去佛 §12.111；不办结、不注销）**：① **真正找到的问题**：profile 的 DNS/fake-ip/TUN/sniffer/provider 段 DTO 仍以 domain 类型穿过四个 ports 文件，adapter 与 contract 各自保存同名结构；只改 import 会让 domain 继续成为 wire 的第二真源。② **收口方式**：canonical `DnsConfiguration`/`DnsPatch`、`FakeIpConfiguration`/`FakeIpPatch`、`TunProfileConfiguration`/`TunProfilePatch`、`SnifferConfiguration`/`SnifferConfigurationPatch`、provider section 与 `RuleProviderDeclaration` 归 `infiltrator-contract::profile_configuration`；domain 删除重复 `pub struct`，只留临时 `pub use` 兼容；四个 ports 文件改用 contract DTO；test-support/application/composition/desktop 同批接线；`core-boundary-guard.py` 增加四文件定向规则与 planted 负例。③ **顺手修复**：contract 声明测试仍断言旧 sing-box `outbound.list` unsupported 与 Mihomo `v1.19.33`，实测 3 条失败，改为当前证据集合并补 `VersionUnavailable` 断言；profile-binding 测试移出 `product.rs`，恢复 800 行预算。④ **证据（L）**：`infiltrator-contract` **634/634**、`infiltrator-domain` **647/647**、`infiltrator-ports + mihomo-config + singbox-config + infiltrator-test-support` **267/267**（合计 **914/914**）；下游 `infiltrator-application + composition + desktop` `cargo check --all-targets` RC=0；六个受影响包 clippy `--all-targets -D warnings` RC=0；`cargo fmt --all -- --check` 0；`core-boundary-guard` self-test + enforce 0；`line-guard` 0。⑤ **诚实边界**：ports 仍合法依赖 domain 的 settings/profile/snapshot/runtime/backup/script 值类型，完整去 domain 依赖未在本批冒充；零页面布局、零像素、零 Gradle；全仓 nextest/clippy、结构门动态全腿、cargo deny 留统一批次。⑥ **台账**：`REL-0704a`（5 pt）迁入过去佛 §12.111；现在佛 **53→52 条 / 164→159 pt**、过去佛 **51→52 条 / 117→122 pt**；联合 **135 条 / 359 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.0%** 保持。
+- 2026-12-01 **第二百八十七批次（0.70 规划补漏：新立 `REL-0742` typed geo observation owner；零代码、零像素、零 Cargo；不办结、不注销）**：① **真正找到的问题**：Bevy 地球页在桌面与 Android 都是永久空态——`GlobeDataUpdated` 全仓只有测试触发，生产路径无 producer，`LastGlobeData` 默认 `None` → `unwrap_or_default()` → `has_plottable()==false`；`infiltrator-contract` 只有 `geo_region` 与地理旗词表，没有经纬度观测的 typed owner。该缺口此前只在 §0.5.1a 的读法里写成「尚无看板条目」，没有 task ID。② **补立方式**：`REL-0742`（3 pt）要求先裁决「经纬度观测由哪个 Core owner 发布」，再在 contract 定义 typed 观测、在 ports/application 完成 scope/revision 读回与生产 producer，最后由 Bevy 消费；**严禁在 Bevy 里塞本地节点列表或从 `geo_region` 猜坐标**。验收含 contract/port/application fake + nextest、生产 `GlobeDataUpdated`、Bevy 无本地坐标真源。③ **诚实边界**：本批零 Rust、零 Kotlin、零像素、零 Cargo；新增 3 pt 是如实登记新发现缺口，严格交付率从 78.2% 降到 78.0%，不是交付倒退。④ **台账**：现在佛 **52→53 条 / 161→164 pt**；联合 **134→135 条 / 356→359 pt**；过去佛 **51 条 / 117 pt**、斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.0%**。
+- 2026-12-01 **第二百八十六批次（`REL-0705c2`：Iced 从自建 `profiles_for_mihomo` 迁到产品会话的 typed profile binding；迁入过去佛 §12.110；不办结、不注销）**：① **真正找到的问题**：17 个生产调用点各自 `config_manager()` + `profiles_for_mihomo`，绕开 `DesktopProductSessionBinding.profiles`；启动任务还在 `AppState::new()` 里、早于产品会话 attach，切到 sing-box 后 profile 编辑仍可能用 Mihomo codec；session 不可用时没有 typed 读回，只能各自回退磁盘。② **收口方式**：`ProfileBinding::{Bound(ProfileApplication), Unavailable(Failure)}` 成为唯一绑定；`DesktopProductSessionHandle::profiles()`、`AdminSharedRuntime::profiles()`、`AppState::profiles()` 读同一 session；`attach_desktop_product_session()` 先绑定再返回 `Message::LoadProfiles`，`AppState::new()` 不再读 profile 磁盘；17 个产品调用点、admin/startup/engine-switch/recovery 全部改走 binding；demo/capture 与测试 fixture 保留 `profiles_for_mihomo`。同批把 Windows-only `is_elevated` 移到 target 依赖，消除 Linux unused-dependency 警告。③ **证据（L）**：`infiltrator-iced + infiltrator-desktop` nextest **896/896**、两包 clippy `--all-targets -D warnings` RC=0、`cargo fmt --all -- --check` 0；生产零命中 `rg 'profiles_for_mihomo' crates/infiltrator-iced/src --glob '!**/demo/**' --glob '!**/tests/**'`；新增 bound/unavailable/engine-switch/recovery 四条 binding 测试。④ **诚实边界**：零页面布局、零像素；全仓 nextest/clippy、结构门动态全腿、cargo deny 与 Gradle 留统一验证批次。⑤ **台账**：`REL-0705c2`（3 pt）迁入过去佛 §12.110；现在佛 **53→52 条 / 164→161 pt**、过去佛 **50→51 条 / 114→117 pt**；联合 **134 条 / 356 pt** 保持；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.2%** 保持。
+- 2026-12-01 **第二百八十五批次（两条并行先收 + `REL-0704` 审计拆分：`REL-0729` 重导 103 个 `ready` 像素引用、`REL-0705c1a` 把 sing-box Connections 真实适配装进产品根；同时按只读审计把 `0704b/c` 拆成可顺序执行的原子条；迁入过去佛 §12.108/§12.109；不办结、不注销）**：① **真正找到的问题（两条都不是「按看板照做」）**：**`REL-0729`** 的 103 个 `ready` 格对当前三份 `manifest.tsv` **全部零命中**（204 个摘要不匹配、2 个视口行不存在），旧引用无法复跑；**`REL-0705c1a`** 的 Desktop `Capabilities` 已宣称 `Connections` 而 `connection_port()` 返回 `UnsupportedConnectionPort`，且第一次实现把产品 adapter 放进 neutral `singbox-driver` 并引入 `infiltrator-contract/domain/ports`，会破坏 publishable neutral crate 的依赖方向。② **按事实收口**：`REL-0729` 新增 `manifest_references.py`（citation 唯一解析/渲染 owner）与 `export_manifest_references.py`，从 `corpus_layout` 指向的 tracked manifest 重导 full SHA-256；102 格保留 `ready`，仅 `iced/shell-keyboard-focus` 缺双视口行降级 `implemented`，Iced 57→56、Bevy 44、Slint 2（共 **102**）；二次导出 `changed_rows=0`，`parity-reference-guard` self-test **5/5** + enforce `180 cells / 102 ready / 0 findings`。`REL-0705c1a` 把 `SingBoxConnectionPort` 放到产品侧 `singbox-api`（neutral `singbox-driver` 只保留 Clash `GET/PUT/DELETE` primitive），wire DTO 只映射真实 `upload`/`download`，实现 scope/version 围栏、identity-set revision、close-one/close-all 与 readback；Desktop 只在 capability provider 对 `Connection(List)`/`Connection(Close)` 都给 `Supported` 时构造/安装端口，否则 command 与 surface 都不接 Connections，`HostRuntime::connection_port` 回 `UnsupportedConnectionPort`。③ **真实回执（L）**：锁定 v1.14.7 Linux x86_64 二进制 SHA-256 `80d64d7682effecf1d8ed990a817adf1569f52709d1de501024fc5633e26e6ed`；真实 SOCKS 流量证明 `connection.list`/`connection.close`/`connections.close_all`，全量 summary `outcome=proven`、`skipped=[]`、`defects=[]`；证据锁只在 `x86_64-unknown-linux-gnu` / v1.14.7 / revision 1 登记 `connection.list` 与 `connection.close`。④ **定向证据（L）**：`singbox-api + singbox-driver + infiltrator-desktop` nextest **317/317**、`infiltrator-core` **275/275**（4 skipped）、四包 clippy `--all-targets -D warnings` RC=0、`cargo fmt --all -- --check` 0；`adapter-operation-declarations-guard` self-test + enforce 0、`lurker-neutrality-guard` OK、`core-boundary-guard` violations=0、真实进程证据 guard OK；结构门静态 **231 腿 findings=0**、`scripts/parity` Python **81/81**。⑤ **0704 规划校正（只读子代理审计，不在本批施工）**：`REL-0704a` 实际有 4 个 ports 生产文件泄漏 domain 类型，验收改为 `infiltrator-ports` 完全移除 `infiltrator-domain`；新增 `REL-0704b0`（1 pt，Iced fake-ip/tun 直写 YAML → typed `ApplyProfileConfiguration`，D2）并把 `REL-0704b` 收为 7 pt（五段 + `dns_hosts` + 三份 sniffer）；`REL-0704c` 拆成 `c1`（2 pt，`YamlLayoutPolicy` + provider cache 布局）、`c2`（2 pt，mixin/aggregation/converter + D4 renderer seam）、`c3`（1 pt，UI formatter 边界 + 旧入口删除）。D1（canonical DTO 归 contract）、D2、D3、D4 已写入看板，总点数保持 18 pt。⑥ **诚实边界**：本机仍无 PNG 字节，`visual_receipts.py` 不能通过，像素重采仍归 `REL-0710/0711/0712`；Connections 证据只覆盖 Linux x86_64 / v1.14.7 / revision 1，其他 target 正确 `HostUnavailable`/`VersionUnavailable`，`ConnectionPort::stream` 仍 typed unsupported；零 UI 布局、零像素、零 Gradle；全仓 nextest/clippy、cargo deny 与三 flavor release 留统一批次。⑦ **台账**：先按审计把 `0704c` 拆为三条、`0704b` 拆出 `b0`（现在佛 52→55 条 / 171 pt 保持），再把 `REL-0729`（2 pt）与 `REL-0705c1a`（5 pt）迁入过去佛 §12.108/§12.109；现在佛 **55→53 条 / 171→164 pt**、过去佛 **48→50 条 / 107→114 pt**；联合 **134 条 / 356 pt**；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.2%** 保持。
+- 2026-12-01 **第二百八十四批次（0.70 表外依赖收口：`REL-0737`～`REL-0741` 五族分别施工、集中验证；Android driver lock、JDK 21 新补丁、NDK 30/cmdline 23、CI Python 3.15.2/action、vendor 缓存卫生全部落地；迁入过去佛 §12.107；不办结、不注销）**：① **问题不是“改版本号”**：driver 独立 lock 的 `blake3/wgpu-naga` 与根 lock 分叉；JDK 只校验 major，旧 `21.0.13+9` 会继续被当合格；NDK 30 与 AGP 9.3.3 的兼容性未证；CI Python 只写 3.14 且 numpy/Pillow 未锁；`vendor/` 声称只是缓存却仍跟踪三个旧二进制，通知还写 v1.19.18。② **按族收口**：driver lock 升 `blake3 1.8.9`、`naga/wgpu 30.0.2` 全族；JDK 升 `21.0.13.1+2` 并把官方 SHA-256 纳入 toolchain 锁与下载校验；NDK 升 `30.0.16248370`、cmdline-tools 升 `23.0`；所有 workflow Python 升 `3.15.2`，requirements 锁 `numpy==2.5.5`/`Pillow==13.0.0`，`setup-gradle` 升 `v6.4.1`；vendor 二进制从版本库移除，通知改为“按官方 hash 下载的本地缓存”，guard 拒绝再次跟踪存在的 vendor 文件。③ **证据（L/D，本机）**：driver lock `cargo metadata --locked` OK，aarch64/x86_64 Android `cargo check --locked` 均 RC=0；新 JDK 官方 archive SHA-256 `bb8a93f9…` 校验通过，`android-toolchain.py check` 全绿，Gradle `:app:testComposeDebugUnitTest :app:ktlintCheck :app:detekt` **BUILD SUCCESSFUL**（JVM XML **1256 tests / 0 failures / 0 errors**）；NDK 30 下 `:app:assembleComposeDebug` 成功，universal APK SHA-256 `47dbc1bc…`；`ci-dependencies-guard` 自测 10/10 + enforce 0；`android-mihomo-assets-guard` 6/6；`license-guard` version-drift=0。④ **诚实边界**：JDK/NDK 的实跑只覆盖 Linux x86_64 宿主与 Compose debug APK，未跑三 flavor release、Windows/macOS 或真机；`vendor/` 现在可能是本机未跟踪缓存，不随源码分发；不做任何 `[patch]`/手改二进制。⑤ **台账**：五条共 **8 pt** 迁入过去佛 §12.107；现在佛 **57 → 52 条 / 179 → 171 pt**，过去佛 **43 → 48 条 / 99 → 107 pt**；联合 **131 条 / 356 pt 保持**；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.2%** 保持。
+- 2026-12-01 **第二百八十三批次（0.70 依赖升级第二族：Mihomo `v1.19.33 → v1.19.34`；四平台八 target 重锁，evidence guard、当前版本夹具与 Slint 文案同批迁移；1.19.34/1.19.18 双版本真实 smoke `outcome=proven`；同批修复 b280 遗留的 sing-box conformance 旧断言；迁入过去佛 §12.106；不办结、不注销）**：① **真正找到的问题（两个都不是改版本号）**：Mihomo 当前版本散落在产品锁、证据锁、evidence guard、conformance smoke 查询、Rust 当前版本夹具与两处 Slint 可见文案；只改 JSON 会让 smoke 与能力矩阵继续拿旧版本判 supported。另一个是 b280 的真实遗留：sing-box 的 `Outbound(List/Select/Probe)` 与 `GetRoutingIntent` 已声明 supported，但共享 conformance fake/期望表仍按 Unsupported 断言，`cargo nextest -p infiltrator-core` 实测 2 条失败。② **按事实收口**：`packaging/mihomo-assets.json` 八个 target 的 archive/SHA-256 全部换到官方 v1.19.34，`mihomo-evidence-assets.json` 保留 v1.19.18 历史证据并把当前行换成 v1.19.34；guard 的精确双版本集合与 planted 负例同步；`core-backend-smoke-conformance.sh` 改为从产品锁读当前版本；Rust 能力/一致性夹具同步；Slint 改成「官方 Android 核心」不定版，版本仍由 owner 读回提供；b280 的 fake 行为、声明期望与 `ReadOnlyUnsupported` 判据改成「probe measured + routing read supported + routing write unsupported」。③ **真实回执（L）**：`scripts/core-backend-smoke-mihomo.sh --summary-file .evidence/b283-mihomo-1.19.34.json` 实测 `outcome=proven`、`skipped=[]`、`defects=[]`；两个版本 driver 四项全 proven；v1.19.34 二进制 SHA-256 `e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a`，v1.19.18 `8ae1d385…`；adapter/Geo/TUN/ApplyFeature/Rule.Trace/Profile transaction/订阅/direct smoke 都在两个版本全绿。④ **定向证据（L）**：`mihomo-api` **53/53**、`infiltrator-core` **275/275**（4 skipped）、backend conformance **2/2**、`mihomo-evidence-guard` 自测 **11/11** + enforce 0、`android-mihomo-assets-guard` findings=0、`i18n-guard` total=0、`mihomo-api` clippy `-D warnings` RC=0。⑤ **诚实边界**：真实运行只覆盖 Linux x86_64；Linux aarch64、Android、Windows、macOS 只有官方摘要锁定，没有运行回执；Slint 可见文字变化尚未重采像素，归 `REL-0710`；全仓 nextest/clippy、结构门、cargo deny、Gradle 留统一批次。⑥ **台账**：`REL-0736`（2 pt）迁入过去佛 §12.106；现在佛 **58 → 57 条 / 181 → 179 pt**，过去佛 **42 → 43 条 / 97 → 99 pt**；联合 **131 条 / 356 pt 保持**；已归档 **1,274 pt / 469 条**、累计 **1,630 pt**、严格交付率 **78.2%** 保持。
+- 2026-12-01 **第二百八十二批次（0.70 依赖升级第一族：sing-box 锁定资产 `v1.14.3 → v1.14.7`，四个 target 的 asset id/SHA-256 全部换新；两个 smoke 入口改为从证据锁读版本，`backend_conformance_real` 与 capability 测试同步；新二进制真实 smoke `outcome=proven`；迁入过去佛 §12.105；不办结、不注销）**：① **真正找到的问题（不是「改个版本号」）**：`REL-0735` 不只是 JSON 里的四行版本；两个 smoke 脚本把 `v1.14.3` 硬编码在 asset 查询里，`backend_conformance_real` 也有独立常量，`singbox-api` 的能力测试又保存了第三份版本字面量——**同一锁定版本有四处真源**。如果只改 JSON，smoke 仍会拒跑，能力测试仍会拿旧版本判 supported。② **按事实收口**：`packaging/sing-box-evidence-assets.json` 的 release 与四个 asset 全部换成 v1.14.7（asset id/SHA-256 来自 GitHub Releases API 当日返回值）；`core-backend-smoke-singbox.sh` 与 `core-backend-smoke-conformance.sh` 改为 `asset["version"] == release["version"]`，错误消息也从锁读版本；`backend_conformance_real` 常量改 v1.14.7；`singbox-api` 测试改为 `include_str!` 同一 JSON 读版本，不再手打。③ **真实回执（L）**：`core-backend-smoke-singbox.sh` 实测 `outcome=proven`、`skipped=[]`、`defects=[]`，归档/二进制 SHA-256 `eb97a00e144f930ab45d0012cc339a8d04e3a5177e5fa86f96b8fef1192b34ec`；driver 四项 `api_handshake`／`node_speed_test`（850 ms）／`traffic_dispatch`（32 B 经引擎自身 SOCKS5）／`configuration_write` 全 proven；产品级 smoke 仍通过 check/apply+读回、start/readiness、outbound inventory/select+读回、routing observe 与 routing write typed `Unsupported`。④ **上游裁决复核**：v1.14.7 的 `provider.go`/`ruleprovider.go` 仍是空壳（列表空、按名 404、rule-provider PUT 只回 204），`server.go` 仍无 Geo 更新路由；`REL-0705c1` 的 0.70 否定裁决不需要改。⑤ **证据（L，本机）**：`cargo nextest run -p singbox-api` **4/4**；`cargo check -p infiltrator-core --tests` **RC=0**；`cargo clippy -p singbox-api --all-targets -D warnings` **RC=0**；改动文件 `rustfmt --check` 0；`adapter-operation-declarations-guard` 自测 **17/17**、enforce 0；两个 smoke 脚本 `bash -n` OK。⑥ **诚实边界**：只重跑 Linux x86_64；aarch64 Linux/Android 的新资产只有摘要锁定、没有运行证据，运行时仍 `HostUnavailable`/`VersionUnavailable`；Windows/macOS 没有 sing-box 操作证据；零像素、零 UI 布局、零 Gradle。⑦ **台账**：`REL-0735`（2 pt）迁入过去佛 §12.105；现在佛 **59 → 58 条 / 183 → 181 pt**，过去佛 **41 → 42 条 / 95 → 97 pt**；联合 **131 条 / 356 pt 保持**（迁移不改分母）；已归档 **1,274 pt / 469 条** 保持、累计 **1,630 pt**、严格交付率 **78.2%** 保持。
+- 2026-12-01 **第二百八十一批次（0.70 规划校正：把 `REL-0705c` 按真实施工面拆成三条，收口 `0705c1` 的 0.70 否定裁决与 sing-box 产品 codec；同时用只读全量审计推翻「依赖段已清零」的过宽结论，补立 7 族表外落后任务；不办结、不注销）**：① **真正找到的问题（两条都来自只读审计，不是看板推演）**：**其一**，原 `REL-0705c` 把 rule-provider/geo/connections 三项裁决、sing-box `ProfileApplication` codec 修复与 Iced 17 处 `profiles_for_mihomo` 迁移压进 2 pt，实际跨 Core、产品组合与 UI 三层；**其二**，b278 的「依赖段清零」只覆盖 `[workspace.dependencies]` 60 项与两份 Rust lock，**引擎资产、Android 独立 driver lock、JDK/NDK/cmdline、CI Python/action 与 vendor 缓存不在那个分母里**——Dalton 审计实测仍有 7 族真落后（sing-box 1.14.3→1.14.7、Mihomo 1.19.33→1.19.34、Android driver lock 的 blake3 1.8.9/wgpu-naga 30.0.2、JDK 21.0.13.1+2、NDK 30/cmdline 23、Python 3.15.2/numpy+Pillow/setup-gradle v6.4.1、vendor/mihomo.exe 哈希与通知漂移）。② **`0705c1` 的裁决有上游证据**：sing-box v1.14.3 的 `/providers/rules`、`/providers/proxies` 是空壳（列表空、按名 404、rule-provider PUT 只回 204），Geo 路由表没有更新端点；Connections 则确有 `GET/DELETE /connections` 与 `/connections/{id}`，所以不纳入否定裁决，单独拆 `0705c1a`；Iced 的 17 处产品调用点拆 `0705c2`。③ **codec 缺陷是底层真缺陷**：Desktop 的 sing-box 两处 `ProfileApplication::new` 没装 codec，Iced 又自建 Mihomo codec，sing-box profile 编辑会落到 `CodecMissing`。修法不是给 UI 加 helper，而是 `SingBoxRuntime::compose_selected` 用 `backend.configuration()` 构造产品 binding，`DesktopCoreOwnerRuntime` 发布 `profiles()`，`composition.rs`/`product_switch.rs` 统一消费；测试断言 active sing-box 文档返回 `DocumentInspection::Inspected(_)`。④ **顺手收口行预算**：`composition.rs` 已到 802 行代码预算，把只被 sing-box runtime 使用的 `desktop_core_command_application` 移到 `singbox_runtime.rs`，`line-guard` 恢复 0 违规。⑤ **0.70 裁决落地**：5 个 provider 操作与 `geo.update_databases` 的 declaration reason 改为 `0.70 does not include ...`；connection list/close 保持 `Unsupported` 但明确写「not yet implemented」与上游可用端点；L2 后端契约与 L3 sing-box API 文档同步；guard 新增裁决 planted 测试，防止把否定裁决删成空话或把 connections 混进去。⑥ **证据（L，本机）**：`cargo nextest run -p singbox-api -p infiltrator-desktop` **304/304**；两包 `cargo clippy --all-targets -D warnings` **RC=0**；改动文件 `rustfmt --check` 0 偏差；`adapter-operation-declarations-guard` 自测 **17/17**、enforce 0；`line-guard` 0 违规。⑦ **诚实边界**：本批**没有**实现 connections，也**没有**把 Iced 迁到产品 binding——两条分别是 `0705c1a`（5 pt）与 `0705c2`（3 pt）；**没有**升级 sing-box/Mihomo 资产，`REL-0735`/`0736` 尚未施工，b280 的 1.14.3 回执对当前锁仍然有效，但升级后必须重跑；零像素、零 UI 布局、零 Gradle。⑧ **台账**：`0705c1`（2 pt）迁入过去佛 §12.104；原 `0705c` 2 pt 被替换为 `0705c1a` 5 pt + `0705c2` 3 pt；表外依赖新立 `REL-0735`～`REL-0741` 共 **7 条 / 12 pt**。现在佛 **51 → 59 条 / 165 → 183 pt**，过去佛 **40 → 41 条 / 93 → 95 pt**；斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；联合 **131 条 / 356 pt**；已归档 **1,274 pt / 469 条** 保持、累计 **1,630 pt**、严格交付率 **79.1% → 78.2%**（如实登记新发现缺口，不是倒退）。
+- 2026-12-01 **第二百八十批次（0.70 Core 收口第二批：`REL-0705b` 用锁定 sing-box v1.14.3 真实二进制把「代码里有 adapter」变成「产品证据可复跑」；证据锁只授权证明过的 target/revision，声明把 4 条从 `Unsupported` 转 `Supported`，guard 从「sing-box 一律拒绝」改为「声明↔证据↔产品接线三方互证」；同批补齐 Desktop provider 的 `Outbound(Probe)` 申报；迁入过去佛 §12.103；不办结、不注销）**：① **先跑证据再改声明（不是按看板填表）**：`scripts/core-backend-smoke-singbox.sh --summary-file .evidence/b280-singbox-smoke-final.json` 实测 `outcome=proven`、`skipped=[]`、`defects=[]`；锁定官方归档与解出二进制 SHA-256 均为 `cadbaded70a635d0c37bf52614d8e3116542243247211e0b441328595c62acb6`，driver 四项 `api_handshake`／`node_speed_test`（818 ms）／`traffic_dispatch`（32 B 经引擎自身 SOCKS5）／`configuration_write` 全部 `proven`，产品级 smoke 同时证明 version/inspect/check/apply+读回/start/readiness/outbound inventory/select+读回/routing observe 与 routing write typed `Unsupported`。② **证据锁按真实 scope 落地**：`packaging/sing-box-evidence-assets.json` 只在 `x86_64-unknown-linux-gnu` / v1.14.3 / revision 1 登记 `outbound.list`、`outbound.select`、`outbound.probe`、`routing.get_intent`；aarch64/Android 三个资产继续保持 `operations: []`，不把 Linux 回执外推到未测 target。③ **声明修正不是「改状态」而是删掉与代码相反的 reason**：`crates/singbox-api/adapter-operation-declarations.json` 从 41 unsupported / 4 owner_managed 改为 **4 supported / 37 unsupported / 4 owner_managed**；probe 旧 reason 说「adapter 返回 Unsupported」已被真实测量推翻，list/select/get_routing 旧 reason 说「没有产品组合与已验证 target 证据」已被 b279+b280 同时推翻。④ **产品接线补最后一格**：Desktop sing-box provider 增加 `CoreOperation::Outbound(OutboundOperation::Probe)`，否则声明 supported 后 effective 仍是 `AdapterMissing`；`composition_tests` 逐条断言 List/Select/Probe/GetRoutingIntent 的 adapter 维度均为 Supported。⑤ **guard 策略变更（含源码互证，不是放宽）**：删除 `engine == "sing-box"` 一律拒绝 `supported/evidence_open` 的分支；把 4 条加入 `PRODUCTION_COMPOSED_SUPPORTED`，并新增 `singbox_provider_block_problems()` 与 `singbox_command_wiring_problems()`——sing-box provider 块必须同时申报四条，Core-only command application 必须保留 `with_outbound`/`with_routing_intent_port`，runtime 必须安装该 handler，surface pump 必须消费同一 `Core.outbound_port()`。planted 负例逐条删 provider 操作、删 command wiring、删 surface 消费均会被咬。⑥ **证据（L，本机）**：真实 smoke `outcome=proven`；`cargo nextest run -p singbox-api -p infiltrator-desktop` **304/304 通过**；`cargo clippy -p singbox-api -p infiltrator-desktop --all-targets -- -D warnings` **RC=0**；改动文件 `rustfmt --check` 0 偏差；`adapter-operation-declarations-guard` 自测 **16/16**、enforce 0；两份 JSON `python3 -m json.tool` 通过。⑦ **诚实边界**：本期证据只覆盖 Linux x86_64 / v1.14.3 / revision 1；Windows、macOS、aarch64 Linux 与 Android 仍无 sing-box 操作证据，运行时会由证据锁返回 `HostUnavailable`/`VersionUnavailable`。产品级 smoke 不经过 GUI、不建立 VPN、不证明 TUN/真实代理流量之外的宿主能力；`StartProxy`、`SetRoutingIntent`、profile/config write、rule-provider、geo、connections 仍是 typed `Unsupported`。本批零像素、零 UI 布局、零 Gradle。⑧ **台账**：`REL-0705b`（2 pt）迁入过去佛 §12.103；现在佛 **52 → 51 条 / 167 → 165 pt**，过去佛 **39 → 40 条 / 91 → 93 pt**；斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；联合 **122 条 / 336 pt 保持**（迁移不改分母）、已归档 **1,274 pt / 469 条** 保持、累计 **1,610 pt**、严格交付率 **79.1%** 保持。
+- 2026-12-01 **第二百七十九批次（0.70 Core 收口第一批：`REL-0704` 删掉 489 行死岛与 4 个零调用方法，`REL-0703` 让 application 不再直接解析 YAML，`REL-0709` 以 typed `Unsupported` 裁决 0.70 不纳入 Sub-Store/MCP，`REL-0705a` 把 sing-box 的 outbound/routing observer/Core-only handler 装进产品根；四条同批迁入过去佛 §12.100～§12.102；不办结、不注销）**：① **真正找到的问题（不是「按看板照做」，是删之前先证明确实没人用）**：`REL-0704` 原描述说 `domain::proxy` 是死岛，本批逐条复核——`rg 'infiltrator_domain::proxy\b|domain::proxy\b' crates/` **0 命中**（排除 `proxy_nodes`），三个文件只互相引用且无 `#[cfg(test)]`；`contract::proxies` 的四个方法（`mihomo_wire_type` / `is_automated` / `requires_healthcheck` / `format_latency_standard`）除同文件自测外**零调用**。② **按事实收口（纯删除，不借机改类型）**：删 `proxy.rs`（416 行）/`proxy_observation.rs`（28 行）/`proxy_serialization.rs`（45 行）及 `domain/src/lib.rs` 三个 `pub mod`；删四个方法与它们的自测；`ProxyGroupClassification` 类型本体保留（Bevy 已从 `OutboundCollectionKind` 映射），只把三处 doc-comment 从「Mihomo 专属」改为「engine-wire 兼容」。③ **`REL-0703` 的架构裁决（先补端口，再改 application）**：application 原来的三处 `serde_yaml_ng` 不是「换个函数名」能解决的——它缺一个**不绑定引擎的格式中立结构化投影**。新增 `infiltrator-ports::structured_document_codec::StructuredDocumentCodecPort`（`decode(&[u8]) -> serde_json::Value`、`encode(&Value) -> Vec<u8>`），默认实现 `infiltrator-shared::structured_document_codec::YamlJsonCodec`（YAML 是 JSON 超集，行为与现状等价）；`GeneralOverrideApplication` 与 `BoaScriptEngine` 改为持有该端口，构造时默认注入 `YamlJsonCodec`，并留 `with_codec` / `with_initial_collection_and_codec` 给 engine-scoped 注入。④ **`serde_yaml_ng` 从 application 的 `[dependencies]` 移到 `[dev-dependencies]`**（只有自测夹具还在用），Acceptance 的 `rg ... --glob '!*test*'` = **0**。⑤ **证据（L，本机）**：`rg 'domain::proxy\b' crates/` = 0、四个被删方法各 0 命中；`cargo nextest run -p infiltrator-domain -p infiltrator-contract` **1276/1276**；`cargo nextest run -p infiltrator-application -p infiltrator-shared -p infiltrator-ports -p infiltrator-domain -p infiltrator-contract` **2080/2080**；同五包 `cargo clippy --all-targets -- -D warnings` **RC=0**；下游六包（desktop / composition / iced / bevy-ui / slint / cli）`cargo check --all-targets` **RC=0**；`rustfmt` 只跑改动文件。⑥ **诚实边界**：默认 codec 仍是 YAML/JSON（与现状等价），sing-box 的 JSON-only 文档要等 `REL-0705c` 的 engine-scoped codec 选择；`REL-0704a/b/c`（端口去 domain 泄漏、段解析器迁 adapter）**没有**被塞进本条；本批**未跑**全仓 nextest/clippy、未跑 Gradle、零像素。⑦ **同一批的第二件（`REL-0709` 否定结论）**：`mcp` / `sub_store` 生产代码复核 **0 命中**后，裁决 **0.70 不纳入**；新契约 `infiltrator_contract::optional_integration` 用 typed `Unsupported { release, reason }` 记录两个集成，L2 可选集成裁决文档写清「UI 不得私加半成品入口」与将来纳入的 contract→port→application→composition→UI 顺序；`cargo nextest -p infiltrator-contract` **631/631**，生产代码命中仍 **0**。⑧ **同批第三件（`REL-0705a`）**：只读审计先纠正了验收——Desktop 没有 VPN port，`StartProxy` 固定要求 VPN 子命令，不可能在本条跑通。实际施工：sing-box capability provider 申报 `Outbound(List/Select)` 与 `GetRoutingIntent`；新增 Desktop-local `desktop_core_command_application`（不复用 Mihomo 的 client 依赖）；`compose_selected` 安装同一 outbound 端口、携带 routing observer、在所有 fallible 装配后安装 Core-only handler；`core_surface_pump` 从同一个 `CoreApplication` 取端口与 observer。证据：desktop nextest **300/300**、clippy `-D warnings` RC=0；测试断言 outbound 端口与 routing observer 非空。`StartProxy`/`SetRoutingIntent`/rule-provider/geo 保持 typed `Unsupported`，生产放行仍待 `REL-0705b`。⑨ **台账**：`REL-0703`（3 pt）与 `REL-0704`（2 pt）迁入过去佛 §12.100，`REL-0709`（2 pt）迁入 §12.101，`REL-0705a`（3 pt）迁入 §12.102；现在佛 **56 → 52 条 / 177 → 167 pt**，过去佛 **35 → 39 条 / 81 → 91 pt**；斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；联合 **122 条 / 336 pt 保持**（迁移不改分母）、已归档 **1,274 pt / 469 条** 保持、累计 **1,610 pt**、严格交付率 **79.1%** 保持。
+- 2026-12-01 **第二百七十八批次（把 b277 的「可机器复算」从一句口号变成门禁：`todo-points-census.py` 首次运行就抓到 b277 自相矛盾的联合分母，交付率因此从虚高的 80.7% 落到 79.1%；同时收掉第三方声明 24 处版本漂移并给它配守卫，并把 b277 留下的单 crate 依赖逐族核实升级（`windows-sys`/`base64`/`getrandom`/`signal-hook`/`rfd`/`tun2` 六族真落后，`camino`/`tun2proxy` 只是声明对齐）；零产品源码改动、零像素、不办结、不注销）**：① **真正找到的问题（是上一批自己留下的）**：b277 把口径钉成「现在佛 = 全部未办结、每条点数必须可被脚本复算」，但**仓库里没有任何脚本做这件事**，那一批的数是手算的。它的分板数字（现在佛 57/179、过去佛 32/74）与逐行统计一致；**错的是它自己的联合分母**——写 108/305，用的是「未办结 45 条 / 153 pt」，与同一句声明的「`Integrated` 也计入未办结」直接矛盾，按它自己的口径应为 **120/331**，交付率也就不是 80.7% 而是 79.4%。**口径写对而算术没跟上，比没写口径更危险**：后来者会信任一个自己无法验证的数。② **把普查做成守卫（不是再手算一遍）**：新增 `scripts/quality/todo-points-census.py`，按三种真实写法读四板——表格行 `| \`ID\` | state | points |`、明细首行 `- \`ID\` **标题（N pt / \`State\`）**`、清单式 `- [ ] ID … [points: N]`；四条判据：任务必须在**自己那一行**声明点数（只写 state 不写点数＝假装是任务却藏起体积，直接报错）；只有 state 的叙述性 bullet 与指向别板/归档的指针**不算任务**（`SPACEUTIL-001` 这类已归档 ID 的回顾段不重复计数）；同一 ID 不得同时出现在两块板；`TODO.md` 的点数表、联合分母、交付率分子/分母/百分比必须等于四板实算值。`--mode report` 供作者边改边看，`--mode enforce` 才是门，且自测里有一条「守卫必须真的挂在结构门上」的负例。③ **它的开发过程本身抓到三类判据缺陷**（不是「一次写对」）：把 `- \`Integrated\` 表示…` 这类规则 bullet 当成任务、把归档表头的「明细 453 条 / 1,247 pt」误读成「累计」、以及把指向别板的指针重复计数；三处都按事实修判据并各留一条 planted 用例，最终 `--self-test` **9/9**、`--mode enforce` **findings=0**。④ **`REL-0732` 第三方声明（b277 立项、b278 施工）**：用脚本把 第三方声明文件 里**每一处**反引号 `crate` + 版本与 `Cargo.lock` 逐个比对，实测漂移 **24 处**（b277 按子集数到 17 处，漏了 `wgpu-core-deps-apple`、`wgpu-naga-bridge`、`naga-types`、`bit-set`、`parlance`、`font-types`、`arboard` 等），逐条改为 lock 实解析值；并补登记两条此前只写「旧版仍在锁里」却没说清谁拉进来的双线（`parley*`/`fontique` 的 0.12 线由 Slint 1.19.1 引入、`taffy` 0.15.1 同理），把 `pp-rs` 从「已入锁的依赖」改回事实——它是 `naga` 的**可选** `glsl-in` 预处理器，本仓未启用该特性，**不在 lock 里**。⑤ **漂移能长期存活是因为没人查**：`license-guard.py` 此前只查许可证白名单，版本号写错它一声不响；新增 `parse_lock_versions()` / `version_problems()`，通知里每个版本必须能在 lock 里解析到，确实不入锁的可选项必须在 `NOT_LOCKED_BY_DESIGN` 写明理由（当前只有 `pp-rs` 一条）。自测 3 → **7/7**，四条新负例分别钉住：锁内版本通过 / 漂移版本被咬 / 不在锁里的 crate 被咬 / 已声明例外被放行。⑥ **证据（L，本机）**：`todo-points-census --self-test` **9/9**、`--mode enforce` **findings=0**、`bash -n check-structure.sh` OK；`license-guard --self-test` **7/7**、`--mode enforce` `checked=9 licenses, violations=0, version-drift=0`；独立复核脚本实测通知里 **113 处**版本引用、**0 处**与 lock 不符（此前 24 处不符）。**定向编译证据**：`cargo check -p infiltrator-core -p infiltrator-domain -p lurker-profile-store -p infiltrator-profile-store --all-targets` RC=0；`cargo check -p infiltrator-platform -p infiltrator-slint -p infiltrator-iced -p infiltrator-android --all-targets` RC=0；`cargo check -p infiltrator-desktop -p infiltrator-platform -p lurker-profile-store -p mihomo-driver -p infiltrator-shared --target x86_64-pc-windows-gnu --all-targets` RC=0；`cargo check -p infiltrator-android --target aarch64-linux-android` RC=0。**定向行为证据**：十二个受影响包的 `cargo nextest run` **2976/2976 通过，7 skipped**。
+**未跑**：全仓 `nextest --workspace`、clippy、三 flavor Gradle、任何像素重采——留给统一批次。⑦ **诚实边界**：交付率 **80.7% → 79.1%** **不是本批新增了工作**。b277 的真分母是 1,274 + 331 = 1,605（79.4%）；本批迁出 `REL-0732` 到过去佛不改分母，新增 `REL-0733` 2 pt 与 `REL-0734` 3 pt 才是 1,610（79.1%）。`todo-points-census` 只校验「表与板一致」，不校验「每条是否真的可推」（那是 `todo-status-freshness-guard` 与可推性准入的职责）。⑧ **台账**：`REL-0732`（2 pt）与 `REL-0733`（2 pt）迁入过去佛 §12.98，`REL-0734`（3 pt，七族单 crate 依赖核实与升级）迁入 §12.99；现在佛 **57 → 56 条 / 179 → 177 pt**（迁出 `REL-0732` 2 pt）；过去佛 **32 → 35 条 / 74 → 81 pt**；斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；联合 **108 → 122 条 / 305 → 336 pt**；已归档 **1,274 pt / 469 条** 保持；累计 **1,610 pt**；严格交付率 **80.7% → 79.1%**。
+- 2026-12-01 **第二百七十七批次（0.70 组台账自证：把「51 条 / 150 pt」这个从未与看板行对上的数字改成可机器复算的口径；补上两族真落后的依赖并实升；补齐 8 条只有明细、没有点数的条目；零像素；不办结、不注销）**：① **真正找到的问题（不是「再写几条 TODO」，是看板自己的算术对不上）**：用脚本逐行解析 `todos/CODE_TODO.md` 的表格行与多行明细块后发现——b276 记的「现在佛 51 条 / 150 pt」既不是表格行数（51 行，但 **163 pt**，其中 12 行是 `Integrated`），也不是未办结数（表格 39 行 / 137 pt + 只有明细的 8 条 / 21 pt = **47 条 / 158 pt**）。根因有两层：**其一**，`SPACEUTIL-019`／`021`／`022`／`024`／`025`、`GATERUN-002`、`PUB-006.12` 七条只有多行明细、没有状态行，点数只写在批次叙述里，**机器读不到**；**其二**，b275 的「175 → 160」减法本身算错（应 165），b276 又在这个错数上继续减。**口径从此钉死**：现在佛 = 全部未办结（`Planned`/`InProgress`/`Ready`/`Integrated`），**不把 `Integrated` 当成已办结**；每条必须在首行或表格行声明点数，明细块用同一行内 `（N pt / \`State\`）` 形式，使普查器可复算。② **把 8 条明细补成可计数的条目**：七条按各自立项批次声明的点数补写（`SPACEUTIL-019` 2、`021` 3、`022` 3、`024` 4、`025` 3、`GATERUN-002` 2、`PUB-006.12` 1，`GATERUN-003` 原本已有 3 pt）；同时在 `GATERUN-002`／`GATERUN-003` 的标题里写明 `REL-0702`／`REL-0701` 已分别收口其一部分，避免后来者重做已完成的那一半。③ **依赖段补完（用户要求「所有依赖都要升级为配套的最新版」）**：b276 的依赖表只覆盖 `[workspace.dependencies]` 60 项里的 32 项；逐项核对后只有 3 个真落后，本批把其中两族**实升并验证**——`yaml-rust2 0.11.1 → 0.13.2`（`cargo search` 实测最新；5 个消费包 `cargo check --all-targets` **RC=0**，`YamlLoader`/`YamlEmitter`/`Yaml`/`ScanError` 签名零变化，源码一行未改）、`uniffi 0.32.2 → 0.33.0`（`cargo search` 实测最新；八个同族包同步，`cargo check -p infiltrator-android --all-targets` **RC=0**，并按 `scripts/android-build.sh` 同一命令**实跑生成 Kotlin 绑定 9,273 行**）。两族同次迁入过去佛 §12.97。`REL-0732`（第三方声明文件 17 处版本声明与 lock 不符）依赖的两族版本已定型，现可在本机一次做完。④ **`patch`/vendor 复核（用户「非必要不允许 vendor patch」）**：实测 `Cargo.toml` **没有任何 `[patch]`/`[replace]` 段**、两份 `Cargo.lock` **`source = "git+"` 0 条**、四个 `zhuge-ui-*` 全部走 crates.io 精确版本；唯一的 vendored 源码是 Slint `lumen-source`（`SOURCE_IMPORT_MANIFEST.json` 记录 718 文件、36 处 patched，均为上游未提供或本仓主题/无障碍补丁，属「必要」范畴），本批未新增任何 patch。⑤ **新增逐面索引**：§0.5.1a 用一张表把 **Iced / Bevy / Slint / Android / iOS 五个 UI 各自缺什么**与归属条目对上（Iced 证据+Core 读回、Bevy 16 格+空间腿+geo owner、Slint 58 格认证、Android 三 flavor 0 认证+构建链未复跑、iOS 待裁决），避免「缺口散落在二十多条里、没人能一眼看全」。⑥ **证据（L，本机）**：`cargo check -p mihomo-driver -p mihomo-config -p infiltrator-domain -p infiltrator-core -p infiltrator-desktop --all-targets` **RC=0**；`cargo check -p infiltrator-android --all-targets` **RC=0**；`uniffi-bindgen generate` **RC=0 / 9,273 行**；`cargo update` 后两份 lock 的 `yaml-rust2 = 0.13.2`、`uniffi = 0.33.0` 实测。**未跑**：全仓 `nextest --workspace`、三 flavor Gradle 构建、任何像素重采——统一批次与 `REL-0719` 承担。⑦ **台账（可机器复算）**：现在佛 **57 条 / 179 pt**（表格 51 行 + 明细 8 条，其中 12 条 `Integrated` / 26 pt）；未办结 **45 条 / 153 pt**；过去佛 **32 条 / 74 pt**（新增 §12.97 两条 / 5 pt）；斗战胜佛 **16 条 / 52 pt**、未来佛 **15 条 / 26 pt** 保持；联合未办结分母 **108 条 / 305 pt**；已归档 **1,274 pt / 469 条** 保持；累计 **1,579 pt**；严格交付率 **1,274 / 1,579 = 80.7%**。**这不是倒退**：分母变大是因为过去被漏计的 21 pt 明细与 5 pt 依赖缺口第一次被如实计入。
+- 2026-12-01 **第二百七十四批次（0.70 组补依赖升级段：全仓依赖族逐族升到配套最新版，含两处「声明落后于 lock」的漂移修正；零代码、零像素、零 Cargo；不办结、不注销）**：① **真正找到的问题（用户要求「所有依赖都要升级为配套的最新版」，实测发现两类漂移，其中一类是从来没被登记过的）**：用 crates.io API、maven central、dl.google.com 与 rust-lang dist **当日实测**每个依赖族的最新可用版本（不是凭记忆），与 `Cargo.toml` 声明、`Cargo.lock` 解析、Android Gradle 配置、`rust-toolchain.toml` 四处清单逐项比对，得出：① **两处「声明落后于 lock」的漂移**——`notify-rust` 声明 `4.12` 而 lock 实际解析到 `4.18.2`、`keyring` 声明 `4.1` 而 lock 实际解析到 `4.2.0`，**仓库实际用的版本与声明的版本不是同一个**，导致「我们用的到底是哪个版本」无法回答；② **四个跨 minor 的高风险族**：`Slint` `=1.18.1`→`1.19.1`、`AGP` `9.3.1`→`9.5.3`、`Gradle` `9.7.0`→`9.9.3`、`muda` `0.19`→`0.22.0`（另有 `tray-icon` `0.24`→`0.27.0`、`md5` `0.7`→`0.8.1`）；③ **六族已是最新的也要登记**：`iced` 0.14.0、`bevy` 0.20.1、Kotlin 2.4.21、ktlint 1.8.0、Detekt 1.23.8、compileSdk 37，以及**四个内部包** `zhuge-ui-core` 0.1.19 / `-tokens` 0.1.2 / `-kit-iced` 0.3.0 / `-kit-bevy` 0.4.2（registry 实测确认均已最新）——**不登记「不用动」的族，下一次盘点就要重新猜一遍**。② **三个必须写进条目的裁决**：**`Slint` 的 pin 不是随手加的**，`Cargo.toml` 注释明写「pinned because its **Android activity backend and renderer feature closure are part of the native product ABI**. Update only after rebuilding Windows, Linux, and Android surfaces」，而 Slint 又是三桌面里认证率最低的一面（`REL-0710` 的 58 格待认证）——**版本变化会让已发布的 211 帧像素全部失效**，因此「先升级、后整批重采」是唯一正确顺序，升完沿用旧帧等于交付一份失效证据。**`AGP` 与 `Gradle` 必须同批升**，分开升会出现「一端不支持另一端」的中间态。**`JDK 25` 明确不动**：`android/toolchain.properties` 已记「JDK 25 is blocked upstream because Detekt 1.23.8 (the latest release) crashes on a 25 runtime parsing its version string (detekt/detekt#8980)」，而 Detekt 1.23.8 已是最新版——**JDK 25 要等 Detekt 发版，不是本机可执行动作**，不得写成本机可推条目。③ **按「一次聚焦一个依赖族」拆条**（上游依赖升级文档的强制条款）：新立 **6 条 / 15 pt**（`REL-0723`～`0728`）——`0723` 纯 patch 族一批升（含两处声明漂移修正，2 pt）、`0724` 托盘族 `muda`+`tray-icon`（2 pt）、`0725` `md5` 0.7→0.8（1 pt，只影响 WebDAV 内容寻址哈希）、`0726` **Slint 1.18.1→1.19.1**（5 pt，独立评审级）、`0727` **AGP+Gradle 同批**（3 pt）、`0728` 七个中性 crate 版本归属独立化（2 pt）；每条都写明**产物/依赖/验收/计划/证据**与实测依据。④ **排序不是随意的**：`REL-0728`（版本归属）必须排在 `REL-0723`～`0727` **之前**——版本归属没定就改依赖，24 个产品 crate 的约束要漂移两次；依赖升级段整体排在门禁可信之后、像素重采之前。⑤ **诚实边界**：本批零 Rust、零 Kotlin、零 Gradle、零像素、零 Cargo 调用；版本数据取自上游 registry 当日返回值，**「最新」是 2026-12-01 的事实，不是永久断言**；未取得 Windows/Linux/Android 三面产物证据的升级不得写成已验证；Core 版本变更还须用锁定的真实二进制执行 Mihomo smoke。⑥ **台账**：现在佛 **53 → 59 条 / 160 → 175 pt**（新增 6 条 / 15 pt），过去佛 21 条 / 46 pt、斗战胜佛 16 条 / 52 pt、未来佛 15 条 / 26 pt 保持；未办结联合分母 **105 → 111 条 / 284 → 299 pt**、已归档 **1,274 pt / 469 条** 保持、累计 **1,558 → 1,573 pt**、严格交付率 **81.8% → 81.0%**（如实登记 15 pt 新缺口让分母变大，是**如实记账而非倒退**）。
+- 2026-12-01 **第二百七十三批次（0.70 组立项：把「下个大版本发布前必须补齐的缺口」逐项切成可顺序执行的原子条目；零代码、零像素、零 Cargo；不办结、不注销）**：① **真正找到的问题（用户问「下个大版本，5 项 UI 分别缺什么、核心缺什么」，逐面核对后发现缺口不是"想法"而是可测量的分叉）**：用签入的 `scripts/parity/cross_surface_manifest.tsv`（180 格像素认证真源）与 `scripts/parity/feature_evidence.tsv`（360 行行为锚点）逐格统计，得出桌面三面 **行为锚点已 100%（60×3 contract + 60×3 scenario）**，但像素认证率是 **Iced 57/60、Bevy 44/60、Slint 2/60**；Android 三 flavor **0**，iOS **0**。即桌面欠的是**证明**不是**功能**，Android/iOS 才真从零开始。② **同时查出的四类结构缺口（此前都没有看板条目）**：**门禁**——`main-gate` 连续三天二十余次 push 全红（`gh run view 43457826369` 报 `208 leg(s) executed, 17 failed`，15/17 undeclared，10 条签名是 `ModuleNotFoundError: No module named 'numpy'`），且 `space_utilization.py --enforce` 在**没有任何发布批次**时 `return 0`——**一条量了 0 帧的像素腿今天可以显示为绿**，与 L2 标准 §6「诚实跳过、不写成通过」直接矛盾；结构门也从不跑 `cargo fmt`（实测腿数 0），b241 的 13 个 fmt-dirty 文件因此本机全绿、CI 全红。**Core**——Core 后端契约明写「Desktop sing-box 当前只暴露 Core lifecycle，运行态写入仍 `Unsupported`」；`RuntimeGateway` 仍是宽端口、application 仍直接做 YAML 解析/patch/Mixin 合并；共享层仍暴露 Mihomo/Clash DTO；`mcp`/`sub_store` 全仓只有 3 处命中且**全在 Slint vendor 参考归档件里**（生产代码 0 命中），`silent_start` 生产代码 0 命中，`external_controller` 在三大 UI 0 命中——即 `FLPARITY-057` 列的六件是**底层能力根本不存在**，不是 UI 未接线。**Bevy**——其 README 六行 IA 缺口表里三条是 **Core gap**（11-widget dashboard registry 与资源清单 owner 实测**全仓 0 命中**、共享 page-chrome 只有连接页一个特例）。**发布**——`TODO.md` 里程碑表 0.70 行指向 `APPID-001.3`，但该条**已归档**（`TODO.md:460`），而平台矩阵里 Linux desktop 四格全是 `Unsupported`（当前源码产物从未构建）：这是路线图与看板的真实分叉。③ **按事实立项（自底向上，不在 UI 修补）**：新立 §0.5「0.70 组」共 **22 条 / 58 pt**（`REL-0701`～`REL-0722`），按 **门禁可信 → Core 收口 → Core 缺失能力 → 表面认证 → Android/iOS 与发布基建**五段切开，每段内条目可独立施工、独立验收；每条都写明**产物/依赖/验收/计划/证据**与**实测依据**（含具体文件路径与行号）。`REL-0709`（Sub-Store/MCP）特别注明**裁决为「本版本不纳入」同样是完整办结**，不许用「以后再说」挂着；`REL-0720`（iOS）同理可裁决为「本版本不做」。④ **不重复计数**：既有 `FLPARITY-053`～`057`、`CPPARITY-009-UI`、`SPACEUTIL-019`～`025`、`GATERUN-002`／`003`、`PUB-006.12`、`APPID-001.4`、`GAP-2.1`～`3.2` 等**保持原板原状态**，本组只以「依赖」列引用；`APPID-001.3` 已归档故**未放回看板**，其当前源码产物腿由 `REL-0721` 承担。⑤ **诚实边界**：本批零 Rust、零 Kotlin、零像素、零 Cargo 调用；本机 `.evidence/` 语料目录**不存在**（`git status` 显示 `.evidence/corpora/*/manifest.tsv` 为已删除状态，`.evidence/` 在 `.gitignore:5`），故 §0.5.1 的认证率**只按签入注册表登记，未复量任何像素**；`REL-0710`／`0711`／`0712` 开跑前必须先确认语料归属（`corpus_layout.py` 单一真源），不得抢写他人持有的语料文件。⑥ **台账**：现在佛 **31 → 53 条 / 102 → 160 pt**（新增 22 条 / 58 pt），过去佛 21 条 / 46 pt、斗战胜佛 16 条 / 52 pt、未来佛 15 条 / 26 pt 保持；未办结联合分母 **83 → 105 条 / 226 → 284 pt**、已归档 **1,274 pt / 469 条** 保持、累计 **1,500 → 1,558 pt**、严格交付率 **84.9% → 81.8%**（如实登记 58 pt 新缺口让分母变大，是**如实记账而非倒退**）。
 - 2026-11-15 **v0.68.7 收口补记（同属第二百七十二批次，不新增交付点、不新增业务能力）**：① **整条 tag 发布流水线第一次全绿**：`release` run `43694548064` → `completed success`，八条腿全 success：`Validate release tag`、`Release test gate / nextest`、`Build Android APKs (Compose + Bevy + Slint)`、四条桌面构建腿（x86_64/aarch64 Linux + x86_64/aarch64 Windows）、`Generate Manifest & Publish Release`（其下 `Download all build artifacts` / `Verify build outputs are present` / `Consolidate & Generate Checksums / Manifests` / `Validate release manifest` / `Write release body` / `Create GitHub Release` 全部 success）。② **真实产物（D/C）**：`gh release view v0.68.7` 显示 **33 个正式发布资产**，含三 flavor Android 签名 APK（`Infiltrator-Android-0.68.7-universal-release.apk` / `Infiltrator-Bevy-Android-0.68.7-universal-release.apk` / `Infiltrator-Slint-Android-0.68.7-universal-release.apk`）、四桌面 target 的 AppImage / deb / exe / zip / tar.gz 与校验和清单。③ **两批连续挖出的 Android 腿缺陷至此全部证伪或收口**：b271 的 `:core-host-tests` 框架类型依赖 → CI 的 `Release test gate` 与 Android 腿的 host test 均通过；b272 的「清理步骤排在构建之前」→ Android 腿 `Build all Android release flavors` **success** 且 `Verify and collect registered Android APKs` / 三个 `Upload * Android Artifacts` 全部 success。④ **发布链（C）**：`release-neutral-crates` run `43694548051` **全绿**（`Publish to crates.io (ordered): success`），crates.io API 复核七个 neutral crate 的 `max_version` **全部 0.68.7**；`main-gate` run `43694543277` **success**。⑤ **本补记只登记已取得的回执**：不再改任何代码、不再打新 tag、不再产生新的门禁证据；工作树保持干净并停工。
 
 - 2026-11-15 **第二百七十二批次（工作流把签名材料删在了构建之前：Android 腿第二次真跑又挖出的步骤顺序缺陷；立守卫钉死「keystore 必须活过签名构建」；迭代小版本 v0.68.7；不办结、不注销、不新增交付点）**：① **真正找到的问题（v0.68.6 的 Android 腿把失败点往前推了一层，暴露的是工作流自己的步骤顺序）**：b271 修好 `:core-host-tests` 之后，v0.68.6 的 `release` run `43687161753` 的 Android 腿**通过了 `:core-host-tests:test`**，红点前移到 `Build all Android release flavors`：`java.lang.IllegalStateException: Release artifacts require the persistent release keystore. Missing: the release keystore file /home/runner/work/_temp/infiltrator-release-keystore/release.jks does not exist`。**这不是缺证书**——CI 日志里 `Resolve the release signing material` 明确打印了 `Release signing secrets not provided (...); generating standalone CI release keystore for official release APK signing.`，keytool 也确实 `[Storing .../release.jks]` 了；**真正的问题在步骤顺序**：`Remove the release keystore`（`if: always()`，`rm -rf` 整个 keystore 目录）被排在 **`Build all Android release flavors` 之前**，于是清理步骤把上一步刚写的 keystore 删掉了，下一步构建当然找不到。**这类失败长得像「用户没配 secrets」**——日志里那句 `Release signing secrets not provided` 会把人（和上一批的我）引到「缺凭证」上去，而实际是仓库自己的步骤顺序错了。② **按事实收口（改顺序，不改守卫、不降标准）**：把 `Remove the release keystore` 移到 **`Build all Android release flavors` 之后**，`if: always()` 保留——构建成功则清理，构建失败也清理，签名材料不会留在 runner 上。**不放松 `app/build.gradle.kts` 的 fail-closed 守卫**：release 变体缺 keystore 仍然必须硬失败（debug key 不得替正式签名背书），本批修的是「材料本该在场却提前被删」这个流程缺陷，不是把守卫放宽。③ **立守卫防回退**（用户一贯要求「写入文档、安排守卫 彻底禁止」）：新增 `scripts/quality/release-signing-material-guard.py`（自测 **5/5**：真实工作流过 / 清理排在构建前拒 / 解析排在构建后拒 / 缺清理步骤拒 / 清理丢了 `if: always()` 拒），逐条钉住三个步骤的先后顺序与清理的 `always` 条件，双腿入结构门；守卫同时留有本批的成因注释，避免下一个 Agent 把这条红腿误归因为「缺用户 secrets」。④ **证据（L）**：本机 `release-signing-material-guard.py --self-test` **5/5**、enforce 0；`bash -n check-structure.sh` OK、`py_compile` 通过；`android-product-identity-guard --release-tag v0.68.7` OK、`semver-compat-guard --mode check` OK（1 条 additive）、`cargo fmt --all --check` 0；结构门 **225 腿 0 failed / 1 合法跳过**（新增本批的两条守卫腿；`--check-export` 因 clean 后导出器未构建 typed 跳过）、`structure-gate-guard` **226 腿 0**。**tag CI 回执（C，v0.68.6）**：`release` run `43687161753` 的 `Validate release tag` **success**、`Release test gate / nextest` **success**（b270 的显示器依赖测试修复在 CI 侧第二次验证通过）、四条桌面构建腿全 success；`release-neutral-crates` run `43687161634` **全绿**（含 `Publish to crates.io (ordered): success`，crates.io 上七个 neutral crate 的 `max_version` 实测**全部 0.68.6**）；`main-gate` run `43687157605` **success**。⑤ **迭代小版本 + 推送（v0.68.7）**：把 `[workspace.package].version` **0.68.6 → 0.68.7**，同步 23 个 crate manifest、两份 Cargo.lock、`product-identity.slint`、`semver-baseline.json`、迁移指南 与 `slint-syntax-guard.py` 的版本断言；新 tag 让 Android 腿在**带顺序修复的代码**上重跑（`gh run rerun` 需仓库管理员权限，本机账号没有）。⑥ **诚实边界**：本批**零 Rust 改动、零 Kotlin 改动、零像素重采**，只改工作流步骤顺序、新增一条 Python 守卫并迭代版本身份；**Android 的 release 产物（正式签名的 APK）本批仍未产出**——它需要 CI 上真正跑完 `assemble*Release` 并通过 aapt 身份核对，本批只把流程修对，回执以新 tag 的 CI 为准；`PUB-006.12` 仍只登记未施工。⑦ **台账**：四板计数、未办结 **83 条 / 226 pt**、已归档 **1,274 pt / 469 条**、累计 **1,500 pt**、严格交付率 **84.9%** 全部保持。
@@ -278,7 +307,7 @@
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `MUSICFROG-001` | `InProgress` / P0 | 5 | Slint surface + contract + shared assets | `DSGSTD-001`（资源权威）、`FLPARITY-017`（动效契约） |
+| `MUSICFROG-001` | `InProgress` / P0 | 5 | Slint surface + contract + shared assets | `DSGSTD-001`（资源权威）、`FLPARITY-017`（动效契约）  [release: 0.70] [surface: slint] [class: feature] |
 
 **第一百一十一交付批次（本会话，实现链已落地，剩余外部腿）**：① contract `mascot_motion` typed 状态机 5 项单测全绿；② shared catalog / `design-authority.json` 登记透明 RGBA 抠图，`design-resource-authority.py` 增 RGBA/透明角/512 plate/许可状态与「surface 私存副本」校验；③ presentation `mascot_motion_projection` 4 项单测（含 typed pending settlement 与超时回读）全绿；④ Slint `mascot.slint` 被动消费唯一 spec，`mascot_driver.rs` 持有时钟并按 beat 发帧，capture 冻结；⑤ `HomeHeroActionButton` 收成 `MusicFrogHero` 唯一适配入口，桌面与手机同一形象；⑥ Slint harness 行为测试 1 项，三包定向 nextest 1264/1264 全绿；⑦ Slint 全矩阵 197/197 发布（新增 starting/running/stopping 三帧动效回执）（批次 `20261106T050652Z_9107f001fa16_dirty_2430723`），receipt/identity/syntax/dead-input/authority/typed/implicit/import/doc 十一门零违规。
 
@@ -384,13 +413,13 @@
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `SPACEUTIL-009` | `Integrated` / P2（b157 交付，待统一验收） | 2 | infiltrator-contract（`shell_receipt` 第八键）+ infiltrator-slint（`DesktopSideBar.publish-stack-bottom`、`ReceiptChrome`、`shell_receipt_host`）+ `scripts/parity/space_utilization.py`（图标轨侧栏轴与 70% 启发式替换） | `SPACEUTIL-007` |
-| `SPACEUTIL-008` | `Integrated` / P2（b160 交付，待统一验收） | 3 | infiltrator-contract（`DashboardColumns` typed 枚举 + 导出阈值）+ infiltrator-slint（`home_desktop_grid.slint` 的 span 网格）+ 生成器/守卫 | `SPACEUTIL-005` |
-| `FLCLASH-003` | `Integrated` / P2（b158 交付，待统一验收） | 2 | infiltrator-slint（`components/theme.slint` 的 `rail-row-height` 与侧栏行）+ 桌面参照基准 §2 裁决行 | `SPACEUTIL-007` |
-| `SPACEUTIL-010` | `Integrated` / P2（b159 交付，待统一验收） | 2 | infiltrator-contract（`MAX_NAV_LEADING_SHARE_PCT` + 回执第九键）+ infiltrator-slint（`rail-content-leading` / `nav-content-offset`）+ 判定器 + 桌面参照基准 §2 | `FLCLASH-003` |
-| `SPACEUTIL-011` | `Integrated` / P1（b186 交付结构半、b187 交付回执与判定器半，待统一验收） | 2 | infiltrator-iced（`view/sidebar.rs` 纯导航、`view/settings.rs` 折叠页索引、`view/chrome.rs` 事实归位、`view/svg_icons.rs` 语义字形解析）+ `scripts/quality/iced-sidebar-nav-guard.py` | `SPACEUTIL-009` / `SPACEUTIL-010`（回执键与侧栏轴）、`FLPARITY-048`（标签截断事实） |
-| `SPACEUTIL-012` | `Integrated` / P1（b189 交付矩阵/脚本/回执/台账基线，待统一验收） | 2 | infiltrator-iced（`sidebar_chrome` / `capture_geometry` 已就绪，只差矩阵与清单）+ `scripts/capture-iced-matrix.sh`、`scripts/capture_iced_scenarios.tsv` + `scripts/quality/space_utilization_debt_iced.json` | `SPACEUTIL-011`（回执与判定器半） |
-| `SPACEUTIL-013` | `Integrated` / P1（b189 实测新立、b190 交付，待统一验收） | 2 | infiltrator-iced（`view/rules/rules_list.rs`、`view/rules.rs`、`view/runtime/*`、`view/logs*` 等列表页的页身填充）+ `scripts/quality/space_utilization_debt_iced.json` | `SPACEUTIL-012`（首份基线）、`SPACEUTIL-009`（页身高度口径） |
+| `SPACEUTIL-009` | `Integrated` / P2（b157 交付，待统一验收） | 2 | infiltrator-contract（`shell_receipt` 第八键）+ infiltrator-slint（`DesktopSideBar.publish-stack-bottom`、`ReceiptChrome`、`shell_receipt_host`）+ `scripts/parity/space_utilization.py`（图标轨侧栏轴与 70% 启发式替换） | `SPACEUTIL-007`  [release: 0.70] [surface: slint] [class: feature] |
+| `SPACEUTIL-008` | `Integrated` / P2（b160 交付，待统一验收） | 3 | infiltrator-contract（`DashboardColumns` typed 枚举 + 导出阈值）+ infiltrator-slint（`home_desktop_grid.slint` 的 span 网格）+ 生成器/守卫 | `SPACEUTIL-005`  [release: 0.70] [surface: slint] [class: feature] |
+| `FLCLASH-003` | `Integrated` / P2（b158 交付，待统一验收） | 2 | infiltrator-slint（`components/theme.slint` 的 `rail-row-height` 与侧栏行）+ 桌面参照基准 §2 裁决行 | `SPACEUTIL-007`  [release: 0.70] [surface: slint] [class: feature] |
+| `SPACEUTIL-010` | `Integrated` / P2（b159 交付，待统一验收） | 2 | infiltrator-contract（`MAX_NAV_LEADING_SHARE_PCT` + 回执第九键）+ infiltrator-slint（`rail-content-leading` / `nav-content-offset`）+ 判定器 + 桌面参照基准 §2 | `FLCLASH-003`  [release: 0.70] [surface: slint] [class: feature] |
+| `SPACEUTIL-011` | `Integrated` / P1（b186 交付结构半、b187 交付回执与判定器半，待统一验收） | 2 | infiltrator-iced（`view/sidebar.rs` 纯导航、`view/settings.rs` 折叠页索引、`view/chrome.rs` 事实归位、`view/svg_icons.rs` 语义字形解析）+ `scripts/quality/iced-sidebar-nav-guard.py` | `SPACEUTIL-009` / `SPACEUTIL-010`（回执键与侧栏轴）、`FLPARITY-048`（标签截断事实）  [release: 0.70] [surface: iced] [class: feature] |
+| `SPACEUTIL-012` | `Integrated` / P1（b189 交付矩阵/脚本/回执/台账基线，待统一验收） | 2 | infiltrator-iced（`sidebar_chrome` / `capture_geometry` 已就绪，只差矩阵与清单）+ `scripts/capture-iced-matrix.sh`、`scripts/capture_iced_scenarios.tsv` + `scripts/quality/space_utilization_debt_iced.json` | `SPACEUTIL-011`（回执与判定器半）  [release: 0.70] [surface: iced] [class: feature] |
+| `SPACEUTIL-013` | `Integrated` / P1（b189 实测新立、b190 交付，待统一验收） | 2 | infiltrator-iced（`view/rules/rules_list.rs`、`view/rules.rs`、`view/runtime/*`、`view/logs*` 等列表页的页身填充）+ `scripts/quality/space_utilization_debt_iced.json` | `SPACEUTIL-012`（首份基线）、`SPACEUTIL-009`（页身高度口径）  [release: 0.70] [surface: iced] [class: feature] |
 
 **`SPACEUTIL-011` Iced 侧栏与 Slint 同一条律法：列里只挂导航（b186 交付结构半，`Integrated`，待统一验收）**：
 空间利用率标准的 `chrome_band` 0% 与参照基准 §2「侧栏只放导航」此前只在 Slint 落地，
@@ -786,7 +815,7 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
   拒绝。**遗留**：桌面档 `framed` 页与紧凑档的 band 3.5–3.7% 是页头呼吸位，贴着 4%
   上限；视口阶梯仍有三份边界（契约 600/840/1200、Slint 主题 600/800/1120、判定器
   700/1000），判据器在 800–999px 宽度上会误判侧栏归属，留待独立切片收敛为单一真源。
-- `SPACEUTIL-019` **判定器看不见折叠线以下的内容（b242 实测新立）**：空间判定器量的是**页身盒**与
+- `SPACEUTIL-019` **判定器看不见折叠线以下的内容（b242 实测新立，2 pt / `Planned`）** [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：空间判定器量的是**页身盒**与
   尾部地面，页身被内容溢出并裁切时它看到的是「填满」，因此**主内容整体落到折叠线以下的页面仍判 0 违规**——
   b242 的连接页紧凑帧就是这样穿过全部门禁的（表格表头在 480px 窗口之外，读者一行业务数据都看不到）。
   收口要求：由表面发布**可见内容回执**（页身内主内容区域是否可见、可见首行位置），判定器增加
@@ -795,9 +824,9 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
 - `FLCLASH-001` core 方法面 wire 对照审计（b146 审计、**b147 已交付、第一百五十一统一验证批次已办结归档**，归档行见 TODO.md 已归档台账；本条只留结果，不再是待办）：两处真缺陷的**最终结论与 b146 的初版计划不同**——`ClearTrafficHistory` 不新增 `ConnectionOperation::ResetStatistics`、不动 adapter 矩阵：实测 Mihomo HTTP API 没有 traffic-reset endpoint（上游是进程内调 `statistic.DefaultManager`），本仓波形是应用层采样历史，凭空铺一个 CoreOperation 会把**不存在的引擎能力写成第二个真源**（该裁决见 L3 桌面参照基准的 `traffic.reset` 行）。实际链路：`CoreApplication` 单一持有 `TrafficWaveformApplication` → reader 与各 composition 的 `CommandApplication` 从同一 getter `Clone`（共享 `Arc<Mutex<_>>`）→ `dispatch.rs:435` 真调 `clear_traffic_history()`（无 owner 时 typed refusal，不假装成功）→ capability 由 `ConnectionOperation::Close` 纠正为 `LocalOnly`。b146 当年写的「正确收口顺序」已被上述裁决取代，**不得照它再实现一遍**。
 - `FLCLASH-002` **复核判定「存异（本仓已更强）」，直接办结，不写码**：逐项核对 `infiltrator-contract::overview_layout` 后确认本仓已有 typed 卡片身份枚举 `OverviewCardKind`（8 变体）、`region` 把 shell 侧栏控件与概览卡分开（上游 `DashboardWidget.platforms` 没有这层裁决）、`DEFAULT_ORDER` 默认顺序、`OverviewLayoutSnapshot` 可重排 owner 与 4 项契约测试；`project_overview_layout` 纯消费、`DashboardFacts` 一次投影 11 类事实。上游 `platforms` 门控（`vpnButton` Android only / `networkTakeover` desktop only）在本仓没有对应真实差异——`MasterSwitches` 在四表面都渲染（Android 走 VPNService），若凭空加平台门控只会造第二个业务真源。b146 首版把「缺卡片身份 enum + registry」登记为缺口是误判，按「不为办结造功能」原则撤销，不新增 CoreOperation / wire / 快照 / UI。
 
-- `SPACEUTIL-021` **导出阶梯的 `ultra` 档与 `nav_tail` 高窗口带没有任何像素消费者（b244 实测新立）**：判定器逐帧按真实窗口宽/高选档选带，但**没有一条腿要求「导出的每一档、每一条带都至少被一帧行使」**。实测（Slint 发布批 `20261112T213727Z_1ff41e54d1b1_dirty_2083100`，211 帧）：导出四档 compact/medium/expanded/ultra 中 **ultra = 0 帧**；b233 导出的四条 `nav_tail` 高度带 short/medium/tall/reference 中 **tall(900–1200px) = 0 帧、reference(≥1200px) = 0 帧**；Iced 194 帧另缺 compact 档（矩阵只有 1180×780 / 720×480）。三张采集矩阵（Slint 130+67+13+1、Iced 128+66、Bevy 123+59）的最大宽度都是 **1180 < 1200**，即本仓最宽的带标签侧栏（契约 `SidebarForm::Wide` = 280px、`nav_leading_limit_px` = 22、`proxy_node_columns` = 4、`overview_card_columns` = 3）**从未被任何一帧画出来过**。L2 §3 表格自己在 `ultra` 行写「采集帧 —」，等于承认该档无回执。模拟取证（同一判定器同一欠账台账，逐腿调用 enforce 链）：把 130 个 expanded 帧全部删掉后 `findings=0`；把 67 个 medium 帧全部删掉后 `findings=0`；把 13 个 compact 帧全部删掉后 `findings=0`——即**任何一档像素整体消失，判定器都不会报任何东西**，`receipt-freshness` 只数满额行数，不看档位归属。**（b245 续按 `SPACEUTIL-023`（过去佛 §12.94）修掉本条里「手打常量」那一半：`FULL_MATRIX_SIZE` 曾同时手打在 `receipt-freshness-guard.py` 与 `slint-dock-material-guard.py`（两处都是 211），`space_utilization.py` 另用「所有历史批次里声明过的最大数」反推同一个数；现三处统一由 `scripts/parity/matrix_size.py` 从 canonical 矩阵行数导出，并由 `capture-corpus-integrity-guard.py::matrix_size_findings()` 钉住「任何消费者不得再自己打这个数、也不得绕开共享源」。b245 还实测暴露同一把尺子的第二个洞：三个消费者的运行目录里确有成对的**被打断批次**（声明 199 却只完成 23 / 72 / 197 行），而 `space_utilization.published_run()` 当时**只看声明数**，复现证明它会挑中只有 1 行的残批去判 211 帧的账；现改为读该批 manifest 实际完成的 ok 行数，并留 `test_a_declared_count_does_not_make_a_run_a_publication` 作反证。本条剩下的档位／带覆盖腿仍未接，见下文 c) 与「本批为何不先接这条腿」一段。）**后果分两类：① 280px 列的 leading 预算 22px、`viewport-ladder.slint` 生成的 `NavigationForm.wide` 两条查表分支（touch=false/true）与 `max_nav_column_px=360` 内容地板规则**只有 Rust 单测与导出断言，没有像素反证**（b159/b173 的 leading 腿证明「声明与像素可以相反」正是这类缺陷的表现形式）；② `nav_tail` 的 tall/reference 两档上限 60%/73% 由两张 tracked 参照图（1665/1949px）裁决，本仓自己**一帧都没有**落进这两档，因此这两条上限从未在本仓像素上被检验过——b233 文案「短档取已发布帧实测最差值」只对 short/medium 成立。收口要求（顺序不可颠倒）：a) 三表面矩阵各加入少于一档宽度的**新行**（建议 1440×900 与 1600×1200 各覆盖 `overview/proxies/profiles/settings/connections/rules`），矩阵行数变化必然使 `FULL_MATRIX_SIZE` 与 `receipt-freshness` 的满额判定过期，故须同批把该常量改为**由矩阵行数推导**（`scripts/quality/receipt-freshness-guard.py:34`），不得再手打；b) 整批重采并刷新别名；c) 判定器新增 `tier_coverage_findings()`——逐帧统计导出的每一档与每一条 `nav_tail` 高度带被行使的次数，任一为 0 即报违规（**不得**用「参照图代替本仓像素」过关），并加 planted 负例「删掉整档像素即报违规」与「该腿必须在 `main` 的 enforce 链里」（同 `test_the_painted_leading_leg_is_part_of_enforcement` 的 `inspect.getsource(main)` 写法）。**本批为何不先接这条腿**：腿一接上，现存语料立刻 0 帧覆盖 ultra/tall/reference 而判违规，而 `--update-debt` 只允许收紧、新登记直接失败（§6），等于用门禁掩盖缺陷；且 a) 需要能编译的 Slint/Iced 采集二进制——并行会话未提交的 `infiltrator-presentation` 实测 3 个 `E0425`（`ConnectionColumn` / `CONNECTION_SORT_OPTIONS` / `connection_column_sort`），本机现在无法构建 capture 二进制，按「环境故障先归属」与文件所有权纪律不代改。验收：三表面矩阵行数与 `FULL_MATRIX_SIZE` 由同一真源推导、四档 × 四带全部 ≥1 帧、`--enforce` 两表面 0 违规、`screenshot-identity` / `receipt-freshness` 0、新腿 planted 自测通过。
+- `SPACEUTIL-021` **导出阶梯的 `ultra` 档与 `nav_tail` 高窗口带没有任何像素消费者（b244 实测新立，3 pt / `Planned`）** [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：判定器逐帧按真实窗口宽/高选档选带，但**没有一条腿要求「导出的每一档、每一条带都至少被一帧行使」**。实测（Slint 发布批 `20261112T213727Z_1ff41e54d1b1_dirty_2083100`，211 帧）：导出四档 compact/medium/expanded/ultra 中 **ultra = 0 帧**；b233 导出的四条 `nav_tail` 高度带 short/medium/tall/reference 中 **tall(900–1200px) = 0 帧、reference(≥1200px) = 0 帧**；Iced 194 帧另缺 compact 档（矩阵只有 1180×780 / 720×480）。三张采集矩阵（Slint 130+67+13+1、Iced 128+66、Bevy 123+59）的最大宽度都是 **1180 < 1200**，即本仓最宽的带标签侧栏（契约 `SidebarForm::Wide` = 280px、`nav_leading_limit_px` = 22、`proxy_node_columns` = 4、`overview_card_columns` = 3）**从未被任何一帧画出来过**。L2 §3 表格自己在 `ultra` 行写「采集帧 —」，等于承认该档无回执。模拟取证（同一判定器同一欠账台账，逐腿调用 enforce 链）：把 130 个 expanded 帧全部删掉后 `findings=0`；把 67 个 medium 帧全部删掉后 `findings=0`；把 13 个 compact 帧全部删掉后 `findings=0`——即**任何一档像素整体消失，判定器都不会报任何东西**，`receipt-freshness` 只数满额行数，不看档位归属。**（b245 续按 `SPACEUTIL-023`（过去佛 §12.94）修掉本条里「手打常量」那一半：`FULL_MATRIX_SIZE` 曾同时手打在 `receipt-freshness-guard.py` 与 `slint-dock-material-guard.py`（两处都是 211），`space_utilization.py` 另用「所有历史批次里声明过的最大数」反推同一个数；现三处统一由 `scripts/parity/matrix_size.py` 从 canonical 矩阵行数导出，并由 `capture-corpus-integrity-guard.py::matrix_size_findings()` 钉住「任何消费者不得再自己打这个数、也不得绕开共享源」。b245 还实测暴露同一把尺子的第二个洞：三个消费者的运行目录里确有成对的**被打断批次**（声明 199 却只完成 23 / 72 / 197 行），而 `space_utilization.published_run()` 当时**只看声明数**，复现证明它会挑中只有 1 行的残批去判 211 帧的账；现改为读该批 manifest 实际完成的 ok 行数，并留 `test_a_declared_count_does_not_make_a_run_a_publication` 作反证。本条剩下的档位／带覆盖腿仍未接，见下文 c) 与「本批为何不先接这条腿」一段。）**后果分两类：① 280px 列的 leading 预算 22px、`viewport-ladder.slint` 生成的 `NavigationForm.wide` 两条查表分支（touch=false/true）与 `max_nav_column_px=360` 内容地板规则**只有 Rust 单测与导出断言，没有像素反证**（b159/b173 的 leading 腿证明「声明与像素可以相反」正是这类缺陷的表现形式）；② `nav_tail` 的 tall/reference 两档上限 60%/73% 由两张 tracked 参照图（1665/1949px）裁决，本仓自己**一帧都没有**落进这两档，因此这两条上限从未在本仓像素上被检验过——b233 文案「短档取已发布帧实测最差值」只对 short/medium 成立。收口要求（顺序不可颠倒）：a) 三表面矩阵各加入少于一档宽度的**新行**（建议 1440×900 与 1600×1200 各覆盖 `overview/proxies/profiles/settings/connections/rules`），矩阵行数变化必然使 `FULL_MATRIX_SIZE` 与 `receipt-freshness` 的满额判定过期，故须同批把该常量改为**由矩阵行数推导**（`scripts/quality/receipt-freshness-guard.py:34`），不得再手打；b) 整批重采并刷新别名；c) 判定器新增 `tier_coverage_findings()`——逐帧统计导出的每一档与每一条 `nav_tail` 高度带被行使的次数，任一为 0 即报违规（**不得**用「参照图代替本仓像素」过关），并加 planted 负例「删掉整档像素即报违规」与「该腿必须在 `main` 的 enforce 链里」（同 `test_the_painted_leading_leg_is_part_of_enforcement` 的 `inspect.getsource(main)` 写法）。**本批为何不先接这条腿**：腿一接上，现存语料立刻 0 帧覆盖 ultra/tall/reference 而判违规，而 `--update-debt` 只允许收紧、新登记直接失败（§6），等于用门禁掩盖缺陷；且 a) 需要能编译的 Slint/Iced 采集二进制——并行会话未提交的 `infiltrator-presentation` 实测 3 个 `E0425`（`ConnectionColumn` / `CONNECTION_SORT_OPTIONS` / `connection_column_sort`），本机现在无法构建 capture 二进制，按「环境故障先归属」与文件所有权纪律不代改。验收：三表面矩阵行数与 `FULL_MATRIX_SIZE` 由同一真源推导、四档 × 四带全部 ≥1 帧、`--enforce` 两表面 0 违规、`screenshot-identity` / `receipt-freshness` 0、新腿 planted 自测通过。
 
-- `SPACEUTIL-022` **Bevy 表面完全不在空间判定的执行范围内，而 L2 标准自称管四类表面（b245 实测新立）**：
+- `SPACEUTIL-022` **Bevy 表面完全不在空间判定的执行范围内，而 L2 标准自称管四类表面（b245 实测新立，3 pt / `Planned`）** [release: 0.70] [surface: bevy] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：
   L2 空间利用率强制标准正文第 5 行写「本文是 Iced、Bevy、Slint、Android Compose 四类 UI
   表面共享的**空间利用率**唯一强制标准」，实测判定入口却不是这么回事：
   `scripts/parity/space_utilization.py:74-75` 只定义 `SURFACE_SLINT` / `SURFACE_ICED` 两个常量，
@@ -832,7 +861,7 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
   **标准的适用范围**（裁决就是四类），缺陷在于执行器少一面；改窄文档等于用文字掩盖缺口，
   与本批刚立的「语料与索引必须一致、不许用记录代替证据」是同一条规矩。
 
-- `SPACEUTIL-024` **Bevy 外壳的四项几何缺陷（b268 整批发布 `CAPTURE_CHROME` 后首次被判定器量到，实测立项）**：
+- `SPACEUTIL-024` **Bevy 外壳的四项几何缺陷（b268 整批发布 `CAPTURE_CHROME` 后首次被判定器量到，实测立项，4 pt / `Planned`）** [release: 0.70] [surface: bevy] [class: bug] [fix-by: 0.71] [arch: no]：
   `--surface bevy` 这条腿一通，Bevy 自己的账就露出来了。诊断批（`20261114T103038Z_eaa8b73173b1_dirty_1748181`，
   3 帧逐帧实测）读数：页身留白本身**达标**（`unused` 2.5% / 2.6%，帧式与密铺档上限内），
   但 `chrome_findings` + `leading_findings` + `rail_findings` 共 **4 项**违规，全部是外壳事实，不是页面事实：
@@ -867,7 +896,7 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
   折叠钮读 owner 的 typed 偏好且 `sidebar_expansion` 只有一个真源，`page_margin_px` 逐帧 = 导出 16，
   `nav_content_offset_px` ≤ 该档导出预算且与像素读数差 ≤4，`chrome_band` 归零。
 
-- `SPACEUTIL-025` **同一窗口下代理节点网格在三个表面给三种答案（b268 实测立项）**：
+- `SPACEUTIL-025` **同一窗口下代理节点网格在三个表面给三种答案（b268 实测立项，3 pt / `Planned`）** [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：
   Slint 在 b268 把「哪个档用哪种网格形态」收成 `LumenTheme.proxy-grid-form`
   （`viewport-tier == compact ? stacked : desktop`，`crates/infiltrator-slint/ui/components/theme.slint:391`），
   理由是 pinned 上游 `getProxiesColumns(max(width - 32, 0))` 只按**页身宽**连续给列数、
@@ -907,7 +936,7 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
 `GATERUN-001`、`I18NNAV-001` 与 `I18NCAT-001` 已分别由 b220 / b221 / b222 迁入过去佛。
 `i18n-guard.py` 现在对 411 个 Slint `@tr` msgid 执行全量双目录覆盖与英文无 CJK 判据，
 `scripts/quality/slint_tr_catalog_debt.json` 保持空清单；本板不再保留目录欠账条目。
-- `GATERUN-002` **结构门从不跑 `cargo fmt`，所以格式化回归只能由 CI 先发现（b243 实测立项）**：
+- `GATERUN-002` **结构门从不跑 `cargo fmt`，所以格式化回归只能由 CI 先发现（b243 实测立项，2 pt / `Planned`；`REL-0702` 已把 fmt 腿接进结构门，本条余下的是守卫侧覆盖，见正文）** [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：
   `main-gate.yml:36` 与 `parity.yml:63` 都跑 `cargo fmt --all --check`，而 `check-structure.sh` 里 fmt 腿数为 **0**
   （实测 `grep -c fmt scripts/quality/check-structure.sh` = 0）。后果已实测发生两次：b241 提交的 13 个文件
   本身就是 fmt-dirty（`git log -1 -- <file>` 逐个指向 `ce869d7`），本机跑完整结构门 204 腿全绿、CI 却红；
@@ -916,30 +945,886 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
   并给 `structure-gate-guard.py` 加 planted 负例（删掉该腿即判违规），使「CI 有、本地门没有」这一类可达性缺口
   不再靠人想起来补跑。`scripts/quality/check-structure.sh` 与 `structure-gate-guard.py` 当前由并行会话持有，
   本批按文件所有权只登记不代改。
-- `GATERUN-003` **CI 的 `main-gate` 从来不装 `numpy`，11 条像素腿在 CI 里长期全红，整门 15～17 条红且**没有一条被归因**，「CI 绿」这个信号已经失效（b245 续二实测立项，3 pt / `Planned`）**：`main-gate.yml:30`、`parity.yml:34,56`、`test.yml:63`、`bevy.yml:55` 五个安装点**只 `pip install Pillow`**，而结构门里 5 个脚本 `import numpy`（`space_utilization.py` 4 条腿、`design-resource-authority.py` 2 条、三个 `flclash-*` 守卫各 2 条，合计 **12 条腿**）。实测 `gh run view 43457826369 --log-failed`：`structure gate: 208 leg(s) executed, 17 failed`，逐条比对：我这两批之前 run `43437936304` 是 `204 leg(s) executed, 15 failed`、之后 `43457826369` 是 `208 executed, 17 failed`，**15 / 17 条全部 undeclared**；其中 **10 条**签名是 `ModuleNotFoundError: No module named 'numpy'`，第 **11** 条是同一缺失的另一写法（`design-resource-authority: NumPy and Pillow are required to verify mascot plate detail`）——`--self-test` 那条不 import numpy 所以是绿的；再往前追到 2026-11-10T23:04Z 的 run `42920277337`，**签名里同样出现 16 处 numpy 缺失**（**次数**，不是腿数；腿数按上面的 11 条算）——即 `main-gate` 至少连续三天、二十余次 push 全红。另有 1 条与 numpy 无关但同理：`receipt-freshness-guard.py --mode enforce` 读 `.evidence/captures/`，而 `.evidence/` 在 `.gitignore:5`（实测 `git ls-files .evidence` = **0** 个跟踪文件），**CI 的 checkout 里永远没有它**，于是在 CI 中恒为 `no capture run has published a manifest` / violations=1。③ 后果比「CI 红」更糟：`check-structure.sh` 的红腿集合由 `structure_gate_ledger.json` 声明制把关，而那里今天只有 1 条声明（并行会话的 Bevy 别名），**而那条腿在 CI 里恰恰是绿的**（CI 拿已提交的 Bevy 像素，别名摘要对得上；实测 `ledger declares a red leg that is now green: screenshot-identity-guard.py`）。于是 CI 每次报 **17 条 undeclared red leg，外加 1 条「声明已转绿」**，整门 exit 1——**任何真实回归都淹没在既有的红海里，没人再看这条 workflow**；这也是 b243 那次「CI 红但本机 204 腿全绿」能被发现的唯一原因（纯靠人记得去查 CI）。在干净 checkout（`git archive HEAD`，无 `.evidence`）+ 本机有 numpy 的条件下逐条复跑：**11 条 numpy 腿里 10 条转 PASS**（`space_utilization --self-test/--enforce/--surface iced --enforce`、三个 `flclash-*` 守卫共 6 条、`design-resource-authority --skip-exporter`），证明**缺的是依赖不是判据**；但 `space_utilization --check-export` **仍红**，换成了另一个原因——`page structure exporter is not built`：`main-gate` 按设计不编译 Rust（该 workflow 头部注释与 `ci-trigger-guard` 都钉住这点），而这条腿需要 `target/debug/export_page_structure`。**所以「装上 numpy」只修 10/15，剩下 5 条必须逐条归属**（依赖 / 不入库的证据目录 / 不该在这条 workflow 上跑的编译依赖 / 并行会话未提交文件），这正是收口要先裁决的内容。 **b246 续四已交付的第一半（底层裁决，勿重复施工）**：`structure_gate_ownership.py` 发布 typed 跳过码 `3` 与五条腿名单，`check-structure.sh` 的 `gate()` 把 `skipped` 单列计数、`structure-gate-guard.py` 核对名单/理由/互斥，五条腿（含 `--check-export` 无编译产物）已全部改为「有事实才判、无事实显式跳过」；L2 §6 与 测试命令入口 同步。**剩余下半只有 workflow 依赖归属**：把 `numpy` 与 `Pillow` 收归一个被守卫核对的 CI 依赖真源、逐条归属并行会话未提交的红腿、并按两棵树更新 `structure_gate_ledger.json`。**必须一并裁决的还有第三个洞（本条实测新增）**：`space_utilization.py --enforce` 在**没有任何发布批次**时打印 `no published full-matrix batch; the pixel leg cannot judge until a capture batch exists` 之后 **`return 0`**（实测：干净 checkout + 本机 numpy，该句照打、**exit=0**）。结构门的 `gate()` 把 rc=0 记为通过，于是**一条量了 0 帧的像素腿可以显示为绿**——这与 L2 空间利用率强制标准 §6 自己写的「无发布批次时像素腿诚实跳过并说明原因，**不写成通过**」直接矛盾：文档承诺不写成通过，代码写成了通过。今天 CI 里这条腿之所以看起来是红的，是因为 `import numpy` 在它判定之前就崩了——**也就是说它现在是「红得对」，而 `GATERUN-003` 的 a) 一旦只补依赖，它会立刻翻成「绿得假」**。本批**没有**就地改成 `return 1`：那会造成「CI 恒红、本机恒绿」，而 `structure_gate_ledger.json` 的声明制要求被声明的红腿此刻必须是红的（否则报 `ledger declares a red leg that is now green`，实测今天已经在这条 workflow 上发生过一次），同一条声明不可能在两棵树上同时成立——这正是「哪条腿属于哪棵树」未裁决的后果。**正确顺序**：先裁决证据腿归属（把 `receipt-freshness` / `space_utilization --enforce` 移出 `main-gate`、改由会自己产生 `.evidence/` 的 `parity.yml` 承担；或给结构门加「跳过 + 原因」第三态，并让 `structure-gate-guard` 核对跳过清单），再把这条假绿改成红或改成显式跳过；顺序颠倒只会多一条无人能声明的红腿。 收口要求：a) 把 `numpy` 与 `Pillow` 一起写进各 workflow 的 `pip install`，并把这一清单收归**一个**被守卫核对的真源（例如 `scripts/ci-python-requirements.txt` + 一条「结构门里所有 `import X` 的第三方模块必须在清单中」的 planted 判据），否则下次加一个读像素的守卫又会静默全红；b) 区分两类腿——**依赖 git-ignored `.evidence/` 的腿**在 CI 必须显式声明为「本机腿」（跳过并说明，而不是恒红），或改为读已入库的 `docs/screenshots/*/manifest.tsv`；`receipt-freshness` 与 `capture-corpus-integrity` 的**跨批次**判据属前者，`capture-corpus-integrity` 的**逐行摘要**判据属后者（实测它在 CI 树里 findings=0，因为它只读物料）。验收：`main-gate` 在 push 上转绿，或红腿集合等于 `structure_gate_ledger.json` 的声明集合且每条都有 owner。**归属**：`.github/workflows/*.yml` 与 `scripts/quality/structure_gate_ledger.json` 此刻无人在写（workflows 的未提交改动只是并行会话把 toolchain 从 1.99.1 升到 1.100.0，与本条无关），但本批**不同时改 workflow**——把依赖修好会让 15 条腿一次性从「静默红」变成「真判据」，必须与 b) 的声明分类同批做，否则只是把红腿换个原因。**本批先做的那一件**：我自己的改动删掉了 `capture-iced-matrix.sh` 里 `if [ "$PUBLISH_CORPUS" -eq 1 ]` 这行字面量，而 `iced-observation-routes-guard.py` 正是拿它当「过滤批不得发布」的代理判据，于是**我让 CI 多出 2 条红腿**（实测 15 → 17）。已按属性而非字面量改写该代理（要求出现诊断短路 `if [ "$PUBLISH_CORPUS" -eq 0 ]` 与共享清扫调用，而不是要求一个只为包住 mid-run install 存在的 `if`），14/14 + enforce 0，并实测「删掉 `PUBLISH_CORPUS=0`」仍会咬。同时把我新加的一条测试从「读本机 `.evidence/`」改成合成矩阵——原写法在本机绿、在 CI 直接 `TypeError`，正是本条所描述的可达性陷阱的又一实例。
+- `GATERUN-003` **CI 的 `main-gate` 从来不装 `numpy`，11 条像素腿在 CI 里长期全红，整门 15～17 条红且**没有一条被归因**，「CI 绿」这个信号已经失效（b245 续二实测立项，3 pt / `Planned`）** [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: yes] [arch-by: 0.73]：`main-gate.yml:30`、`parity.yml:34,56`、`test.yml:63`、`bevy.yml:55` 五个安装点**只 `pip install Pillow`**，而结构门里 5 个脚本 `import numpy`（`space_utilization.py` 4 条腿、`design-resource-authority.py` 2 条、三个 `flclash-*` 守卫各 2 条，合计 **12 条腿**）。实测 `gh run view 43457826369 --log-failed`：`structure gate: 208 leg(s) executed, 17 failed`，逐条比对：我这两批之前 run `43437936304` 是 `204 leg(s) executed, 15 failed`、之后 `43457826369` 是 `208 executed, 17 failed`，**15 / 17 条全部 undeclared**；其中 **10 条**签名是 `ModuleNotFoundError: No module named 'numpy'`，第 **11** 条是同一缺失的另一写法（`design-resource-authority: NumPy and Pillow are required to verify mascot plate detail`）——`--self-test` 那条不 import numpy 所以是绿的；再往前追到 2026-11-10T23:04Z 的 run `42920277337`，**签名里同样出现 16 处 numpy 缺失**（**次数**，不是腿数；腿数按上面的 11 条算）——即 `main-gate` 至少连续三天、二十余次 push 全红。另有 1 条与 numpy 无关但同理：`receipt-freshness-guard.py --mode enforce` 读 `.evidence/captures/`，而 `.evidence/` 在 `.gitignore:5`（实测 `git ls-files .evidence` = **0** 个跟踪文件），**CI 的 checkout 里永远没有它**，于是在 CI 中恒为 `no capture run has published a manifest` / violations=1。③ 后果比「CI 红」更糟：`check-structure.sh` 的红腿集合由 `structure_gate_ledger.json` 声明制把关，而那里今天只有 1 条声明（并行会话的 Bevy 别名），**而那条腿在 CI 里恰恰是绿的**（CI 拿已提交的 Bevy 像素，别名摘要对得上；实测 `ledger declares a red leg that is now green: screenshot-identity-guard.py`）。于是 CI 每次报 **17 条 undeclared red leg，外加 1 条「声明已转绿」**，整门 exit 1——**任何真实回归都淹没在既有的红海里，没人再看这条 workflow**；这也是 b243 那次「CI 红但本机 204 腿全绿」能被发现的唯一原因（纯靠人记得去查 CI）。在干净 checkout（`git archive HEAD`，无 `.evidence`）+ 本机有 numpy 的条件下逐条复跑：**11 条 numpy 腿里 10 条转 PASS**（`space_utilization --self-test/--enforce/--surface iced --enforce`、三个 `flclash-*` 守卫共 6 条、`design-resource-authority --skip-exporter`），证明**缺的是依赖不是判据**；但 `space_utilization --check-export` **仍红**，换成了另一个原因——`page structure exporter is not built`：`main-gate` 按设计不编译 Rust（该 workflow 头部注释与 `ci-trigger-guard` 都钉住这点），而这条腿需要 `target/debug/export_page_structure`。**所以「装上 numpy」只修 10/15，剩下 5 条必须逐条归属**（依赖 / 不入库的证据目录 / 不该在这条 workflow 上跑的编译依赖 / 并行会话未提交文件），这正是收口要先裁决的内容。 **b246 续四已交付的第一半（底层裁决，勿重复施工）**：`structure_gate_ownership.py` 发布 typed 跳过码 `3` 与五条腿名单，`check-structure.sh` 的 `gate()` 把 `skipped` 单列计数、`structure-gate-guard.py` 核对名单/理由/互斥，五条腿（含 `--check-export` 无编译产物）已全部改为「有事实才判、无事实显式跳过」；L2 §6 与 测试命令入口 同步。**剩余下半只有 workflow 依赖归属**：把 `numpy` 与 `Pillow` 收归一个被守卫核对的 CI 依赖真源、逐条归属并行会话未提交的红腿、并按两棵树更新 `structure_gate_ledger.json`。**必须一并裁决的还有第三个洞（本条实测新增）**：`space_utilization.py --enforce` 在**没有任何发布批次**时打印 `no published full-matrix batch; the pixel leg cannot judge until a capture batch exists` 之后 **`return 0`**（实测：干净 checkout + 本机 numpy，该句照打、**exit=0**）。结构门的 `gate()` 把 rc=0 记为通过，于是**一条量了 0 帧的像素腿可以显示为绿**——这与 L2 空间利用率强制标准 §6 自己写的「无发布批次时像素腿诚实跳过并说明原因，**不写成通过**」直接矛盾：文档承诺不写成通过，代码写成了通过。今天 CI 里这条腿之所以看起来是红的，是因为 `import numpy` 在它判定之前就崩了——**也就是说它现在是「红得对」，而 `GATERUN-003` 的 a) 一旦只补依赖，它会立刻翻成「绿得假」**。本批**没有**就地改成 `return 1`：那会造成「CI 恒红、本机恒绿」，而 `structure_gate_ledger.json` 的声明制要求被声明的红腿此刻必须是红的（否则报 `ledger declares a red leg that is now green`，实测今天已经在这条 workflow 上发生过一次），同一条声明不可能在两棵树上同时成立——这正是「哪条腿属于哪棵树」未裁决的后果。**正确顺序**：先裁决证据腿归属（把 `receipt-freshness` / `space_utilization --enforce` 移出 `main-gate`、改由会自己产生 `.evidence/` 的 `parity.yml` 承担；或给结构门加「跳过 + 原因」第三态，并让 `structure-gate-guard` 核对跳过清单），再把这条假绿改成红或改成显式跳过；顺序颠倒只会多一条无人能声明的红腿。 收口要求：a) 把 `numpy` 与 `Pillow` 一起写进各 workflow 的 `pip install`，并把这一清单收归**一个**被守卫核对的真源（例如 `scripts/ci-python-requirements.txt` + 一条「结构门里所有 `import X` 的第三方模块必须在清单中」的 planted 判据），否则下次加一个读像素的守卫又会静默全红；b) 区分两类腿——**依赖 git-ignored `.evidence/` 的腿**在 CI 必须显式声明为「本机腿」（跳过并说明，而不是恒红），或改为读已入库的 `docs/screenshots/*/manifest.tsv`；`receipt-freshness` 与 `capture-corpus-integrity` 的**跨批次**判据属前者，`capture-corpus-integrity` 的**逐行摘要**判据属后者（实测它在 CI 树里 findings=0，因为它只读物料）。验收：`main-gate` 在 push 上转绿，或红腿集合等于 `structure_gate_ledger.json` 的声明集合且每条都有 owner。**归属**：`.github/workflows/*.yml` 与 `scripts/quality/structure_gate_ledger.json` 此刻无人在写（workflows 的未提交改动只是并行会话把 toolchain 从 1.99.1 升到 1.100.0，与本条无关），但本批**不同时改 workflow**——把依赖修好会让 15 条腿一次性从「静默红」变成「真判据」，必须与 b) 的声明分类同批做，否则只是把红腿换个原因。**本批先做的那一件**：我自己的改动删掉了 `capture-iced-matrix.sh` 里 `if [ "$PUBLISH_CORPUS" -eq 1 ]` 这行字面量，而 `iced-observation-routes-guard.py` 正是拿它当「过滤批不得发布」的代理判据，于是**我让 CI 多出 2 条红腿**（实测 15 → 17）。已按属性而非字面量改写该代理（要求出现诊断短路 `if [ "$PUBLISH_CORPUS" -eq 0 ]` 与共享清扫调用，而不是要求一个只为包住 mid-run install 存在的 `if`），14/14 + enforce 0，并实测「删掉 `PUBLISH_CORPUS=0`」仍会咬。同时把我新加的一条测试从「读本机 `.evidence/`」改成合成矩阵——原写法在本机绿、在 CI 直接 `TypeError`，正是本条所描述的可达性陷阱的又一实例。
 
 
-## 0.4 发布流水线主线与 1.0-RC 基线冻结（现存 1 条 / 1 pt）
+## 0.4 发布流水线主线与 1.0-RC 基线冻结（现存 1 条 / 2 pt）
+
+基线冻结（版本归属 + `1.0.0-rc.1`）与三件预发布物料已由 b303 收口，迁入[过去佛](CODE_TODO_PAST.md) §12.126。
 
 主线 A（0.60 / 0.69 / 1.0.0）的顺序门已由 b270 实测打开：七个 neutral crate 已在 crates.io 上架
 0.68.4，`cargo publish --dry-run` 全链 `ok=7 / order-gate=0 / packaging-failure=0`。本节只剩
 最后一道「候选版本冻结 + 预发布物料」。
 
-- `PUB-006.12` **1.0-RC 候选版本基线冻结与预发布（b270 由斗战胜佛迁回，1 pt / `Planned`）**：
-  七个中性 crate 今天与产品共用 `[workspace.package].version`（0.68.4），**没有一个自己的版本号**——
-  而 RC 的定义是「七个中性 crate 各自有独立版本，且 API 签名完全冻结」。因此本条的第一个动作
-  **不是**改版本号，而是**先裁决版本归属**：把七个 crate 的版本从产品工作区版本里独立出来
-  （独立 `version` 字段或独立 workspace 段），再把独立版本标定为 `1.0.0-rc.1`；同时产出
-  ① 首个 RC 校验和清单（每个 `.crate` 的 SHA-256 + 文件清单）、② GPG **签名草案**
-  （本条交付的是草案文本，不是真签名；真签名材料仍属用户 secrets，不得伪造）、
-  ③ 预发布 Release Notes。
-  收口顺序必须是**先版本归属、再版本号、再物料**，不许反过来：版本号一旦改动而归属没定，
-  下游 24 个产品 crate 的依赖约束会跟着漂移。
-  验收：`cargo publish --dry-run` 在 RC 版本上全链仍 `ok=7`；`semver-compat-guard --mode check`
-  对七个 crate 的公开 API 零差异；校验和清单、签名草案与 Release Notes 三件物料归档且可复算；
-  独立版本落地后 `public-registry-dependency-guard` 仍 0 违规。
-  **诚实边界**：RC 的**真实签名**与 crates.io 上的 RC 上架回执仍依赖用户 GPG 材料与受控 tag，
-  那部分留在[未来佛](CODE_TODO_FUTURE.md) `PUB-006.5`，本条只交本机可交付的三件物料。
+### 0.4.1 0.80 里程碑行的剩余面（b316 实测立项，1 条 / 2 pt）
+
+路线图 0.80 行要求「发布 job 强依赖配置，杜绝静默回退」，但 b316 实测**作业侧没有 fail closed**：
+`.github/workflows/release.yml` 在四个 secret 缺失时用 `keytool -genkeypair` 现生成一把**密码写死在仓库里**的
+keystore 并继续签名；L2 发布生态门禁 §5 明写「先校验四个 secret 是否齐备，缺任意一个立即以明确信息失败」，
+两者直接矛盾；`scripts/blocked/release-keystore-evidence.sh` 在无 secret 时却报告「the fail-closed path is verified」
+（**假绿**）。每轮新 key 也让未来佛 `BANDROID-039.2`（连续两候选签名一致）永远无法成立。
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0760` | `Planned` / P0 | 2 | `.github/workflows/release.yml` + `scripts/blocked/release-keystore-evidence.sh` + `scripts/quality/release-signing-material-guard.py`（发布作业对持久 keystore **硬依赖**：删除 secret 缺失时 `keytool -genkeypair` 现生成 keystore 的兜底分支（仓库内写死密码 `musicfrog-release-ci`），改为缺哪几项就明确失败，与 Gradle 侧 typed `MissingReleaseMaterial` 同一口径；本地接线契约脚本改为断言「无 secret 时工作流必须失败」并加 planted 负例；验收：无 secret 时 release 腿失败且不产出 APK、公开 APK 不由仓库内可推导密码签名） | 无（同时是斗战胜佛 `BANDROID-039.1` 取证的前提）  [release: 0.80] [surface: infra] [class: bug] [fix-by: 0.81] [arch: yes] [arch-by: 0.83] |
+
+
+
+## 0.5 0.70 组：下个大版本发布收口（2026-12-01 全量缺口盘点立项）
+
+> 本组是 0.70 里程碑的**唯一执行入口**。它把「下一个大版本发布前必须补齐的缺口」按
+> **门禁可信 → Core 收口 → 表面认证 → 发布基建**四段切开，每段内的条目可独立施工、独立验收。
+> 本组只登记**新立**条目；已有条目（`FLPARITY-053`～`057`、`CPPARITY-009-UI`、`SPACEUTIL-019`～
+> `025`、`GATERUN-002`／`003`、`PUB-006.12`、`APPID-001.4`、`GAP-3.2` 等）保持原位原状态，
+> 本组以「依赖」列引用它们，**不重复计数、不改写它们的状态**。
+>
+> **盘点方法（2026-12-01 实测，不是推测）**：以 `scripts/parity/cross_surface_manifest.tsv`
+> （签入的像素认证真源，180 格）与 `scripts/parity/feature_evidence.tsv`（360 行行为锚点）
+> 为准，配合四板台账、平台矩阵的构建-安装-运行证据矩阵与
+> Bevy UI 文档的六行 IA 缺口表，逐面核对得出。
+> 锚点层三表面已 100%（60×3 contract + 60×3 scenario），**缺口全部在「行为已实现但没有像素/
+> 交互认证」与「底层能力根本不存在」两层**。
+
+### 0.5.1 像素认证基线（本组的前置事实，2026-12-01 实测）
+
+| 表面 | 行为锚点 | 像素已认证 `ready` | 仅实现 `implemented` | 差距性质 |
+| --- | --- | ---: | ---: | --- |
+| Iced | **b330 冻结树已全量认证：59 业务 × 2 视口 = 118/118 cells、59/59 pairs**；194 帧 0.70.0 canonical 语料；registry **59 ready + 1 anchor-only `implemented`**（`shell-keyboard-focus`） | Logs/Proxies 的筛选带与 Connections 五带均由 presentation `PageChrome` 生产消费；IP 质量、公网 IP、流量历史与页控件带无第二 owner | `REL-0712`（§12.160）、`REL-0774`（§12.161）、`REL-0788`（§12.161） |
+| Bevy | **b330 冻结树已全量认证：118/118 cells、59/59 pairs**；190 帧 0.70.0 canonical 语料；空间门 0 违规；`shell-keyboard-focus` 保持 anchor-only | `page_chrome` 已由 Logs 生产消费；`navigation_density` 覆盖 6/7/8 行；资源清单、DNS history、Requests facet、订阅表、能力导航与 Tools 均已落地 | `REL-0711`（§12.161）、`REL-0785`（§12.161）、`REL-0774`（§12.161） |
+| Slint | **b330 冻结树已全量认证：118/118 cells、59/59 pairs**；211 帧 0.70.0 canonical 语料；registry **59 ready + 1 pending**（`shell-keyboard-focus` 无独立载体） | Proxies 筛选带由 Rust 宿主 `PageFilterBand` typed 投影驱动；其余页面无第二个折叠规则 | `REL-0710`（§12.161）、`REL-0774`（§12.161） |
+| Android（Compose / Bevy / Slint 三 flavor） | **GMD 交互测试三 flavor 全过**：Compose 9/9、Bevy 8/8、Slint 8/8；Compose 已新增真实 Core 版本管理页（ListInstalled/ListReleases/Latest/Install/ObserveInstall/CancelInstall/Activate/Uninstall/Rollback，全部走 typed owner JSON，ktlint/detekt/compile 与 416 JVM tests 全绿） | **仍缺**：Bevy/Slint flavor 尚未消费 install/activate readback；三 flavor `assemble*Release` 与真机真实 VPN 流量 | `REL-0787`（Compose 已交付、Bevy/Slint 保持现在佛）、`REL-0719`、`BANDROID-015.2`、`BANDROID-039.1` |
+| iOS | 无 | **0** | 无 | 无 UI 载体 |
+
+**这张表读出来的结论**：桌面三面的**行为**都做完了，欠的是**证明**；因此 0.70 组的第一段
+不是「再写功能」，而是「把已实现的东西变成可复跑的证据」。Android 与 iOS 才是真正从零开始。
+
+**b277 追加的一条更硬的事实（`ready` 这个状态今天不自证）**：`resolve_surface_evidence.py:149-158`
+要求 `ready` 格同时具备 contract + scenario 两个锚点与 standard/compact 两个视口回执，
+`visual_receipts.py:209-268` 还要求 PNG 字节 SHA、像素签名、尺寸、pid/window、归档二进制 build id 与源指纹
+全部相等——判据本身是对的。但把 `cross_surface_manifest.tsv` 里 103 个 `ready` 格写的
+`PNG SHA-256 xxxx…` 前缀逐个比对当前三份 `manifest.tsv`：**90 格写了摘要，只有 2 格能在 manifest 里命中**，
+另 13 格连摘要都没写；对不上的 189 个引用在**工作树与全部 git 历史里都找不到对应字节**。
+例如 `iced/lifecycle-recovery-panel` 声称 `73d5720d…/9360c29f…`，而 `iced/manifest.tsv` 实测是
+`3ac40bd0…/e0771e1f…`。也就是说 **`57/44/2` 这个基线今天不是可复跑的**，`REL-0710/0711/0712`
+不是「implemented 升 ready」，而是「从当前批重新导出全部 ready 引用」（见 `REL-0729`）。
+本机 `.evidence/corpora/*/` 当前只有 `manifest.tsv`、`find .evidence -name '*.png'` = 0，
+所以像素腿只会 `SKIP_EXIT_CODE`，这一批**没有**被任何像素判定背书。
+
+**b284 之后的复核（2026-12-01，逐格复算）**：103 个 `ready` 格对当前三份 `manifest.tsv` 的
+双视口引用**全部 103 格零命中**（204 个摘要不匹配，2 个视口行根本不存在），不是 b277 记的「只有 2 格命中」。
+这说明引用漂移不是局部问题，`REL-0729` 必须先按当前 manifest 重导；重导只能恢复「引用↔索引」一致性，
+**不能**替代 `visual_receipts.py` 的 PNG 验签，像素重采仍归 `REL-0710/0711/0712`。
+同一批的依赖事实已变：表外 7 族（`REL-0735`～`0741`）已全部由 b282/b283/b284 清零，
+workspace 全部成员直接依赖、两份 Lumen 工具锁、AndroidX catalogue 与 Gradle 插件已由 b320
+纳入八源 freshness 台账，因此 0.70 的执行队列不再有「等依赖升级」这一前置。
+
+**b285 的引用重导（2026-12-01）**：`REL-0729` 已按当前 `manifest.tsv` 重导 **102** 个 `ready` 引用
+（Iced **56** / Bevy **44** / Slint **2**），仅 `iced/shell-keyboard-focus` 因 manifest 缺双视口行
+降级 `implemented`；`parity-reference-guard` enforce `180 cells / 102 ready / 0 findings`。
+这仍**不是**像素认证：本机 `.evidence/corpora/*/` 没有 PNG，`visual_receipts.py` 不能通过，
+`REL-0710/0711/0712` 的真实重采仍是 0.70 的表面认证主体。
+
+### 0.5.1a 五个 UI 各缺什么（逐面单一对照表；0.70 组条目的索引，不另计点）
+
+| UI | 认证缺口 | 功能 / Core 缺口 | 归属条目 |
+| --- | --- | --- | --- |
+| Iced | **b330 冻结树已全量认证：59 业务 × 2 视口 = 118/118 cells、59/59 pairs**；194 帧 0.70.0 canonical 语料；registry **59 ready + 1 anchor-only `implemented`**（`shell-keyboard-focus`） | Logs/Proxies 的筛选带与 Connections 五带均由 presentation `PageChrome` 生产消费；IP 质量、公网 IP、流量历史与页控件带无第二 owner | `REL-0712`（§12.160）、`REL-0774`（§12.161）、`REL-0788`（§12.161） |
+| Bevy | **b330 冻结树已全量认证：118/118 cells、59/59 pairs**；190 帧 0.70.0 canonical 语料；空间门 0 违规；`shell-keyboard-focus` 保持 anchor-only | `page_chrome` 已由 Logs 生产消费；`navigation_density` 覆盖 6/7/8 行；资源清单、DNS history、Requests facet、订阅表、能力导航与 Tools 均已落地 | `REL-0711`（§12.161）、`REL-0785`（§12.161）、`REL-0774`（§12.161） |
+| Slint | **b330 冻结树已全量认证：118/118 cells、59/59 pairs**；211 帧 0.70.0 canonical 语料；registry **59 ready + 1 pending**（`shell-keyboard-focus` 无独立载体） | Proxies 筛选带由 Rust 宿主 `PageFilterBand` typed 投影驱动；其余页面无第二个折叠规则 | `REL-0710`（§12.161）、`REL-0774`（§12.161） |
+| Android（Compose / Bevy / Slint 三 flavor） | **GMD 交互测试三 flavor 全过**：Compose 9/9、Bevy 8/8、Slint 8/8；Compose 已新增真实 Core 版本管理页（ListInstalled/ListReleases/Latest/Install/ObserveInstall/CancelInstall/Activate/Uninstall/Rollback，全部走 typed owner JSON，ktlint/detekt/compile 与 416 JVM tests 全绿） | **仍缺**：Bevy/Slint flavor 尚未消费 install/activate readback；三 flavor `assemble*Release` 与真机真实 VPN 流量 | `REL-0787`（Compose 已交付、Bevy/Slint 保持现在佛）、`REL-0719`、`BANDROID-015.2`、`BANDROID-039.1` |
+| iOS | **0**（无 UI 载体、无包、无 NetworkExtension） | 裁决已交付（`REL-0720`）：0.70 不交付 iOS 产品载体，保留既有 Rust host seam；未来独立 UI app + `NEPacketTunnelProvider` 的方向已写入平台矩阵，`GAP-3.2` 继续在斗战胜佛等 Apple target | `REL-0720`（已交付）、`GAP-3.2`（Blocked） |
+| Core（domain / contract / ports / application / adapters） | 不是「再写业务页」；见下方 Core 说明 | **b327 的 4 个空端口已由 b328 全部收口**：IP 质量 adapter/snapshot（`REL-0778`）、公网 IP 注入（`REL-0779`）、7 日流量历史 owner（`REL-0780`）、geo 生产源与 `SurfaceSnapshot.geo_observation` 投影（`REL-0777`）；`RefreshIpQuality` typed 命令面与 Iced 公网 IP 单 owner 也已交付（`REL-0781`/`0782`）。**核心业务能力不再有已知空白**；发布级只剩 5 处公开 API 的 SemVer 冻结（`REL-0768`）、真实 Linux TUN/桌面 target（`REL-0775` 已交付待统一验收，§12.149）与 composition runtime 析构统一验收（`REL-0776`） | `REL-0768`、`REL-0775`（§12.149）、`REL-0776` |
+
+**读法（b329 重写）**：桌面三面的行为锚点仍是 100%，三份语料也已实际发布（Iced 194 / Bevy 190 / Slint 211 帧），
+但「有 PNG」不等于「closure 通过」：Iced/Slint 还要跑全量 acceptance，Bevy 还必须先修掉空间门违规并重采 190 帧
+（`REL-0785`）。b329 同时修掉了 acceptance 的两处假红/假绿（`REL-0783`）、把依赖补到当前最高兼容 patch
+（`REL-0784`）并清理 Windows 跨目标测试卫生（`REL-0786`）。Android 的 GMD 交互回执已经拿到
+（Compose 9/9、Bevy 8/8、Slint 8/8），余下是 release keystore 与真机流量；iOS 的 0.70 裁决已交付（不做产品载体）。
+**Core 缺口**因此只剩 3 个发布级事实（`REL-0768` 的 SemVer、`REL-0775` 的真实 TUN/桌面 target、
+`REL-0776` 的 runtime 统一验收），没有新的业务能力空白。Sub-Store/MCP 是 0.70 的正式「不做」裁决，不是缺口。
+
+**共享外壳格口径（b329 钉住）**：`shell-keyboard-focus` 属于窗口外壳，不是可挂载页面
+（`generate_unified_matrix.NON_RENDERED_SHARED_FEATURES`）。它不能要求标准/紧凑双视口像素，
+否则只能伪造一帧不属于该业务的页面。因此 0.70 的像素认证分母是 **59 业务 × 3 面 = 177 格**；
+外壳格三格单列：Iced/Bevy 以 contract+scenario anchors 认证为 `implemented`（anchor-only），
+Slint 按 `REL-0750` 的裁决保持 `pending`。任何把这三格算进 `ready` 的表述都是虚高。
+
+### 0.5.1b 0.70 剩余执行队列（b296 后刷新；按此顺序一马平川）
+
+> 规则：同一时刻只有一条 Rust 工流跑 cargo；不同波次按文件所有权切分，禁止跨波次抢同一文件。
+> 每个条目完成实现后先迁入过去佛 `Integrated`，统一验证批次通过后才办结归档。
+> **当前口径（2026-12-03 b329）**：现在佛 **39 条 / 100 pt**；过去佛 **116 条 / 283 pt**；
+> 0.70 组已清掉门禁、controller policy（a/b/c + 写策略）、startup policy、依赖审计、
+> 备份恢复 `0708a/b/c1/c2/c3/d/e`、1.0-RC 三件物料、`0742`、`0704b/c1/c2/c3`；
+> `0713`/`0714`/`0715`/`0716`/`0718`/`0746`/`0748`/`0749`/`0751` 已收口资源清单、DNS history、
+> Requests 交互与增量刷新、Iced Core 读回、标题栏、导入代理策略、Overview 布局锁与控制器写策略；
+> 既有功能面 `REL-0717`、`FLPARITY-053`/`054`/`055`/`056`/`057` 已全部交付待统一验收；
+> b326 另立 `REL-0773`（Bevy Tools 设置分区）与 `REL-0774`（跨页 page-chrome），作为 B 面剩余展示接线；
+> b327 生产装配复核另立 `REL-0777`～`0780`（geo 源、IP 质量、公网 IP、7 日流量历史）；
+> **b328 已把 `REL-0778`/`0779`/`0780`（生产接线）、`REL-0781`（Iced 公网 IP 单 owner）与
+> `REL-0782`（IP 质量 typed 命令 + 三桌面 UI 触发）全部收口并迁入过去佛 §12.151～§12.155**；
+> **`REL-0777` 也已迁入过去佛 §12.156，Core-D 不再有未收口生产接线**；
+> **b329 又立并交付 `REL-0783`（acceptance 工具硬门）、`REL-0784`（兼容 patch 波 + BOM 门禁）与
+> `REL-0786`（Windows 跨目标测试卫生），并新立 `REL-0785`（Bevy 空间全量重采）**；
+> 证据面是 `0710`/`0711`/`0712`（三表面全量 acceptance）；`REL-0750` 已裁决 Slint focus 为 1 个 pending；
+> 发布面是 `0719`（Android 三 flavor）与 `0721`（Linux 打包）；`0775` 的 typed TUN 探针已交付待统一验收（过去佛 §12.149）。依赖已做全源配套最新收口
+> （`REL-0761`～`0764` + b321 的 AGP 9.5.3 / Gradle 9.9.3 / KGP 2.5.0 / compileSdk 37.2 + b323 的
+> Zig 0.17.1 / cargo-xwin 0.24.2 / 八源 freshness；`REL-0771` 已把 Android 测试 SDK、
+> NSIS 与 AppImage 工具修订收口）；
+> 依赖按上游约束选择配套稳定版；b329 已把 10 个兼容 patch 与 `tray-icon 0.28.0` 实际升级，
+> `cargo update --dry-run` 回到 **0 packages**。`accesskit→Bevy`、`wgpu/naga→Iced`、ICU→Boa、
+> `matchit→axum`、`crypto-common→generic-array` 的例外已入 freshness 台账；Detekt 取稳定线。
+> 统一结构门先前五条红腿中 test-layout/i18n/rem
+> 已由 b321 清零并迁入过去佛 §12.142；`REL-0765`（import）已由 b323 清零并迁入 §12.143；
+> Bevy 测试超行已按 Sync 业务拆分并复跑行预算门；`REL-0768`（SemVer）仍有 5 处真实公开 API 变化待冻结。
+
+| 波次 | 顺序 | 条目 | 本机下一个动作 | 完成判据 |
+| --- | ---: | --- | --- | --- |
+| Core-A | 1 | `REL-0705c1a` | **已由 b285-B 完成**（见过去佛 §12.109）：产品侧 `SingBoxConnectionPort`、scope/revision 围栏、Desktop 条件装配与真实 smoke 均落地 | 单测 + desktop nextest 通过；`Capabilities` 不再谎报；证据锁/声明一致；无 UI 改动 |
+| Core-A | 2 | `REL-0705c2` | **已由 b286 完成**（见过去佛 §12.110）：typed `ProfileBinding`、startup 先 attach 再 `LoadProfiles`、17 处产品调用迁移 | 生产命中清零；切换/恢复刷新同源；nextest + dead-input guard |
+| Core-A | 3 | `REL-0704a` | **已由 b288 完成**（见过去佛 §12.111）：contract canonical DTO、ports 六类 YAML import 清零、domain 去重与 guard | 六类 import 清零；两 adapter 编译；定向 nextest/clippy；旧 `pub struct` 清零 |
+| Core-A | 4 | `REL-0708a`→`0708e` | **`0708a/b/c1/c2/c3/d/e` 已由 b297～b307 完成**（见过去佛 §12.120～§12.125／§12.130）：Android owner、Desktop 单实例、Iced/Bevy/Slint 消费统一投影 | 备份→改动→恢复→读回逐字相同；`env::temp_dir().join("infiltrator_backup` 零命中；UI 无文件 I/O 与自建格式 |
+| Core-A | 5 | `REL-0706b`→`0706c` | **三条均已由 b293/b295/b296 完成**（见过去佛 §12.115／§12.117／§12.119）：policy owner、sing-box 对齐、doctor secret/revision/surface port 读回 | 单次原子 readback 带 revision；带 secret 的 401 不再误报；`controller_port` 非空且同源；adapter 重复校验收敛 |
+| Core-A | 6 | `REL-0707` | **已由 b296 完成**（见过去佛 §12.118）：typed startup/exit policy、serde-default 持久化、application 读回与非法组合拒绝；UI 消费仍另列 | 非法组合被拒绝；重启读回一致；禁止 bool 组合表达阶段 |
+| Core-B | 7 | `REL-0704b0` | **已由 b289 完成**（见过去佛 §12.112）：contract Fake-IP/TUN typed update、revision-bound observed readback、Iced typed command | 两处 `apply_*_patch_to_yaml` 生产命中清零；旧 parser 可进入删除阶段 |
+| Core-B | 8 | `REL-0704b` | **已由 b305 完成**（见过去佛 §12.128）：五段解析器 + `dns_hosts` 迁 mihomo adapter，domain 只留纯校验；三份 `SnifferConfiguration` 收口 | 解析器只在 adapter；domain 无 YAML；contract 单一定义；nextest/clippy |
+| Core-B | 9 | `REL-0704c1` | **已由 b306 完成**（见过去佛 §12.129）：显式 `YamlLayoutPolicy`、`CLASH_TOP_LEVEL_ORDER` 归 adapter、provider 磁盘布局迁 desktop host | `CLASH_TOP_LEVEL_ORDER` 与 provider cache 路径在 domain 清零；policy 单源 |
+| Core-B | 10 | `REL-0704c2` | **已由 b308 完成**（见过去佛 §12.131）：D4 裁决，domain 只留结构化 plan，mihomo adapter 持 renderer，contract report 改 typed format/plan | 迁移前后 renderer golden 字节一致；`pub yaml: String` / `pub group_type: String` 清零 |
+| Core-B | 11 | `REL-0704c3` | **已由 b309 完成**（见过去佛 §12.132）：`ProfileDocumentFormatRequest` typed seam、`ProfileConfigurationCodecPort::format_document`、UI 直调清零 | UI 不再直调 domain formatter；中性 formatter 只留缩进/空行/尾换行 |
+| Dependency | 11a | `REL-0761`～`0764`、`REL-0771` | **已由 b320/b321/b323/b324 完成**：workspace 成员直接依赖、Lumen 工具、AndroidX catalogue、age/resvg/Slint 与 paired-pin 裁决；宿主 cargo 工具、Mihomo/sing-box、AppImage/NSIS、Android 测试 SDK 全部入账 | 8 sources / 157 entries / 7 allowlist / 0；五包 nextest/clippy 绿；三 flavor AAR metadata 与 core-host 测试绿；无 vendor/patch |
+| Core-C | 12 | `REL-0742` | **已由 b304 完成**（见过去佛 §12.127）：typed `GeoObservationPort`/application + composition 生产 producer 工厂，Bevy 只消费契约快照 | 地球页不再永久空态；Bevy 无本地坐标真源；contract/port/nextest |
+| Core-D | 12b | `REL-0777`～`0782` | **b328 已全部收口 6 条**（IP 质量 adapter/snapshot、公网 IP 注入、7 日流量历史、geo 生产源+投影、Iced 公网 IP 单 owner、IP 质量命令+三桌面触发 → 过去佛 §12.151～§12.156），全部先于 `REL-0710/0711/0712` 像素重采 | 每项有生产 adapter/readback + 定向 nextest；UI 无第二业务真源；未接源时 typed `Unsupported`，不伪造数据 |
+| Evidence | 13 | `REL-0729` | **已由 b285-A 完成**（见过去佛 §12.108）：102 个 `ready` 引用已重导，1 格降级；剩余是 PNG 重采与验签 | 引用↔manifest 全命中；守卫负例有效；不伪造 PNG 验签 |
+| Identity | 14 | `REL-0718` | **已由 b314 完成**（见过去佛 §12.137）：contract 按平台标题栏高度（Win/Linux 32、macOS 28）+ desktop/三表面消费 + Python 原点同源 | 四平台契约用例、五包 nextest/clippy、`space_utilization --self-test` 全绿；零像素 |
+| Evidence | 15 | `REL-0710` / `0711` / `0785` | **Iced 已完成**（§12.160）：118/118 cells、59/59 pairs，registry 59 ready；三份语料为 Slint 211、Bevy 190、Iced 194；Bevy 修前 190 帧空间门仍红，`REL-0785` 先重采；Slint 待全量 acceptance | 剩余两表面目标格 `ready`；`shell-keyboard-focus` 只有 1 个 pending；每帧 `CAPTURE_CHROME`；三表面 `space_utilization --enforce` 0 违规；别名摘要刷新 |
+| Evidence | 15a | `REL-0772` | **已由 b326 完成**（见过去佛 §12.148）：54 行 stale reason 清零，focus 保留 1 个 pending | 59 anchored + 1 pending；structure-only pass；不伪造像素 |
+| UI-Feature | 16 | `REL-0717` | **已由 b325 完成**（见过去佛 §12.146）：五带 typed 宿主模型 + traffic/chooser 双 placement + Iced 逐带消费；定向 nextest 52/52、`iced-connection-view-guard` 25/25 + enforce 0 | 视图无 tier 分支/本地挂载规则；无重复已交付部分 |
+| Core-UI | 17 | `REL-0749` | **已由 b321 完成**（见过去佛 §12.142）：typed 写策略、两 adapter revision readback、Desktop 组合根与 Iced 编辑器全链落地 | contract/ports/application/adapter nextest；UI 只发 typed 命令；无第二业务真源 |
+| UI-Feature | 18 | `FLPARITY-053` | **已由 b323 完成**（见过去佛 §12.144）：代理组编辑器 contract/port/application/两 adapter/Iced 全链；隐藏组、默认排序、preferred pin、逐节点测速、每组搜索/定位均已交付；17+1 张 proxies 帧随 `REL-0712` 重采 | typed 编辑 intent + owner readback + nextest；无 UI 私有代理列表 |
+| UI-Feature | 19 | `FLPARITY-055` | 已交付待统一验收：流式暂停（typed `ConnectionFeedState` + 最新帧待恢复）、单条删除确认、可调列宽、`ProcessIconToken` 连接行图标 | nextest + 双视口回执；连接页多控件带不挤掉表头 |
+| UI-Feature | 20 | `FLPARITY-056` | **已由 b325 完成**（见过去佛 §12.146）：presentation `ProfileShareQrProjection`（`qrcode 0.15.0`、脱敏 `clash://install-config`）与 Iced typed share 弹窗；规则编辑、订阅卡刷新、拖拽排序、导入代理均已交付；presentation 定向 3/3、Iced QR 2/2、Iced 全包 640/640 | QR 走共享投影/受控导出，不把二维码内容存成 UI 业务真源；像素仍归 `REL-0712` |
+| UI-Feature | 20b | `FLPARITY-054` | **已由 b325 完成**（见过去佛 §12.146）：owner profile 订阅表、typed 能力导航与 Tools 交互；Bevy `--features capture-tools` nextest **866/866**、clippy RC=0、`bevy_bsn_guard`/`bevy_rem_guard` 0 | 190 帧双视口回执仍归 `REL-0711`；全仓统一批次办结 |
+| UI-Feature | 20c | `REL-0774` | presentation 的 `page_chrome` typed 宿主已落地（`ChromeBandKind`/`BandPlacement`/`BandMount`/`PageChrome`，472/472 tests），但 Iced/Bevy/Slint 生产消费者仍为 0；下一步按挂载规则接三表面 | 无第二份控件带规则；定向 nextest；像素回执并入 0711/0712 |
+| UI-Feature | 21 | `FLPARITY-057` | **已由 b323 完成**（见过去佛 §12.144）：桌面 host 装配读取 `AppSettings.startup`、`HideWindow`、`ConnectActiveProfile`、`ExitWithCore` 全链；流量清空单一 owner、跨维下钻 UI、会话数去重、控制器/Overview 锁定均已交付 | host 真实消费 typed startup/exit policy；无第二业务真源 |
+| Release | 22 | `REL-0719` / `0721` | **b329 GMD 三 flavor 交互测试全过（Compose 9/9、Bevy 8/8、Slint 8/8）**；三 flavor `assemble*Release` 仍缺持久 keystore；Linux 六个 deb/AppImage 产物最大 GLIBC 需求 **2.17**，staged install/窗口/卸载 **3/3**；真机/TUN/ARM64 仍缺 | 三 flavor release 产物与真机交互回执；Linux `linux.json` 与 ELF ABI 门同源；`main-gate` 绿或红腿有 owner |
+| Release | 22b | `REL-0775` | **已由 b327 完成**（见过去佛 §12.149）：typed TUN 探针、`getcap`、临时 controller PATCH/readback、`linux.json` target 与平台矩阵同源 | 真实 TUN 接管/桌面/Bevy/Slint target 仍 `Unsupported`；统一批次复跑 |
+
+| Gate | 22a | `REL-0765`～`0769` | test-layout/i18n/rem 已由 b321 清零并迁入过去佛 §12.142；import hygiene 已由 b323 清零并迁入 §12.143；余 `REL-0768`（SemVer baseline 等 API 提交后按真实 HEAD capture） | `check-structure.sh` 不再有这 5 条失败；semver check+negative 同绿 |
+| Release | 23 | 统一验证批次 | 一次 `cargo nextest --workspace`、`clippy --workspace --all-targets -D warnings`、`cargo fmt --check`、结构门、`cargo deny`、三 flavor Gradle；通过后批量办结 | 全绿或缺口逐条有 owner；0.70 组整体判据满足 |
+
+**b329 当前剩余队列（按此顺序，做完即可冻结 0.70 证据）**：
+
+1. **Bevy canonical 190 帧重采 + 空间门**（`REL-0785`）：Tesla 正在跑；必须用当前二进制，`space_utilization --surface bevy --enforce` 0 违规，不能加新 debt。
+2. **Bevy 全量 acceptance**（`REL-0711`）：`--all --surfaces bevy` 跑 59 业务 × 2 视口；通过后把 15 个非外壳 `implemented` 升 `ready`，合并 canonical 语料、刷新别名与 registry 引用。
+3. **Slint 全量 acceptance**（`REL-0710`）：`--all --surfaces slint` 跑 59 业务 × 2 视口；通过后把 57 个 `implemented` 升 `ready`，合并 211 帧 canonical 语料，`shell-keyboard-focus/slint` 保持 1 个 pending。
+4. **Android release/真机**（`REL-0719`）：三 flavor `assemble*Release` 等持久 keystore；ARM64 真机/真实 VPN 流量在斗战胜佛 §一。
+5. **SemVer**（`REL-0768`）：等 reviewed commit 后从真实 HEAD capture baseline；dirty 树不得伪造。
+6. **冻结树统一验收**：三表面 acceptance 在不再改产品代码的树上重跑一次（消除 `source_coherence`），再跑 `cargo nextest --workspace`、`clippy --workspace --all-targets -D warnings`、`cargo fmt --check`、结构门、`cargo deny` 与三 flavor Gradle。
+7. **0.70 新补缺口**：`REL-0787`（Android 版本管理 UI/typed Unsupported 裁决）先于 release 页面冻结；`REL-0788`（冻结树三表面 acceptance）与 `REL-0789`（最小证据包入库/新鲜度）在统一验收前完成。
+
+**并行所有权（b284 后生效）**：
+
+- `scripts/parity/**` + `cross_surface_manifest.tsv` + parity 守卫：只归 `REL-0729`；
+  像素重采期间禁止任何 Rust 工流同时改产品代码。
+- `crates/singbox-driver/**` + `crates/infiltrator-desktop/src/{composition.rs,core_owner_runtime.rs,singbox_runtime.rs,runtime/ports.rs}`：
+  只归 `REL-0705c1a`；它释放 Desktop 组合根之后，`REL-0705c2` 才能动 `product.rs` 与 Iced。
+- `crates/infiltrator-contract/src/**` + `crates/infiltrator-ports/src/**` + `crates/infiltrator-application/src/**`：
+  `REL-0704a`、`REL-0706a`、`REL-0707`、`REL-0708a/b` 共用同一 owner 面，必须串行；`0704b/c` 在它们之后。
+- Todo 与收口问答文档只归收口方；并行流不得改 `TODO.md`、`todos/` 或收口问答文档。
+
+**b278 追加的口径警告（历史；b329 已把 PNG 补齐，读这张表前仍要先看）**：表中 `57 / 44 / 2` 是
+`cross_surface_manifest.tsv` 里**写着 `ready` 的格子数**，不是「可复跑的 `ready` 数」。
+b277 逐个比对摘要后发现 103 个 `ready` 里只有 2 个能对上当前 `manifest.tsv`，
+当时这五行的认证缺口**不能**被读成「只差几十格」——真正的起点是 `REL-0729` 先把引用重导，
+再谈 `REL-0710`／`0711`／`0712` 的双视口回执。同理，「Iced 4 格 / Bevy 16 格 `implemented`」
+也只是注册表声明；b278 当时本机没有像素语料可复量（`find .evidence -name '*.png'` = 0），
+b329 已补齐 194/190/211 帧，但 `implemented` 格仍要等全量 acceptance 才能升 `ready`。
+
+### 0.5.2 门禁可信段（先决条件：不修则后续任何「已验收」都不可信）
+
+> `REL-0701`（3 pt）与 `REL-0702`（2 pt）已由 b276 施工并迁入[过去佛](CODE_TODO_PAST.md)
+> §12.96（`Integrated`）：依赖真源、跳过第三态、`space_utilization` 0 帧假绿、结构门 `cargo fmt`
+> 腿四处均已收口，证据见过去佛该节。此处只留指针，不重复计数。
+
+### 0.5.3 Core 收口段（0.70 的硬前置：双引擎与中性化未闭环）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+
+**b285 规划裁决（REL-0704 只读审计，施工前必须遵守）**：
+
+- **D1（DTO 所有权）**：跨表面 profile section DTO 归 `infiltrator-contract::profile_configuration`；
+  `infiltrator-ports` 的 profile section 只使用 contract DTO，**不再引用 `domain::{dns,fake_ip,tun,sniffer,rules,proxy_providers}`**。
+  ports 对 settings/profile/snapshot/runtime 等其它 domain value 的合法依赖暂留；完整去 domain 依赖
+  是另一条更大的架构切片，不得塞进 `REL-0704a`。domain 只留纯值、纯校验与纯算法；adapter wire
+  类型私有于 `mihomo-config`。不得让 ports 自有一份、contract 再有一份。
+- **D2（Iced 直写边界）**：Iced 的 fake-ip/tun 两处直写 YAML 必须先改为 typed
+  `ApplyProfileConfiguration`（或等价窄命令），否则 `REL-0704b` 删除旧 parser 会断 UI；
+  该边界接线独立为 `REL-0704b0`，不改页面布局或视觉。
+- **D3（formatter 布局策略）**：中性 formatter 只接收显式 `YamlLayoutPolicy`；Mihomo/Clash
+  顶键顺序归 `mihomo-config`。禁止用 bool 开关表达布局，禁止 domain 保留“默认 Clash”隐式 fallback；
+  UI 直调 `format_yaml` 的最后两个消费点归 `REL-0704c3`。
+- **D4（aggregation renderer）**：domain 只产结构化 aggregation plan；渲染 seam 由
+  application/port 持有、Mihomo 实现注入。`contract::aggregator` 不得继续携带裸 `yaml: String`
+  与字符串 `group_type`；这条在 `REL-0704c2` 开工前由 Core contract owner 裁决。
+- **顺序**：`0704a → 0704b0 → 0704b → 0704c1 → 0704c2 → 0704c3`；`0704b` 不得在 D2 之前删旧 parser，
+  `0704c3` 不得在 D3 之前删旧 formatter；`0704c2` 的 D4 未裁决时只能做不改变 renderer 身份的准备。
+
+**`REL-0703` 与 `REL-0704` 已由 b279 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.100（`Integrated`）**：
+`REL-0704` 删除 `domain::proxy` 三个死文件（489 行）与 `contract::proxies` 四个零调用方法；
+`REL-0703` 新增格式中立 `StructuredDocumentCodecPort`（`decode`/`encode`），application 的
+override 校验与 Boa 脚本 IO 都改走该端口，`serde_yaml_ng` 从 `[dependencies]` 移入 `[dev-dependencies]`。
+证据：`rg 'serde_yaml_ng' crates/infiltrator-application/src/ --glob '!*test*'` = 0、
+`rg 'domain::proxy\b' crates/` = 0；domain+contract nextest **1276/1276**、application+shared+ports
+**2080/2080**、同五包 clippy `-D warnings` RC=0、下游六包 `cargo check --all-targets` RC=0。
+此处只留指针，不重复计数。下方 `REL-0705` 及之后的条目保持原状态。
+
+**`REL-0705a` 已由 b279 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.102（`Integrated`）**：
+Desktop sing-box 产品根现在安装同一个 `outbound` adapter、routing observer 与 **Core-only**
+command handler；能力矩阵申报 `Outbound(List/Select)` 与 `GetRoutingIntent`，但 effective 状态
+仍由 `REL-0705b` 的 declaration/evidence 决定，`StartProxy`／`SetRoutingIntent`／rule-provider／geo
+保持 typed `Unsupported`。证据：`infiltrator-desktop` nextest **300/300**、clippy `-D warnings` RC=0；
+运行时测试断言 `application.outbound_port().is_some()` 与 routing observer 非空。
+此处只留指针，不重复计数。
+
+**0705c 系列已按只读审计拆成三条，其中第一条已由 b281 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.104**：
+原条同时含三项能力裁决、sing-box profile codec 修复与 17 处 Iced 调用点迁移，不是原子切片。
+拆分后：`0705c1`（2 pt）做 rule-provider/proxy-provider/geo 的 0.70 否定裁决 + Desktop
+sing-box `ProfileApplication` 装 codec；`0705c1a`（5 pt）做可真实实现的 connections；
+`0705c2`（3 pt）做 Iced 产品 binding 迁移。`0705c1` 的证据：provider/geo 声明 reason 由
+「adapter 无实现」改为带发布范围的明确裁决，`singbox_runtime` 的产品 binding 装
+`backend.configuration()` codec，nextest **304/304**、clippy RC=0、guard **17/17**。
+`0705c1a` 已由 b285 迁入 §12.109，`0705c2` 已由 b286 迁入 §12.110；此处只留指针，不重复计数。
+
+**`REL-0705b` 已由 b280 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.103（`Integrated`）**：
+锁定 sing-box v1.14.3 `x86_64-unknown-linux-gnu` 资产完成真实产品 smoke 与 driver 四项证明后，
+证据锁只在该 target/revision 登记 `outbound.list`／`outbound.select`／`outbound.probe`／
+`routing.get_intent`；Declaration 四条转 `Supported`，Desktop sing-box provider 同步申报
+`Outbound(Probe)`。Guard 不再对 sing-box 一律拒绝，而是要求「声明 supported → 证据锁命中 →
+产品组合根与 Core-only command wiring 同时在位」；未登记的 target/version 仍由证据锁返回
+`HostUnavailable`/`VersionUnavailable`。证据：真实 smoke `outcome=proven`、binary SHA
+`cadbaded…`、desktop+singbox-api nextest **304/304**、guard 自测 **16/16**。
+此处只留指针，不重复计数。
+
+**`REL-0705` 拆成三条：适配器已就绪，断的是「装进产品根」与「证据/门禁」（b277 按实测拆分）**：
+**看板原描述两处已过期**：① `EngineBackendFactory` 这个 trait **不存在**（只有 `EngineVersionBackendFactory`），
+而 Desktop 早已另有 `DesktopEngineRuntimeFactory`（`composition.rs:252-297`）注册 Mihomo 与 sing-box 两个 provider；
+② 「只暴露 Core lifecycle」作为**适配器**陈述已失真——`singbox_engine_backend_provider.rs:96-102` 已装
+`SingBoxOutboundAdapter` + `SingBoxRoutingIntentAdapter`，`outbound.rs:212-284` 的 probe 是**真实测量**，
+core 真实进程 conformance 也已在跑 `ProbeBehavior::Measured`（`backend_conformance_real.rs:581`）。
+**作为产品能力陈述它今天仍然准确**：`singbox_runtime.rs:115-193` 一个 `install_*` 都没有，
+`core_owner_runtime.rs:119-152` 只有 `CoreLifecycle` 为 Supported。**最硬的后果**：Desktop sing-box 没装 command handler，
+所以连 `StartProxy`/`StopProxy` 都返回 `Failure::unsupported`（`core_application/execution.rs:442-447`）。
+**三条分工（b279 按只读审计修正）**：`REL-0705a` 接线（3 pt）——**验收不是 `StartProxy`**：
+Desktop 没有 VPN port，`StartProxy` 固定要求 `CheckVpnAuthorization`/`StartVpn`，在 Desktop 上只能是
+typed `Unsupported`。本条的验收是「`outbound` 端口、routing observe 与 Core-only command handler 已装进
+sing-box 产品根；`StartCore`/`StopCore` 仍工作；`SetRoutingIntent`、`StartProxy`、rule-provider/geo
+仍保持 typed `Unsupported`；`application.outbound_port()` 与 routing observer 都非空」。
+生产 outbound selection 的真正放行仍依赖 `REL-0705b` 的证据/声明/guard 变更；
+`REL-0705b` 证据与门禁（2 pt，现状是 `packaging/sing-box-evidence-assets.json` 四处 `operations: []`、
+声明侧 41 unsupported / 0 supported，而 `adapter-operation-declarations-guard.py:44,69,251-254`
+**写死**「sing-box 不许 supported/evidence_open」——代码已实现与门禁策略直接冲突，这是策略变更不是填数据）；
+原 0705c 条（2 pt）原想把 rule-provider / geo / connections 三项裁决与 UI codec 迁移压在一个切片里；
+b281 审计后拆成 `0705c1`（裁决 + codec）、`0705c1a`（connections）与 `0705c2`（UI binding）。
+**不做的不写成留白**：Mihomo-only 能力必须 typed `Unsupported` 且零副作用，不从另一引擎复制能力声明。
+
+### 0.5.4 Core 缺失产品能力段（0.70 若要做「完整产品」，这一段是底层空白）
+
+**b328 交付补记（本节已清空）**：`REL-0777`（geo 生产源 + 生产投影）已迁入[过去佛](CODE_TODO_PAST.md) §12.156；`REL-0781`（Iced 公网 IP 单 owner）与 `REL-0782`（IP 质量 typed 命令 + 三桌面 UI 触发）已迁入 §12.154／§12.155。§0.5.4 的 4 个生产接线缺口至此全部收口。
+
+**b327 补漏 4 条 / 10 pt（2026-12-03）**：此前的“已清空”只覆盖了已登记条目；对生产装配逐项复核后，
+发现 4 个“contract/application 已存在、生产 adapter/host 未接线”的真缺口，均会改变 UI 可见内容，
+必须先于 `REL-0710/0711/0712` 像素重采完成。**b328 已把 4 条（`REL-0777`～`0780`）全部施工并迁入
+过去佛 §12.151～§12.153、§12.156**；本节不再有未收口的生产接线。
+
+**b321 收盘事实 + b327 修正**：`REL-0709`/`REL-0746`/`REL-0748`/`REL-0749` 已迁入过去佛；
+控制器写策略、订阅导入代理策略、Overview 锁定与启动/退出 policy 均已有 typed 读回。但“Core 无缺口”
+的结论只在“已登记条目”范围内成立：b327 曾发现 4 个空端口（geo、IP 质量、公网 IP、7 日流量历史），
+**b328 已把四条全部接线（过去佛 §12.151～§12.153、§12.156）**。`FLPARITY-053` 的代理组编辑器与
+`FLPARITY-057` 的桌面 host 装配仍归 §10.12 父条，不重复计数。
+
+**`REL-0706b` sing-box 对齐同一 policy（2 pt / 已由 b295 迁入过去佛 §12.117）**：
+`singbox-driver/src/api/controller_configuration.rs` 已有一套 loopback、非零端口、secret 校验，
+但它与 Mihomo 的规则和 Bevy 的 `https://`/域名接受行为不一致；`singbox-driver` 的 HTTP client
+还会拒绝 Mihomo 接受的地址。收口：sing-box adapter 只把 policy 映射成 `clash_api` 原生字段，
+不再自持第二套判断；无 `clash_api` 或目标/版本不覆盖时返回 typed `Unsupported`。
+验收：conformance + adapter 声明 + nextest；同一 policy 的负例在两个 adapter 上都失败。
+
+**`REL-0706c` 消费面收敛（3 pt / 已由 b296 迁入过去佛 §12.119）**：
+doctor 已一次读取 URL+secret，带认证的 401 不再误报；Desktop `PortConflictSnapshot` 改为
+单调 revision；surface reader 持有 `ControllerEndpointApplication`，设置页 `controller_port`
+只读 observation。余下的是表面像素回执与 sing-box surface endpoint 切换，分别归
+`REL-0712` 与后续表面接线，不在本条重复。
+
+**`REL-0707` 启动路径与退出语义（3 pt / 已由 b296 迁入过去佛 §12.118）**：
+contract 已有 `StartupPresentation`/`StartupCoreBehavior`/`StartupPathPolicy`/`ExitSemantics`/
+`StartupPolicy`/`StartupPolicyIntent`/`StartupPolicyReadback`；`HideWindow + WaitForUser` 被拒绝；
+`AppSettings.startup` 以 serde default 兼容旧 TOML，application 提供持久化读回。
+余下的是 Iced/Bevy/Slint/Android 发送 typed intent 与消费读回，不得在 UI 重新引入 bool 组合。
+验收：contract 单测覆盖意图解析与非法组合拒绝；application 持久化后重启可读回；UI 只发 typed 意图。
+
+**`REL-0742` geo observation owner seam（3 pt / 已由 b304 迁入过去佛 §12.127；生产源由 `REL-0777` 收口）**：
+contract/ports/application 的 typed 读回与 Bevy 消费机制已交付；但当时已诚实登记「生产 producer 未真实落地」——
+composition 的 `build_geo_observation_application()` 仍固定装配 `UnsupportedGeoObservationPort`，desktop 全仓
+没有调用者，`SurfaceSnapshot` 也没有把 readback 注入 Bevy `GlobeObservation`。**不得把 seam 当成完整地球页**；
+真实 GeoIP/operator 源与 host 注入已由 `REL-0777` 收口（§12.156），像素回执仍归 `REL-0711`。
+
+**`REL-0777`～`0782` 六条已全部交付并迁入过去佛**：geo 生产源与 `SurfaceSnapshot.geo_observation`
+（§12.156）、IP 质量 adapter（§12.151）、公网 IP 注入（§12.152）、7 日流量历史（§12.153）、
+Iced 公网 IP 单 owner（§12.154）、IP 质量 typed 命令与三桌面触发（§12.155）。本节只留指针，
+不再保留“`Planned`”旧描述，避免看板出现第二份状态。
+
+**`REL-0709` 已由 b279 裁决并迁入[过去佛](CODE_TODO_PAST.md) §12.101（`Integrated`）**：
+决定 **0.70 不纳入 Sub-Store 与 MCP**，理由与后续纳入条件写在
+L2 可选集成裁决文档；机器可读裁决是
+`infiltrator_contract::optional_integration::{OptionalIntegration, OptionalIntegrationDecision}`，
+两条 nextest 钉住「每个已知集成对 0.70 都是 typed `Unsupported` 且理由非空」。
+生产代码命中保持 **0**（排除 `lumen-source/` 与本裁决模块自身）。
+此处只留指针，不重复计数。
+
+**`REL-0708a` engine-aware 精确 bundle 契约（3 pt / `Planned`，b291 审计）**：
+`contract/backup_restore.rs` 已有 target/scope/receipt，但 `BackupBundle` 只存在 domain：
+没有 `EngineId`、profile 元数据、active selection，`options_yaml` 是 `String`，会丢失非 UTF-8 sidecar
+字节；真实 sidecar 是 `ProfileWorkspace.sidecar_bytes`，产品目录是 `<configs>/engines/<engine>/`。
+收口：contract/domain 定义 engine-aware、精确字节、可版本迁移的 bundle；补 `BackupRestore` capability、
+typed Export/Restore intent、受控相对 destination（拒绝绝对 URL、path traversal）。
+验收：v1 导入迁移、contract/ports fake、无 UI 私有格式；nextest + clippy。
+
+**`REL-0708b` 生产备份/恢复 port 与原子事务（3 pt / `Planned`）**：
+`impl BackupRestorePort` 全仓只有 `FakeBackupPort`；旧 `core/backup_io.rs` 是 legacy `/configs` 布局、
+逐文件写且失败会留下半恢复状态，`settings_io::save_settings` 也不是原子替换。收口：新增生产
+`FileBackupRestorePort`，capture 必须走 `list_profiles` + `load_workspace` 与 `SettingsStore`；
+恢复采用 staging + rollback journal + durable write，`FullData` 在事务实现前必须 typed `Unsupported`，
+失败返回 `RecoveryRequired`。验收：备份→改动→恢复→逐字读回；中途失败不改 live；WebDAV 路径越界拒绝。
+
+**`REL-0708c2` command owner 同实例与 Android 读回（2 pt / `Planned`）**：
+`with_backup_restore` 今天无调用者，`ProductSurfaceReader` 默认 `None`，Desktop/Android 没有同一实例；
+Android `AndroidOwnerOperation` 也没有 backup 变体。收口：Desktop 构造一个 `BackupRestoreApplication`，
+同时注入命令 owner 与 surface reader；Android 扩展 owner operation/readback；组合根不得建第二份 store。
+验收：三表面拿到同一 revision 读回；Android IPC 往返；Desktop 两引擎装配。
+
+**`REL-0708d` Iced typed intent 与伪流程清除（2 pt / `Planned`）**：
+`ui_wave3.rs` 把 `ProfileInfo.path` 当内容、settings/mixin 传空串、路径写死 `env::temp_dir().join(...)`，
+导入只解密并 toast，从未调用 `apply_restored_bundle`。收口：`BackupRestoreIntent` 只携带目标/范围/口令句柄，
+UI 不构造 bundle、不读写文件；删除 `last_exported_path` 与视图内加解密。
+验收：临时路径零命中；测试不再钉死 `/tmp`；Iced nextest + dead-input guard。
+
+**`REL-0708e` Bevy/Slint 消费或诚实 Unsupported（2 pt / `Planned`）**：
+`BackupRestoreProjection` 没有生产消费者，Bevy/Slint 实际没有备份入口。收口：两表面消费统一快照与 receipt；
+若平台没有本地/WebDAV 能力，返回 typed `Unsupported`，不得自建归档格式或临时路径。
+验收：标准/紧凑真实回执或 typed Unsupported；三表面无自建文件名规则。
+
+### 0.5.5 表面认证段（把已实现变成可复跑的证据）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+`REL-0773` 已由 b327 交付并迁入过去佛 §12.150（presentation 三分区模型 + Bevy 只消费；presentation 463/463、Bevy 869/869、两包 clippy 绿）。此处只留指针，不重复计数。
+| `REL-0787` | `InProgress` / P0 | 3 | Android Compose/Bevy/Slint + Rust IPC（版本安装/激活入口与 running runtime operations 尚未接入 app UI；平台矩阵已明写缺口。必须只消费 Core owner 的 typed version-management 命令与 readback；若 0.70 明确不做，必须以 typed `Unsupported` 裁决并同步三 flavor 页面） | `BANDROID-039.1`、`REL-0719`  [release: 0.70] [surface: android] [class: feature] |
+
+**`REL-0710` Slint 认证率 3% 是 0.70 最刺眼的数字（6 pt / `Planned`）**：
+`cross_surface_manifest.tsv` 实测 Slint 60 格里 **57 格 `implemented`、2 格 `ready`、1 格 `pending`**
+（`profiles-import-modal` 与 `profiles-delete-confirm`）。这与「Slint 缺 19 条业务载体」的旧结论
+**不是同一件事**：2026-10-19 那次审计说的是「页面不存在」，此后 b258～b266 已把 Slint 的功能补齐到
+**59 个已承载业务格 + 1 个外壳 pending**；今天欠的是**证据**——57 格没有经
+`visual_receipts.py` 验签的双视口真实像素回执。
+收口要求：整批标准/紧凑双视口重采 → 交互真实性用黑盒像素差判定（未激活基线 vs 已激活，
+交互差异必须压过两次基线之间的噪声地板）→ 逐格写入 `ready` 并刷新别名摘要。
+**硬约束**：`space_utilization --enforce` 在任何一档像素整体消失时**必须报违规**（当前判定器
+删掉全部 130 expanded 帧 / 67 medium 帧 / 13 compact 帧都只报 `findings=0`），
+这属于 `SPACEUTIL-021` 的档位覆盖腿，与本条同批做，否则「重采完成」仍可能是「采漏了一整档」。
+
+`REL-0713`／`0714`／`0715`／`0716`／`0718` 已分别迁入过去佛 §12.134～§12.137；
+当前以本节的 `REL-0710`／`0711`／`0712` 与新增 `REL-0772`～`0774` 为准，不再在上表之外
+保留另一份状态或重复的“Planned”标题。`REL-0717` 的 Iced 控件带交付已迁入过去佛 §12.146。
+
+b242 实测：Iced 连接页把页签、搜索与动作摊成页身里 **9 条控件带**，紧凑档因此先崩
+（表头落到折叠线以下）；上游 FlClash 把这些**全部放进 AppBar，`body` 里只剩表格**。
+收口要求：先在 presentation 裁决「页身 chrome 带能承载哪些控件带」的 typed 宿主模型
+（可承载的带类型、每带的挂载规则、窄视口下的折叠策略），再由 Iced 逐条迁入；
+**严禁用布尔开关把控件藏起来换高度，也不得靠删控件带回避**。
+验收：presentation 有 typed 宿主模型与 nextest；Iced 紧凑档仍能显示「表头 + ≥3 行数据」；
+标准档并存场景不退化；`iced-connection-view-guard` 0 违规。
+
+`FLPARITY-056`（8 项：规则行编辑/删除/按位插入、订阅卡单项刷新、导入走代理、剪贴板粘贴、
+二维码导出、拖拽排序、编辑订阅信息）与 `FLPARITY-057`（9 项：流量记录清空、下钻明细表、
+会话数统计、静默启动与无核心退出、外部控制器与端口策略、MCP 配置、Sub-Store 集成、
+本地备份、侧栏排序与锁定）里，**至少 6 项的读回与命令尚不存在**（外部控制器由
+`REL-0706a`～`c` 覆盖、静默启动归 `REL-0707`、备份归 `REL-0708a`～`e`，MCP/Sub-Store 由
+`REL-0709` 裁决），必须先在 Core 裁决再由 Iced 消费。
+**严禁在 Iced 视图里造一个本地 proxy 列表或本地备份目录**（那是第二业务真源）。
+验收：依赖 Core 的项在 Core 有 typed 读回后 Iced 才接；Iced 侧不新增业务事实字段；
+新增控件全部有非空 typed 事件且被 `iced-dead-input-guard` 覆盖。
+
+b268 已交付 Bevy 的 `Route::Requests`、typed `RequestFeed::{Recent,Live}` 与导航行（由契约注册表
+`SURFACE_LOCAL_REQUESTS` 发布），本条**只做剩余交互**：上游的「关闭实时」与 5 条 facet 过滤。
+验收：Bevy 的 Requests 页能显式关闭实时并切回 Recent；facet 过滤与 `REL-0714` 的契约身份对齐；
+无「已交付部分被重做」的痕迹。
+
+实测 `project_dns_history_page`（DNS 查询记录表投影）在 `infiltrator-presentation` 里存在，
+但 Bevy 侧 `DnsQueryHistorySnapshot` 只以 `Default::default()` 出现在 `src/surface_demo.rs`，
+`rg DnsQueryHistorySnapshot crates/infiltrator-bevy-ui/src` 命中的**只有 demo 默认值**——
+即**真实页面从不消费它**（b277 复查：Iced 也 0 命中；Slint 只在 `lumen_projection/dashboard.rs:74`
+读一个标量 `total_queries_observed`——**三个表面没有一个是真消费者**）。
+**原描述的 `RequestHistoryFilter` 缺口已过期**：`contract/request_tracker.rs:260-270` 已有
+`keyword` / `network` / `outbound` / `status_filter` 四维，`RequestStatusFilter` 是 4 变体 typed enum，
+Bevy 也已在 `pages/requests.rs:82-96` 构造并消费它。**真实缺的是上游 5 facet 里另外三类事实**
+（`rule` / `MITM` / `app`，`rg -i mitm crates/infiltrator-contract/src/request_tracker.rs` = 0 命中），
+以及 `RequestFeed` 只有 `Recent|Live` 两态、**没有「关闭实时」的 typed 第三态**。
+验收：Bevy 的 DNS 页有真实读回消费；三类 facet 在 contract 一次发布并有 nextest；
+`RequestFeed` 的三态是 typed enum 而非两个 bool；Bevy 消费 facet 而非自建过滤逻辑。
+
+实测 Iced 60 格里 **4 格是 `implemented`**：`overview-topology-drilldown`、
+`editor-large-document-window`、`doctor-repair-progress`，以及 manifest 缺双视口行而由
+`REL-0729` 降级的 `shell-keyboard-focus`。**b329 已发布 194 帧**（含 `FLPARITY-053` 的
+17 张 proxies 帧），别名摘要已刷新；`shell-keyboard-focus` 作为共享外壳不采伪像素，
+由 `REL-0783` 的 acceptance 规则处理。收口要求：跑 `--all --surfaces iced` 全量 acceptance，
+把 3 个真实业务格升 `ready`；不再需要单独补采 17 张 proxies。
+验收：Iced `--surface iced --enforce` 0 违规；194 帧 `receipt-freshness` 0、
+`screenshot-identity` 0 违规；全量 cells certified。
+
+实测 Bevy 60 格里 **16 格是 `implemented`**（`overview-topology-drilldown`、`overview-reconnect-mask`、
+`overview-card-reorder`、`proxies-group-expanded`、`speedtest-progress-cancel`、
+`speedtest-history-comparison`、`profiles-filter-editor`、`editor-large-document-window`、
+`rules-search-highlight`、`rules-tracer-drawer`、`rules-override-editor`、`dns-query-details`、
+`dns-hosts-editor`、`doctor-failure-recovery`、`doctor-repair-progress`、`shell-keyboard-focus`）。
+**原描述的「Bevy 从未进入空间判定」已过期**：`space_utilization.py:2576-2577` 的 `--surface`
+choices 已是 `[slint, iced, bevy]`（`9e0ab7df` 引入）。**剩余真缺口是执行侧**：
+`scripts/quality/check-structure.sh:226-227` 只跑 slint 与 iced 两条腿，
+`scripts/quality/space_utilization_debt_bevy.json` **不存在**（未 bootstrap），
+且 b328 发布的 190 帧已带 `CAPTURE_CHROME`——空间门因此首次真正量到 Bevy，并报出 27 条违规
+（`logs-*` 32%、`connections-search-highlight-standard` 21.4%、`rules-*` 6.9%、rail chrome 2.9%、
+rail tail 59.5%）。Turing 已修 `FramedPageCard` 的压缩语义、sidebar full-bleed、toggle 带宽回执、
+页面 gutter 16px 与 `ShellRoot` hairline，并用当前二进制定向 17 帧验证 **0 违规**。
+收口要求：用当前二进制**重采 190 帧**，再跑 `--surface bevy --enforce`；
+`space_utilization_debt_bevy.json` 不得靠新增欠账过关，只允许收紧。
+验收：三表面 `--enforce` 0 违规；Bevy 欠账台账只减不增；`screenshot-identity` / `receipt-freshness` 0 违规。
+
+Bevy UI 文档的六行 IA 缺口表逐行标了类型，b329 复核后**没有新的真 Core gap**：
+① **资源清单 owner 已由 `REL-0713` 交付**——`ResourceManifestProjection` 已是唯一 owner，
+Bevy Rules Providers 的行、summary、单行/批量刷新都只消费它，旧的 `RuleProviderItem` 已删除。
+② **11-widget dashboard registry 已于 b148 由 `FLCLASH-002`
+裁定「存异，本仓已更强」并归档**（`TODO.md:895`）；契约已有 typed `OverviewCardKind` 8 变体 +
+6 卡 `DEFAULT_ORDER`（`contract/overview_layout.rs:32-60`），所以「缺 typed 身份」是**重复已被驳回的结论**，
+本条只允许补「8 变体 vs 上游 11 widget」的**差量裁决**（要不要补 3 个），不得重开已归档条目。
+③ **共享 page-chrome 模型**——`presentation::page_chrome` 已落地（`ChromeBandKind`/`BandPlacement`/
+`BandMount`/`PageChrome`，`standard_page_chrome` 与 `connection_page_chrome_projection`），
+但 Iced/Bevy/Slint 的生产消费者仍为 0；这是 **presentation/UI 接线 gap 不是 Core gap**，
+归 `REL-0774`。**严禁在 Bevy 里就地造一个本地 registry 或第二份控件带规则**。
+
+### 0.5.6 Android 与 iOS 段（0.70 的外部环境腿）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0719` | `InProgress` / P0 | 3 | android/app（Compose/Bevy/Slint 三 flavor）**b328 静态门与三 flavor debug 组装全绿（9 个 debug APK）；b329 GMD 交互测试全过：Compose 9/9、Bevy 8/8、Slint 8/8**；**剩余**三 flavor `assemble*Release`（缺 keystore 按设计 fail closed）与真机/真实 VPN 流量，并写回平台证据 | `REL-0701`；正式签名见 `BANDROID-039.1`  [release: 0.70] [surface: android] [class: feature] |
+
+**`REL-0719` Android 已有 debug 与 GMD 回执，余下是 release 签名与真机（3 pt / `InProgress`，b329 更新）**：
+三 flavor 定义在 `android/app/build.gradle.kts:245-283`，`signingConfigs` 在 `:284-310`，
+缺材料时配置期 fail closed（`:202-210`）——**这条守卫是对的**。b328 已把
+`ktlintCheck`/`detekt`/`:core-host-tests:test`/`androidLintGate`/`assemble*Debug` 全部跑绿，
+产出 9 个 debug APK；b329 又把 GMD `pixel6Api36` 三 flavor 交互测试跑到
+**Compose 9/9、Bevy 8/8、Slint 8/8**，证据在 `target/android-emulator-evidence/b329-*`。
+**仍缺**的是三 flavor `assemble*Release`（缺持久 keystore 按设计 fail closed）与 ARM64 真机/
+真实 VPN 流量；现存 release APK 仍是 `CN=Android Debug` 的历史产物，不能充当发布证据。
+`release.yml` 在 secrets 缺失时 `keytool -genkeypair` 的兜底分支归 `REL-0760`，本条不重复。
+**Geo Globe 的旧空态描述已失效**：`REL-0777` 已交付 `ConfiguredGeoObservationPort` 与
+`SurfaceSnapshot.geo_observation`，Bevy `GlobeObservation` 只在无 operator 文件时发布 typed
+`Unsupported`；不得再在 Bevy 本地塞节点列表。
+本条**只收可在本机完成的 leg**：三 flavor `assemble*Release` 与 GMD 回执已固定命令；
+真机腿（斗战胜佛 §一）保持在那里等设备，本条不得冒充真机证据。
+
+**`REL-0720` iOS 的阻塞方是决策不是工程量；交付结论已由 b290 迁入过去佛 §12.113（2 pt / `Integrated`）**：
+`crates/infiltrator-ios/src/lib.rs` 550 行 + `ffi.rs` 76 行 = 626 行 stub，无 target、无包、无 NetworkExtension；
+平台矩阵第 30 行 四格全 `Unsupported`；`apple-ci-deferral-guard.py` 显式禁建 target。
+**实测全仓 `rg NetworkExtension --glob '*.md'` 没有任何裁决文本**——这就是缺口本身。
+本条要交付的是一份裁决（写进文档，不需要 Apple 机器）：① UI 载体选 Slint flavor / SwiftUI / WebView 之一并说明理由；
+② NetworkExtension 与 app 的进程模型如何对应；③ 626 行 seam 缺哪些 typed 端口。
+**裁决结论可以是「本版本不做」**，那同样是一条完整的办结并让 `GAP-3.2` 据实收敛；
+不允许在没有裁决的情况下把 iOS 挂在里程碑上假装它是「在计划中」。
+验收：文档有裁决结论与理由；`GAP-3.2` 按结论收敛（继续阻塞或注销）；无需任何 Apple 环境。
+
+### 0.5.7 发布基建段（0.70 里程碑本身的归属修正）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0721` | `InProgress` / P1 | 2 | packaging/linux + scripts/platform（Linux x86_64 三产品当前源码产物已复核：六个 deb/AppImage 最大 GLIBC 需求 **2.17**，staged install/窗口/卸载 **3/3**；`linux.json` 已写回；真实桌面/TUN/ARM64 与 Windows NSIS 仍留外部） | `REL-0701`  [release: 0.70] [surface: host] [class: feature] |
+`REL-0775` 已由 b327 交付并迁入过去佛 §12.149（typed TUN 探针、target 腿与平台矩阵同源；
+真实 TUN 接管仍为 `Unsupported`）。此处只留指针，不重复计数。
+
+`REL-0752`/`REL-0753` 已由 b322 施工并迁入过去佛 §12.142，版本身份真源与副本守卫不再占用现在佛。
+
+b277 实测：`TODO.md` 里程碑表 0.70 行指向 `APPID-001.3`，但该条**已归档**（`TODO.md:460`）；
+平台矩阵 平台矩阵第 26 行（Linux）与 第 27 行（Windows）**四格全 `Unsupported`**，
+`scripts/platform/evidence/linux.json` 与 `windows.json` 同。`dist/` 只有一个
+`Infiltrator-x86_64.AppImage`（`0.20.0`，`2026-09-23`，git-ignored），`target/release/` 下三个桌面二进制**均不存在**。
+即：**打包脚本齐全，当前源码的产物从未构建过**。
+**本条只收 Linux 腿**：`build-linux.sh` → deb/AppImage → `smoke-install.sh`（staged 安装，无需 root）→
+`desktop-smoke.sh tray/notify/proxy-isolation`，然后写回 `linux.json`。
+Linux 发布设置的链接目标为 glibc 2.17。先用 `readelf -W --version-info` 核对三个产品二进制和随包 ELF，
+记录最高 `GLIBC_*` 需求，再分别验证安装后的首次启动和托盘。若换成 GCC 或 Clang，须提供目标架构的 glibc 2.17
+sysroot 或构建环境，并让 x86_64、ARM64 各三个产品通过同一符号检查和目标系统冒烟后，再替换 Zig 发布步骤。
+**Windows NSIS 本机不可执行**（无 `makensis`/`wine`，平台矩阵第 27 行 已写「只能在 Windows 目标机构建」），
+留在斗战胜佛，不得写成「本机可推」。
+**b326 进度（L）**：三产品当前源码产物已构建并写回 `linux.json`；`smoke-install.sh` 的三个
+deb 与 AppImage 安装、窗口映射、卸载均 `proven`（Iced `20261202T155527Z_7fde75b9c686_dirty_1340744`、
+Bevy `…155531Z…`、Slint `…155536Z…`）。`desktop-smoke all` 在私有虚拟合成器上
+`20261202T161258Z` 全阶段 PASS（tray 19 项、通知真实 D-Bus、XDG/dconf 隔离）；
+同批修正了 smoke 夹具的两处过期断言（新增 `Monochrome Tray Icon`、新安装默认 profile `● default`）。
+**仍未证明**：真实桌面会话、TUN 接管，以及 Bevy/Slint 的目标行为；这些不并入本条的
+“安装/运行”通过结论，改由 `REL-0775` 单列。`linux.json` 的 target leg 因此继续 `Unsupported`。
+
+b277 实测：**前两步已由 b276 完成**——七个中性 crate 全部是独立 `1.0.0-rc.1`，
+`semver-compat-guard.py` 已逐 crate 读版本，`neutral-release-guard --mode structure` 实跑七条 `1.0.0-rc.1 ready`。
+**三件物料今天只存在执行器、没有产物**：① 校验和清单——`scripts/blocked/publish_chain.py --mode checksums`
+能对每个 `.crate` 算 SHA-256，但仓库里**没有 `checksums.json`**；② GPG 签名草案——全仓无 `.asc`、无草案文本；
+③ RC Release Notes——`release.yml:717` 的 notes 是正式版模板，`release-neutral-crates.yml` 无 notes 步骤。
+本条只出这三件物料（生成清单、写草案、写 RC notes），并确认 `release-neutral-crates.yml` 对
+`1.0.0-rc.1` 的 prerelease 语义。真实 GPG 私钥签名与 crates.io 上架回执仍属外部环境（`PUB-006.5`）。
+
+### 0.5.8 0.70 组的执行次序与收口判据
+
+**严格次序（不得跳步，理由逐条写明；b279 进度见每步末尾）：**
+
+1. **门禁可信段**（`REL-0701`／`0702`）→ 不修则后面所有「已验收」都不可信：
+   CI 长期红、像素腿能假绿、fmt 无本地执行器。b278 追加 `REL-0733`（看板点数复算门），
+   因为「批次自称的完成度」本身也必须由机器复算，否则后续每一条收口判据都可能建在手算错数上。
+2. **Core 收口段**（`REL-0703` → `REL-0704` → `REL-0705a`）→ 双引擎未闭环时，
+   任何 UI 的「引擎切换」都是假的；且 `REL-0713`／`0716` 的 Core 前置也在这里。
+   `REL-0704a`／`b`／`c`（端口去 domain 泄漏、段解析器迁 adapter）与 `REL-0705b`／`c`
+   （证据门禁、rule-provider/geo/connections 裁决）**排在 0705a 之后**，
+   因为它们都依赖「产品根已经能把 sing-box 端口装起来」这个前提。
+   **b279 已完成本步前三环**：`REL-0703`（application 去 YAML 解析）与 `REL-0704`（死岛删除）
+   迁入过去佛 §12.100，`REL-0705a`（Desktop sing-box 端口接线）迁入 §12.102；
+   **b280 已收口 `REL-0705b`**（真实 sing-box 证据、声明、guard 策略与 Probe 产品申报），
+   **b281 已把 `REL-0705c` 拆成三条并收口 `0705c1`**（rule-provider/proxy-provider/geo 的 0.70
+   否定裁决 + sing-box 产品 binding 装 codec）。下一原子动作是 `REL-0704a`（端口去 domain 泄漏）、
+   `REL-0705c1a`（connections 真实适配）与 `REL-0705c2`（Iced 产品 binding 迁移），三者按文件所有权错峰。
+3. **Core 缺失能力段**（`REL-0706a/b/c`、`REL-0707`、`REL-0708a`～`e`）→ 控制器、启动路径与
+   备份恢复要么建起来、要么被裁决为不做；`0708b` 的事务落地前，Iced 不得恢复旧伪流程。
+4. **依赖升级段**（`REL-0723`→`0728`→`0730`→`0731`）→ 必须排在门禁可信之后、像素重采之前：
+   Slint 1.19.1 会让**升级前的 211 帧像素全部失效**（`REL-0726`；b329 的 211 帧已是升级后重采），
+   所以「先升级、后整批重采」是唯一正确顺序，升完沿用旧帧等于交付一份失效证据。
+   同一段里 `REL-0728`（RC 版本归属）必须排在 `REL-0723`～`0727` **之前**——
+   版本归属没定就改依赖，24 个产品 crate 的约束要漂移两次。
+  `REL-0730`（`yaml-rust2`）、`REL-0731`（`uniffi`）由 b277 补升，`REL-0732`（第三方声明同步）
+  与 `REL-0734`（`windows-sys`/`base64`/`getrandom`/`signal-hook`/`rfd`/`tun2`/`camino` 七族）由 b278
+  核实并升级；四条都已迁入过去佛 §12.97／§12.98／§12.99。**workspace 60 项与表外 7 族已全部清零**
+  （引擎资产、Android 独立 lock、JDK 补丁、NDK/cmdline、CI Python/action、vendor 缓存由
+  `REL-0735`～`REL-0741` 收口；`deny.toml` 例外与四源 freshness 由 `REL-0743`/`0744` 收口）。
+  b323/b326 复跑 `dependency-freshness-guard --mode enforce`：**8 sources / 157 entries / 7 allowlist / 0 findings**；
+  全仓无 `[patch]`、无 git 源、无 Cargo vendor 源替换。剩余 lag 仅限上游 paired pin：accesskit→Bevy、
+  wgpu/naga→Iced、ICU→Boa、matchit→axum，以及 Gradle/AGP/KGP 支持窗口与 Detekt 稳定线；
+  均在 L2 上游依赖升级文档与 ledger allowlist 中带 owner/解除条件登记。依赖段整体仍排在表面认证之前。
+5. **表面认证段**（`REL-0718` → `REL-0729` → `REL-0710`→`0712`）→ 门禁可信 + Core 稳定 +
+   依赖已升到配套最新版后，三表面整批重采与逐格 `ready` 才是有意义的证据。
+   `REL-0729` 已由 b285 把 **102 个 `ready` 引用全部重导到当前 manifest**（`parity-reference-guard`
+   enforce `180 cells / 102 ready / 0 findings`）；`REL-0718` 先定标题栏平台高度，
+   `REL-0750` 已把 Slint focus 裁为 1 个 pending，整批重采按 57 个 implemented 格执行。
+   b326 新立的 `REL-0773`／`REL-0774` 会改变 Bevy Tools/page-chrome 的控件与几何，
+   必须先于 `REL-0711` 的 190 帧整批重采完成；否则采完再改控件带，等于交付一份
+   马上失效的像素证据。
+6. **Android/iOS 与发布基建段**（`REL-0719`～`0722`、`REL-0775`）→ 依赖前面的产物。
+
+**b329 进度（2026-12-03，按本节次序推进）**：第 1～4 步的底层能力已收口；b329 只做证据、工具与依赖：
+三表面语料已实际发布（Iced **194** / Bevy **190** / Slint **211** 帧），Android GMD 三 flavor
+**Compose 9/9、Bevy 8/8、Slint 8/8**，Linux deb/AppImage 六个产物最大 GLIBC 需求 **2.17** 且
+staged install/窗口/卸载 **3/3** 通过。第 5 步的全量 acceptance：**Iced 已完成**
+（118/118 cells、59/59 pairs，registry 59 ready，§12.160）；Bevy 修前 190 帧的空间门仍有 27 条违规，Turing 已修
+`FramedPageCard` 与 shell 几何并用 17 帧定向验证 0 违规，必须重采 190 帧后才可判 `REL-0711`；
+Slint 211 帧待全量 acceptance。第 6 步 Android release 仍缺持久 keystore，真机/真实 VPN 流量仍在外部队列。
+下一批顺序：`REL-0785`（Bevy 全量重采 + 空间门）→ `REL-0712`（Iced 全量 acceptance）→
+`REL-0710`（Slint 全量 acceptance）→ `REL-0719` 余项（release/真机）→ `REL-0768`（等真实提交）。
+
+**0.70 组整体办结判据（缺任一项只能写「部分」）：**
+
+- 五个表面的**像素/交互认证率**：`cross_surface_manifest.tsv` 里 Iced / Bevy / Slint 三表面
+  的 **59 业务 × 3 面 = 177 格全部 `ready`**，且每个 `PNG SHA-256` 引用都能在对应 `manifest.tsv`
+  命中；`shell-keyboard-focus` 三格按共享外壳口径单列（Iced/Bevy anchor-only、Slint pending），
+  不冒充双视口像素。三份语料已分别发布 **194/190/211** 帧；Iced 已全量 `certified`（§12.160），
+  欠的是 Bevy/Slint 的全量 acceptance 逐格 `certified`，不是 PNG 字节本身。Android 三 flavor 的 GMD 交互回执已到手
+  （Compose 9/9、Bevy 8/8、Slint 8/8），release APK 与真机流量仍开放；iOS 按 `REL-0720` 的
+  0.70 裁决不交付产品载体，`GAP-3.2` 保持 Blocked。
+- 桌面三表面每条业务在 standard/compact 两视口都有真实像素回执，且
+  `space_utilization --enforce` **三表面** 0 违规（判定器已支持 `--surface bevy`，
+  但结构门尚未接 Bevy 腿、`space_utilization_debt_bevy.json` 尚未 bootstrap；归 `REL-0711`）。
+- 七个中性 crate 版本独立、API 冻结、`cargo publish --dry-run` 全链 `ok=7`。
+- `REL-0768` 的公开 API 在 reviewed commit 上冻结并重采 baseline；当前 dirty 树不得冻到旧 HEAD。
+  `REL-0775` 的 Linux TUN/真实桌面 target 有可复跑回执，或平台证据显式 `Unsupported` 并给出解锁命令。
+- `main-gate` 在 push 上绿，或红腿集合等于声明集合且每条有 owner。
+- 平台矩阵的构建-安装-运行证据矩阵里，Linux / Windows / Android 三行不再是全 `Unsupported`。
+- **依赖族全部配套到最新版**：`Cargo.toml` / `Cargo.lock` / `rust-toolchain.toml` /
+  Android Gradle 配置与 `libs.versions.toml`、两份 Lumen 工具锁、CI pin 清单的声明值，
+  与八源 freshness ledger 的 `latest_reviewed` 相等，或已进入带 owner/期限的 paired-pin allowlist；
+  **覆盖 workspace 全部成员直接依赖**（b320 已把 26 个成员直接包、4 个工具直接包、11 个
+  AndroidX/Maven pin 与 ktlint/Detekt 入账），且**没有一条「声明落后于 lock」的漂移**
+  （`notify-rust`、`keyring` 两处已修；b277 复查确认 workspace 级今天无新漂移）；
+  第三方声明的版本声明与 lock 逐条相符（b278 已把 24 处不符清零，并由 `license-guard`
+  的 `version_problems()` 持续校验，见过去佛 §12.98）；
+  `cargo deny` 四项全 ok；Core 版本变更的 Mihomo 真实二进制 smoke 回执随批次产出。
+
+**与既有条目的关系（本组不重复计数）**：`FLPARITY-053`～`057`、`CPPARITY-009-UI`、
+`FLPROFILES-002`、`CPPARITY-CLOSED-UI`、`SPACEUTIL-019`／`021`／`022`／`024`／`025`、
+`GATERUN-002`／`003`、`PUB-006.12`、`APPID-001.4`、`GAP-2.1`／`2.2`／`3.1`／`3.2`、
+`BANDROID-039.1`／`039.2`／`015.2`／`040.5`／`040.7`／`040.8` 等**保持原板原状态**，
+本组只以「依赖」列引用。`APPID-001.3` 已归档但其当前源码产物腿由 `REL-0721` 承担，
+**不得把已归档条目重新放回看板**（`todo-status-freshness-guard.py` 会拒绝）。
+
+**诚实边界（b329 实测更新）**：本组的历史规划段是零 Rust、零 Kotlin、零像素、零 Cargo；
+b329 已把 Iced/Bevy/Slint 三份语料实际发布到 `.evidence/captures/{iced,bevy,slint}/`，分别
+**194/190/211** 帧，并把发布 manifest 摘要刷新到 `scripts/parity/screenshot_aliases.tsv`。
+`.evidence` 仍被 `.gitignore` 忽略，所以这些是**本机证据**，不是仓库内可复跑的签入字节；
+CI 侧仍只按已提交的 manifest/别名做结构检查。`REL-0710`／`0711`／`0712` 的 closure 必须在同一
+批语料上逐格判定；任何后续控件/几何/依赖变化都会使二进制身份与回执失效，必须重采。
+`REL-0710`／`0711`／`0712` 开跑前必须先确认语料归属（`capture-corpus-integrity-guard.py` 的
+`corpus_layout.py` 单一真源），不得抢写他人持有的语料文件。
+
+
+### 0.5.9 依赖升级段（0.70 的硬前置：全部依赖族升到配套最新版）
+
+> **规则依据**：上游依赖升级的唯一入口是 上游依赖升级文档，它规定三件事：
+> 版本只以对应清单为准（Cargo.toml / Cargo.lock / rust-toolchain.toml / Gradle 配置）；
+> **一次聚焦一个依赖族**；工具链或 UI 框架的大版本升级**独立评审**，
+> 未取得对应平台和产物证据时**不写成已验证**。
+>
+> **2026-12-01 实测基线**（crates.io API + maven central + dl.google.com + rust-lang dist，
+> 非人工记忆）：下表的「当前」取自 `Cargo.toml` 声明与 `Cargo.lock` 解析，
+> 「最新」取自上游 registry 当日返回值。**已是最新的依赖族也要在表里**，
+> 否则下一次盘点又要重新猜一遍「哪些不用动」。
+
+| 依赖族 | 当前（声明 / lock） | 最新可用 | 差距 | 风险 |
+| --- | --- | --- | --- | --- |
+| Rust 工具链 | `1.100.1` / `1.100.1` | `1.100.1` | 已最新（**勘误**：原表写的 `1.101.0` 不存在，`rust-lang` dist 当日实测 stable = `1.100.1`） | — |
+| Slint（`slint`） | `=1.19.1` / `1.19.1` | `1.19.1` | 已最新（**已升级**） | **高** |
+| AGP | `9.5.3` / `9.5.3` | `9.5.3` | 已最新（**b321 已升级**；KGP 2.5.0 稳定版到位后越过原 9.3 窗口；三 flavor AAR metadata 与 `:core-host-tests:test` 全绿） | **高** |
+| Gradle | `9.9.3` / `9.9.3` | `9.9.3` | 已最新（**b321 已升级**；wrapper SHA-256 锁 `4f2135b7…`；AGP 9.5 要求 ≥ 9.6.0，9.9.3 为 current stable） | **高** |
+| muda | `0.22` / `0.22.1`（另有 `0.21.2` 由 `i-slint-backend-winit` 引入，见下方注记） | `0.22.1` | 已最新（**b329 已升级**） | 中 |
+| tray-icon | `0.28` / `0.28.0` | `0.28.0` | 已最新（**b329 已升级**；0.28 为附加 macOS 辅助功能能力，Windows target `cargo check` RC=0） | 中 |
+| anstream / anstyle 四件 / colorchoice / futures-lite / parlance / android_system_properties | lock 实解析 | 同左 | `cargo update` 兼容 patch 波（**b329 已升级**；`cargo update --dry-run` 回到 0） | 低 |
+| md5 | `0.8` / `0.8.1` | `0.8.1` | 已最新（**已升级**） | 低 |
+| toml | `1.2` / `1.2.3` | `1.2.3` | 已最新（**已升级**） | 低 |
+| sqlx | `0.9.1` / `0.9.1` | `0.9.1` | 已最新（**已升级**） | 低 |
+| syn | `=3.0.10` / `3.0.10` | `3.0.10` | 已最新（**已升级**） | 低 |
+| notify-rust | `4.19` / `4.19.0` | `4.19.0` | 已最新（**已升级**，两处声明漂移已消除） | 中 |
+| keyring | `4.2` / `4.2.0` | `4.2.0` | 已最新（**已升级**，两处声明漂移已消除） | 低 |
+| url | `2.5.9` / `2.5.9` | `2.5.9` | 已最新（**已升级**） | 低 |
+| brotli | `9.1` / `9.1.3` | `9.1.3` | 已最新（**已升级**） | 低 |
+| log | `0.4.35` / `0.4.35` | `0.4.35` | 已最新（**已升级**） | 低 |
+| anyhow | `1.0.105` / `1.0.105` | `1.0.105` | 已最新（**已升级**） | 低 |
+| ksni | `0.3.8` / `0.3.8` | `0.3.8` | 已最新（**已升级**） | 低 |
+| sysinfo | `0.40` / `0.40.5` | `0.40.5` | 已最新（**已升级**；`System::new` 转为 `Result`） | 中 |
+| zip / tar | `9.9` / `9.9.0`、`0.4.46` / `0.4.46` | `9.9.0`、`0.4.46` | 已最新（**已升级**） | 低 |
+| jni / tokio-stream | `0.22.4` / `0.22.4`、`0.1.19` / `0.1.19` | 同左 | 已最新（**已升级**） | 低 |
+| dirs | `7.0` / `7.0.0` | `7.0.0` | 已最新（**已升级**） | 低 |
+| futures-util / flate2 / sha2 / ipnet / regex / clap / mockito | `0.3.34`、`1.1.11`、`0.11.3`、`2.12.3`、`1.13`、`4.6.10`、`1.7.2` | 同左 | 已最新（**已升级**） | 低 |
+| unicode-segmentation | `1.13` / `1.13.3` | `1.13.3` | 已最新（**已升级**） | 低 |
+| accesskit | `0.24.1` / `0.24.1` | `0.25.2` | **刻意不升**（`bevy_a11y 0.20.1` pin `accesskit = "0.24"`；升了就是我们造的 `Node` 是 Bevy 永远读不到的外来类型，已实测 `E0308`） | 中 |
+| wgpu / naga（Iced） | `27.0` / `27.0.1`、`27` / `27.0.3` | `30.0.2` | **刻意不升**（`iced 0.14.0` 的 renderer closure 钉在 27；Bevy driver 的 30.0.2 不能反填 Iced） | 中 |
+| iced | `0.14.0` / `0.14.0` | `0.14.0` | 已最新 | — |
+| bevy | `0.20.1` / `0.20.1` | `0.20.1` | 已最新 | — |
+| Kotlin (KGP) | `2.5.0` | `2.5.0` | 已最新（**b321 已升级**；Maven Central `lastUpdated=20261202085914` 有稳定版） | — |
+| ktlint | 插件 `14.2.0` / 引擎 `1.8.0` | 同左 | 已最新（插件与引擎是两件事实，ledger 记插件） | — |
+| Detekt | `1.23.8` | `1.23.8` | 已最新 | — |
+| JDK build | `21.0.13.1+2` | `21.0.13.1+2` | 已最新（**b284 已升级**：官方 SHA-256 锁定 + 新 JDK 跑通 1,256 个 JVM 测试） | — |
+| compileSdk | `37.2`（`compileSdk=37`, `compileSdkMinor=2`） | `37.2` | 已最新（**b321 已升级**；官方 platform `android-37.2` extension 24 stable；Compose 1.13 AAR metadata 满足） | — |
+| Build Tools | `37.0.0` | `37.0.0` | 已最新（随 compileSdk 37.2 保持） | — |
+| Compose BOM | `2026.11.01` → **`2026.12.00`** | `2026.12.00` | **b328 已升级**（Android Lint 的 `GradleDependency` 直接报出 2026.12.00；material3 随之到 **1.5.0**，三 flavor debug 组装与 `androidLintGate` 复跑全绿） | **高** |
+| AndroidX activity / core / appcompat | `1.13.0` / `1.19.1` / `1.8.0` | 同左 | 已最新稳定；全部收归 `libs.versions.toml` | 低 |
+| AndroidX test / JUnit / UIAutomator | `1.3.0` / `4.13.2` / `2.4.1`、runner `1.7.0` | 同左 | 已最新稳定 | 低 |
+| org.json / JNA | `20260814` / `5.19.1` | 同左 | 已最新 | 低 |
+| `zhuge-ui-core` / `zhuge-ui-tokens` / `zhuge-ui-kit-iced` / `zhuge-ui-kit-bevy` | `0.1.19` / `0.1.2` / `0.3.0` / `0.4.2` | 同左 | 已最新（内部包） | — |
+| yaml-rust2 | `0.13` / `0.13.2` | `0.13.2` | 已最新（**b277 已升级**；5 个消费包编译零破坏） | 中 |
+| uniffi | `0.33` / `0.33.0` | `0.33.0` | 已最新（**b277 已升级**；Kotlin 绑定实跑生成） | 中 |
+| tokio | `1.54` / `1.54.1` | `1.54.1` | 已最新 | 中 |
+| windows-sys | `0.101` / `0.101.0` | `0.101.0` | 已最新（**b278 已升级**：0.61.2 → 0.101.0；`x86_64-pc-windows-gnu` 五包 `cargo check --all-targets` RC=0；0.45/0.52/0.59/0.61.2 仍是上游传递依赖，不是我们的声明） | 中 |
+| age | `0.13.0` / `0.13.0` | `0.13.0` | 已最新（`legacy-decrypt` 保留旧订阅解密；RUSTSEC allowlist 已移除） | 中 |
+| resvg（Lumen flag-renderer） | `=0.50.0` / `0.50.0` | `0.50.0` | 已最新（工具 `cargo check --locked`） | 低 |
+| ICU（Boa 传递） | `2.3.x` | `2.4.0` | **paired pin**：Boa 0.22 使用 `~2.3.0`，2.4 不兼容 | 中 |
+| matchit（axum 传递） | `0.8.4` | `0.9.2` | **paired pin**：axum 0.8.9 精确依赖；随 axum 跨 minor 升级 | 低 |
+| android_logger | `0.15` / `0.15.1` | `0.15.1` | 已最新 | 低 |
+| async-trait | `0.1` / `0.1.92` | `0.1.92` | 已最新 | 低 |
+| axum | `0.8` / `0.8.9` | `0.8.9` | 已最新 | 低 |
+| boa_engine | `0.22.0` / `0.22.0` | `0.22.0` | 已最新 | 中 |
+| chrono | `0.4.45` / `0.4.45` | `0.4.45` | 已最新（`RUSTSEC-2026-0543` 无安全升级，见 §0.5.9 注） | 中 |
+| glob | `0.3` / `0.3.4` | `0.3.4` | 已最新 | 低 |
+| libc | `0.2` / `0.2.191` | `0.2.191` | 已最新 | 低 |
+| quick-xml | `0.42` / `0.42.0` | `0.42.0` | 已最新（锁里另有 0.41.0 为上游传递依赖） | 低 |
+| reqwest | `0.13` / `0.13.5` | `0.13.5` | 已最新 | 中 |
+| rustls | `0.23` / `0.23.47` | `0.23.47` | workspace 与 Lumen `ui-preview` 两份锁已同步 | 中 |
+| serde | `1.0` / `1.0.229` | `1.0.229` | 已最新 | 低 |
+| serde_json | `1.0` / `1.0.154` | `1.0.154` | 已最新 | 低 |
+| serde_yaml_ng（`serde_yaml` 是同一 package 的别名） | `0.10` / `0.10.0` | `0.10.0` | 已最新（`serde_yaml` 是它的 package 别名，不是独立依赖） | 低 |
+| slint-build | `=1.19.1` / `1.19.1` | `1.19.1` | 已最新（随 Slint 同升） | 中 |
+| tempfile | `3.27` / `3.27.0` | `3.27.0` | 已最新 | 低 |
+| thiserror | `2.0` / `2.0.21` | `2.0.21` | 已最新（锁里另有 1.0.69 为上游传递依赖） | 低 |
+| tokio-tungstenite | `0.30` / `0.30.0` | `0.30.0` | 已最新 | 低 |
+| tower-http | `0.7` / `0.7.1` | `0.7.1` | 已最新（锁里另有 0.6.11 为上游传递依赖） | 低 |
+| tracing | `0.1` / `0.1.44` | `0.1.44` | 已最新 | 低 |
+| winreg | `0.56` / `0.56.0` | `0.56.0` | 已最新 | 低 |
+| sing-box 引擎资产 | `v1.14.7` / v1.14.7 | `v1.14.7` | 已最新（**b282 已升级**：全 target 重锁 + 同一真实 smoke `outcome=proven` + 声明/guard/docs 同步） | **高** |
+| Mihomo 引擎资产 | `v1.19.34` / v1.19.34 | `v1.19.34` | 已最新（**b283 已升级**：八 target 重锁 + 双版本真实 smoke `outcome=proven` + guard/夹具/文案同步） | **高** |
+| Android 独立 driver lock | `blake3 1.8.9` / `wgpu/naga 30.0.2` | `1.8.9` / `30.0.2` | 已最新（**b284 已升级**；aarch64/x86_64 Android `cargo check --locked` 通过） | 低 |
+| NDK / cmdline-tools / emulator | `30.0.16248370` / `24.0`（`17093898`）/ `37.4.2` | `30.0.16248370` / `24.0`（`17093898`）/ `37.4.2` | 已最新（Google stable 复核；AGP 9.5.3 下三 flavor AAR metadata 与 core-host 测试通过；`check --emulator` 待本机安装后复跑） | **高** |
+| CI Python / Python 依赖 | `3.15.2` / `numpy 2.5.5`、`Pillow 13.0.0` | `3.15.2` / `numpy 2.5.5`、`Pillow 13.0.0` | 已最新（**b284 已升级**；requirements 与 workflow 同步） | 中 |
+| CI Gradle action | `gradle/actions/setup-gradle@v6.4.1` | `v6.4.1` | 已最新（**b284 已升级**） | 低 |
+| vendor 缓存 | 不入库；按锁定 v1.19.34 下载并校验 | 与锁定资产一致 | 已收口（**b284 已清零跟踪缓存**；通知/guard 同步） | 中 |
+
+**b328 的上游兼容事实（随 Compose BOM `2026.12.00` / material3 `1.5.0` 一起进来）**：
+`ExposedDropdownMenuBoxScope::ExposedDropdownMenu` 的短重载（带默认参数）在 1.5.0 被标成
+`DeprecationLevel::HIDDEN`（"Maintained for binary compatibility"），可见重载要求显式传入
+`modifier/scrollState/matchAnchorWidth/shape/containerColor/tonalElevation/shadowElevation/border`。
+本仓 `AppRoutingScreen.kt` 改用同文件内可见的 `DropdownMenu` + `Modifier.exposedDropdownSize()`，
+语义等价。这是**上游框架的配套升级**，不是本仓把版本锁死：升级动作本身就是「升 BOM → 修被上游
+隐藏/改签名的调用点 → 重跑目标产物证据」。
+
+**关于 `=` 精确 pin（b329 口径）**：仓内只剩三组 `=` 声明——`slint`/`slint-build`（1.19.1）、
+`bevy`/`bevy_android`（0.20.1）与四个 `zhuge-ui-*` 内部包，外加 `syn =3.0.10` 与 Lumen 工具
+`resvg =0.50.0`。这些**全部已经是 crates.io 当前 stable 最新版**；`=` 的作用不是“永远不升”，
+而是把原生 ABI、renderer feature closure、Bevy 同窗版本与内部 UI kit 固定为同一份可复跑
+源码身份——随意的 minor 漂移会让三表面像素与 Bevy/Slint 原生后端同时失效。升级路径仍是
+「改声明 → 重编三产品 → 重采像素 → 更新 freshness ledger」，不是靠 `cargo update` 跨 minor。
+其余 workspace 依赖一律使用 caret 区间，`cargo update` 可自由吸收兼容 patch；b329 就是这样
+升级了 10 个 patch 与 `tray-icon 0.28.0`。
+
+### 0.5.9a 依赖审计补漏（b320/b321 已把可推部分全部迁入过去佛 §12.141/§12.142）
+
+`REL-0761`（八源 freshness）、`REL-0762`（Lumen 工具）、`REL-0763`（age/AndroidX/compileSdk）
+与 `REL-0764`（paired-pin 裁决）已交付待统一验收，不在本节重复计点。
+`REL-0745`（KGP 2.5.0 稳定后重评 AGP/Gradle 窗口）已由 b321 收口并迁入 §12.142：
+配套最新线 AGP 9.5.3 / Gradle 9.9.3 / KGP 2.5.0 / compileSdk 37.2 已实测通过三 flavor AAR metadata
+与 `:core-host-tests:test`；三 flavor release 与 `:app:androidLintGate` 仍归 `REL-0719`。
+当前仍开放的上游动作只有未来各框架升级时同步解除 paired pin。
+
+`REL-0771` 已由 b324 完成并迁入[过去佛](CODE_TODO_PAST.md) §12.145：Android 测试 SDK
+显式修订、NSIS 3.13 摘要校验与 AppImage 工具入账均落地，不再占用现在佛。
+
+### 0.5.10 b320 统一结构门红腿补录（现存 1 条 / 2 pt：SemVer 2；其余 4 条已由 b321/b323 迁入过去佛 §12.142/§12.143）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0768` | `Blocked` / P1 | 2 | `scripts/quality/semver-baseline.json` + 七个 neutral crate public API（5 处真实公开面在**未提交工作树**里，`HEAD 7fde75b9` 的 committed baseline 仍是 0 breaking；禁止把未提交 API 冻到旧 HEAD。**b329 已完成可推部分**：semver guard 现在要求 `tool_baseline_revision` 是真实提交且其 neutral-crate 树能复现记录 API，self-test 覆盖缺失/不匹配 revision，dirty 树 `--mode structure` 会拒绝假 revision。**剩余动作只能等真实提交**：把 API/版本行落地到 reviewed commit → 解决 proxy_group 45 条 additive 范围 → 从该提交 capture baseline → check+negative 同绿） | `REL-0728`  [release: 0.70] [surface: infra] [class: architecture] [arch-by: 0.73] |
+
+**b320 收尾批首次统一跑结构门的新增红腿（L）**：五包回归、依赖门、Android AAR/JVM、Lumen
+工具与文档台账均已通过，但结构门在并行工作树上报 **230 legs / 5 failed / 5 skipped**。
+五条失败分别是 import hygiene、Iced test-layout、i18n 回归计数、SemVer baseline、Bevy rem debt。
+**b321 已把后三条收口**：`test-layout-guard` violations=0（Iced nextest 619/619）、`i18n-guard` total=0、
+`bevy_rem_guard` violations=0；三条已迁入过去佛 §12.142。**b323 把 import hygiene 清零**：
+`import-guard --mode enforce` **3111 files / 0 violations**，四包 nextest **1833/1833**、clippy RC=0；
+`REL-0765` 迁入过去佛 §12.143。**剩余一条**是 `REL-0768`（SemVer baseline 等 API 切片提交后按真实 HEAD 重新 capture）。
+五条处理完后再跑一次统一结构门，不能用“定向 guard 绿”替代总门。
+
+**`REL-0744` 的审计依据（b291；`REL-0743` 已由 b292 收口）**：主 Cargo 图未发现声明落后于 lock；
+`tokio 1.54.1`、`reqwest 0.13.5`、`axum 0.8.9`、`brotli 9.1.3` 等已解析到当前最新 patch。
+`REL-0743` 已把 `deny.toml` 的 `daemonize` 例外与 `Cargo.lock` 的 `tun2proxy 0.8.7` 事实对齐；
+Android driver lock 的 `blake3 1.8.9`/`wgpu+naga 30.0.2`、JDK `21.0.13.1+2`、NDK `30.0.16248370`、
+cmdline-tools `23.0`、CI Python `3.15.2` 与 `numpy/Pillow` 锁均已核对。
+全仓没有 `[patch]`、git 源或替代 registry；`vendor/` 只是未跟踪的本机缓存，不得提交。
+`REL-0745`（AGP 9.5.3 + Gradle 9.9.3 的越线评估）已由 b321 收口并迁入[过去佛](CODE_TODO_PAST.md)
+§12.142：KGP 2.5.0 稳定版发布后按配套最新线升级并取得三 flavor AAR metadata 与 core-host 测试回执。
+
+> `REL-0727`（3 pt）与 `REL-0728`（2 pt）已由 b276 施工并迁入[过去佛](CODE_TODO_PAST.md)
+> §12.96（`Integrated`）：AGP 9.3.3 + Gradle 9.7.1 同批升、七个中性 crate 版本归属独立化到
+> `1.0.0-rc.1`，证据见过去佛该节。此处只留指针，不重复计数。
+
+**b277 的实测更正 + b278 的补表：b277 发现上表只覆盖 60 个 workspace 依赖里的 32 个，
+漏掉的 28 个里有 3 个真落后；b278 已把 28 项逐行补进上表，现在表覆盖全部 60 项。**
+`[workspace.dependencies]` 实测 60 项；b277 当时按名字只命中 32 项；未出现的 28 项是
+`age`、`android_logger`、`async-trait`、`axum`、`boa_engine`、`chrono`、`glob`、`libc`、`quick-xml`、
+`reqwest`、`rustls`、`serde`、`serde_json`、`serde_yaml`、`serde_yaml_ng`、`slint-build`、`tempfile`、
+`thiserror`、`tokio-tungstenite`、`tower-http`、`tracing`、`uniffi`、`windows-sys`、`winreg`、
+`yaml-rust2`、`zhuge-ui-kit-bevy`、`zhuge-ui-kit-iced`、`zhuge-ui-tokens`（`zhuge-ui-core` 已在表内）。
+逐个用 crates.io API 当日核对后：**26 个已是最新**（`age 0.12.1`、`android_logger 0.15.1`、`async-trait 0.1.92`、
+`axum 0.8.9`、`boa_engine 0.22.0`、`chrono 0.4.45`、`glob 0.3.4`、`libc 0.2.191`、`quick-xml 0.42.0`、
+`reqwest 0.13.5`、`rustls 0.23.46`、`serde 1.0.229`、`serde_json 1.0.154`、`serde_yaml_ng 0.10.0`、
+`slint-build 1.19.1`、`tempfile 3.27.0`、`thiserror 2.0.21`、`tokio-tungstenite 0.30.0`、`tower-http 0.7.1`、
+`tracing 0.1.44`、`windows-sys 0.61.2`、`winreg 0.56.0`、`serde_yaml`（是 `serde_yaml_ng` 的 package 别名，
+不是独立依赖）、以及三个 `zhuge-ui-*`），**只有 3 个真落后**，已拆成 `REL-0730`～`0732`；
+3 条已全部由 b277／b278 施工完毕（含 b278 补上的 `windows-sys`）。
+**同时确认没有 workspace 级「声明落后于 lock」的漂移**（60 项的 caret 下限都包含 lock 解析出的最高版本）。
+
+**b277 新立的三个补漏条目（都在上表 32 项之外，b276 的「依赖段已完成」结论因此不成立）已全部施工完毕：**
+`REL-0730`／`0731` 由 b277 迁入[过去佛](CODE_TODO_PAST.md) §12.97，
+`REL-0732` 由 b278 迁入 §12.98。**workspace 60 项本身已无未办结条目**；但 b281 的全量审计
+（Dalton，2026-12-01）发现表外 7 族真落后，已新立 `REL-0735`～`REL-0741`，本段不再宣称
+「整体清零」。这 7 条按「一次聚焦一个依赖族」分别验收，不把引擎资产与 CI/工具链混成一批。
+
+**`REL-0730`/`0731` 已由 b277 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.97（`Integrated`）**：
+`yaml-rust2 0.11.1 → 0.13.2`（5 个消费包 `cargo check` 零破坏）、`uniffi 0.32.2 → 0.33.0`
+（`infiltrator-android` 编译通过、Kotlin 绑定实跑生成 9,273 行）。
+
+**`REL-0732` 已由 b278 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.98（`Integrated`）**：
+第三方声明的 **24 处**版本漂移（b277 立项时按子集数到 17 处，逐条全量复核后实为 24 处）全部对齐
+`Cargo.lock`，并把「声明与 lock 不一致」变成 `license-guard` 的一条可复跑判据
+（此前它只查许可证白名单，从不看版本号）。此处只留指针，不重复计数。
+
+**b278 把 b277 留下的「未核实」全部核实并升级（不再是待办）**：
+- `windows-sys 0.61.2 → 0.101.0`：b277 只登记「待核实」。b278 实测 0.101.0 的
+  `rust-version = 1.85`（本仓 1.100.1）、edition 2024，我们使用的
+  `Win32_System_Threading` / `Win32_System_JobObjects` / `Win32_Foundation` /
+  `Win32_Security` / `Win32_Storage_FileSystem` 五个 feature 与全部符号
+  （`CreateJobObjectW` / `AssignProcessToJobObject` / `SetInformationJobObject` /
+  `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` / `JOBOBJECT_EXTENDED_LIMIT_INFORMATION` /
+  `CreateFileW` / `FlushFileBuffers` / `MoveFileExW` / `CloseHandle` /
+  `CREATE_NO_WINDOW` / `INVALID_HANDLE_VALUE` / `GENERIC_WRITE`）都在原位。
+  真实编译证据：`cargo check -p infiltrator-desktop -p infiltrator-platform
+  -p lurker-profile-store -p mihomo-driver -p infiltrator-shared
+  --target x86_64-pc-windows-gnu --all-targets` **RC=0**；
+  `cargo tree -i windows-sys@0.101.0` 显示我们自己的包已解析到 0.101.0，
+  0.45/0.52/0.59/0.61.2 只剩 `mio`/`socket2`/`tokio`/`zip`/`keyring`/`tempfile`/`signal-hook` 等上游传递依赖。
+- `base64 0.22 → 0.23`（`infiltrator-core` / `infiltrator-domain`）：
+  `Engine` / `general_purpose::STANDARD` / `DecodeError` 均未变，
+  `cargo check -p infiltrator-core -p infiltrator-domain --all-targets` **RC=0**。
+- `getrandom 0.3 → 0.4`（两个 profile-store）：`getrandom::fill` 未变，
+  `cargo check -p lurker-profile-store -p infiltrator-profile-store --all-targets` **RC=0**。
+- `signal-hook 0.3 → 0.4`（`infiltrator-platform`）：`consts` / `flag::register` / `iterator::Signals` 未变，
+  `cargo check -p infiltrator-platform --all-targets` **RC=0**。
+- `rfd 0.17 → 0.18`（`infiltrator-iced` / `infiltrator-slint`）：`FileDialog` API 未变，
+  `cargo check -p infiltrator-iced -p infiltrator-slint --all-targets` **RC=0**；
+  MSRV 1.92 ≤ 本仓 1.100.1。
+- `tun2 3.1.8 → 4.0.0`（`infiltrator-android`，全仓唯一跨 major 的单 crate 依赖）：
+  `Configuration::default` / `raw_fd` / `close_fd_on_drop` / `create_as_async` 未变，
+  `cargo check -p infiltrator-android --target aarch64-linux-android` **RC=0**（NDK 29 clang 在 PATH），
+  host `--all-targets` **RC=0**；`tun2proxy` 声明同时对齐 `0.8.6 → 0.8.7`（lock 本来就是 0.8.7）。
+- `camino` 声明 `1.0.8 → 1.2.6`：lock 本来就是 1.2.6（caret 早已解析到最新），本批只把声明对齐。
+- `data-encoding 2.6`（`dav-client`）与 `is_elevated 0.1`（`infiltrator-iced`）的 caret 已分别解析到
+  最新 `2.11.1` / `0.1.2`，不构成落后，本批不改声明。
+
+**b278 的诚实边界（依赖段）**：七族单 crate 依赖只跑了**定向 `cargo check`**
+（Linux 三组 + Windows 一组 + Android aarch64 一组），**没有跑 clippy、cargo deny**；Windows 只有编译证据，
+没有安装包与真实运行回执。按仓库的证据分层，这只能写「本地编译通过」，不能写「已验证」。
+
+**本段的共同验收与纪律：**
+- **一次聚焦一个依赖族**（上游依赖升级文档强制）：`REL-0723`～`REL-0732` 每条只碰一族，
+  禁止「顺手一起升」；跨族的 lock 变化同批接受，但**验收按族分别判定**。
+- **每族升级后必须跑**：受影响包的定向 nextest → 全仓 nextest → clippy `-D warnings` →
+  fmt → `cargo deny` 四项 → 对应结构守卫 → 打包/产物验证（按族而定）。
+- **Core 版本变更还须用锁定的真实二进制执行 Mihomo smoke**（上游依赖升级文档的强制条款）——
+  `scripts/core-backend-smoke-mihomo.sh` 的回执必须随批次产出。
+- **不许写「已验证」**：没有对应平台与产物证据时，只能写「本地通过，CI/真机未验证」。
+- **回滚路径**：每族升级前记录 `Cargo.lock` 摘要与产物清单，升级后若门禁红，回滚是恢复锁文件
+  而不是临时降级单个依赖——**禁止留双版本双轨**。
+
+**表外 7 族已全部清零（b282/b283/b284 连续收口；workspace 60 项仍保持最新）**
+
+**为什么这些不在 b278 的「已清零」里**：b278 只核对了 `[workspace.dependencies]` 的 60 项与两份 Rust lock；
+引擎资产、Android 独立 driver lock、JDK/NDK/cmdline、CI Python/action 与 vendor 缓存不在那张表的分母里。
+`REL-0735` 是唯一会**主动使 b280 证据过期**的升级，必须独占一批：先重锁、再重跑同一 smoke，
+没有新回执不得把 declaration 改成 1.14.7；`REL-0736` 同理。`REL-0739` 的 NDK 30 不保证与 AGP 9.3.3
+兼容，探针失败就保留 29，不制造「官方窗口外恰好能跑」的假绿。`REL-0741` 只处理缓存与声明，
+**不得**为哈希不符手改二进制或增加 `[patch]`。
+
+**`REL-0735` 已由 b282 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.105（`Integrated`）**：
+sing-box 锁定资产从 `v1.14.3` 升到 `v1.14.7`（四个 target 的 asset id 与 SHA-256 全部来自 GitHub Releases API），
+两个 smoke 入口改为从证据锁读版本（不再硬编码），`backend_conformance_real` 的锁定版本同步；
+`scripts/core-backend-smoke-singbox.sh` 对新二进制重跑，`outcome=proven`、driver 四项全 proven。
+此处只留指针，不重复计数。
+
+**`REL-0736` 已由 b283 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.106（`Integrated`）**：
+Mihomo 锁定资产从 `v1.19.33` 升到 `v1.19.34`（八个 target 的 archive/binary SHA-256 全部换新），
+`core-backend-smoke-conformance.sh` 改为从产品锁读当前版本；1.19.34 与历史 1.19.18 的双版本 smoke
+均 `outcome=proven`，b280 遗留的 sing-box conformance 期望也同批修正。此处只留指针，不重复计数。
+
+**`REL-0737`～`REL-0741` 已由 b284 施工并迁入[过去佛](CODE_TODO_PAST.md) §12.107（`Integrated`）**：
+Android driver lock、JDK 21.0.13.1+2、NDK 30/cmdline 23、CI Python 3.15.2/action v6.4.1 与 vendor 缓存卫生
+五族已分别完成定向验证；所有表外依赖族归零。此处只留指针，不重复计数。
 
 
 ## 一、大计划主线与推进顺序
@@ -988,6 +1873,24 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
 
 立项与现状（2026-10-20 实测立项，2026-10-24 复核刷新）：`bsn!` 场景律法与 rem/em 尺寸通道均已机器强制——产品守卫 `scripts/quality/bevy_rem_guard.py` 是唯一阻塞执行器（命名/派生 px 值、硬编码 px 字面量、非 rem 字号、字面量 `em` 全部拦截，存量台账 `scripts/quality/bevy_rem_inventory.json` 已归零，180 处存量迁移由 `BEVYCAP-001.2` 收口），共享包场景门 `scripts/quality/bevy_scene_gate.py` 为上游 advisory 镜像；⑦ 小件收敛（`bsn_list!`/`Ready`/`despawn_all`/胶囊圆角）已由 `BEVYCAP-002.1` 机器化。执行状态的单一事实源是 Bevy UI 能力规范文档的「强制化台账」一节，本节不另记第二份。`BEVYCAP-002` 的全部捕获模块与双视口像素认证均已收口交付至过去佛 §12.21。
 
+### 7.2 后续里程碑行的剩余面（0.71／0.72／0.73／0.74；b316 实测立项，b321 补 Gradle 10 兼容性，8 条 / 17 pt）
+
+主线 C 的覆盖里程碑本就是 **0.70～0.73**，但本批立项前这条主线上的三个版本行
+在看板里**没有任何活条目**：路线图 0.71／0.72／0.73 行点名的 `BANDROID-044.1`／`044.2`／`044.4`／`044.5`
+**早已归档**，`APPID-001.4`／`GAP-2.1` 实际在**未来佛**而不是路线图写的斗战胜佛。
+本节把三条版本行的剩余面按源码实测接回看板——**版本阶梯只有 `TODO.md` 路线图那一列**，
+本节不另立版本号。
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0754` | `Planned` / P0 | 3 | `product-identity.properties` + `scripts/quality/android-product-identity-guard.py`（Windows 安装器身份事实进登记表：补 `desktop.*.windows_install_dir` 与 `desktop.*.windows_publisher`，守卫逐条比对三份 `.nsi` 的 `Name`／`InstallDir`／ARP `DisplayName`／`Publisher`／`DisplayIcon`／ARP 键／卸载键／安装目录注册表键，并钉住 `windows_installer_prefix` 与工作流实际文件名一致；验收：守卫 planted 负例 5 条、结构门 0 违规） | 无  [release: 0.71] [surface: host] [class: feature] |
+| `REL-0755` | `Planned` / P1 | 3 | `scripts/generate_windows_installers.py` + `packaging/windows/nsis/`（三份 NSIS 脚本的身份面由登记表**单一生成**：生成器从 `product-identity.properties` 产出 `.nsi` 的 Name／InstallDir／ARP／快捷方式／卸载键，守卫校验生成物与登记表一致（`--check` 模式），生成物标为不可手改；验收：改一条登记表事实 → 三份 `.nsi` 同批重生成且守卫 bite） | `REL-0754`  [release: 0.71] [surface: host] [class: architecture] [arch-by: 0.74] |
+| `REL-0756` | `Planned` / P1 | 1 | 平台矩阵 + `TODO.md` 路线图（0.71 的 **WiX/MSI 范围裁决**：路线图标题写「NSIS 与 WiX 安装器打包」而判据只提 NSIS，全仓零 WiX 资产（`packaging/windows/` 只有 `nsis/`）；本条二选一——按 0.71 不交付 MSI 并写明理由与后续纳入条件，或登记 MSI 的 owner／产物／验收；**裁决本身就是完整办结**，与 `REL-0709`／`REL-0720` 同口径） | `REL-0754`  [release: 0.71] [surface: host] [class: feature] |
+| `REL-0757` | `Planned` / P0 | 2 | `android/core-host-tests/build.gradle.kts` + `scripts/quality/android-quality-gates.sh`（`:core-host-tests` 模块纳入静态门：该模块自有 6 个 Kotlin 文件（`MihomoVpnServiceFixture`／`IsolatedAuthorizationBindings`／`MihomoControlServiceFixture` 等）目前只应用 `kotlin.jvm`，ktlint 与 Detekt 都不覆盖；本条给它应用同一套规则（无 baseline、无文件级 suppression、无抬阈值）并把聚合腿扩到三模块；验收：违规清零、`android-quality-gates.sh --self-test` 通过、Gradle 门全绿） | 无  [release: 0.72] [surface: android] [class: bug] [fix-by: 0.73] [arch: no] |
+| `REL-0758` | `Planned` / P1 | 2 | `android/app/build.gradle.kts` + L2 发布生态门禁（发布变体的静态门裁决与落地：`lintGateVariants` 只有 ComposeDebug／BevyDebug／SlintDebug，而发版产物是 release 变体；先用最小实验判定 `lint<Flavor>Release` 在无 release keystore 条件下是否可运行（`releaseArtifactRequested` 只拦 assemble／package／bundle／install／build 任务名），可行则并入 `androidLintGate`，不可行则写 typed 裁决并把发布变体的保护责任落到具体机器门，**禁止长期停在「只 lint Debug」而不解释**） | 无  [release: 0.72] [surface: android] [class: feature] |
+| `REL-0759` | `Planned` / P1 | 2 | `scripts/quality/check-structure.sh` + `.github/workflows/main-gate.yml` + 平台矩阵（桌面安装包检验接进 CI 的 push 腿：把 `REL-0754`／`REL-0755` 的静态守卫腿挂进结构门（每次 push 跑），并在平台矩阵给出「安装包检验＝静态腿（每次 push）／产物腿（仅 tag）」两段式结论；Windows 产物腿仍归未来佛 `APPID-001.4`，本条**不冒充产物证据**） | `REL-0754`、`REL-0755`  [release: 0.73] [surface: infra] [class: feature] |
+| `REL-0770` | `Planned` / P2 | 1 | `android/build.gradle.kts` + `android/app/build.gradle.kts` + `android/bevy-host/build.gradle.kts` + `android/core-host-tests/build.gradle.kts`（Gradle 10 兼容性清理：AGP 9.5.3 / Gradle 9.9.3 构建已提示 `Deprecated Gradle features were used in this build, making it incompatible with Gradle 10`；用 `--warning-mode all` 逐条定位来源，只改本仓脚本可改的部分，插件自身弃用项登记为上游 paired pin 并写明解除条件；验收：`./gradlew :app:tasks --warning-mode all` 不再有本仓可修的弃用项、三 flavor AAR metadata 与 `:core-host-tests:test` 复跑全绿） | `REL-0745`  [release: 0.71] [surface: android] [class: architecture] [arch-by: 0.74] |
+
 ## 十、跨平台 GUI/CLI 表现深化 200 点自底向上攻坚（报告实施；本节含 §10.12 / §10.13 / §10.14 合计现存 9 条 / 21 pt，逐节小计以表内行为准；已交付 38 条见[过去佛](CODE_TODO_PAST.md)）
 
 ### 10.4 Layer 3: Bevy UI 0.20 渲染管线与 WESL 材质深化（0条，已清空，涵盖 #76~#115）
@@ -1000,9 +1903,9 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `SLINT-020` | `Integrated` / P2（b177 交付资产与组件、b183 补齐调用点与门禁、b188 换掉资产族并把圆角零容忍，待统一验收） | 2 | infiltrator-slint（`ui/lumen-flags.slint` 的 `FlagImages` / `FlagIcon`、`ui/components/country_chip.slint` 的 `CountryChip`、两个首页出口行、`src/flag_assets.rs` 索引）+ `crates/infiltrator-shared/assets/asset-catalog.json` 与 `assets/flags/` + `scripts/quality/slint-flag-shape-guard.py` | `DSGSTD-001`（资源权威） |
-| `SLINT-021` | `Integrated` / P1（b181 交付，待统一验收） | 2 | infiltrator-slint（`lumen-source/material-1.1.0/ui/styling/material_palette.slint`、`ui/components/elevation.slint`、`ui/lumen-app.slint`）+ `SOURCE_IMPORT_MANIFEST.json` + `scripts/quality/slint-theme-channel-guard.py` | `DSGSTD-001`（主题与资源权威） |
-| `SLINT-023` | `Integrated` / P1（b182 交付，待统一验收） | 2 | infiltrator-slint（`ui/pages/home_widgets.slint` 的 `HomeWaveBand`、`ui/pages/home_desktop_grid.slint` 两处速率卡、`src/lumen_projection/dashboard.rs` 的 `waveform_path`）+ `scripts/quality/receipt-freshness-guard.py` | `SPACEUTIL-001`（空间利用率强制标准）、`SLINT-022`（同属回执可复现） |
+| `SLINT-020` | `Integrated` / P2（b177 交付资产与组件、b183 补齐调用点与门禁、b188 换掉资产族并把圆角零容忍，待统一验收） | 2 | infiltrator-slint（`ui/lumen-flags.slint` 的 `FlagImages` / `FlagIcon`、`ui/components/country_chip.slint` 的 `CountryChip`、两个首页出口行、`src/flag_assets.rs` 索引）+ `crates/infiltrator-shared/assets/asset-catalog.json` 与 `assets/flags/` + `scripts/quality/slint-flag-shape-guard.py` | `DSGSTD-001`（资源权威）  [release: 0.70] [surface: slint] [class: feature] |
+| `SLINT-021` | `Integrated` / P1（b181 交付，待统一验收） | 2 | infiltrator-slint（`lumen-source/material-1.1.0/ui/styling/material_palette.slint`、`ui/components/elevation.slint`、`ui/lumen-app.slint`）+ `SOURCE_IMPORT_MANIFEST.json` + `scripts/quality/slint-theme-channel-guard.py` | `DSGSTD-001`（主题与资源权威）  [release: 0.70] [surface: slint] [class: feature] |
+| `SLINT-023` | `Integrated` / P1（b182 交付，待统一验收） | 2 | infiltrator-slint（`ui/pages/home_widgets.slint` 的 `HomeWaveBand`、`ui/pages/home_desktop_grid.slint` 两处速率卡、`src/lumen_projection/dashboard.rs` 的 `waveform_path`）+ `scripts/quality/receipt-freshness-guard.py` | `SPACEUTIL-001`（空间利用率强制标准）、`SLINT-022`（同属回执可复现）  [release: 0.70] [surface: slint] [class: feature] |
 
 **`SPACEUTIL-013` Iced 列表页的页身填充（b189 实测新立，b190 交付，2 pt / P1 / `Integrated`，待统一批次办结）**：首份 Iced 欠账基线 19 帧（medium 3 / expanded 16）是真实的密度缺口，不是判据噪声：最差一帧 `rules-search-highlight-standard` 尾空 **40.8%**（限 4%），同一业务在 Slint 侧实测 tail **0.0%** / band 3.6%；其次是 `overview-light` 13.2%（限 12%）、`logs-light` 10.8% 与 `rules-*`/`connections-*`/`logs-*` 一族 5–7%（限 4%），以及三条 medium 帧（`rules-search-highlight-compact` 8.1%、`connections-`/`logs-search-highlight-compact` 5.0%，限 4%）。根因是**形状来源**：Iced 的列表页把列表卡片按内容高度铺，页身剩余高度留在卡外成为尾部空地；Slint 侧的标准收口是「卡必须填满页身」（页身高度由契约的页身机制给出，行在卡内滚动），Iced 侧还没有等价机制。收口方向（按标准三选一，不做第二种真源）：把页身高度做成共享的 typed 事实（契约已有页身口径，Iced 侧消费它），列表卡读它取高、虚拟窗口在卡内滚动，逐页核对不与参照物冲突；CJK/长文本截断等既有条款不动。验收：`space_utilization --surface iced --enforce` 仍为 0 且 `space_utilization_debt_iced.json` 只减不增，每页有真实像素回执（同批重采），并与 Slint 同业务帧的 band/tail 对照登记。**——b190 已按此验收收口**：收口方式与当初登记的「把页身高度做成共享 typed 事实」略有出入但更贴事实——Slint 的页身 owner 是**卡自己**（`CardHeight.page-body` 由滚动视口发布），故 Iced 侧补的是同一个 owner 的等价物 `view/components.rs::page_body_card`（`Fill` × `Fill` + 卡面），页面改为显式竖排、列表在自己的滚动窗内、卡地面画到页身最后一像素；同批删掉页面级第二个滚动窗。四条根因各自修在 owner：① 页身框架（`rules-search-highlight-standard` 尾空 40.8% → **0.0%**）；② 回执的上下空气不再写死 0，而由画出这些像素的外壳发布（顶 = `chrome_strip` 挂载高度 + 页边距、底 = 页边距，`mounted_strip_height_px` 与 `chrome_strip` 读同一条挂载规则）——这一条单独把 `connections-*` 5.1% → 0.0%；③ 契约浅色页身令牌 `skin_core(Light).canvas` 从 `#F8F9FA` 落到阶梯的页身档 `#EFF0F3`（= Slint `zinc-0` 浅色），并新增逐皮肤判据「卡至少高出地面 3 个 L*」（原判据只有暗色一档，这正是 2.1 L* 的浅色地面能活到今天的原因；`SurfaceElevation::Background` 与 Bevy 的同值拷贝同批对齐）；④ 两条紧凑档实带（`rules` 页头缝 `SP_SM` → `SP_XS`、空预览行不再占一个字盒、runtime 卡栈缝 `SP_LG` → `SP_MD`）。发布批 `20261110T233706Z_c8002f35e646_dirty_3024494`（**184/184，298s**）：`--surface iced --enforce` **violations=0**（原 19 帧）、`--update-debt` 一次收紧 **19 → 0**（closed 19）、rail 轴 chrome_band 0.0% / void 6.2%、184/184 帧发布几何；Slint 侧 199 帧 violations=0 逐字不变。**诚实边界**：Iced 的 `connections` / `logs` 两个契约形态在 Slint 是独立页，Iced 仍是 runtime 页里的两个区块，本批只把卡栈缝收到预算内（求同 Slint 同帧 3.5% 的实带），补齐这两张页是未开工的产品工作，不写进本批结论。
 
@@ -1018,18 +1921,13 @@ b181 实测立项的 `SLINT-022` 已由 b196 把明暗事实收归一个 owner�
 
 ## 10.10 像素认证收口（现存 0 条，已清空；`GAP-7.6` 已由第一百零四统一验证批次办结归档，`GAP-7.7` 已由第二百六十五批次随语料整批重采与欠账退役办结归档）
 
-## 10.12 FlClash v0.9.2 对标缺口（现存 8 条 / 45 pt；`FLAGART-001` 已由 b219 交付迁入过去佛 §12.84，`FLAGCODE-001` 已由 b227 交付迁入过去佛 §12.90；`FLPARITY-053`–`057` 由 b267 三方只读审计实测立项）
+## 10.12 FlClash v0.9.2 对标缺口（现存 6 条 / 24 pt，按表内行计；`FLAGART-001` 已由 b219 交付迁入过去佛 §12.84，`FLAGCODE-001` 已由 b227 交付迁入过去佛 §12.90；`FLPARITY-053`–`057` 由 b267 三方只读审计实测立项）
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `FLPARITY-049` | `Integrated` / P1（b183 实测立项、b184 交付，待统一验收） | 2 | infiltrator-slint（`pages/home_widgets.slint` 的 `HomePolicyGroupGrid` 列数裁决与 `HomeConnectionMiniTable.table-content-width`、`pages/home_desktop_grid.slint` 第 4 行份额、`ui/components/theme.slint` 的 `policy-tile-min-width`） | `FLPARITY-003`（仪表盘卡片密度）、`SPACEUTIL-001`（空间利用率标准） |
-| `FLPARITY-050` | `Planned` / P1（b207 上游源码复核立项） | 3 | infiltrator-contract（`window_chrome` 平台高度策略）+ infiltrator-desktop（`window_chrome::plan_window_chrome`）+ Iced / Bevy / Slint 的桌面 chrome 消费者与三份矩阵回执 + `scripts/parity/space_utilization.py` fixture | `SPACEUTIL-015`（回执的页身原点）、`FLPARITY-018`（CSD 标题栏） |
-| `FLPARITY-051` | `Integrated` / P1（b258 实现交付、b262 整批 211 帧重采与判定 0 违规，待统一验收批次办结） | 3 | infiltrator-contract（网格缝 owner）+ `scripts/generate_viewport_ladder.py` / `viewport-ladder.slint` + infiltrator-slint（`theme.slint` 的 `overview-card-gap`、`home_desktop_grid.slint` 四处 `spacing`、`page_proxies.slint:187`）+ Iced / Bevy 同规则 + 整批双视口重采 | `SPACEUTIL-008`（份额网格）、`FLPROXY-001`（列数规则）、`SPACEUTIL-020`（同一重采批次） |
-| `FLPARITY-053` | `Planned` / P1（b267 立项；b267 交付逐节点延迟可点测，**b268 交付每组独立搜索 + 定位当前节点**，余 4 项待做；17 帧变像素未重采） | 7 | infiltrator-iced（`view/proxies/node_cards.rs` / `state/proxy_probe.rs` / `view/proxy_latency.rs`）+ 参照物 FlClash 与 Clash Party 的代理页 | `FLPARITY-052`（同批语料）、`FLCLASH-001`（core 方法面） |
-| `FLPARITY-054` | `Planned` / P1（b267 立项；**b268 交付 Requests 路由 + 注册表导航行 + 全帧外壳回执**，余 7 项待做） | 8 | infiltrator-bevy-ui（`route.rs` 的 Requests 路由、资源页、DNS 查询记录表、仪表盘订阅表、能力驱动导航、工具页可交互）+ `infiltrator-presentation`（`project_dns_history_page` 已被消费零次） | `SPACEUTIL-022`（Bevy 不在空间判定范围） |
-| `FLPARITY-055` | `Planned` / P2（b267 立项；**b268 交付日志「静默」级别的契约/adapter/presentation 一层**，按钮与像素另批，余 4 项） | 5 | infiltrator-iced（连接流暂停、单条删除已关闭连接、可调列宽、拥有应用图标、日志静默级别） | `CPPARITY-006-UI`（连接页已交付） |
-| `FLPARITY-056` | `Planned` / P2（b267 三方只读审计实测立项） | 8 | infiltrator-iced（规则行编辑/删除/按位插入、订阅卡刷新、导入走代理、剪贴板粘贴、二维码导出、拖拽排序、编辑订阅信息） | `FLCLASH-001`（core 方法面 wire 对照） |
-| `FLPARITY-057` | `Planned` / P2（b267 三方只读审计实测立项） | 9 | infiltrator-iced（流量记录清空、下钻明细表、会话数统计、静默启动与无核心退出、外部控制器与端口策略、MCP 配置、Sub-Store 集成、本地备份、侧栏排序与锁定）+ `infiltrator-core` 对应读回 | `FLCLASH-001`（core 方法面 wire 对照） |
+| `FLPARITY-049` | `Integrated` / P1（b183 实测立项、b184 交付，待统一验收） | 2 | infiltrator-slint（`pages/home_widgets.slint` 的 `HomePolicyGroupGrid` 列数裁决与 `HomeConnectionMiniTable.table-content-width`、`pages/home_desktop_grid.slint` 第 4 行份额、`ui/components/theme.slint` 的 `policy-tile-min-width`） | `FLPARITY-003`（仪表盘卡片密度）、`SPACEUTIL-001`（空间利用率标准）  [release: 0.70] [surface: slint] [class: feature] |
+| `FLPARITY-050` | `Planned` / P1（b207 上游源码复核立项） | 3 | infiltrator-contract（`window_chrome` 平台高度策略）+ infiltrator-desktop（`window_chrome::plan_window_chrome`）+ Iced / Bevy / Slint 的桌面 chrome 消费者与三份矩阵回执 + `scripts/parity/space_utilization.py` fixture | `SPACEUTIL-015`（回执的页身原点）、`FLPARITY-018`（CSD 标题栏）  [release: 0.70] [surface: mixed] [class: feature] |
+| `FLPARITY-051` | `Integrated` / P1（b258 实现交付、b262 整批 211 帧重采与判定 0 违规，待统一验收批次办结） | 3 | infiltrator-contract（网格缝 owner）+ `scripts/generate_viewport_ladder.py` / `viewport-ladder.slint` + infiltrator-slint（`theme.slint` 的 `overview-card-gap`、`home_desktop_grid.slint` 四处 `spacing`、`page_proxies.slint:187`）+ Iced / Bevy 同规则 + 整批双视口重采 | `SPACEUTIL-008`（份额网格）、`FLPROXY-001`（列数规则）、`SPACEUTIL-020`（同一重采批次）  [release: 0.70] [surface: mixed] [class: feature] |
 **b267 三方只读审计实测立项的 5 条对标缺口（`FLPARITY-053`–`057`，37 pt）**：本批用三个并行只读审计分别对着 pinned FlClash 源码（`be847366`）、本机装的 Clash Party（Mihomo Party React 码）与本仓三表面逐行复核，结论是**缺口集中在 Iced 与 Bevy 两面，Slint 侧的结构性缺口在 b258–b266 已基本收口**。
 ① `FLPARITY-053`（7 pt，Iced 代理页）：FlClash 与 Clash Party 都允许**在延迟数字所在处测速这一个节点**（`proxy-item.tsx` 的 `onDelay`），本仓的延迟徽章此前只是文字；**Core 其实早已发布能力**——`OutboundProbeBatchScope::One(outbound)` 与成员的 `probe_availability` 都在，只是 Iced 的状态层不受理 `One` 这个范围，于是徽章按不动（b267 交付逐节点测速；**b268 交付每组独立搜索与定位当前节点**——typed `GroupFilter{Closed,Open}`（`state/proxy_group_filters.rs`，按 (group,node) 键控，不再一个搜索框管整页）与 typed `ProxyLocator{Idle,Pending}`（`state/proxy_locator.rs` + `view/proxies/locate.rs`，量活布局的真实位置、折叠组先展开再定位）。**余 4 项**：隐藏组开关、默认排序、代理组编辑器、取消固定节点。像素：两枚新表头图标使 **17 张 proxies-\* 帧变像素，未重采**，本条只能写「部分」。
 ② `FLPARITY-054`（8 pt，Bevy 路由与页面）：**b268 交付 Requests 一项**（契约注册表发布 `SURFACE_LOCAL_REQUESTS` 行 + `Route::Requests` + `pages/requests.rs` 的 typed `RequestFeed::{Recent,Live}` + 全帧 `CAPTURE_CHROME` 回执；上游的 5 条 facet 过滤与「关闭实时」需契约先给 `RequestHistoryFilter` facet 身份，未在界面层猜）。**余 7 项**：资源行、DNS 查询记录表消费、仪表盘订阅表、能力驱动导航、工具页可交互、Requests 的 facet 过滤。原描述：FlClash 桌面导航有 **Requests** 与**资源**两行；`project_dns_history_page` 在 presentation 里已存在却**零消费者**；工具页是六个不可点的硬编码行；导航是静态表而不是能力读回。
@@ -1037,6 +1935,22 @@ b181 实测立项的 `SLINT-022` 已由 b196 把明暗事实收归一个 owner�
 ④ `FLPARITY-056`（8 pt，Iced 规则与配置订阅）：规则只能开关与排序（不能改、不能删、不能按位插入）、订阅卡没有单项刷新、导入不走上游代理、没有剪贴板粘贴与二维码导出、卡片不能拖拽排序、订阅信息不能编辑。
 ⑤ `FLPARITY-057`（9 pt，Iced 流量与设置）：流量记录不能清空、排名行不能下钻、没有会话数统计、没有静默启动与无核心退出、没有外部控制器/端口/日志策略、没有 MCP 与 Sub-Store、没有本地配置备份、侧栏不能排序与锁定。**这些条目必须自底向上**：缺的读回与命令要在 contract/application 里先裁决，界面只消费 typed 事实，禁止在 UI 层加布尔开关或自行推导。
 **诚实边界**：本批只交付 `FLPARITY-053` 的第一项（逐节点延迟可点测），其余 36 pt 未动；审计报告全文留在本批会话记录里，未入库。
+
+**b313 的逐项复查（Epicurus 只读审计，2026-12-02，修正 b267 的过期构成）**：
+`FLPARITY-053`～`057` 原 **37 pt** 的构成已失真，逐项复量后真实剩余 **40 pt**，且以下事实必须按新口径读：
+① **已交付、不再算缺口**：053 的逐节点测速/每组搜索/定位当前节点；055 的日志「静默」级别（按钮已真接入，只欠像素）；
+056 的剪贴板粘贴、编辑订阅信息、Profile 拖拽排序的 Core 全链（contract `profile_catalog_order.rs` → port →
+store → application `ReorderProfiles` → Slint 消费）；057 的本地备份、MCP/Sub-Store（已裁决 0.70 不做）。
+② **必须改写口径**：`REL-0747` **撤销**（order owner 已存在）；`REL-0748` 从「导航侧栏排序」改为
+「Overview 卡片锁定/拖拽」（上游 `siderOrder`/`lockSiderCards` 指仪表盘侧栏卡片，不是导航侧栏）；
+`REL-0746` 与 `REL-0749` 各为 **3 pt**（含 Iced 控件/编辑器）。
+③ **新增的 Core 事实**：053 的隐藏组需要 contract + profile 读回，代理组编辑器需要新的
+`ProxyGroupConfiguration` contract/port/adapter/application，preferred pin 需要两 adapter 放开
+URLTest/Fallback 写入；055 的单条删除需要 `DeleteClosedConnection{id}` 命令与 owner；057 的流量清空
+需要把 surface 私有 `TrafficAuditApplication` 收归 Core 单一 owner，下钻需要跨维记账模型，
+会话数需要按唯一 connection id 去重，静默启动需要 host 真正消费 policy/exit semantics。
+④ **点数额**：053 **9** / 055 **8** / 056 **6** + `REL-0746` 3 / 057 **9** + `REL-0748` 2 + `REL-0749` 3 = **40 pt**。
+本节与 §0.5.1a/§0.5.1b 必须按这组数字读，不再引用 b267 的 37 pt。
 
 **b268 追记（不改写 b267 那句当时的事实）**：b268 又交付了 `FLPARITY-053` 的**每组独立搜索**与
 **定位当前节点**、`FLPARITY-054` 的 **Requests 路由 + 注册表导航行 + 全帧外壳回执**、
@@ -1133,7 +2047,7 @@ preferred 宽度后的空隙，策略组卡的宽度于是由它自己的内容�
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `FLPROFILES-002` | `InProgress` / P1（b208 立项，b213 改写，b223/b225 源码接线已落地） | 2 | infiltrator-contract（`responsive_viewport::profile_columns` / `proxy_node_columns` 已就绪）+ infiltrator-iced + infiltrator-bevy-ui（Profiles 与 Proxies 源码链）+ Bevy standard/compact 双视口回执与矩阵 | `FLPROFILES-001`（契约规则与 Slint 交付）、`FLPARITY-003`（卡片密度） |
+| `FLPROFILES-002` | `InProgress` / P1（b208 立项，b213 改写，b223/b225 源码接线已落地） | 2 | infiltrator-contract（`responsive_viewport::profile_columns` / `proxy_node_columns` 已就绪）+ infiltrator-iced + infiltrator-bevy-ui（Profiles 与 Proxies 源码链）+ Bevy standard/compact 双视口回执与矩阵 | `FLPROFILES-001`（契约规则与 Slint 交付）、`FLPARITY-003`（卡片密度）  [release: 0.70] [surface: mixed] [class: feature] |
 
 **`FLPROFILES-002` Bevy 的 Profiles 列数也消费契约规则（b208 立项、b213 改写，2 pt / `InProgress`）**：契约
 `PROFILE_MIN_ITEM_WIDTH_PX=300` / `PROFILE_MAX_COLUMNS=3` 与 `profile_columns()` 已由 v15 导出，
@@ -1154,7 +2068,7 @@ Bevy `ProfileGridForm` / `page_body_width_px` / `profile_columns` 的 Profiles �
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `CPPARITY-CLOSED-UI` | `InProgress` / P1（b214 UI 消费片已交付，待像素回执与统一验收） | 2 | infiltrator-presentation（页签投影）+ infiltrator-iced（typed `ConnectionTab { Active, Closed } + query`）+ contract/scenario 锚点、standard/compact 双视口真实像素回执与守卫 | `CPPARITY-CLOSED-CORE`（过去佛 §12.81）、`SPACEUTIL-014`（独立 Connections 页） |
+| `CPPARITY-CLOSED-UI` | `InProgress` / P1（b214 UI 消费片已交付，待像素回执与统一验收） | 2 | infiltrator-presentation（页签投影）+ infiltrator-iced（typed `ConnectionTab { Active, Closed } + query`）+ contract/scenario 锚点、standard/compact 双视口真实像素回执与守卫 | `CPPARITY-CLOSED-CORE`（过去佛 §12.81）、`SPACEUTIL-014`（独立 Connections 页）  [release: 0.70] [surface: iced] [class: evidence] |
 
 **`CPPARITY-CLOSED-UI` 已关闭连接页签不再用字符串前缀伪装阶段（2 pt / `InProgress`）**：Core 阶段已交付 scoped 观察差集 owner、`SurfaceSnapshot.closed_connections` 权威读回与 `ClearClosedConnections` 复位读回；剩余动作是纯消费端：把 `runtime_connection_filter: String` 的 10 处 `tab:closed` 前缀改为 typed `ConnectionTab { Active, Closed } + query`，删除固定 `(0)` 空态，呈现 `records` / `total_closed` 并接清空意图；同批补 contract/scenario 锚点、standard/compact 真实像素回执与守卫。不得在 UI 层用布尔或私有数组假造关闭记录；Bevy 文件由另一会话持有，本条不争写。
 
@@ -1172,7 +2086,7 @@ b195 把喂数、读回与两个控件一次接真，该条已整条迁入[过�
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | --- | --- | --- |
-| `CPPARITY-009-UI` | `Planned` / P1 | 3 | infiltrator-presentation（页身 chrome 带的宿主模型）→ infiltrator-iced（连接页控件带逐条迁进 chrome 带）→ standard/compact 双视口真实像素回执 | `CPPARITY-008-UI`（过去佛 §12.93） |
+| `CPPARITY-009-UI` | `Planned` / P1 | 3 | infiltrator-presentation（页身 chrome 带的宿主模型）→ infiltrator-iced（连接页控件带逐条迁进 chrome 带）→ standard/compact 双视口真实像素回执 | `CPPARITY-008-UI`（过去佛 §12.93）  [release: 0.70] [surface: iced] [class: evidence] |
 
 **`CPPARITY-009-UI` 连接页的控件带应当整体迁进页身 chrome 带（3 pt / `Planned`）**：b242 逐行读 pinned
 FlClash `lib/views/connection/requests.dart` 的 `Scaffold` 发现，上游把**页签、搜索与动作全部放进 AppBar**，

@@ -7,7 +7,7 @@
 
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::update::core::dns_leak_commands::DnsLeakProbeAdmission;
 use iced::Task;
 use infiltrator_application::dns_leak_application::NO_ECHO_PORT_REASON;

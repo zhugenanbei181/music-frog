@@ -5,35 +5,39 @@ use crate::state::AppState;
 use crate::state::runtime::{ProbeSettingsDialogState, ProxyGroupOrderDialogState};
 use crate::types::app::{ConfirmAction, Route, ToastStatus};
 use crate::types::app_routing::AppRoutingRefreshPhase;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::rule_trace::RuleTraceAction;
+use crate::update::platform_open::open_directory;
+use crate::window_chrome::present_main_window;
 use iced::widget::text_editor::Content;
 use iced::{Task, clipboard, window};
 use infiltrator_application::connection_rate_application::project_connection;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_catalogue::CommandTarget;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent;
+use infiltrator_desktop::startup_host::HostExitClaim;
 use infiltrator_domain::connection_rate::PULSE_BREATH_HZ;
 use infiltrator_domain::connection_view::{ConnectionRuleSpec, append_draft_rule};
-use infiltrator_domain::yaml_edit::format::format_yaml;
+use infiltrator_ports::profile_document_codec::ProfileDocumentFormatRequest;
 use infiltrator_presentation::profile_editor_projection;
 use infiltrator_presentation::rule_statistics_workbench::StatisticsAction;
 use infiltrator_shared::i18n_interpolator::localize;
 use infiltrator_shared::locales::{Lang, Localizer};
-use lurker_core_contract::error::{InfiltratorError, from_backend};
+use lurker_core_contract::error::{ErrorCode, Failure, InfiltratorError, from_backend};
 use lurker_core_contract::outbound::probe::OutboundProbeBatchScope;
 use lurker_ui_presentation::proxy_group_order_editor::GroupMove;
 #[cfg(target_os = "windows")]
 use std::env::{args, current_exe};
-#[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-use std::io;
-use std::path::Path;
+#[cfg(target_os = "windows")]
 use std::process;
 use std::time::{Duration, Instant};
 use tokio::fs::create_dir_all;
 use tokio::task::spawn_blocking;
 use tokio::time::timeout;
+
+mod rule_interaction;
+mod traffic;
 
 impl AppState {
     pub fn update_ui(&mut self, message: Message) -> Task<Message> {
@@ -321,6 +325,10 @@ impl AppState {
                     ConfirmAction::CloseAllConnections => {
                         self.update_core(Message::CloseAllConnections)
                     }
+                    ConfirmAction::DeleteClosedConnection(id) => {
+                        self.update_core(Message::DeleteClosedConnection(id))
+                    }
+                    ConfirmAction::ClearTrafficHistory => self.clear_traffic_history_task(),
                 }
             }
             Message::ClearError => {
@@ -358,18 +366,19 @@ impl AppState {
                 Task::none()
             }
             Message::WindowClosed(id) => {
-                if self.shell.close_to_tray {
-                    let current_route = self.shell.current_route;
-                    window::close(id).map(move |_: ()| Message::Navigate(current_route))
+                if self.shell.close_to_tray && self.shell.tray_controller.is_some() {
+                    window::close(id).map(|_: ()| Message::WindowIdResolved(None))
                 } else {
                     Task::done(Message::Exit)
                 }
             }
             Message::HideWindow => {
-                let current_route = self.shell.current_route;
+                if self.shell.tray_controller.is_none() {
+                    return Task::none();
+                }
                 window::latest().then(move |id| {
                     if let Some(id) = id {
-                        window::close(id).map(move |_: ()| Message::Navigate(current_route))
+                        window::close(id).map(|_: ()| Message::WindowIdResolved(None))
                     } else {
                         Task::none()
                     }
@@ -379,15 +388,16 @@ impl AppState {
                 if let Some(id) = id {
                     window::gain_focus(id)
                 } else {
-                    let (_, task) = window::open(window::Settings {
-                        size: (1000.0, 700.0).into(),
-                        exit_on_close_request: false,
-                        ..Default::default()
-                    });
-                    task.map(|_: window::Id| Message::Navigate(Route::Overview))
+                    present_main_window()
                 }
             }),
             Message::Exit => {
+                // The host claims the orderly exit before it closes the Core
+                // owner: the Core stop that follows this sequence must not
+                // start a second one.
+                if self.host_exit.claim_exit() == HostExitClaim::AlreadyClaimed {
+                    return Task::none();
+                }
                 // Release the admin web server and the shared runtime snapshot
                 // before the loop unwinds.
                 self.shell.admin_server.shutdown();
@@ -562,7 +572,26 @@ impl AppState {
                     return Task::none();
                 }
                 let text = self.editor.editor_content.text();
-                match format_yaml(&text) {
+                let Some(source) = self.editor.document_session.source().cloned() else {
+                    return Task::none();
+                };
+                let result = self
+                    .command_ingress()
+                    .ok_or_else(|| {
+                        Failure::new(
+                            ErrorCode::NotReady,
+                            "Profile editor command service is unavailable",
+                            true,
+                        )
+                    })
+                    .and_then(|commands| {
+                        commands.format_profile_buffer(
+                            &source.document,
+                            &text,
+                            ProfileDocumentFormatRequest::EngineCanonical,
+                        )
+                    });
+                match result {
                     Ok(report) => {
                         self.editor.editor_content = Content::with_text(&report.content);
                         // The replaced content restarts the widget's scroll at
@@ -581,7 +610,7 @@ impl AppState {
                         Task::none()
                     }
                     Err(error) => Task::done(Message::ShowToast(
-                        format!("Format refused: {error}"),
+                        format!("Format refused: {}", error.message),
                         ToastStatus::Error,
                     )),
                 }
@@ -706,17 +735,11 @@ impl AppState {
                 self.diag.connections_model.select(mode);
                 Task::none()
             }
-            // TRAFFICAUDIT-001: the range and dimension are the reader's own
-            // selection over the owner's buckets; the rows themselves are the
-            // owner's readback, never a fold performed here.
-            Message::SetTrafficAuditWindow(window) => {
-                self.diag.traffic_audit.window = window;
-                Task::none()
-            }
-            Message::SetTrafficAuditDimension(dimension) => {
-                self.diag.traffic_audit.dimension = dimension;
-                Task::none()
-            }
+            // TRAFFICAUDIT-001: the range, the dimension and the drilled
+            // process are the reader's own selection over the owner's
+            // buckets; the rows themselves are the owner's readback, never a
+            // fold performed here.
+            Message::TrafficPage(intent) => self.update_traffic_page(intent),
             Message::AddQuickRuleFromConnection { pattern, target } => {
                 // DUAL-13-09: both surfaces append through the shared domain
                 // draft seam, which rejects empty patterns and de-duplicates.
@@ -814,21 +837,4 @@ impl AppState {
             _ => self.update_ui_wave3(message),
         }
     }
-}
-fn open_directory(path: &Path) -> Result<(), InfiltratorError> {
-    #[cfg(target_os = "windows")]
-    let result = process::Command::new("explorer").arg(path).spawn();
-    #[cfg(target_os = "macos")]
-    let result = process::Command::new("open").arg(path).spawn();
-    #[cfg(target_os = "linux")]
-    let result = process::Command::new("xdg-open").arg(path).spawn();
-    #[cfg(not(any(target_os = "windows", target_os = "macos", target_os = "linux")))]
-    let result: io::Result<process::Child> = Err(io::Error::new(
-        io::ErrorKind::Unsupported,
-        "opening directories is unsupported on this platform",
-    ));
-
-    result
-        .map(|_| ())
-        .map_err(|error| InfiltratorError::Io(error.to_string()))
 }

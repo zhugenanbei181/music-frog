@@ -21,20 +21,27 @@ use crate::pages::overview::{
     format_total_traffic, state_ink, status_dot_color,
 };
 use crate::pages::overview_cards::quota_status_color;
-use crate::pages::overview_public_ip::{PublicIpTextKind, public_ip_text_value};
+use crate::pages::overview_public_ip::{
+    IpQualityRefreshTextKind, IpQualityTextKind, PublicIpQualityRefreshButton, PublicIpTextKind,
+    ip_quality_reason_label, ip_quality_refresh_disabled, ip_quality_refresh_label,
+    ip_quality_status_color, ip_quality_text_value, public_ip_text_value,
+};
 use crate::pages::overview_topology::{topology_spec, topology_text_value};
 use crate::projection::OverviewProjection;
 use crate::surface::LatestSurfaceSnapshot;
 use bevy::color::Color;
 use bevy::ecs::change_detection::DetectChanges;
 use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::observer::On;
 use bevy::ecs::query::{Has, QueryData, With};
 use bevy::ecs::system::SystemParam;
-use bevy::ecs::system::{Query, Res, ResMut};
+use bevy::ecs::system::{Commands, Query, Res, ResMut};
+use bevy::ui::InteractionDisabled;
 use bevy::ui::prelude::{BackgroundColor, BorderColor, Display, percent};
 use bevy::ui::widget::Text;
 use bevy::ui_widgets::Activate;
+use infiltrator_bevy_widgets::button::ButtonDisabled;
 use infiltrator_bevy_widgets::chart::ChartPlate;
 use infiltrator_bevy_widgets::chart::ChartSpec;
 use infiltrator_bevy_widgets::chart::bezier::ScaleMode;
@@ -370,11 +377,27 @@ pub(crate) fn apply_overview_projection(
         quota,
         master,
         public_ip,
+        quality,
+        quality_refresh,
     } in &mut dynamic_texts
     {
         // Each branch keeps the exclusions of its original native query. A
         // shared entity with conflicting roles cannot become a new write target.
-        if public_ip.is_none() {
+        if public_ip.is_some() {
+            if let (Some(marker), Some(ink)) = (public_ip, ink.as_deref_mut()) {
+                let value = public_ip_text_value(&projection.public_ip, marker.0);
+                if text.0 != value {
+                    text.0 = value;
+                }
+                if marker.0 == PublicIpTextKind::Status {
+                    ink.0 = match projection.public_ip.status {
+                        PublicIpProbeStatus::Ready => palette.success,
+                        PublicIpProbeStatus::Failed => palette.danger,
+                        _ => palette.accent,
+                    };
+                }
+            }
+        } else if quality.is_none() && quality_refresh.is_none() {
             if let Some(marker) = topology {
                 let value = topology_text_value(&projection.traffic_topology, marker, language);
                 if text.0 != value {
@@ -422,18 +445,34 @@ pub(crate) fn apply_overview_projection(
             && exit.is_none()
             && quota.is_none()
             && master.is_none()
-            && let (Some(marker), Some(ink)) = (public_ip, ink.as_deref_mut())
+            && (quality.is_some() || quality_refresh.is_some())
         {
-            let value = public_ip_text_value(&projection.public_ip, marker.0);
-            if text.0 != value {
-                text.0 = value;
-            }
-            if marker.0 == PublicIpTextKind::Status {
-                ink.0 = match projection.public_ip.status {
-                    PublicIpProbeStatus::Ready => palette.success,
-                    PublicIpProbeStatus::Failed => palette.danger,
-                    _ => palette.accent,
+            if let (Some(marker), Some(ink)) = (quality, ink.as_deref_mut()) {
+                let value = match marker.0 {
+                    IpQualityTextKind::Status => ip_quality_text_value(&projection.ip_quality),
+                    IpQualityTextKind::Reason => ip_quality_reason_label(&projection.ip_quality),
                 };
+                if text.0 != value {
+                    text.0 = value;
+                }
+                if marker.0 == IpQualityTextKind::Status {
+                    ink.0 = ip_quality_status_color(&projection.ip_quality, palette);
+                }
+            }
+            if let Some(marker) = quality_refresh {
+                let value = ip_quality_refresh_label(&projection.ip_quality);
+                if text.0 != value {
+                    text.0 = value;
+                }
+                if marker.0 == IpQualityRefreshTextKind::Action
+                    && let Some(mut ink) = ink
+                {
+                    ink.0 = if ip_quality_refresh_disabled(&projection.ip_quality) {
+                        palette.disabled_ink
+                    } else {
+                        palette.ink
+                    };
+                }
             }
         }
     }
@@ -495,6 +534,28 @@ pub(crate) fn apply_overview_projection(
         }
     }
     last.0 = Some(projection.clone());
+}
+
+/// The one owner-driven decision on the quality refresh affordance: the
+/// button's disabled flag and the SDK's `InteractionDisabled` marker move
+/// together on the frame the projection changes, so a probing or unsupported
+/// owner state stops being pressable immediately.
+pub(crate) fn sync_ip_quality_refresh_disabled(
+    update: On<OverviewProjectionUpdated>,
+    mut buttons: Query<(&mut ButtonDisabled, Entity), With<PublicIpQualityRefreshButton>>,
+    mut commands: Commands,
+) {
+    let disabled = ip_quality_refresh_disabled(&update.0.ip_quality);
+    for (mut button, entity) in &mut buttons {
+        if button.0 != disabled {
+            button.0 = disabled;
+        }
+        if disabled {
+            commands.entity(entity).insert(InteractionDisabled);
+        } else {
+            commands.entity(entity).remove::<InteractionDisabled>();
+        }
+    }
 }
 
 /// The one origin → chart-spec decision, replay-aware: while scrubbing the

@@ -31,7 +31,7 @@ use crate::demo::speedtest;
 use crate::demo::sync;
 use crate::demo::telemetry;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::parity::FeatureId;
 

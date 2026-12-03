@@ -148,7 +148,7 @@ rules:
     let mut rules = load_rules_from_yaml(source).expect("rules");
     rules.insert(
         0,
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,google.com,PROXY".to_string(),
             enabled: false,
         },

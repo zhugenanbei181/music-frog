@@ -1,5 +1,9 @@
 use super::super::rules;
 use super::super::settings;
+use super::app_routing_state::{
+    AppRoutingActivationState, app_routing_revision, begin_vpn_routing_activation,
+    finish_vpn_routing_activation,
+};
 use super::wire::{
     android_dispatch_owner_operation_wire_json, android_execute_owner_operation, execute_operation,
     owner_data_fence_matches, validate_owner_operation_reply,
@@ -447,6 +451,41 @@ fn owner_operation_json_is_a_versioned_exhaustive_rust_enum() {
         );
     }
 
+    for operation in [
+        AndroidOwnerOperation::BackupSnapshot,
+        AndroidOwnerOperation::BackupExport {
+            destination: AndroidBackupDestinationKind::LocalFile,
+            path: "daily/main.encpkg".to_owned(),
+            scope: AndroidBackupScope::ConfigOnly,
+            passphrase: "correct-horse".to_owned(),
+        },
+        AndroidOwnerOperation::BackupRestore {
+            destination: AndroidBackupDestinationKind::WebDav,
+            path: "cloud/main.encpkg".to_owned(),
+            scope: AndroidBackupScope::FullData,
+            passphrase: "correct-horse".to_owned(),
+        },
+    ] {
+        let request = AndroidOwnerOperationRequest {
+            protocol: AndroidOwnerOperationProtocolVersion::V6,
+            operation,
+        };
+        let encoded = serde_json::to_string(&request).expect("backup operation serializes");
+        assert_eq!(
+            serde_json::from_str::<AndroidOwnerOperationRequest>(&encoded)
+                .expect("backup operation decodes"),
+            request,
+        );
+    }
+    assert!(serde_json::from_str::<AndroidOwnerOperationRequest>(
+        r#"{"protocol":"V6","operation":{"BackupExport":{"destination":"LocalFile","path":"a.encpkg","scope":"ConfigOnly","passphrase":"secret","extra":1}}}"#,
+    )
+    .is_err());
+    assert!(serde_json::from_str::<AndroidOwnerOperationRequest>(
+        r#"{"protocol":"V6","operation":{"BackupRestore":{"destination":"LocalFile","path":"a.encpkg","scope":"Unknown","passphrase":"secret"}}}"#,
+    )
+    .is_err());
+
     for target in [
         AndroidProfileSelectionTarget::Mihomo {
             profile_id: "main".to_owned(),
@@ -650,6 +689,37 @@ fn read_operations_do_not_advance_the_persisted_data_revision() {
         .data_mutation(),
         AndroidOwnerDataMutation::CommitOnSuccess
     );
+    assert_eq!(
+        AndroidOwnerOperation::BackupSnapshot.data_mutation(),
+        AndroidOwnerDataMutation::ReadOnly
+    );
+    assert_eq!(
+        AndroidOwnerOperation::BackupSnapshot.data_domain(),
+        AndroidOwnerDataDomain::Backup
+    );
+    let backup_export = AndroidOwnerOperation::BackupExport {
+        destination: AndroidBackupDestinationKind::LocalFile,
+        path: "daily/main.encpkg".to_owned(),
+        scope: AndroidBackupScope::ConfigOnly,
+        passphrase: "correct-horse".to_owned(),
+    };
+    assert_eq!(
+        backup_export.data_mutation(),
+        AndroidOwnerDataMutation::CommitRegardlessOfOutcome
+    );
+    assert_eq!(backup_export.data_domain(), AndroidOwnerDataDomain::Backup);
+    assert_eq!(
+        owner_revision_transition(
+            backup_export.data_mutation(),
+            &AndroidOwnerOperationReadback::Backup(AndroidBackupResult {
+                status: FfiStatus::err(FfiErrorCode::Auth, "wrong passphrase"),
+                snapshot_json: String::new(),
+            }),
+            FfiErrorCode::Auth,
+        ),
+        AndroidOwnerRevisionTransition::Advance,
+        "backup operations commit their receipt regardless of outcome",
+    );
 }
 
 #[test]
@@ -711,3 +781,5 @@ fn failed_dns_or_fake_ip_mutations_leave_the_data_revision_unchanged() {
 
 #[path = "owner_operation_tests/dispatch.rs"]
 mod dispatch;
+#[path = "owner_operation_tests/dispatch_backup.rs"]
+mod dispatch_backup;

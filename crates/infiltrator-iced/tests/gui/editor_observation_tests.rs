@@ -5,7 +5,7 @@ use crate::test_mounts::command_harness::{
     attach_product_application_with_accepted_snapshot, core_test_command_application,
 };
 use crate::test_mounts::identified_core_application::identified_core_application;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use futures_util::StreamExt;
 use iced::Task;
 use iced_runtime::{Action, task::into_stream};

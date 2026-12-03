@@ -37,6 +37,7 @@ pub mod overview_stats;
 pub mod overview_topology;
 pub mod overview_traffic;
 pub mod pac_card;
+pub mod page_chrome;
 pub mod pcap_panel;
 pub mod privileged_network_card;
 pub mod profile_filter;

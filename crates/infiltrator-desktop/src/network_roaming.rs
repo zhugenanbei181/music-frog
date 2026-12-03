@@ -66,7 +66,8 @@ impl DesktopNetworkRoamingPort {
     }
 
     fn observe_sync() -> Result<NetworkObservation, PortError> {
-        let mut interfaces = NetworkInterfaceWatcher::poll_interfaces();
+        let mut interfaces = NetworkInterfaceWatcher::poll_interfaces()
+            .map_err(|error| PortError::Io(error.to_string()))?;
         let mtus = link_mtu_table();
         apply_link_mtu(&mut interfaces, &mtus);
         let routes = default_routes()?;

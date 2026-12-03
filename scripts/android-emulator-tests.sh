@@ -130,18 +130,18 @@ set -o pipefail
 [[ "$license_status" -eq 0 ]] || exit "$license_status"
 
 INSTALL_PACKAGES=(
-    'platform-tools'
+    "platform-tools"
     "platforms;android-$SDK_PLATFORM"
     "build-tools;$BUILD_TOOLS"
     "ndk;$NDK_VERSION"
 )
 if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then
     INSTALL_PACKAGES+=(
-        'emulator'
+        "emulator"
         "system-images;android-$EMULATOR_API;$EMULATOR_IMAGE"
     )
 fi
-"$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "${INSTALL_PACKAGES[@]}"
+"$SDKMANAGER" --sdk_root="$SDK_ROOT" --channel=0 --install "${INSTALL_PACKAGES[@]}"
 
 REQUIRED_PATHS=(
     "$SDK_ROOT/platform-tools/adb"
@@ -164,7 +164,11 @@ export ANDROID_SDK_ROOT="$SDK_ROOT"
 export ANDROID_NDK_HOME="$SDK_ROOT/ndk/$NDK_VERSION"
 export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME"
 export PATH="$SDK_ROOT/platform-tools:$SDK_ROOT/emulator:$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
-python3 "$REPO_ROOT/scripts/android-toolchain.py" check
+if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then
+    python3 "$REPO_ROOT/scripts/android-toolchain.py" check --emulator
+else
+    python3 "$REPO_ROOT/scripts/android-toolchain.py" check
+fi
 {
     printf 'git_head=%s\n' "$(git -C "$REPO_ROOT" rev-parse HEAD)"
     printf 'git_dirty_sha256=%s\n' "$(git -C "$REPO_ROOT" status --porcelain | sha256sum | awk '{print $1}')"
@@ -219,6 +223,30 @@ done
     ./gradlew "${GRADLE_TASKS[@]}"
 ) 2>&1 | tee "$EVIDENCE_DIR/gradle.log"
 
+archive_managed_device_evidence() {
+    local flavor="$1"
+    local device_dir="$ANDROID_DIR/app/build/outputs/androidTest-results/managedDevice/debug/flavors/$flavor/pixel6Api36"
+    local screenshot_root="$ANDROID_DIR/app/build/outputs/managed_device_android_test_additional_output/debug/flavors/$flavor/pixel6Api36"
+    local target_dir="$EVIDENCE_DIR/managed-device/$flavor"
+    local result_xml="$device_dir/TEST-pixel6Api36.xml"
+    [[ -f "$result_xml" ]] || {
+        printf 'Missing managed-device test result: %s\n' "$result_xml" >&2
+        return 1
+    }
+    mkdir -p "$target_dir"
+    cp "$result_xml" "$target_dir/TEST-pixel6Api36.xml"
+    if [[ -d "$screenshot_root" ]]; then
+        cp -a "$screenshot_root/." "$target_dir/"
+    fi
+    local screenshot
+    while IFS= read -r -d '' screenshot; do
+        printf 'screenshot_%s_sha256=%s\n' \
+            "$(basename "$screenshot")" \
+            "$(sha256sum "$screenshot" | awk '{print $1}')" \
+            >> "$EVIDENCE_DIR/provenance.txt"
+    done < <(find "$target_dir" -type f -name '*.png' -print0 | sort -z)
+}
+
 GUARD_ARGS=(--aapt "$SDK_ROOT/build-tools/$BUILD_TOOLS/aapt")
 for f in "${SELECTED_FLAVORS[@]}"; do
     case "$f" in
@@ -226,16 +254,19 @@ for f in "${SELECTED_FLAVORS[@]}"; do
             apk="$ANDROID_DIR/app/build/outputs/apk/compose/debug/app-compose-universal-debug.apk"
             GUARD_ARGS+=(--apk "compose=$apk")
             printf 'apk_compose_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
+            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence compose; fi
             ;;
         bevy|Bevy)
             apk="$ANDROID_DIR/app/build/outputs/apk/bevy/debug/app-bevy-universal-debug.apk"
             GUARD_ARGS+=(--apk "bevy=$apk")
             printf 'apk_bevy_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
+            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence bevy; fi
             ;;
         slint|Slint)
             apk="$ANDROID_DIR/app/build/outputs/apk/slint/debug/app-slint-universal-debug.apk"
             GUARD_ARGS+=(--apk "slint=$apk")
             printf 'apk_slint_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
+            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence slint; fi
             ;;
     esac
 done

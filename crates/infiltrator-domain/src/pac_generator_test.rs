@@ -1,24 +1,24 @@
 use super::*;
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 
 #[test]
 fn test_generate_pac_basic() {
     let config = PacConfig {
         default_proxy: "127.0.0.1:7890".to_string(),
         rules: vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,google.com,PROXY".to_string(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN-SUFFIX,github.com,DIRECT".to_string(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN-KEYWORD,youtube,127.0.0.1:1080".to_string(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "MATCH,PROXY".to_string(),
                 enabled: true,
             },
@@ -41,15 +41,15 @@ fn test_generate_pac_disabled_rule_skipped() {
     let config = PacConfig {
         default_proxy: "127.0.0.1:7890".to_string(),
         rules: vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,disabled.com,PROXY".to_string(),
                 enabled: false,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "# Comment rule".to_string(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "// Another comment".to_string(),
                 enabled: true,
             },
@@ -97,35 +97,35 @@ fn test_proxy_target_formatting() {
         PacGenerator::new("PROXY 127.0.0.1:7890; DIRECT").with_socks_target("127.0.0.1:1080");
 
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,proxy1.com,PROXY".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,proxy2.com,DEFAULT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,socks.com,SOCKS".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,socks5.com,SOCKS5".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,reject.com,REJECT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,drop.com,DROP".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,custom.com,PROXY 10.0.0.1:8080; SOCKS5 10.0.0.1:1080".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,scheme.com,socks5://192.168.1.1:1080".to_string(),
             enabled: true,
         },
@@ -169,43 +169,43 @@ fn test_bypass_lan_behavior() {
 fn test_all_rule_types() {
     let generator = PacGenerator::new("127.0.0.1:7890");
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,exact.com,PROXY".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,.suffix.com,DIRECT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-KEYWORD,keyword,PROXY".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-WILDCARD,*.wild.*,PROXY".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-REGEX,^api-.*\\.service\\.org$,DIRECT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "URL-REGEX,^https?://cdn\\.example\\.com/.*,DIRECT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,1.1.1.1/32,PROXY,no-resolve".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,192.168.50.0/24,DIRECT".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,8.8.8.8,PROXY".to_string(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "FINAL,DIRECT".to_string(),
             enabled: true,
         },
@@ -234,7 +234,7 @@ fn test_all_rule_types() {
 #[test]
 fn test_live_rule_values_are_escaped_before_pac_embedding() {
     let generator = PacGenerator::new(r#"127.0.0.1:7890"; alert(1); //"#);
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: r#"DOMAIN,evil"); return "DIRECT"; //,PROXY"#.to_string(),
         enabled: true,
     }];
@@ -286,7 +286,7 @@ fn test_proxy_override_generation() {
 #[test]
 fn test_minify_pac_script() {
     let generator = PacGenerator::new("127.0.0.1:7890");
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: "DOMAIN,google.com,PROXY 127.0.0.1:7890; DIRECT".to_string(),
         enabled: true,
     }];

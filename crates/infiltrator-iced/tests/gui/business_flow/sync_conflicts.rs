@@ -18,7 +18,7 @@ use super::support::{
 use crate::configs_dir::config_manager;
 use crate::state::AppState;
 use crate::types::app::{SyncConflict, SyncSummary, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::SyncDiffBundle;
 use crate::types::runtime::ConfigurationSaveState;
 use crate::update::core::profile_apply::save_profile_content;

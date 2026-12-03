@@ -5,7 +5,7 @@
 //! emits typed intents; it never stores a mode, column set or label table.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::checkbox::check_box;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::scrollbar;

@@ -20,7 +20,8 @@ use crate::types::perf::PerfSnapshot;
 use crate::types::runtime::{PcapCaptureState, RuntimeStreamState};
 use infiltrator_application::connection_rate_application::ConnectionRateApplication;
 use infiltrator_contract::dns_cache::DnsCacheFlushReport;
-use infiltrator_contract::overview_layout::OverviewCardKind;
+use infiltrator_contract::ip_quality::IpQualitySnapshot;
+use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
 use infiltrator_contract::speedtest::SpeedtestSnapshot;
 use infiltrator_contract::traffic_history::ClosedConnectionSnapshot;
 use infiltrator_domain::connection_activity::ConnectionActivityTracker;
@@ -32,6 +33,7 @@ use infiltrator_presentation::connection_page_model::ConnectionsPageModel;
 use infiltrator_presentation::log_page_model::LogsPageModel;
 use lurker_core_contract::error::Failure;
 use std::collections::VecDeque;
+use std::mem::take;
 use std::time::Instant;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,6 +41,62 @@ pub enum StunProbeState {
     #[default]
     Idle,
     InFlight,
+}
+
+/// Whether the connections surface follows the live stream or holds the last
+/// accepted frame while the Core keeps observing.
+#[derive(Clone, Debug, Default)]
+pub enum ConnectionFeedState {
+    /// Accepted observations replace the displayed frame immediately.
+    #[default]
+    Live,
+    /// The displayed frame is frozen; the newest accepted observation waits
+    /// here so resuming shows the owner's latest fact instead of an old one.
+    Paused {
+        pending: Option<ObservedConnections>,
+    },
+}
+
+impl ConnectionFeedState {
+    /// Feed one accepted observation to the surface.
+    ///
+    /// A live feed returns it for immediate application; a paused feed keeps
+    /// only the newest observation and returns `None`.
+    pub fn accept(&mut self, observation: ObservedConnections) -> Option<ObservedConnections> {
+        match self {
+            Self::Live => Some(observation),
+            Self::Paused { pending } => {
+                *pending = Some(observation);
+                None
+            }
+        }
+    }
+
+    /// Switch between live and paused, returning the observation that must be
+    /// applied when the feed resumes.
+    pub fn toggle(&mut self) -> Option<ObservedConnections> {
+        match self {
+            Self::Live => {
+                *self = Self::Paused { pending: None };
+                None
+            }
+            Self::Paused { .. } => {
+                let Self::Paused { pending } = take(self) else {
+                    unreachable!("the match arm identified a paused feed");
+                };
+                pending
+            }
+        }
+    }
+
+    pub const fn is_paused(&self) -> bool {
+        matches!(self, Self::Paused { .. })
+    }
+
+    /// Drop frozen data when the Core stops or the surface changes owner.
+    pub fn reset(&mut self) {
+        *self = Self::Live;
+    }
 }
 
 /// 诊断域:流量/内存/连接/日志运行态快照与性能 HUD 测量(UI-002)。
@@ -49,6 +107,7 @@ pub struct DiagnosticsState {
     pub public_ip_provider: Option<String>,
     pub public_ip_checked_at: Option<String>,
     pub public_ip_error: Option<String>,
+    pub ip_quality: IpQualitySnapshot,
     /// The last accepted connection list and the instant the Core accepted
     /// it. The two travel together: a list without its instant would let the
     /// page answer "how long has this been alive" from a clock of its own.
@@ -77,6 +136,8 @@ pub struct DiagnosticsState {
     pub log_export: LogExportActions,
     pub traffic_stream_state: RuntimeStreamState,
     pub connections_stream_state: RuntimeStreamState,
+    /// The typed pause phase of the connections feed.
+    pub connections_feed: ConnectionFeedState,
     pub doctor: DoctorPanelState,
     pub inspecting_connection_id: Option<String>,
     pub dns_leak_action: DnsLeakActionState,
@@ -97,10 +158,9 @@ pub struct DiagnosticsState {
     /// Whether the outbound speedtest detail modal is open. Pure
     /// view state; the modal reads the shared `speedtest` snapshot above.
     pub speedtest_detail_open: bool,
-    /// Overview card display order from the shared `OverviewLayoutSnapshot`.
-    /// Local render projection of the shared contract; the view assembles its
-    /// reorderable cards in this order.
-    pub overview_card_order: Vec<OverviewCardKind>,
+    /// The one shared `OverviewLayoutSnapshot` this surface renders: order,
+    /// customization and reorder lock all come from the same owner readback.
+    pub overview_card_layout: OverviewLayoutSnapshot,
     pub crash_watchdog: CrashWatchdogState,
     /// The one page model of the connections page: the sort key, the grouping
     /// dimension, the query and the row order are derived once, in the shared

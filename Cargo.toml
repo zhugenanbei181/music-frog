@@ -56,9 +56,9 @@ members = [
 ]
 
 [workspace.package]
-version = "0.68.7"
+version = "0.70.0"
 edition = "2024"
-rust-version = "1.100.0"
+rust-version = "1.100.1"
 
 [workspace.lints.rust]
 # 编译器侧禁止项：只登记在 edition 2024 下构成硬错误、随任何成功构建天然为零违例的
@@ -86,21 +86,24 @@ zhuge-ui-kit-bevy = { version = "=0.4.2" }
 # Slint is pinned because its Android activity backend and renderer feature
 # closure are part of the native product ABI. Update only after rebuilding
 # Windows, Linux, and Android surfaces.
-slint = { version = "=1.18.1", default-features = false, features = ["compat-1-18", "renderer-software", "software-renderer-systemfonts", "software-renderer-path", "std"] }
-slint-build = "=1.18.1"
+# 1.19.1 keeps the same renderer feature names and still publishes
+# `compat-1-18`, so the pinned closure carries over unchanged.
+slint = { version = "=1.19.1", default-features = false, features = ["compat-1-18", "renderer-software", "software-renderer-systemfonts", "software-renderer-path", "std"] }
+slint-build = "=1.19.1"
 
 # Independent shared UI packages, pinned to one immutable source revision.
 # Network & Async
-tokio = { version = "1.53", features = ["full"] }
+tokio = { version = "1.54", features = ["full"] }
 reqwest = { version = "0.13", default-features = false, features = ["json", "socks", "stream", "http2"] }
-url = "2.5"
+url = "2.5.9"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 # Data Handling
 quick-xml = { version = "0.42", features = ["serialize", "async-tokio"] }
-sqlx = { version = "0.9", features = ["runtime-tokio", "sqlite", "chrono"] }
+qrcode = { version = "0.15.0", default-features = false, features = ["std"] }
+sqlx = { version = "0.9.1", features = ["runtime-tokio", "sqlite", "chrono"] }
 axum = "0.8"
-brotli = "9.0"
+brotli = "9.1"
 tower-http = { version = "0.7", features = ["fs"] }
 serde = { version = "1.0", features = ["derive"] }
 chrono = { version = "0.4.45", features = ["serde"] }
@@ -108,53 +111,53 @@ chrono = { version = "0.4.45", features = ["serde"] }
 # Utility
 tracing = "0.1"
 thiserror = "2.0"
-anyhow = "1.0"
+anyhow = "1.0.105"
 async-trait = "0.1"
 glob = "0.3"
-md5 = "0.7"
+md5 = "0.8"
 
 serde_json = "1.0"
-log = "0.4"
+log = "0.4.35"
 android_logger = "0.15"
-toml = "1"
-syn = { version = "=3.0.6", features = ["full", "visit"] }
-yaml-rust2 = "0.11"
+toml = "1.2"
+syn = { version = "=3.0.10", features = ["full", "visit"] }
+yaml-rust2 = "0.13"
 serde_yaml_ng = "0.10"
 serde_yaml = { package = "serde_yaml_ng", version = "0.10" }
-age = { version = "0.12.1", default-features = false, features = ["armor"] }
-windows-sys = { version = "0.61", features = ["Win32_System_Threading", "Win32_System_JobObjects", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }
+age = { version = "0.13.0", default-features = false, features = ["armor", "legacy-decrypt"] }
+windows-sys = { version = "0.101", features = ["Win32_System_Threading", "Win32_System_JobObjects", "Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem"] }
 libc = "0.2"
-keyring = { version = "4.1" }
+keyring = { version = "4.2" }
 winreg = "0.56"
 
-futures-util = "0.3"
+futures-util = "0.3.34"
 tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
-dirs = "6.0"
-flate2 = "1.1"
-sha2 = "0.11"
-ipnet = "2.12"
-zip = "9.1.3"
-tar = "0.4"
-sysinfo = "0.39"
-jni = "0.22"
-tokio-stream = "0.1"
-uniffi = "0.32"
+dirs = "7.0"
+flate2 = "1.1.11"
+sha2 = "0.11.3"
+ipnet = "2.12.3"
+zip = "9.9"
+tar = "0.4.46"
+sysinfo = "0.40"
+jni = "0.22.4"
+tokio-stream = "0.1.19"
+uniffi = "0.33"
 # Linux uses the GTK-free ksni tray; native tray dependencies are target-gated
 # to Windows/macOS by infiltrator-iced and keep default features disabled.
-muda = { version = "0.19", default-features = false }
-tray-icon = { version = "0.24", default-features = false }
+muda = { version = "0.22", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 # Linux StatusNotifierItem (D-Bus) tray, GTK-free. ksni requires exactly one
 # executor feature: "tokio" is chosen because this app already runs tokio, so
 # no extra async-io executor stack is pulled in; "blocking" adds the
 # synchronous spawn/handle API the tray backend uses off the async paths.
-ksni = { version = "0.3", default-features = false, features = ["tokio", "blocking"] }
+ksni = { version = "0.3.8", default-features = false, features = ["tokio", "blocking"] }
 # 0.20 OS 系统通知（Linux/*BSD）：默认特性关闭，"z" 是 zbus 纯 Rust 后端，
 # 与 ksni 共享 zbus 5 依赖树；刻意不启用 d/d_vendored（C libdbus）后端。
-notify-rust = { version = "4.12", default-features = false, features = ["z"] }
+notify-rust = { version = "4.19", default-features = false, features = ["z"] }
 tempfile = "3.27"
-mockito = "1.7"
-clap = { version = "4.6", features = ["derive"] }
-regex = "1.11"
+mockito = "1.7.2"
+clap = { version = "4.6.10", features = ["derive"] }
+regex = "1.13"
 # DUAL-10-01: a pure-Rust ECMAScript interpreter, pulled in by the
 # `script-engine-boa` feature which is
 # part of the default feature set. The default workspace build/test compiles
@@ -166,8 +169,14 @@ boa_engine = { version = "0.22.0", default-features = false }
 
 # Bevy UI (同权产品，锁定 =0.20.1；升级与共享 Bevy UI kit 同窗升级)
 bevy = { version = "=0.20.1", default-features = false }
+# accesskit is NOT independently upgradable: `bevy_a11y 0.20.1` pins
+# `accesskit = "0.24"`, and our `#[require(AccessibilityNode(accesskit::Node))]`
+# components must name the *same* `accesskit::Node` type Bevy's accessibility
+# plugin consumes. Two semver-incompatible versions in one graph means every
+# accessibility node we build is a foreign type Bevy never reads. Raise this
+# only together with a Bevy upgrade that moves its own requirement.
 accesskit = "0.24.1"
-unicode-segmentation = "1.12"
+unicode-segmentation = "1.13"
 
 [profile.dev]
 debug = "line-tables-only"

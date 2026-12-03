@@ -4,7 +4,7 @@ use infiltrator_contract::command_catalogue::CommandTarget;
 use infiltrator_contract::shortcuts::KeyModifiers;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 
 #[test]
 fn palette_enter_executes_selected_row_and_rejects_stale_submit() {

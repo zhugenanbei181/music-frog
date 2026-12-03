@@ -8,7 +8,7 @@ use crate::state::AppState;
 use crate::test_mounts::rules_dns_tests::rules_tracer::{run, setup};
 use crate::test_mounts::script_workbench_tests;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::rule_trace::RuleTraceAction;
 use crate::types::script::ScriptAction;

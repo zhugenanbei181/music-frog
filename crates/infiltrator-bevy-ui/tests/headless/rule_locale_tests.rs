@@ -73,7 +73,7 @@ fn native_rule_facts_locale_replay_preserves_fact_entities_input_selection_ime_a
             let expected = match line {
                 Some(RulesLineKind::Summary) => Some(rules_summary(
                     projection.total_rules,
-                    projection.providers.len(),
+                    projection.manifest.rule_provider_count(),
                     &Lang(language),
                 )),
                 Some(RulesLineKind::DefaultAction) => {

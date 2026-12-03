@@ -631,3 +631,6 @@ mod age_credential;
 
 #[path = "profile_application_tests/configuration_codec.rs"]
 mod configuration_codec;
+
+#[path = "profile_application_tests/proxy_groups.rs"]
+mod proxy_groups;

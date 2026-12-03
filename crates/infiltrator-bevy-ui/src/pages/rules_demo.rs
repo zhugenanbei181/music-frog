@@ -3,14 +3,16 @@
 //! Deterministic, believable data for the demo/screenshot hosts; the
 //! production surface fills [`RulesProjection`] from the shared read model.
 
-use super::rules::{RuleItem, RuleProviderItem, RulesProjection};
+use super::rules::{RuleItem, RulesProjection};
 use infiltrator_contract::fixture_identities::{PROXIES, STREAMING};
 use infiltrator_contract::mrs_acceleration::MrsAccelerationSnapshot;
 use infiltrator_contract::provider_cache::{KernelEtagSupportSnapshot, RuleProviderCacheSnapshot};
 use infiltrator_contract::rule_hit_audit::RuleHitAuditSnapshot;
+use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_contract::rule_tracer::RuleTracerSnapshot;
 use infiltrator_contract::rules_workspace::{RulesJsonDocumentSnapshot, RulesJsonSection};
 use infiltrator_domain::rules::view::RULE_PUBLISH_LIMIT;
+use infiltrator_presentation::resource_manifest_projection::ResourceManifestProjection;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
@@ -67,53 +69,53 @@ impl RulesProjection {
                     json: "{\n  \"enable\": true,\n  \"sniff\": {\n    \"HTTP\": {\n      \"ports\": [80, \"8080-8880\"]\n    }\n  }\n}".to_owned(),
                 },
             ],
-            providers: vec![
-                RuleProviderItem {
-                    name: "geosite-geolocation-!cn".to_owned(),
-                    provider_type: "mrs".to_owned(),
-                    rule_count: 1420,
-                    behavior: "domain".to_owned(),
-                    vehicle_type: "File".to_owned(),
-                    updated_at: "2026-09-02 06:00".to_owned(),
-                    source_url: Some(
-                        "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-!cn.mrs"
-                            .to_owned(),
-                    ),
-                    refresh_interval_secs: Some(86_400),
-                    cache_fingerprint: None,
-                    controller: None,
-                    failure: None,
-                },
-                RuleProviderItem {
-                    name: "geoip-cn".to_owned(),
-                    provider_type: "mrs".to_owned(),
-                    rule_count: 850,
-                    behavior: "ipcidr".to_owned(),
-                    vehicle_type: "File".to_owned(),
-                    updated_at: "2026-09-01 12:00".to_owned(),
-                    source_url: Some(
-                        "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs"
-                            .to_owned(),
-                    ),
-                    refresh_interval_secs: Some(86_400),
-                    cache_fingerprint: None,
-                    controller: None,
-                    failure: None,
-                },
-                RuleProviderItem {
-                    name: "custom-reject-ads".to_owned(),
-                    provider_type: "classical".to_owned(),
-                    rule_count: 572,
-                    behavior: "classical".to_owned(),
-                    vehicle_type: "HTTP".to_owned(),
-                    updated_at: "2026-08-30 18:30".to_owned(),
-                    source_url: None,
-                    refresh_interval_secs: None,
-                    cache_fingerprint: None,
-                    controller: None,
-                    failure: None,
-                },
-            ],
+            manifest: ResourceManifestProjection {
+                rule_providers: vec![
+                    RuleProviderSnapshot {
+                        name: "geosite-geolocation-!cn".to_owned(),
+                        provider_type: "mrs".to_owned(),
+                        rule_count: 1420,
+                        behavior: "domain".to_owned(),
+                        vehicle_type: "File".to_owned(),
+                        updated_at: "2026-09-02 06:00".to_owned(),
+                        source_url: Some(
+                            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/geolocation-!cn.mrs"
+                                .to_owned(),
+                        ),
+                        refresh_interval_secs: Some(86_400),
+                        cache_fingerprint: None,
+                        controller: None,
+                    },
+                    RuleProviderSnapshot {
+                        name: "geoip-cn".to_owned(),
+                        provider_type: "mrs".to_owned(),
+                        rule_count: 850,
+                        behavior: "ipcidr".to_owned(),
+                        vehicle_type: "File".to_owned(),
+                        updated_at: "2026-09-01 12:00".to_owned(),
+                        source_url: Some(
+                            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geoip/cn.mrs"
+                                .to_owned(),
+                        ),
+                        refresh_interval_secs: Some(86_400),
+                        cache_fingerprint: None,
+                        controller: None,
+                    },
+                    RuleProviderSnapshot {
+                        name: "custom-reject-ads".to_owned(),
+                        provider_type: "classical".to_owned(),
+                        rule_count: 572,
+                        behavior: "classical".to_owned(),
+                        vehicle_type: "HTTP".to_owned(),
+                        updated_at: "2026-08-30 18:30".to_owned(),
+                        source_url: None,
+                        refresh_interval_secs: None,
+                        cache_fingerprint: None,
+                        controller: None,
+                    },
+                ],
+                ..Default::default()
+            },
             rules: vec![
                 RuleItem {
                     edit_id: None,

@@ -28,7 +28,6 @@ use infiltrator_domain::snapshots::SnapshotMeta;
 use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_ports::app_routing_store::AppRoutingStore;
 use infiltrator_ports::doctor::DoctorPort;
-use infiltrator_ports::endpoint::EndpointSource;
 use infiltrator_ports::engine_version_backend_factory::EngineVersionBackendFactory;
 use infiltrator_ports::fake_ip_cache::FakeIpCachePort;
 use infiltrator_ports::palette_preference::PalettePreferenceStorePort;
@@ -124,7 +123,7 @@ pub async fn settings_store() -> anyhow::Result<Arc<dyn SettingsStore>> {
     Ok(Arc::new(store))
 }
 
-pub async fn endpoint_source() -> anyhow::Result<impl EndpointSource> {
+pub async fn endpoint_source() -> anyhow::Result<ProfileEndpointSource<DefaultCredentialStore>> {
     let manager = app_config_manager().await?;
     Ok(ProfileEndpointSource::new(Arc::new(manager)))
 }

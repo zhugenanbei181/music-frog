@@ -108,7 +108,9 @@ impl OutboundPort for SurfaceOutboundPort {
                     id: OutboundId::new(engine_id, "selector")
                         .map_err(|error| PortError::Failed(error.to_string()))?,
                     member_ids: vec![id.clone()],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: id.clone(),
                     },

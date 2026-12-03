@@ -42,7 +42,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # 标准 GitHub 托管 runner 根分区仅约 14 GB 空闲，而本工作空间要在同一台机上
       # 恢复 Rust 缓存、全量编译 iced + bevy + slint 的测试目标并运行 capture-tools，
@@ -54,9 +54,9 @@ jobs:
 
       # 守卫脚本需要 Python 3.11+ 的 tomllib；显式钉版本，不赌 runner 镜像默认值。
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Install Python dependencies for parity guards
         shell: bash
@@ -70,18 +70,18 @@ jobs:
       - name: Enforce quality guards (fail fast)
         run: bash scripts/test.sh --guards-only
 
-      # 每次运行都解析为仓库钉死的 1.100.0 工具链（rust-toolchain.toml channel=1.100.0 同轨）。
+      # 每次运行都解析为仓库钉死的 1.100.1 工具链（rust-toolchain.toml channel=1.100.1 同轨）。
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-nextest@latest
+          tool: cargo-nextest@0.9.152
 
       # 缓存 registry/git/ target 三层；key 随 Cargo.lock 自动变化。
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
 
       # 编译工作空间所需的系统依赖（--no-install-recommends 精简安装）：
       # - iced/gtk/wayland: libgtk-3-dev libglib2.0-dev libxkbcommon-dev libwayland-dev

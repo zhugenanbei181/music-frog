@@ -3,16 +3,17 @@
 use super::integration::{CORE_CHANNEL_OPTIONS, SettingsChoice, secondary_text};
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::runtime_control::RuntimeControlStatus;
 use infiltrator_presentation::settings_status_projection::{
-    format_controller_auth, format_core_resources, format_core_versions, format_integrity,
-    format_offline_startup, optional_copy,
+    format_core_resources, format_core_versions, format_integrity, format_offline_startup,
+    optional_copy,
 };
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::i18n_interpolator::{interpolate, localize};
 
+use super::controller;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
     form_pick_style, responsive_form_row, row_card_surface, style_accent, style_ghost, text_btn,
@@ -35,7 +36,6 @@ pub(super) fn kernel_management_card<'a>(
     let mut kernel_rows = column![].spacing(theme::SP_SM);
     let channel_probe = format_core_versions(&state.runtime.core_versions, &Lang(lang.0));
     let integrity = format_integrity(&state.runtime.core_integrity, &Lang(lang.0));
-    let controller_auth = format_controller_auth(&state.runtime.controller_auth, &Lang(lang.0));
     let offline_startup = format_offline_startup(&state.runtime.offline_startup, &Lang(lang.0));
     let selected_log_level = CoreLogLevel::ALL
         .into_iter()
@@ -51,11 +51,7 @@ pub(super) fn kernel_management_card<'a>(
         "core_artifact_integrity_status",
         &[("value", integrity)],
     )));
-    kernel_rows = kernel_rows.push(secondary_text(localize(
-        lang.0,
-        "core_controller_auth_status",
-        &[("value", controller_auth)],
-    )));
+    kernel_rows = kernel_rows.push(controller::controller_policy_rows(state, lang));
     kernel_rows = kernel_rows.push(secondary_text(localize(
         lang.0,
         "core_offline_startup_status",

@@ -14,15 +14,20 @@ use mihomo_config::port::{is_port_available, parse_port_from_addr, split_listen_
 use mihomo_driver::error::MihomoError;
 use std::path::PathBuf;
 use std::process::{Command, id};
+use std::sync::atomic::{AtomicU64, Ordering};
 use yaml_rust2::YamlLoader;
 
 pub struct DesktopPortConflict {
     home: PathBuf,
+    revision: AtomicU64,
 }
 
 impl DesktopPortConflict {
     pub fn new(home: PathBuf) -> Self {
-        Self { home }
+        Self {
+            home,
+            revision: AtomicU64::new(0),
+        }
     }
 
     async fn config(&self) -> Result<ConfigManager<DefaultCredentialStore>, PortError> {
@@ -107,7 +112,7 @@ impl PortConflictPort for DesktopPortConflict {
             .map(|(binding, port)| Self::observe(binding, port))
             .collect();
         Ok(PortConflictSnapshot {
-            revision: 1,
+            revision: self.revision.fetch_add(1, Ordering::SeqCst) + 1,
             conflicts,
         })
     }

@@ -1,6 +1,6 @@
 //! Native statistics inspector replays the shared workbench and row projection.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::style_ghost;
 use crate::view::scrollbar::auto_hide_scrollable;

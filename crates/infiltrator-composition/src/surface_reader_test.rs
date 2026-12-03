@@ -71,8 +71,8 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot,
-        OutboundSelectionSet,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundProbeSnapshot, OutboundSelectionSet,
     },
 };
 use lurker_core_contract::page::PageStatus;

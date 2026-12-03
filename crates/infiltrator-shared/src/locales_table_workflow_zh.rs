@@ -493,6 +493,16 @@ pub(super) fn translate_workflow_zh(key: &str) -> Cow<'static, str> {
         "core_start_stop_action" => "启停".into(),
         "settings_controller_title" => "外部控制器与核心".into(),
         "settings_controller_port_label" => "外部控制端口".into(),
+        "settings_controller_policy_edit" => "控制器策略".into(),
+        "settings_controller_secret_policy" => "认证密钥".into(),
+        "settings_controller_secret_preserve" => "保留现有密钥".into(),
+        "settings_controller_secret_managed" => "由内核托管密钥".into(),
+        "settings_controller_secret_clear" => "移除密钥".into(),
+        "settings_controller_secret_hint" => {
+            "密钥只由内核生成和保存，不会显示或回传到界面。".into()
+        }
+        "settings_controller_apply" => "应用控制器策略".into(),
+        "settings_controller_apply_success" => "控制器策略已写回并完成读回".into(),
         "settings_core_rollback_title" => "内核版本回滚".into(),
         "settings_controller_auth_title" => "控制器认证".into(),
         "settings_core_log_level_label" => "内核日志级别".into(),
@@ -599,8 +609,13 @@ pub(super) fn translate_workflow_zh(key: &str) -> Cow<'static, str> {
         "connections_stream_idle" => "● 连接流 · 未连接".into(),
         "connections_stream_connecting" => "● 连接流 · 连接中".into(),
         "connections_stream_live" => "● 连接流 · 实时".into(),
+        "connections_stream_paused" => "● 连接流 · 已暂停".into(),
         "connections_stream_reconnecting" => "● 连接流 · 重连中".into(),
         "connections_stream_unavailable" => "● 连接流 · 不可用".into(),
+        "connections_pause_action" => "暂停".into(),
+        "connections_resume_action" => "继续".into(),
+        "backup_bundle_count" => "{count} 个可用归档".into(),
+        "traffic_sessions_count" => "会话 {count}".into(),
         "rules_pagination_live" => {
             "第 {page}/{pages} 页 · 显示 {start}–{end} · 共 {total} 条".into()
         }

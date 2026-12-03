@@ -1,7 +1,7 @@
 //! TEA replays the shared inspector; cleanup only edits the shared draft.
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;

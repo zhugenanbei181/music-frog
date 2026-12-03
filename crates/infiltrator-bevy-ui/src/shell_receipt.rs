@@ -26,12 +26,11 @@
 //! the body the frame painted; and the leading is the ground between the
 //! column's left edge and the first mark the first destination row painted.
 
-use crate::app::{BottomNavBar, ContentSlot, SidebarNavItem, SidebarPanel};
+use crate::app::{BottomNavBar, ContentSlot, SidebarExpansionToggle, SidebarNavItem, SidebarPanel};
 use crate::interaction_capture::geometry::{CaptureGeometry, GeometryRejections};
-use crate::shell_scene::nav::NavIndicator;
+use crate::shell_scene::nav::SIDEBAR_TOGGLE_GAP_PX;
 use bevy::app::{App, Plugin, PostUpdate};
 use bevy::ecs::entity::Entity;
-use bevy::ecs::hierarchy::Children;
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::schedule::IntoScheduleConfigs;
@@ -62,6 +61,8 @@ pub struct ShellChromeMeasurement {
     pub nav_stack_bottom: Option<f32>,
     /// The left edge of the first mark the first destination row painted.
     pub nav_first_mark_left: Option<f32>,
+    /// The bottom edge of the collapse/expand affordance, when mounted.
+    pub sidebar_toggle: Option<f32>,
     /// The page body's own box: `[x, y, width, height]`.
     pub page_body: Option<[f32; 4]>,
     /// The compact bar's own height, when the shell mounted one.
@@ -83,8 +84,8 @@ pub struct ShellChromeNodes<'w, 's> {
     panels: Query<'w, 's, Entity, With<SidebarPanel>>,
     slots: Query<'w, 's, Entity, With<ContentSlot>>,
     docks: Query<'w, 's, Entity, With<BottomNavBar>>,
-    rows: Query<'w, 's, (Entity, &'static Node, &'static Children), With<SidebarNavItem>>,
-    indicators: Query<'w, 's, Entity, With<NavIndicator>>,
+    rows: Query<'w, 's, (Entity, &'static Node), With<SidebarNavItem>>,
+    toggles: Query<'w, 's, Entity, With<SidebarExpansionToggle>>,
 }
 
 /// The receipt of the frame the shell really painted.
@@ -164,9 +165,15 @@ pub fn shell_chrome_facts(
         // The Bevy desktop is a pointing-device surface; a touch build
         // resolves the compact form at every width instead.
         touch_surface: false,
-        // The shell paints no collapse affordance above its destinations, so
-        // it owns no toggle band to publish.
-        sidebar_toggle_px: 0,
+        // The measured toggle band, including the gap before the first row.
+        // A viewport that offers no toggle hides the node, so this is zero
+        // exactly where the exported variant says `toggle_available=false`.
+        sidebar_toggle_px: round_px(
+            measurement
+                .sidebar_toggle
+                .map(|bottom| bottom + SIDEBAR_TOGGLE_GAP_PX)
+                .unwrap_or(0.0),
+        ),
     })
 }
 
@@ -209,7 +216,7 @@ pub fn measure_shell_chrome(
     // so a row the layout has not placed yet contributes nothing.
     let mut last_bottom: Option<f32> = None;
     let mut first_row: Option<(f32, f32)> = None;
-    for (entity, node, children) in &nodes.rows {
+    for (entity, node) in &nodes.rows {
         let Some(rect) = geometry.rect(entity) else {
             continue;
         };
@@ -218,25 +225,26 @@ pub fn measure_shell_chrome(
             last_bottom = Some(bottom);
         }
         // The first row is the topmost one; its content origin is where its
-        // glyph box starts, and the indicator it paints at the row's own edge
-        // is the first mark when it is the current destination.
+        // glyph box starts. The indicator is painted at x0 and the judge's
+        // leading scan starts past it, so the row's own padding is the one
+        // painted mark this receipt may state.
         let content_left = rect[0] + resolve_px(node.padding.left, root_font_px).unwrap_or(0.0);
-        let mut mark_left = content_left;
-        for child in children.iter() {
-            if !nodes.indicators.contains(*child) || !geometry.visible(*child) {
-                continue;
-            }
-            if let Some(indicator) = geometry.rect(*child) {
-                mark_left = mark_left.min(indicator[0]);
-            }
-        }
         if first_row.is_none_or(|(top, _)| rect[1] < top) {
-            first_row = Some((rect[1], mark_left));
+            first_row = Some((rect[1], content_left));
         }
     }
     measurement.nav_stack_bottom = last_bottom;
     if let Some((_, mark_left)) = first_row {
         measurement.nav_first_mark_left = Some(mark_left);
+    }
+
+    // The collapse/expand affordance: its own bottom edge plus the gap that
+    // separates it from the first destination row.
+    if let Ok(toggle) = nodes.toggles.single()
+        && geometry.visible(toggle)
+        && let Some(rect) = geometry.rect(toggle)
+    {
+        measurement.sidebar_toggle = Some(rect[1] + rect[3]);
     }
 
     // The page body: the content slot's own box. The shell air above and
@@ -312,6 +320,9 @@ mod tests {
             nav_stack_bottom: Some(382.0),
             // The first row's indicator is painted at the column's edge.
             nav_first_mark_left: Some(12.0),
+            // The toggle ends 48px below the window top; the first row starts
+            // after the 4px gap the receipt adds.
+            sidebar_toggle: Some(48.0),
             // The page body sits 16px past the column's edge and 54px below
             // the window's top, and ends 16px above the window's bottom.
             page_body: Some([256.0, 54.0, 908.0, 710.0]),
@@ -342,7 +353,7 @@ mod tests {
             SidebarExpansionPreference::Expanded
         );
         assert!(!facts.touch_surface);
-        assert_eq!(facts.sidebar_toggle_px, 0);
+        assert_eq!(facts.sidebar_toggle_px, 52);
     }
 
     #[test]
@@ -405,6 +416,7 @@ mod tests {
             nav_column: None,
             nav_stack_bottom: None,
             nav_first_mark_left: None,
+            sidebar_toggle: None,
             page_body: Some([12.0, 50.0, 376.0, 682.0]),
             dock_band: Some(58.0),
         };
@@ -422,6 +434,7 @@ mod tests {
         assert_eq!(facts.dock_band_px, 58);
         assert_eq!(facts.page_margin_px, 12);
         assert_eq!(facts.shell_bottom_air_px, 10);
+        assert_eq!(facts.sidebar_toggle_px, 0);
     }
 
     #[test]
@@ -430,6 +443,7 @@ mod tests {
             nav_column: Some([0.0, 38.0, 64.0, 442.0]),
             nav_stack_bottom: Some(398.0),
             nav_first_mark_left: Some(8.0),
+            sidebar_toggle: None,
             page_body: Some([80.0, 54.0, 624.0, 410.0]),
             dock_band: None,
         };
@@ -443,6 +457,7 @@ mod tests {
         assert_eq!(facts.nav_form, SidebarForm::Rail);
         assert_eq!(facts.nav_column_px, 64);
         assert_eq!(facts.nav_content_offset_px, 0);
+        assert_eq!(facts.sidebar_toggle_px, 0);
     }
 
     #[test]

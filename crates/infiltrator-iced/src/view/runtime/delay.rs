@@ -4,7 +4,7 @@
 //! and individual test buttons.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{
     form_input_style, row_card_surface, style_accent, style_ghost, text_btn,
 };

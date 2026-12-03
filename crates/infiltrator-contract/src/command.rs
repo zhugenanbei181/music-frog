@@ -1,7 +1,9 @@
 use crate::aggregator::AggregationDraft;
 use crate::app_routing::{AppRoutingMode, AppRoutingPackageSelection, AppRoutingRule};
+use crate::backup_restore::{BackupExportIntent, BackupRestoreIntent};
 use crate::command_output::CommandOutput;
 use crate::connection_view_preference::ConnectionViewIntent;
+use crate::controller_policy::ControllerEndpointIntent;
 use crate::dns::DnsSettingsPatch;
 use crate::dns_cache::DnsCacheOperationId;
 use crate::dns_query::{DnsQueryOperationId, DnsQueryRequest};
@@ -13,6 +15,7 @@ use crate::palette_preference::{
     SavePalettePreferenceCommand, UpdatePalettePreferenceDraftCommand,
 };
 use crate::profile_configuration::ProfileConfigurationRequest;
+use crate::profile_import::ProfileImportNetworkPolicy;
 use crate::protocol_fidelity::ProtocolDraft;
 use crate::protocol_trust::TlsTrustParams;
 use crate::rule_document::RuleListCommit;
@@ -40,7 +43,64 @@ use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
 use lurker_core_contract::routing_intent::RoutingIntent;
 use serde::{Deserialize, Serialize};
+use std::error::Error;
 use std::fmt;
+
+const MAX_CLOSED_CONNECTION_ID_BYTES: usize = 512;
+
+/// A validated identity for one retained closed-connection record.
+///
+/// The controller payload stays a string at its wire boundary. Application
+/// commands use this type after validating the identity.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize)]
+#[serde(transparent)]
+pub struct ClosedConnectionId(String);
+
+impl ClosedConnectionId {
+    pub fn new(value: impl Into<String>) -> Result<Self, ClosedConnectionIdError> {
+        let value = value.into();
+        if value.trim().is_empty() {
+            return Err(ClosedConnectionIdError::Empty);
+        }
+        if value.len() > MAX_CLOSED_CONNECTION_ID_BYTES {
+            return Err(ClosedConnectionIdError::Oversized);
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl<'de> Deserialize<'de> for ClosedConnectionId {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        use serde::de::Error;
+
+        Self::new(String::deserialize(deserializer)?).map_err(Error::custom)
+    }
+}
+
+/// Why a closed-connection identity cannot be accepted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClosedConnectionIdError {
+    Empty,
+    Oversized,
+}
+
+impl fmt::Display for ClosedConnectionIdError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("closed connection ID must not be empty"),
+            Self::Oversized => formatter.write_str("closed connection ID exceeds 512 bytes"),
+        }
+    }
+}
+
+impl Error for ClosedConnectionIdError {}
 
 /// Correlates an asynchronous command with its result and events.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -137,6 +197,10 @@ pub enum CommandIntent {
     SetCoreLogLevel {
         level: CoreLogLevel,
     },
+    /// Apply the revision-fenced external controller policy.
+    ApplyControllerEndpoint {
+        intent: ControllerEndpointIntent,
+    },
     SetTunStack {
         stack: TunStack,
     },
@@ -185,6 +249,10 @@ pub enum CommandIntent {
         direction: OverviewCardMoveDirection,
     },
     ResetOverviewCardOrder,
+    /// Lock or unlock every Overview card against reordering.
+    SetOverviewLayoutLock {
+        locked: bool,
+    },
     UpdateProfile {
         profile_id: String,
     },
@@ -194,6 +262,16 @@ pub enum CommandIntent {
     /// DUAL-07-13: restore a profile's transient pre-save backup copy.
     RestoreSubscriptionBackup {
         profile_id: String,
+    },
+    /// Export an encrypted backup through the shared backup owner.
+    ExportBackup {
+        intent: BackupExportIntent,
+        passphrase: String,
+    },
+    /// Restore from a controlled backup destination.
+    RestoreBackup {
+        intent: BackupRestoreIntent,
+        passphrase: String,
     },
     /// Persist a profile's subscription fetch options: custom User-Agent and
     /// the insecure-TLS preference used by the conditional update.
@@ -229,6 +307,7 @@ pub enum CommandIntent {
         profile_id: String,
         channel: SubscriptionImportChannel,
         source: String,
+        network_policy: ProfileImportNetworkPolicy,
     },
     DeleteProfile {
         profile_id: String,
@@ -361,6 +440,14 @@ pub enum CommandIntent {
     CloseAllConnections,
     /// Clear closed connection history records (SLINT-007).
     ClearClosedConnections,
+    /// Delete one retained closed-connection record.
+    ///
+    /// The identity is the retained row's own id, so a surface names the row
+    /// it wants gone and the shared owner answers with its own readback. No
+    /// surface may drop the row from a local list instead.
+    DeleteClosedConnection {
+        id: ClosedConnectionId,
+    },
     /// Clear hourly traffic usage history buckets (SLINT-007).
     ClearTrafficHistory,
     ClearLogs,
@@ -410,6 +497,15 @@ pub enum CommandIntent {
     },
     ProbeTunMtu,
     RefreshPublicIpProbe,
+    /// Probe IP quality / fraud intelligence through the shared
+    /// `IpQualityApplication`.
+    ///
+    /// `ip = None` probes the active egress address; `Some(ip)` probes the
+    /// explicit address. The handler always bypasses the local cache so a
+    /// user-triggered refresh is a real network probe.
+    RefreshIpQuality {
+        ip: Option<String>,
+    },
     SetSystemProxy {
         enabled: bool,
     },
@@ -624,7 +720,9 @@ impl CommandIntent {
             | Self::RestartKernel => CommandKind::CoreLifecycle,
             Self::PrepareServiceMode => CommandKind::Network,
             Self::RepairPortConflicts => CommandKind::Network,
-            Self::SetCoreLogLevel { .. } | Self::SetTunStack { .. } => CommandKind::Runtime,
+            Self::SetCoreLogLevel { .. }
+            | Self::ApplyControllerEndpoint { .. }
+            | Self::SetTunStack { .. } => CommandKind::Runtime,
             Self::SwitchProfile { .. }
             | Self::RunScriptSandbox { .. }
             | Self::ClearScriptSandbox { .. }
@@ -634,6 +732,8 @@ impl CommandIntent {
             | Self::UpdateProfile { .. }
             | Self::UpdateAllSubscriptions
             | Self::RestoreSubscriptionBackup { .. }
+            | Self::ExportBackup { .. }
+            | Self::RestoreBackup { .. }
             | Self::UpdateSubscriptionFetchSettings { .. }
             | Self::SetSubscriptionAutoReload { .. }
             | Self::UpdateSubscriptionSchedule { .. }
@@ -675,7 +775,8 @@ impl CommandIntent {
             | Self::ResetRuleHitCounters { .. }
             | Self::ReorderOverviewCards { .. }
             | Self::MoveOverviewCard { .. }
-            | Self::ResetOverviewCardOrder => CommandKind::Runtime,
+            | Self::ResetOverviewCardOrder
+            | Self::SetOverviewLayoutLock { .. } => CommandKind::Runtime,
             Self::SetRoutingIntent { .. }
             | Self::GetRoutingIntent
             | Self::ReadOutboundInventory
@@ -690,6 +791,7 @@ impl CommandIntent {
             Self::CloseConnection { .. }
             | Self::CloseAllConnections
             | Self::ClearClosedConnections
+            | Self::DeleteClosedConnection { .. }
             | Self::ClearTrafficHistory
             | Self::ClearDnsCache { .. } => CommandKind::Runtime,
             Self::ClearLogs
@@ -711,6 +813,7 @@ impl CommandIntent {
             | Self::SetTunStrictRoute { .. }
             | Self::ProbeTunMtu
             | Self::RefreshPublicIpProbe
+            | Self::RefreshIpQuality { .. }
             | Self::SetSystemProxy { .. }
             | Self::RecoverSystemProxy
             | Self::SetLanSharing { .. }
@@ -771,5 +874,28 @@ impl CommandResult {
 
     pub fn into_unit(self) -> Result<(), Failure> {
         self.into_output()?.into_unit()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ClosedConnectionId, ClosedConnectionIdError};
+
+    #[test]
+    fn closed_connection_id_is_validated_and_wire_transparent() {
+        let id = ClosedConnectionId::new("closed-1").expect("valid ID");
+        assert_eq!(serde_json::to_string(&id).unwrap(), "\"closed-1\"");
+        assert_eq!(
+            serde_json::from_str::<ClosedConnectionId>("\"closed-1\"").unwrap(),
+            id
+        );
+        assert_eq!(
+            ClosedConnectionId::new("  ").unwrap_err(),
+            ClosedConnectionIdError::Empty
+        );
+        assert_eq!(
+            ClosedConnectionId::new("x".repeat(513)).unwrap_err(),
+            ClosedConnectionIdError::Oversized
+        );
     }
 }

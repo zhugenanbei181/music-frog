@@ -48,12 +48,24 @@ fn test_sort_options_use_the_shared_typed_order() {
     assert_eq!(
         SORT_ORDERS,
         [
+            OutboundSortOrder::Default,
             OutboundSortOrder::LatencyAscending,
             OutboundSortOrder::LatencyDescending,
             OutboundSortOrder::NameAscending,
             OutboundSortOrder::NameDescending,
         ]
     );
+    assert_eq!(
+        SORT_LABEL_KEYS,
+        [
+            "outbound_sort_default",
+            "outbound_sort_latency_ascending",
+            "outbound_sort_latency_descending",
+            "outbound_sort_name_ascending",
+            "outbound_sort_name_descending",
+        ]
+    );
+    assert_eq!(OutboundSortOrder::default(), OutboundSortOrder::Default);
 }
 
 /// test-intent: behavior

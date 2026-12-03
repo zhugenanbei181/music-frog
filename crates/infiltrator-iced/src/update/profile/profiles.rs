@@ -1,17 +1,15 @@
 //! Profile catalog handlers: listing, filtering, reset-to-default,
 //! activation and deletion.
 
-use crate::configs_dir::config_manager;
 use crate::host::storage::reset_profiles_to_default;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
-use crate::update::core::profile_apply::activate_profile;
+use crate::update::core::profile_apply::activate_profile_with;
 use crate::update::core::profile_apply::runtime_access;
 use iced::Task;
 use infiltrator_application::profile_application::ProfileActivationOutcome;
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::InfiltratorError;
@@ -22,10 +20,12 @@ impl AppState {
         match message {
             Message::LoadProfiles => {
                 self.profile.begin_operation(ProfilesOperation::LoadList);
+                let profiles = self.profiles();
                 Task::perform(
-                    async {
-                        let store = config_manager().await?;
-                        profiles_for_mihomo(store)
+                    async move {
+                        profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?
                             .list_profiles()
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))
@@ -107,8 +107,14 @@ impl AppState {
                 self.shell.error_msg = None;
                 self.invalidate_rules_dns_views();
                 let runtime = self.runtime.runtime.clone();
+                let profiles = self.profiles();
                 Task::perform(
-                    async move { activate_profile(runtime_access(runtime), &name).await },
+                    async move {
+                        let application = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        activate_profile_with(application, runtime_access(runtime), &name).await
+                    },
                     Message::ProfileActivationFinished,
                 )
             }
@@ -173,16 +179,20 @@ impl AppState {
                     Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error))
                 }
             },
-            Message::DeleteProfile(name) => Task::perform(
-                async move {
-                    let store = config_manager().await?;
-                    profiles_for_mihomo(store)
-                        .delete_profile(&name)
-                        .await
-                        .map_err(|failure| InfiltratorError::Config(failure.message))
-                },
-                Message::ProfileDeleted,
-            ),
+            Message::DeleteProfile(name) => {
+                let profiles = self.profiles();
+                Task::perform(
+                    async move {
+                        profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?
+                            .delete_profile(&name)
+                            .await
+                            .map_err(|failure| InfiltratorError::Config(failure.message))
+                    },
+                    Message::ProfileDeleted,
+                )
+            }
             Message::ProfileDeleted(result) => match result {
                 Ok(_) => {
                     self.invalidate_rules_dns_views();

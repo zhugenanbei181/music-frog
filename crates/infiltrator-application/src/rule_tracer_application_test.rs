@@ -25,8 +25,9 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, OutboundProtocolId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-    OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundSelectionSet,
+    OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_ports::error::PortError;
@@ -79,25 +80,25 @@ async fn simulate_for_sample(
     .await
 }
 
-fn sample_rules() -> Vec<RuleEntry> {
+fn sample_rules() -> Vec<RuleDefinition> {
     vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,google.com,PROXY".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-KEYWORD,bilibili,DIRECT".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,1.1.1.1/32,DNS_DIRECT,no-resolve".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "AND,((DOMAIN,api.openai.com),(DST-PORT,443)),AI_PROXY".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,FALLBACK".to_owned(),
             enabled: true,
         },
@@ -119,7 +120,9 @@ fn typed_rule_trace_observation(scope: &CoreScope) -> OutboundObservationSnapsho
             collections: vec![OutboundSelectionSet {
                 id: collection_id,
                 member_ids: vec![selected_id.clone()],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: selected_id.clone(),
                 },
@@ -361,11 +364,11 @@ fn hit_audit_surfaces_cidr_overlap_and_shadow_reason() {
 
     let app = RuleTracerApplication::new();
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,10.0.0.0/8,DIRECT".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,10.1.2.0/24,PROXY".to_owned(),
             enabled: true,
         },
@@ -541,11 +544,11 @@ fn tracer_stored_source_ip_drives_inbound_stage_and_context() {
 #[test]
 fn tracer_stored_source_ip_drives_src_ip_cidr_rule_match() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "SRC-IP-CIDR,10.0.0.0/8,DIRECT".to_owned(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,FALLBACK".to_owned(),
             enabled: true,
         },
@@ -606,8 +609,8 @@ fn tracer_port_set_context_updates_shared_environment() {
 
 #[derive(Default)]
 struct FakeOverridePort {
-    rules: Arc<Mutex<Vec<RuleEntry>>>,
-    applied: Arc<Mutex<Vec<Vec<RuleEntry>>>>,
+    rules: Arc<Mutex<Vec<RuleDefinition>>>,
+    applied: Arc<Mutex<Vec<Vec<RuleDefinition>>>>,
     load_calls: AtomicUsize,
     fail_apply: bool,
     source_changed_at_commit: bool,
@@ -615,7 +618,7 @@ struct FakeOverridePort {
 }
 
 impl FakeOverridePort {
-    fn with_rules(rules: Vec<RuleEntry>) -> Self {
+    fn with_rules(rules: Vec<RuleDefinition>) -> Self {
         Self {
             rules: Arc::new(Mutex::new(rules)),
             applied: Arc::new(Mutex::new(Vec::new())),
@@ -626,7 +629,7 @@ impl FakeOverridePort {
         }
     }
 
-    fn failing_apply(rules: Vec<RuleEntry>) -> Self {
+    fn failing_apply(rules: Vec<RuleDefinition>) -> Self {
         Self {
             fail_apply: true,
             ..Self::with_rules(rules)
@@ -644,7 +647,7 @@ impl RuleOverridePort for FakeOverridePort {
     async fn compare_and_apply_rules(
         &self,
         expected: &RuleWorkspace,
-        entries: &[RuleEntry],
+        entries: &[RuleDefinition],
     ) -> Result<(), PortError> {
         let mut rules = self.rules.lock().expect("rules lock");
         if self.source_changed_at_commit
@@ -674,7 +677,7 @@ impl RuleOverridePort for FakeOverridePort {
     }
 }
 
-fn override_workspace(rules: &[RuleEntry]) -> RuleWorkspace {
+fn override_workspace(rules: &[RuleDefinition]) -> RuleWorkspace {
     let raw: Vec<&str> = rules.iter().map(|entry| entry.rule.as_str()).collect();
     let yaml = format!(
         "proxy-groups:\n  - name: PROXY\n    type: select\n    proxies: [DIRECT]\nrules:\n{}",

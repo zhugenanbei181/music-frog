@@ -31,7 +31,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # 托管 runner 根分区约 14 GB，恢复缓存 + 编译 bevy 图形栈会写爆磁盘；先回收
       # 本 job 用不到的重型工具链（见 scripts/ci-free-disk.sh）。
@@ -46,9 +46,9 @@ jobs:
 
       # 守卫脚本需要 Python 3.11+ 的 tomllib；显式钉版本，不赌 runner 镜像默认值。
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Install Python dependencies for parity guards
         shell: bash
@@ -58,13 +58,13 @@ jobs:
         shell: bash
         run: bash scripts/test-bevy.sh --guards-only
 
-      - name: Setup 1.100.0 Rust with fmt and clippy
-        uses: dtolnay/rust-toolchain@1.100.0
+      - name: Setup 1.100.1 Rust with fmt and clippy
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           cache-on-failure: true
 
@@ -85,9 +85,9 @@ jobs:
             pkg-config
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-nextest@latest
+          tool: cargo-nextest@0.9.152
 
       - name: Run Bevy validation
         shell: bash

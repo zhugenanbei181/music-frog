@@ -4,7 +4,9 @@ use super::{
     project_connection_column_choices, project_connection_view,
 };
 use infiltrator_contract::connection_view_preference::{
-    ConnectionColumn, ConnectionColumnSet, ConnectionViewMode, ConnectionViewPreference,
+    CONNECTION_COLUMN_WIDTH_STEP_PX, ConnectionColumn, ConnectionColumnSet,
+    ConnectionColumnWidthDelta, ConnectionColumnWidths, ConnectionViewMode,
+    ConnectionViewPreference,
 };
 use std::collections::BTreeSet;
 
@@ -43,6 +45,39 @@ fn default_projection_preserves_preference_order_without_duplicates() {
             "connection.column.upload",
             "connection.column.download",
         ]
+    );
+    assert!(
+        projection
+            .columns
+            .iter()
+            .all(|column| { column.width_px == column.column.default_width_px() })
+    );
+}
+
+#[test]
+fn projection_publishes_the_persisted_width_for_each_visible_column() {
+    let preference = ConnectionViewPreference {
+        mode: ConnectionViewMode::Table,
+        visible_columns: ConnectionColumnSet::new(vec![
+            ConnectionColumn::Host,
+            ConnectionColumn::Process,
+        ])
+        .unwrap()
+        .with_widths(
+            ConnectionColumnWidths::default()
+                .adjusted(ConnectionColumn::Host, ConnectionColumnWidthDelta::Narrower),
+        ),
+    };
+
+    let projection = project_connection_view(&ConnectionColumnSet::all(), &preference);
+
+    assert_eq!(
+        projection.columns[0].width_px,
+        ConnectionColumn::Host.default_width_px() - CONNECTION_COLUMN_WIDTH_STEP_PX
+    );
+    assert_eq!(
+        projection.columns[1].width_px,
+        ConnectionColumn::Process.default_width_px()
     );
 }
 

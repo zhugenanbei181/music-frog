@@ -4,7 +4,9 @@
 //! Both gestures run the *shared* application against an isolated adapter, so
 //! the surface renders a real typed answer instead of a fabricated one.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use iced::Task;
 use infiltrator_application::profile_aggregation_application::ProfileAggregationApplication;
 use infiltrator_application::profile_application::ProfileApplication;
@@ -54,9 +56,13 @@ fn activate_subscription_failure(state: &mut AppState) -> Task<Message> {
                 .update_subscription_conditional(&source, CAPTURE_PROFILE)
                 .await
             {
-                Ok(report) => Message::SubscriptionUpdatedNow(Ok(report)),
+                Ok(report) => Message::ProfilePage(
+                    ProfilePageIntent::SelectedSubscriptionRefreshed(Ok(report)),
+                ),
                 Err(failure) => {
-                    Message::SubscriptionUpdatedNow(Err(InfiltratorError::Config(failure.message)))
+                    Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionRefreshed(Err(
+                        InfiltratorError::Config(failure.message),
+                    )))
                 }
             }
         },
@@ -79,10 +85,10 @@ fn activate_aggregation_preview(state: &mut AppState) -> Task<Message> {
         active: true,
         ..Default::default()
     }];
-    let _ = state.update(Message::OpenAggregatorModal);
-    let _ = state.update(Message::UpdateAggregatorName(
+    let _ = state.update(Message::Aggregator(AggregatorAction::Open));
+    let _ = state.update(Message::Aggregator(AggregatorAction::UpdateName(
         "Aggregated-Capture".to_string(),
-    ));
+    )));
     let Ok(draft) = state.aggregator_draft() else {
         return Task::none();
     };
@@ -90,9 +96,9 @@ fn activate_aggregation_preview(state: &mut AppState) -> Task<Message> {
         async move {
             let application = ProfileAggregationApplication::new(profiles_for_mihomo(store));
             match application.preview(&draft).await {
-                Ok(report) => Message::AggregationPreviewFinished(Ok(report)),
-                Err(failure) => Message::AggregationPreviewFinished(Err(InfiltratorError::Config(
-                    failure.message,
+                Ok(report) => Message::Aggregator(AggregatorAction::PreviewFinished(Ok(report))),
+                Err(failure) => Message::Aggregator(AggregatorAction::PreviewFinished(Err(
+                    InfiltratorError::Config(failure.message),
                 ))),
             }
         },

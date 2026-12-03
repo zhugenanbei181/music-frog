@@ -18,9 +18,10 @@ use crate::state::proxy_search::ProxySearchPhase::Pending;
 use crate::state::proxy_search::ProxySearchPhase::Uninitialized;
 use crate::state::runtime::RuntimeState;
 use crate::state::shell::ShellState;
+use crate::state::startup_policy::StartupPolicySurface;
 use crate::surface::{SurfaceBridge, SurfaceModel};
 use crate::types::app_routing::AppRoutingState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::{RuntimeStatus, RuntimeStreamState};
 use crate::utils::sanitize_ui_text;
 use infiltrator_application::core_application::CoreApplication;
@@ -31,7 +32,8 @@ use infiltrator_contract::logs::LogStreamState;
 use infiltrator_contract::mini_hud::{MiniHudReadModel, MiniHudWaveformStrip};
 use infiltrator_contract::runtime_control::RuntimeControlStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_desktop::product::DesktopProductSessionHandle;
+use infiltrator_desktop::product::{DesktopProductSessionHandle, ProfileBinding};
+use infiltrator_desktop::startup_host::{DesktopHostStartup, HostExitPhase};
 use infiltrator_domain::runtime::TrafficData;
 use infiltrator_presentation::command_palette_projection::filtered_indices;
 use infiltrator_presentation::routing_intent_projection;
@@ -56,6 +58,7 @@ use lurker_core_contract::page::{PageData, PageStatus, SurfaceOrigin};
 use lurker_core_contract::profile_protection::ProfileWriteProtection;
 use std::sync::Arc;
 
+pub mod controller_policy;
 pub mod core_control;
 pub mod core_operations;
 pub mod diagnostics;
@@ -64,6 +67,7 @@ mod editor_observation;
 pub mod language;
 pub mod outbound_inventory;
 pub mod profiles;
+pub mod proxy_group_editor;
 pub mod proxy_group_filters;
 pub mod proxy_group_order;
 pub mod proxy_locator;
@@ -73,8 +77,9 @@ pub mod proxy_probe_settings;
 pub mod proxy_search;
 pub mod runtime;
 pub mod shell;
+pub mod startup_policy;
 mod surface_snapshot;
-mod traffic;
+pub(crate) mod traffic;
 
 #[cfg(test)]
 #[path = "../tests/gui/connection_view_state_tests.rs"]
@@ -87,6 +92,16 @@ pub struct AppState {
     pub diag: DiagnosticsState,
     pub shell: ShellState,
     pub app_routing: AppRoutingState,
+    /// Iced's request bookkeeping over the persisted startup-policy owner.
+    pub startup_policy: StartupPolicySurface,
+    /// The desktop host's startup coordinator: the plan it applies and the
+    /// typed phase of every startup operation it owes. The host owns the
+    /// plan; this surface only executes the operations it hands out.
+    pub host_startup: DesktopHostStartup,
+    /// The desktop host's exit phase. The orderly exit is claimed exactly
+    /// once, so the Core stop that follows the host's own exit sequence
+    /// cannot start a second one.
+    pub host_exit: HostExitPhase,
     /// Canonical cross-surface snapshot cache. Existing Elm fields are local
     /// render/update projections and must not become a second shared source.
     pub surface: SurfaceModel,
@@ -191,6 +206,10 @@ impl AppState {
     /// Attach the shared product owner and require scope-bound typed commands.
     /// Hosts and integration harnesses use the same entry point as desktop composition.
     pub fn attach_product_application(&mut self, application: CoreApplication) {
+        match application.traffic_audit_application() {
+            Ok(audit) => self.diag.traffic_audit.attach_shared_audit(audit),
+            Err(_) => self.diag.traffic_audit.detach_shared_audit(),
+        }
         self.commands = Some(application);
         self.enable_product_command_ingress();
     }
@@ -198,10 +217,23 @@ impl AppState {
     pub(crate) fn attach_desktop_product_session(
         &mut self,
         session: DesktopProductSessionHandle,
-    ) -> Result<(), Failure> {
+    ) -> Result<iced::Task<Message>, Failure> {
         self.product_session = Some(session.clone());
         self.shell.admin_shared.set_product_session(session.clone());
-        self.refresh_desktop_product_session()
+        self.refresh_desktop_product_session()?;
+        Ok(iced::Task::done(Message::LoadProfiles))
+    }
+
+    /// The one Iced entry point to profile use cases. The application comes
+    /// from the attached desktop product session so it always uses the same
+    /// engine-scoped codec as the live Core owner.
+    pub(crate) fn profiles(&self) -> ProfileBinding {
+        self.product_session
+            .as_ref()
+            .map(DesktopProductSessionHandle::profiles)
+            .unwrap_or_else(|| {
+                ProfileBinding::unavailable("Desktop product session is unavailable")
+            })
     }
 
     pub(crate) fn refresh_desktop_product_session(&mut self) -> Result<(), Failure> {
@@ -218,6 +250,7 @@ impl AppState {
                 let failure = Failure::new(ErrorCode::NotReady, error.to_string(), true);
                 self.commands = None;
                 self.command_scope = ObservedCoreScope::Unavailable;
+                self.diag.traffic_audit.detach_shared_audit();
                 self.runtime.core_lifecycle = CoreLifecycleSnapshot {
                     lifecycle: CoreLifecycle::Failed,
                     failure: Some(failure.clone()),
@@ -423,6 +456,7 @@ impl AppState {
             | OutboundUiPreferenceIntent::SetSortOrder(_)
             | OutboundUiPreferenceIntent::SetHealthFilter(_)
             | OutboundUiPreferenceIntent::SetLayout(_)
+            | OutboundUiPreferenceIntent::SetShowHiddenGroups(_)
             | OutboundUiPreferenceIntent::ResetGroupOrder { .. } => true,
         };
         if !is_observed {
@@ -435,6 +469,7 @@ impl AppState {
         let mut sort_order = current.sort_order;
         let mut health_filter = current.health_filter;
         let mut layout = current.layout;
+        let mut show_hidden_groups = current.show_hidden_groups;
         match intent {
             OutboundUiPreferenceIntent::SetSearchQuery(query) => {
                 search_query = query;
@@ -460,6 +495,9 @@ impl AppState {
             }
             OutboundUiPreferenceIntent::SetLayout(next) => {
                 layout = next;
+            }
+            OutboundUiPreferenceIntent::SetShowHiddenGroups(next) => {
+                show_hidden_groups = next;
             }
             OutboundUiPreferenceIntent::SetGroupExpansion {
                 group_id,
@@ -495,7 +533,8 @@ impl AppState {
                 health_filter,
                 layout,
             },
-        ) else {
+        )
+        .map(|snapshot| snapshot.with_show_hidden_groups(show_hidden_groups)) else {
             return false;
         };
         self.apply_outbound_ui_preferences_observation(PageData::ready(snapshot));
@@ -506,10 +545,17 @@ impl AppState {
         if !self.uses_outbound_surface() {
             return;
         }
+        let show_hidden_groups = self
+            .runtime
+            .outbound_ui_preferences
+            .data
+            .as_ref()
+            .is_some_and(|preferences| preferences.show_hidden_groups);
         self.runtime.proxy_groups = outbound_inventory::project_groups(
             &self.runtime.proxies_model,
             &self.runtime.outbound_inventory,
             &self.runtime.outbound_details,
+            show_hidden_groups,
         );
         let (filtered, name_runs) = outbound_inventory::filtered_groups(
             &self.runtime.proxies_model,
@@ -633,14 +679,7 @@ impl AppState {
         else {
             return false;
         };
-        let OutboundInventoryState::Ready { collections, .. } = inventory.inventory() else {
-            return false;
-        };
-        collections.iter().any(|collection| {
-            collection.id == *request.collection_id()
-                && collection.availability == SelectionAvailability::Selectable
-                && collection.member_ids.contains(request.outbound_id())
-        })
+        request.is_supported_by(inventory)
     }
 
     /// Whether the runtime outbound picker may offer the collection's members.

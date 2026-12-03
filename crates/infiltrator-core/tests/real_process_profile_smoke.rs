@@ -10,10 +10,10 @@
 use async_trait::async_trait;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_query::{DnsQueryRequest, DnsRecordType};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_core::apply::{ConfigReloader, EndpointConfigReloader};
 use infiltrator_core::profile_configuration_transaction::MihomoProfileConfigurationTransactionAdapter;
 use infiltrator_domain::apply::ApplyStrategy;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::core_lifecycle::CoreLifecyclePort;
 use infiltrator_ports::dns_query::DnsQueryPort;
 use infiltrator_ports::endpoint::EndpointSource;
@@ -592,7 +592,7 @@ async fn profile_dns_rules_apply_readback_and_restore_use_the_live_mihomo_transa
     };
     let new_rule = "DOMAIN,core-smoke-rule-apply.test,REJECT";
     let mut updated_rules = original_rules.clone();
-    updated_rules.push(RuleEntry {
+    updated_rules.push(RuleDefinition {
         rule: new_rule.to_owned(),
         enabled: true,
     });

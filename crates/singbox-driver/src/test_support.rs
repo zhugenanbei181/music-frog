@@ -197,7 +197,7 @@ pub(crate) fn group_proxy_response() -> serde_json::Value {
         "proxies": {
             "automatic": {
                 "type":"URLTest", "name":"automatic", "now":"proxy-a",
-                "all":["proxy-a"], "history":[]
+                "fixed":"", "all":["proxy-a"], "history":[]
             },
             "future-group": {
                 "type":"FutureGroup", "name":"future-group", "now":"proxy-a",

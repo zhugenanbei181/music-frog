@@ -14,6 +14,8 @@ pub(super) mod dns_hosts;
 pub(crate) mod dns_query;
 pub(crate) mod log_export;
 pub(super) mod outbound_inspect;
+pub(super) mod profile_share_qr;
+pub(super) mod proxy_group_editor;
 pub(super) mod proxy_group_order;
 pub(super) mod proxy_probe_settings;
 pub(super) mod rule_provider_diff;

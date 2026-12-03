@@ -13,7 +13,7 @@
 //! grid row are only the chain that proves the box belongs to this group.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::proxies::node_cards::proxy_node_grid_columns;
 use crate::view::proxies::node_region_id;
 use iced::advanced::widget::operation::{Outcome, Scrollable};

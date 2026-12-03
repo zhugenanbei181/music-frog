@@ -54,6 +54,7 @@ fn stat_chips_and_banner_status_carry_accesskit_semantics() {
         traffic_topology: Default::default(),
         active_exit: Default::default(),
         public_ip: Default::default(),
+        ip_quality: Default::default(),
         layout: Default::default(),
         reconnect_mask: Default::default(),
         viewport: Default::default(),

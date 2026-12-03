@@ -9,7 +9,7 @@
 use crate::state::AppState;
 use crate::state::editor::SnapshotDiffModalState;
 use crate::types::app::SnapshotDiffMode;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::components::{
     BadgeKind, badge, icon_button, modern_scrollable, segmented_control,

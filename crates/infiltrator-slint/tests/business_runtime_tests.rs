@@ -7,10 +7,12 @@
 #[path = "business_panels/fixture.rs"]
 mod fixture;
 
+use fixture::business_snapshot;
 use fixture::{
     assert_accepted, assert_dismissed, assert_empty, assert_locale, assert_refreshed,
     assert_refused, assert_stable, assert_unsupported, business_surface, cell,
 };
+use infiltrator_contract::ip_quality::{IpQualitySnapshot, IpQualityStatus};
 use infiltrator_contract::shell_readout::ShellObservation;
 use infiltrator_slint::surface::business::BusinessId;
 
@@ -116,4 +118,41 @@ fn the_runtime_telemetry_observation_zero_path() {
         summary.detail.contains("0"),
         "a measured zero must be shown as the rate the owner published"
     );
+}
+
+#[test]
+fn the_ip_quality_refresh_is_enabled_until_the_owner_enters_a_lifecycle_stage() {
+    let surface = business_surface(PAGE);
+    let control = surface
+        .workbench_item("runtime-telemetry-observation/refresh-quality")
+        .expect("the IP quality refresh control is projected");
+
+    assert!(control.enabled);
+
+    let mut snapshot = business_snapshot();
+    snapshot.ip_quality = IpQualitySnapshot {
+        status: IpQualityStatus::Probing,
+        ..IpQualitySnapshot::default()
+    };
+    surface.publish_snapshot(snapshot);
+    let control = surface
+        .workbench_item("runtime-telemetry-observation/refresh-quality")
+        .expect("the probing control stays projected");
+
+    assert!(!control.enabled);
+}
+
+#[test]
+fn the_unsupported_ip_quality_shows_the_typed_reason_and_is_not_clickable() {
+    let surface = business_surface(PAGE);
+    let mut snapshot = business_snapshot();
+    snapshot.ip_quality = IpQualitySnapshot::unsupported(1, 1, "host has no provider");
+    surface.publish_snapshot(snapshot);
+
+    let control = surface
+        .workbench_item("runtime-telemetry-observation/refresh-quality")
+        .expect("the unsupported control stays projected");
+
+    assert!(!control.enabled);
+    assert_eq!(control.label.as_str(), "ip_quality_unsupported");
 }

@@ -6,11 +6,61 @@ use infiltrator_contract::aggregator::{
     AggregationCustomGroup, AggregationReport, AggregationTemplate,
 };
 use infiltrator_domain::profiles::ProfileInfo;
+use infiltrator_presentation::profile_share_projection::ProfileShareQrProjection;
 use infiltrator_presentation::profiles_page_model::{ProfilesOperation, ProfilesPageModel};
 use infiltrator_presentation::sync_page_model::SyncPageModel;
 use lurker_core_contract::error::Failure;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
+
+/// The one phase of one profile card's manual subscription refresh.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ProfileCardRefreshPhase {
+    Idle,
+    Running,
+    Failed(String),
+}
+
+/// Per-card refresh phases keyed by the owner-published profile identity.
+///
+/// The map is only a render cache of the command lifecycle; the profile list
+/// itself remains the owner's readback and is never reordered here.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProfileCardRefreshStates {
+    phases: BTreeMap<String, ProfileCardRefreshPhase>,
+}
+
+impl ProfileCardRefreshStates {
+    pub fn phase(&self, profile_name: &str) -> ProfileCardRefreshPhase {
+        self.phases
+            .get(profile_name)
+            .cloned()
+            .unwrap_or(ProfileCardRefreshPhase::Idle)
+    }
+
+    /// Claim one card unless its refresh is already in flight.
+    pub fn begin(&mut self, profile_name: &str) -> bool {
+        if self.phase(profile_name) == ProfileCardRefreshPhase::Running {
+            return false;
+        }
+        self.phases
+            .insert(profile_name.to_owned(), ProfileCardRefreshPhase::Running);
+        true
+    }
+
+    pub fn succeed(&mut self, profile_name: &str) {
+        self.phases
+            .insert(profile_name.to_owned(), ProfileCardRefreshPhase::Idle);
+    }
+
+    pub fn fail(&mut self, profile_name: &str, message: impl Into<String>) {
+        self.phases.insert(
+            profile_name.to_owned(),
+            ProfileCardRefreshPhase::Failed(message.into()),
+        );
+    }
+}
 
 /// 订阅与档案域:Profile 列表、订阅导入/更新、WebDAV 同步与应用设置保存(UI-002)。
 pub struct ProfileState {
@@ -24,6 +74,8 @@ pub struct ProfileState {
     pub import_url: String,
     pub import_name: String,
     pub import_activate: bool,
+    /// The explicit network policy for remote subscription imports.
+    pub import_network_choice: ProfileImportNetworkChoice,
     pub local_import_path: String,
     pub local_import_name: String,
     pub local_import_activate: bool,
@@ -37,6 +89,11 @@ pub struct ProfileState {
     pub subscription_insecure_skip_verify: bool,
     /// DUAL-07-09: reload the core after a successful update of this profile.
     pub subscription_auto_reload_core: bool,
+    /// Per-card manual refresh phases; the profile list order stays owner-owned.
+    pub subscription_card_refreshes: ProfileCardRefreshStates,
+    /// The profile QR overlay. Closed is the default; an opened dialog owns
+    /// the already-projected matrix, never a second encoder in the surface.
+    pub share_qr: ProfileShareDialogState,
     pub webdav_url: String,
     pub webdav_user: String,
     pub webdav_pass: String,
@@ -82,6 +139,31 @@ pub struct ProfileState {
     /// DUAL-08-13: name typed for the "save as template" action.
     pub aggregator_template_name: String,
     pub encrypted_backup: EncryptedBackupState,
+}
+
+/// The one typed presentation phase of the profile QR overlay.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum ProfileShareDialogState {
+    #[default]
+    Closed,
+    Open(ProfileShareQrProjection),
+    Failed(Failure),
+}
+
+impl ProfileShareDialogState {
+    pub fn is_open(&self) -> bool {
+        !matches!(self, Self::Closed)
+    }
+}
+
+/// The remote-import transport the reader selected.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum ProfileImportNetworkChoice {
+    /// Fetch without a proxy.
+    #[default]
+    Direct,
+    /// Fetch through the active runtime's loopback HTTP proxy.
+    RuntimeProxy,
 }
 
 impl ProfileState {

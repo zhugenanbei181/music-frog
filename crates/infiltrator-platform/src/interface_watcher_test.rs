@@ -243,7 +243,8 @@ fn test_dead_tun_mitigation_on_physical_gateway_down() {
 
 #[test]
 fn test_poll_interfaces_returns_snapshots() {
-    let snapshots = NetworkInterfaceWatcher::poll_interfaces();
+    let snapshots =
+        NetworkInterfaceWatcher::poll_interfaces().expect("OS interface table is readable");
     assert!(!snapshots.is_empty() || snapshots.is_empty());
 }
 

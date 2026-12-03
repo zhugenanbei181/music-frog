@@ -1,7 +1,8 @@
 //! The profiles page performs its own wizard, confirmation and import gestures.
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::parity::FeatureId;
 
@@ -14,7 +15,7 @@ pub(super) fn activate(state: &mut AppState, feature: FeatureId) -> Task<Message
             // The user opens the multi-profile aggregation wizard. The
             // template catalogue the wizard offers is read from the user's
             // own store, so the demo keeps that task out of the session.
-            let _ = state.update(Message::OpenAggregatorModal);
+            let _ = state.update(Message::Aggregator(AggregatorAction::Open));
             Task::none()
         }
         FeatureId::ProfilesImportModal => {

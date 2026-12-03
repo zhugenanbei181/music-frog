@@ -65,6 +65,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::PrepareServiceMode
         | CommandIntent::RepairPortConflicts
         | CommandIntent::SetCoreLogLevel { .. }
+        | CommandIntent::ApplyControllerEndpoint { .. }
         | CommandIntent::SetTunStack { .. }
         | CommandIntent::ReadOutboundInventory
         | CommandIntent::SelectOutbound { .. }
@@ -78,6 +79,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::ReorderOverviewCards { .. }
         | CommandIntent::MoveOverviewCard { .. }
         | CommandIntent::ResetOverviewCardOrder
+        | CommandIntent::SetOverviewLayoutLock { .. }
         | CommandIntent::RestoreSubscriptionBackup { .. }
         | CommandIntent::UpdateSubscriptionFetchSettings { .. }
         | CommandIntent::SetSubscriptionAutoReload { .. }
@@ -112,6 +114,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::CloseConnection { .. }
         | CommandIntent::CloseAllConnections
         | CommandIntent::ClearClosedConnections
+        | CommandIntent::DeleteClosedConnection { .. }
         | CommandIntent::ClearTrafficHistory
         | CommandIntent::ClearLogs
         | CommandIntent::PrepareLogExport
@@ -132,6 +135,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::SetTunStrictRoute { .. }
         | CommandIntent::ProbeTunMtu
         | CommandIntent::RefreshPublicIpProbe
+        | CommandIntent::RefreshIpQuality { .. }
         | CommandIntent::SetSystemProxy { .. }
         | CommandIntent::RecoverSystemProxy
         | CommandIntent::SetLanSharing { .. }
@@ -174,6 +178,8 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::UpdatePalettePreferenceDraft { .. }
         | CommandIntent::SavePalettePreference { .. }
         | CommandIntent::CancelPalettePreferenceDraft
+        | CommandIntent::ExportBackup { .. }
+        | CommandIntent::RestoreBackup { .. }
         | CommandIntent::CheckUpdates => Stable,
     }
 }
@@ -360,7 +366,9 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         // local curve is neither a socket teardown nor a backend operation.
         // Retained closed-connection rows are the same kind of local history:
         // clearing them never asks the engine to close a socket.
-        CommandIntent::ClearTrafficHistory | CommandIntent::ClearClosedConnections => LocalOnly,
+        CommandIntent::ClearTrafficHistory
+        | CommandIntent::ClearClosedConnections
+        | CommandIntent::DeleteClosedConnection { .. } => LocalOnly,
         CommandIntent::ClearDnsCache { .. } => CoreBackend(CoreCapabilityRequirement::new(
             FakeIpCache(FakeIpCacheOperation::Flush),
             Write,
@@ -441,7 +449,9 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         | CommandIntent::RepairAllDoctorIssues
         | CommandIntent::RunPrivilegedNetworkRegression => HostOnly(Capability::CoreLifecycle),
         CommandIntent::ProbeTunMtu => HostOnly(Capability::Tun),
-        CommandIntent::RefreshPublicIpProbe => HostOnly(Capability::Speedtest),
+        CommandIntent::RefreshPublicIpProbe | CommandIntent::RefreshIpQuality { .. } => {
+            HostOnly(Capability::Speedtest)
+        }
         CommandIntent::SetSystemProxy { .. } | CommandIntent::RecoverSystemProxy => {
             HostOnly(Capability::SystemProxy)
         }
@@ -464,9 +474,11 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         | CommandIntent::SetSpeedtestConcurrency { .. }
         | CommandIntent::CancelSpeedtestRun { .. }
         | CommandIntent::SetRuntimeProbeSettings { .. }
+        | CommandIntent::ApplyControllerEndpoint { .. }
         | CommandIntent::ReorderOverviewCards { .. }
         | CommandIntent::MoveOverviewCard { .. }
         | CommandIntent::ResetOverviewCardOrder
+        | CommandIntent::SetOverviewLayoutLock { .. }
         | CommandIntent::ResetRuleHitCounters { .. }
         | CommandIntent::PrepareLogExport
         | CommandIntent::SaveLogExport { .. }
@@ -491,7 +503,9 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         | CommandIntent::ApplyConnectionViewPreference { .. }
         | CommandIntent::UpdatePalettePreferenceDraft { .. }
         | CommandIntent::SavePalettePreference { .. }
-        | CommandIntent::CancelPalettePreferenceDraft => LocalOnly,
+        | CommandIntent::CancelPalettePreferenceDraft
+        | CommandIntent::ExportBackup { .. }
+        | CommandIntent::RestoreBackup { .. } => LocalOnly,
     }
 }
 

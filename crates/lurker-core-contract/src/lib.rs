@@ -56,6 +56,7 @@ pub mod profile_document;
 pub mod profile_document_identity;
 pub mod profile_name;
 pub mod profile_protection;
+pub mod proxy_group;
 pub mod redact;
 pub mod routing_intent;
 pub mod session;

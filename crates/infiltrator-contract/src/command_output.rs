@@ -1,5 +1,6 @@
 //! Typed command output independent of runtime and toolkit implementations.
 use crate::command::CommandIntent;
+use crate::controller_policy::ControllerEndpointWriteReceipt;
 use crate::log_export::{LogExportReceipt, LogExportSummary};
 use crate::overview_layout::{OverviewCardKind, OverviewLayoutSnapshot};
 use crate::palette_preference::PalettePreferenceMutationReceipt;
@@ -48,6 +49,9 @@ pub enum CommandOutput {
     OutboundProbe(OutboundProbeSnapshot),
     OutboundProbeBatch(OutboundProbeBatchSnapshot),
     OutboundUiPreferencesApplied(OutboundUiPreferencesSnapshot),
+    /// The controller owner answered with the policy it read back from the
+    /// active profile. The payload never contains the secret value.
+    ControllerEndpointApplied(ControllerEndpointWriteReceipt),
     SpeedtestStarted(SpeedtestStartReceipt),
     SpeedtestCancelled(SpeedtestCancelOutcome),
     RuleStatisticsReset(RuleStatisticsResetReceipt),
@@ -99,6 +103,10 @@ impl CommandOutput {
                 CommandIntent::ApplyOutboundUiPreference { request },
                 Self::OutboundUiPreferencesApplied(snapshot),
             ) => request.is_confirmed_by(snapshot),
+            (
+                CommandIntent::ApplyControllerEndpoint { intent },
+                Self::ControllerEndpointApplied(receipt),
+            ) => receipt.validate_for(intent).is_ok(),
             (CommandIntent::StartSpeedtest { .. }, Self::SpeedtestStarted(_)) => true,
             (CommandIntent::CancelSpeedtestRun { run_id }, Self::SpeedtestCancelled(outcome)) => {
                 match outcome {
@@ -254,6 +262,10 @@ impl CommandOutput {
             (CommandIntent::ResetOverviewCardOrder, Self::OverviewLayoutApplied(snapshot)) => {
                 snapshot.order == OverviewCardKind::DEFAULT_ORDER.to_vec()
             }
+            (
+                CommandIntent::SetOverviewLayoutLock { locked },
+                Self::OverviewLayoutApplied(snapshot),
+            ) => snapshot.locked == *locked,
             (CommandIntent::ResolveConflictKeepLocal, Self::SyncConflictResolved(receipt)) => {
                 receipt.resolution == SyncConflictResolution::KeepLocal
             }
@@ -293,11 +305,13 @@ impl CommandOutput {
                 | CommandIntent::ProbeOutbound { .. }
                 | CommandIntent::ProbeOutboundBatch { .. }
                 | CommandIntent::ApplyOutboundUiPreference { .. }
+                | CommandIntent::ApplyControllerEndpoint { .. }
                 | CommandIntent::StartSpeedtest { .. }
                 | CommandIntent::CancelSpeedtestRun { .. }
                 | CommandIntent::ReorderOverviewCards { .. }
                 | CommandIntent::MoveOverviewCard { .. }
                 | CommandIntent::ResetOverviewCardOrder
+                | CommandIntent::SetOverviewLayoutLock { .. }
                 | CommandIntent::ResolveConflictKeepLocal
                 | CommandIntent::ResolveConflictTakeRemote
                 | CommandIntent::UpdatePalettePreferenceDraft { .. }
@@ -453,6 +467,20 @@ impl CommandOutput {
             _ => Err(Failure::new(
                 ErrorCode::InvalidState,
                 "Expected a synchronization conflict resolution receipt",
+                false,
+            )),
+        }
+    }
+
+    /// The controller policy readback the owner published after the write.
+    pub fn into_controller_endpoint_applied(
+        self,
+    ) -> Result<ControllerEndpointWriteReceipt, Failure> {
+        match self {
+            Self::ControllerEndpointApplied(receipt) => Ok(receipt),
+            _ => Err(Failure::new(
+                ErrorCode::InvalidState,
+                "Expected a controller policy readback",
                 false,
             )),
         }

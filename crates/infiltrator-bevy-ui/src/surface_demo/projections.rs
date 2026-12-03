@@ -2,7 +2,6 @@ use super::*;
 use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::dns::parse_server_list;
 use infiltrator_contract::logs::LogStreamState;
-use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
 
 impl From<ProfilesProjection> for surface_snapshot::ProfilesPageSnapshot {
@@ -53,22 +52,7 @@ impl From<RulesProjection> for surface_snapshot::RulesPageSnapshot {
             document: None,
             total_rules: value.total_rules,
             default_action: value.default_action,
-            providers: value
-                .providers
-                .into_iter()
-                .map(|provider| RuleProviderSnapshot {
-                    name: provider.name,
-                    provider_type: provider.provider_type,
-                    rule_count: provider.rule_count,
-                    behavior: provider.behavior,
-                    vehicle_type: provider.vehicle_type,
-                    updated_at: provider.updated_at,
-                    controller: None,
-                    source_url: provider.source_url,
-                    refresh_interval_secs: provider.refresh_interval_secs,
-                    cache_fingerprint: provider.cache_fingerprint,
-                })
-                .collect(),
+            providers: value.manifest.rule_providers,
             rules: value
                 .rules
                 .into_iter()

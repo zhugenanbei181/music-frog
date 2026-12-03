@@ -13,7 +13,7 @@ use infiltrator_contract::parity::FeatureId;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_ports::surface::SurfaceReader;
 use infiltrator_test_support::dns_leak_fixtures::{EchoMode, IsolatedEcho};
 use lurker_core_contract::capability::Capability;

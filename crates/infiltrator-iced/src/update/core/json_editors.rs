@@ -3,7 +3,7 @@
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::ConfigurationSaveState;
 use iced::Task;
 use iced::widget::text_editor::Content;

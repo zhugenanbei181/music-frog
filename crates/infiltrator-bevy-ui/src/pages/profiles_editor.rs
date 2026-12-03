@@ -4,9 +4,8 @@
 //! shared application loaded (`ProfileDocumentSnapshot`), runs the *shared*
 //! engine-scoped syntax preflight on every buffer generation for the
 //! line/column banner and the red line highlight,
-//! formats through the *shared* AST-preserving formatter
-//! (`infiltrator_domain::yaml_edit::format::format_yaml`) and commits through
-//! the shared guarded write path (`CommandIntent::SaveProfileDocument`).
+//! formats through the shared engine-scoped application formatter and commits
+//! through the shared guarded write path (`CommandIntent::SaveProfileDocument`).
 //!
 //! Honest boundaries, stated in the UI:
 //! * no virtual scroll — only [`PROFILE_EDITOR_RENDER_LIMIT`] lines around the
@@ -665,12 +664,17 @@ pub fn on_profile_editor_format(
     activate: On<Activate>,
     buttons: Query<(), With<ProfileEditorFormatButton>>,
     mut state: ResMut<ProfileEditorState>,
+    handle: Option<Res<CommandSinkHandle>>,
 ) {
     if buttons.get(activate.entity).is_err() {
         return;
     }
     if state.session.can_edit() {
-        let _ = state.format();
+        if let Some(handle) = handle.as_deref() {
+            let _ = state.format(handle);
+        } else {
+            state.notice = Some("profile document formatting is not composed".to_owned());
+        }
     }
 }
 

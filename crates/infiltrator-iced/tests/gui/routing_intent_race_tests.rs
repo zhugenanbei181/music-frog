@@ -1,6 +1,6 @@
 //! test-intent: behavior
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_application::runtime_configuration_application::RuntimeConfigurationReadout;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;

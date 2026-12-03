@@ -11,6 +11,14 @@ node_modules/
 !.evidence/corpora/**/
 .evidence/corpora/**/*.png
 !.evidence/corpora/**/manifest.tsv
+# Minimal, text-only evidence packages are product receipts and stay tracked.
+# Only package.json / frames.tsv / pairs.tsv are allowed in: every other file
+# under .evidence/packages (a stray PNG, a log, a scratch copy) stays ignored.
+!.evidence/packages/
+!.evidence/packages/**/
+!.evidence/packages/**/package.json
+!.evidence/packages/**/frames.tsv
+!.evidence/packages/**/pairs.tsv
 
 # Rust build artifacts
 target/

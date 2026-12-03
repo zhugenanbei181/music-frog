@@ -11,10 +11,11 @@ fn test_rules_provider_lifecycle_renders_shared_source_url() {
     let (root, _) = navigate_to(&mut app, Route::Rules);
 
     let mut projection = RulesProjection::demo();
-    projection.providers[0].source_url = Some("https://example.com/geo.mrs".to_owned());
-    projection.providers[0].refresh_interval_secs = Some(86_400);
-    projection.providers[1].source_url = None;
-    projection.providers[1].refresh_interval_secs = None;
+    projection.manifest.rule_providers[0].source_url =
+        Some("https://example.com/geo.mrs".to_owned());
+    projection.manifest.rule_providers[0].refresh_interval_secs = Some(86_400);
+    projection.manifest.rule_providers[1].source_url = None;
+    projection.manifest.rule_providers[1].refresh_interval_secs = None;
     app.world_mut()
         .commands()
         .trigger(RulesProjectionUpdated(projection));
@@ -48,7 +49,7 @@ fn test_rules_provider_local_cache_fingerprint_renders_non_etag_label() {
     let (root, _) = navigate_to(&mut app, Route::Rules);
 
     let mut projection = RulesProjection::demo();
-    projection.providers[0].cache_fingerprint = Some(ProviderCacheFingerprint {
+    projection.manifest.rule_providers[0].cache_fingerprint = Some(ProviderCacheFingerprint {
         provider: "geosite-geolocation-!cn".to_owned(),
         path: "/home/u/.config/mihomo-rs/rules/8f14e45fceea167a5a36dedd4bea2543".to_owned(),
         change: ProviderFingerprintChange::FirstSeen,
@@ -74,7 +75,7 @@ fn test_rules_provider_local_cache_fingerprint_renders_non_etag_label() {
 
     // The other two comparison tokens are rendered for their states too.
     let mut projection = RulesProjection::demo();
-    projection.providers[0].cache_fingerprint = Some(ProviderCacheFingerprint {
+    projection.manifest.rule_providers[0].cache_fingerprint = Some(ProviderCacheFingerprint {
         provider: "geoip-cn".to_owned(),
         path: "/home/u/.config/mihomo-rs/rules/deadbeef".to_owned(),
         change: ProviderFingerprintChange::Unchanged,
@@ -89,7 +90,7 @@ fn test_rules_provider_local_cache_fingerprint_renders_non_etag_label() {
             modified_unix_secs: Some(1_700_000_000),
         }),
     });
-    projection.providers[1].cache_fingerprint = Some(ProviderCacheFingerprint {
+    projection.manifest.rule_providers[1].cache_fingerprint = Some(ProviderCacheFingerprint {
         provider: "geoip-cn".to_owned(),
         path: "/home/u/.config/mihomo-rs/rules/deadbeef".to_owned(),
         change: ProviderFingerprintChange::Changed,
@@ -278,7 +279,7 @@ fn a_refused_provider_refresh_is_rendered_on_the_provider_row() {
         inventory_revision: RuleProviderRevision::initial(),
     };
     let mut projection = RulesProjection::demo();
-    projection.providers[1].controller = Some(reference.clone());
+    projection.manifest.rule_providers[1].controller = Some(reference.clone());
     app.world_mut()
         .commands()
         .trigger(RulesProjectionUpdated(projection));

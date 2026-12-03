@@ -12,7 +12,7 @@ use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
 use infiltrator_iced::types::dns_query::QueryAction;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_ports::surface::SurfaceReader;
 use infiltrator_presentation::dns_query_actions::QuerySection;
 use infiltrator_presentation::dns_query_projection::project_query;

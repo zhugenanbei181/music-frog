@@ -1,6 +1,6 @@
 //! Native rich text replays shared name runs; this renderer performs no search or filtering.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme::tokens;
 use iced::widget::{rich_text, span};
 use iced::{Element, Renderer, Theme};

@@ -13,6 +13,7 @@ use std::collections::HashMap;
 pub(crate) trait MihomoOutboundApi: Send + Sync {
     async fn get_proxies(&self) -> Result<HashMap<String, ProxyObservation>>;
     async fn switch_proxy(&self, group: &str, name: &str) -> Result<()>;
+    async fn clear_proxy(&self, group: &str) -> Result<()>;
     async fn test_delay(&self, name: &str, url: &str, timeout: u32) -> Result<u32>;
 }
 
@@ -24,6 +25,10 @@ impl MihomoOutboundApi for MihomoClient {
 
     async fn switch_proxy(&self, group: &str, name: &str) -> Result<()> {
         MihomoClient::switch_proxy(self, group, name).await
+    }
+
+    async fn clear_proxy(&self, group: &str) -> Result<()> {
+        MihomoClient::clear_proxy(self, group).await
     }
 
     async fn test_delay(&self, name: &str, url: &str, timeout: u32) -> Result<u32> {
@@ -61,6 +66,10 @@ mod tests {
         }
 
         async fn switch_proxy(&self, _group: &str, _name: &str) -> Result<()> {
+            Ok(())
+        }
+
+        async fn clear_proxy(&self, _group: &str) -> Result<()> {
             Ok(())
         }
 

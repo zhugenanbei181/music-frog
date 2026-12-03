@@ -9,13 +9,16 @@
 use crate::demo::{self, DemoEnv};
 use crate::state::AppState;
 use crate::surface::SurfaceBridge;
-use crate::window_chrome::{MIN_WINDOW_SIZE, window_settings};
-use iced::application;
+use crate::types::message::bus::Message;
+use crate::window_chrome::present_main_window;
+use iced::daemon;
+use iced::window::Id;
 use infiltrator_application::surface_application::SurfacePump;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_desktop::crash::write_sanitized_report;
 use infiltrator_desktop::exit_cleanup::{install, run_now};
 use infiltrator_desktop::product::{DesktopProductSession, DesktopProductSessionHandle};
+use infiltrator_desktop::startup_host::{self, HostStartupPlan, HostWindowOperation};
 use infiltrator_desktop::storage::home_dir;
 use infiltrator_shared::effect_assets::FontFace;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -74,6 +77,17 @@ fn run_production(surface_bridge: Option<SurfaceBridge>) -> iced::Result {
         return Ok(());
     }
 
+    // The host reads the persisted startup policy before the first window
+    // exists: the plan decides whether that window is presented at all and
+    // which Core action the startup path owes.
+    let (startup_plan, startup_failure) = match startup_host::read_startup_plan_blocking() {
+        Ok(plan) => (plan, None),
+        Err(failure) => {
+            log::warn!("the host could not read the persisted startup policy: {failure}");
+            (HostStartupPlan::interactive(), Some(failure))
+        }
+    };
+
     panic::set_hook(Box::new(move |info| {
         run_now();
         let message = info.to_string();
@@ -103,12 +117,21 @@ fn run_production(surface_bridge: Option<SurfaceBridge>) -> iced::Result {
     });
     let product_session: Option<DesktopProductSessionHandle> = session.clone();
     let initializer = move || {
-        let (mut state, task) = AppState::new();
+        let (mut state, startup_task) = AppState::new_with_startup_plan(startup_plan);
+        let mut tasks = vec![startup_task];
         if let Some(product_session) = product_session.clone() {
-            if let Err(failure) = state.attach_desktop_product_session(product_session) {
-                state.runtime.host_composition_failure = Some(failure.clone());
-                state.runtime.fail_lifecycle(failure.clone());
-                state.shell.error_msg = Some(failure.message);
+            match state.attach_desktop_product_session(product_session) {
+                Ok(profiles_task) => {
+                    tasks.push(profiles_task);
+                    // The host's startup plan connects the active profile
+                    // through the Core owner it just composed.
+                    tasks.push(state.issue_host_core_action());
+                }
+                Err(failure) => {
+                    state.runtime.host_composition_failure = Some(failure.clone());
+                    state.runtime.fail_lifecycle(failure.clone());
+                    state.shell.error_msg = Some(failure.message);
+                }
             }
         }
         state.runtime.host_composition_failure = composition_failure.clone();
@@ -116,31 +139,46 @@ fn run_production(surface_bridge: Option<SurfaceBridge>) -> iced::Result {
             state.runtime.fail_lifecycle(failure.clone());
             state.shell.error_msg = Some(failure.message);
         }
+        if let Some(failure) = startup_failure.clone() {
+            state.shell.error_msg = Some(failure.message);
+        }
         if let Some(bridge) = surface_bridge.clone() {
             state.attach_surface_bridge(bridge);
         }
+        if startup_plan.window_operation() == HostWindowOperation::Present
+            || state.shell.tray_controller.is_none()
+            || state.product_session.is_none()
+        {
+            tasks.push(present_main_window());
+        }
         state.attach_exit_cleanup(exit_cleanup.clone());
-        (state, task)
+        (state, iced::Task::batch(tasks))
     };
 
-    let mut app = application(initializer, AppState::update, AppState::view)
-        .title(AppState::title)
-        .theme(AppState::theme)
+    let mut app = daemon(initializer, AppState::update, daemon_view)
+        .title(daemon_title)
+        .theme(daemon_theme)
         .subscription(AppState::subscription);
     for font_data in FontFace::all_bytes() {
         app = app.font(font_data);
     }
     let result = app
         .default_font(iced::Font::with_name("HarmonyOS Sans SC"))
-        .window(window_settings(
-            (1180.0, 780.0),
-            // Kept below the 600px Compact boundary so every responsive tier
-            // (Compact/Medium/Expanded/Ultra) is reachable by resizing.
-            MIN_WINDOW_SIZE,
-        ))
         .run();
     drop(session);
     result
+}
+
+fn daemon_view<'a>(state: &'a AppState, _window: Id) -> iced::Element<'a, Message> {
+    state.view()
+}
+
+fn daemon_title(state: &AppState, _window: Id) -> String {
+    state.title()
+}
+
+fn daemon_theme(state: &AppState, _window: Id) -> iced::Theme {
+    state.theme()
 }
 
 fn write_sanitized_crash_report(log_dir: &Path, panic_message: &str) {

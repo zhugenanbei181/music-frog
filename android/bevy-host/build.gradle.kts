@@ -20,7 +20,13 @@ fun toolchainInt(key: String): Int = toolchainValue(key).toIntOrNull()
 
 android {
     namespace = "com.musicfrog.infiltrator.bevyhost"
-    compileSdk = toolchainInt("android.compile.sdk")
+    compileSdk {
+        val platform = toolchainValue("android.sdk.platform")
+        version = release(platform.substringBefore('.').toInt()) {
+            minorApiLevel = platform.substringAfter('.').toInt()
+        }
+    }
+    buildToolsVersion = toolchainValue("android.build.tools")
     ndkVersion = toolchainValue("android.ndk.version")
 
     defaultConfig {

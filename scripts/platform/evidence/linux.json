@@ -2,12 +2,16 @@
   "schema_version": 1,
   "platform": "linux",
   "label": "Linux desktop",
-  "products": ["iced", "bevy", "slint"],
+  "products": [
+    "iced",
+    "bevy",
+    "slint"
+  ],
   "legs": [
     {
       "leg": "build",
-      "status": "Unsupported",
-      "reason": "当前源码的最终产物尚未构建：打包器与身份校验已就位，但本源码没有对应产物",
+      "status": "Proven",
+      "reason": "",
       "command": "bash packaging/linux/build-linux.sh --product iced --arch x86_64",
       "evidence": [
         {
@@ -15,28 +19,102 @@
           "product": "",
           "identity": "command:bash scripts/cross-check.sh (aarch64-unknown-linux-gnu)",
           "detail": "aarch64 桌面 crate 只有交叉编译检查，编译检查不是产物"
+        },
+        {
+          "kind": "artifact",
+          "product": "iced",
+          "identity": "sha256:d88bb956a8703fbfdb568a183220ec78b06b427591119c3d77164d0d0f15178b",
+          "detail": "appimage dist/Infiltrator-Linux-x86_64.AppImage"
+        },
+        {
+          "kind": "artifact",
+          "product": "iced",
+          "identity": "sha256:5c486fcaed893f8db3f2e10654682ba18fd5e8fc2a82a9f19b6f214d8a52abdf",
+          "detail": "deb dist/infiltrator_0.68.7_amd64.deb"
+        },
+        {
+          "kind": "artifact",
+          "product": "bevy",
+          "identity": "sha256:d2defd1e6a41d9821e9ada22c0ac773bfcf89b646b7d78f9ac4698b07541ec83",
+          "detail": "appimage dist/Infiltrator-Bevy-Linux-x86_64.AppImage"
+        },
+        {
+          "kind": "artifact",
+          "product": "bevy",
+          "identity": "sha256:70a347348f1b719a53e9b3c518157ac1c6ded722faa36d3063e74be2be279282",
+          "detail": "deb dist/infiltrator-bevy_0.68.7_amd64.deb"
+        },
+        {
+          "kind": "artifact",
+          "product": "slint",
+          "identity": "sha256:2585ff9af523abbe81dd8043f5bed472356ffcd03bb482cec574fa4874a7cbac",
+          "detail": "appimage dist/Infiltrator-Slint-Linux-x86_64.AppImage"
+        },
+        {
+          "kind": "artifact",
+          "product": "slint",
+          "identity": "sha256:ca818b2aa733ed061c7b431420b5dd9fffde4c1c01bbc2d78db7139c5c302504",
+          "detail": "deb dist/infiltrator-slint_0.68.7_amd64.deb"
         }
       ]
     },
     {
       "leg": "install",
-      "status": "Unsupported",
-      "reason": "安装冒烟尚未针对当前源码的产物执行",
+      "status": "Proven",
+      "reason": "",
       "command": "bash packaging/linux/smoke-install.sh --product iced --deb dist/infiltrator_$(python3 scripts/product_identity.py --get version.name)_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage",
-      "evidence": []
+      "evidence": [
+        {
+          "kind": "run",
+          "product": "iced",
+          "identity": "run:20261202T155527Z_7fde75b9c686_dirty_1340744",
+          "detail": "the install smoke installed the artifact and removed it again (git 7fde75b9c686, worktree dirty)"
+        },
+        {
+          "kind": "run",
+          "product": "bevy",
+          "identity": "run:20261202T155531Z_7fde75b9c686_dirty_1341915",
+          "detail": "the install smoke installed the artifact and removed it again (git 7fde75b9c686, worktree dirty)"
+        },
+        {
+          "kind": "run",
+          "product": "slint",
+          "identity": "run:20261202T155536Z_7fde75b9c686_dirty_1340743",
+          "detail": "the install smoke installed the artifact and removed it again (git 7fde75b9c686, worktree dirty)"
+        }
+      ]
     },
     {
       "leg": "run",
-      "status": "Unsupported",
-      "reason": "当前源码的已安装产物尚未启动过",
+      "status": "Proven",
+      "reason": "",
       "command": "bash packaging/linux/smoke-install.sh --product iced --deb dist/infiltrator_$(python3 scripts/product_identity.py --get version.name)_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage",
-      "evidence": []
+      "evidence": [
+        {
+          "kind": "run",
+          "product": "iced",
+          "identity": "run:20261202T155527Z_7fde75b9c686_dirty_1340744",
+          "detail": "the installed binary mapped its window in a private virtual display (git 7fde75b9c686, worktree dirty)"
+        },
+        {
+          "kind": "run",
+          "product": "bevy",
+          "identity": "run:20261202T155531Z_7fde75b9c686_dirty_1341915",
+          "detail": "the installed binary mapped its window in a private virtual display (git 7fde75b9c686, worktree dirty)"
+        },
+        {
+          "kind": "run",
+          "product": "slint",
+          "identity": "run:20261202T155536Z_7fde75b9c686_dirty_1340743",
+          "detail": "the installed binary mapped its window in a private virtual display (git 7fde75b9c686, worktree dirty)"
+        }
+      ]
     },
     {
       "leg": "target",
       "status": "Unsupported",
-      "reason": "桌面冒烟跑在私有虚拟合成器里；真实桌面会话（托盘、TUN 接管、会话集成）仍无证据",
-      "command": "bash scripts/desktop-smoke.sh all",
+      "reason": "Linux TUN typed 探针已接入，但当前 uid=1000 的二进制缺少 cap_net_admin,cap_net_bind_service+ep，因此本机只得到 PermissionRequired；真实 TUN 流量接管、真实桌面会话以及 Bevy/Slint 目标行为仍无证据，desktop-smoke 的虚拟合成器/托盘/通知回执不能代证",
+      "command": "bash scripts/linux-tun-probe.sh",
       "evidence": []
     }
   ]

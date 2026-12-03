@@ -426,6 +426,7 @@ fn banner_note_and_stop_slot_follow_the_projection_origin() {
                 traffic_topology: Default::default(),
                 active_exit: Default::default(),
                 public_ip: Default::default(),
+                ip_quality: Default::default(),
                 layout: Default::default(),
                 reconnect_mask: Default::default(),
                 viewport: Default::default(),

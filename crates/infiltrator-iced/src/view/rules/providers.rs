@@ -4,7 +4,7 @@
 use super::rules_list::save_action;
 use crate::state::AppState;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
     editor_frame_surface, row_card_surface, style_accent, style_ghost, text_btn,

@@ -7,7 +7,7 @@
 use crate::demo::owner::attach_capture_owner_with_versions;
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::port_conflict_application::PortConflictApplication;
 use infiltrator_contract::parity::FeatureId;

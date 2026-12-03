@@ -2,6 +2,7 @@
 
 use super::*;
 use async_trait::async_trait;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionFormat;
 use infiltrator_domain::profiles::{ProfileInfo, ProfileMetadata};
 use infiltrator_domain::subscription::CheckedSubscriptionUrl;
@@ -195,6 +196,7 @@ async fn local_file_channel_reads_through_the_host_port() {
             "main",
             SubscriptionImportChannel::LocalFile,
             "/tmp/main.yaml",
+            &ProfileImportNetworkPolicy::Direct,
         )
         .await
         .expect("import");
@@ -219,6 +221,7 @@ async fn clipboard_url_is_fetched_through_the_shared_source() {
             "from-clip",
             SubscriptionImportChannel::Clipboard,
             "",
+            &ProfileImportNetworkPolicy::Direct,
         )
         .await
         .expect("import");
@@ -240,7 +243,13 @@ async fn unsupported_clipboard_is_a_typed_failure_not_a_fake_success() {
         fetches: Mutex::new(0),
     };
     let failure = app
-        .import(&source, "x", SubscriptionImportChannel::Clipboard, "")
+        .import(
+            &source,
+            "x",
+            SubscriptionImportChannel::Clipboard,
+            "",
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .expect_err("unsupported clipboard must fail");
     assert_eq!(failure.code, ErrorCode::Unsupported);

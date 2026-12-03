@@ -14,6 +14,7 @@ use crate::pages::overview_restamp::{
 use bevy::a11y::AccessibilityNode;
 use bevy::color::Color;
 use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
 use bevy::feathers::theme::ThemeBackgroundColor;
 use bevy::feathers::theme::ThemeTextColor;
@@ -39,7 +40,9 @@ use infiltrator_contract::a11y::ShellA11yNode;
 use infiltrator_contract::active_exit::ActiveExitSnapshot;
 use infiltrator_contract::design_resources;
 use infiltrator_contract::subscription_quota::SubscriptionQuotaSnapshot;
+use infiltrator_contract::surface_snapshot::ProfileSnapshot;
 use infiltrator_contract::system_toggle::{SystemToggle, SystemToggleSnapshot};
+use infiltrator_presentation::profile_metadata_projection;
 use infiltrator_presentation::routing_intent_projection::routing_intent_copy_key;
 use infiltrator_presentation::subscription_quota_projection::{QuotaGrade, project_quota};
 use infiltrator_shared::locales::Lang;
@@ -61,20 +64,51 @@ pub struct SystemProxyMasterCard;
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TunMasterCard;
 
+/// Marker on the owner-backed subscription table inside the quota card.
+#[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
+pub struct OverviewSubscriptionTable {
+    pub revision: u64,
+    pub locale: String,
+}
+
+/// Marker on one subscription table body owned by its table.
+///
+/// The body carries the owning table so a rebuild retires only that table's
+/// previous body, never rows of a second mounted consumer.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OverviewSubscriptionTableBody {
+    pub table: Entity,
+}
+
+impl Default for OverviewSubscriptionTableBody {
+    fn default() -> Self {
+        Self {
+            table: Entity::PLACEHOLDER,
+        }
+    }
+}
+
 /// Explicit fixture adapter retained for deterministic demo/screenshot hosts.
 #[cfg(any(feature = "capture-tools", test))]
 pub fn subscription_quota_scene(palette: &UiPalette) -> impl Scene + use<> {
-    subscription_quota_scene_with_snapshot(&SubscriptionQuotaSnapshot::demo_fixture(), palette)
+    subscription_quota_scene_with_snapshot(
+        &SubscriptionQuotaSnapshot::demo_fixture(),
+        &[],
+        UiLocale::default().code(),
+        palette,
+    )
 }
 
 /// Subscription quota dashboard projected from the active profile snapshot.
 pub fn subscription_quota_scene_with_snapshot(
     snapshot: &SubscriptionQuotaSnapshot,
+    profiles: &[ProfileSnapshot],
+    language: &str,
     palette: &UiPalette,
 ) -> impl Scene + use<> {
     let mut quota_a11y = accesskit::Node::new(accesskit::Role::Region);
     quota_a11y.set_label(UiLocale::default().text("overview_subscription_quota"));
-    let quota = project_quota(snapshot, &Lang(UiLocale::default().code()));
+    let quota = project_quota(snapshot, &Lang(language));
     let profile = subscription_quota_text_value(&quota, SubscriptionQuotaTextKind::Profile);
     let expiry = subscription_quota_text_value(&quota, SubscriptionQuotaTextKind::Expiry);
     let metrics = subscription_quota_text_value(&quota, SubscriptionQuotaTextKind::Metrics);
@@ -162,10 +196,116 @@ pub fn subscription_quota_scene_with_snapshot(
                             --
                             Text({ status }) SubscriptionQuotaText(SubscriptionQuotaTextKind::Status) TextRole(design_resources::TextRole::Caption) TextColor({ status_color })
                         ]
+                        --
+                        @{ subscription_profile_table_scene(
+                            profiles,
+                            snapshot.revision,
+                            language,
+                        ) }
                     ]
         })],
         palette,
     )
+}
+
+fn subscription_profile_table_scene(
+    profiles: &[ProfileSnapshot],
+    revision: u64,
+    language: &str,
+) -> Box<dyn Scene> {
+    Box::new(bsn! {
+        Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: rem(space::S8),
+        }
+        OverviewSubscriptionTable {
+            revision,
+            locale: { language.to_owned() },
+        }
+        Children [
+            @{ subscription_profile_table_contents_scene(profiles, language, Entity::PLACEHOLDER) }
+        ]
+    })
+}
+
+pub(crate) fn subscription_profile_table_contents_scene(
+    profiles: &[ProfileSnapshot],
+    language: &str,
+    table: Entity,
+) -> Box<dyn Scene> {
+    let mut rows = Vec::with_capacity(profiles.len().max(1));
+    for profile in profiles {
+        rows.push(subscription_profile_row_scene(profile, language));
+    }
+    if rows.is_empty() {
+        rows.push(Box::new(
+            bsn! { LocalizedText::plain("profile_no_active") TextRole(design_resources::TextRole::Caption) },
+        ));
+    }
+    Box::new(bsn! {
+        Node {
+            width: percent(100),
+            flex_direction: FlexDirection::Column,
+            row_gap: rem(space::S8),
+        }
+        OverviewSubscriptionTableBody { table }
+        Children [
+            LocalizedText::plain("nav_profiles") TextRole(design_resources::TextRole::Heading)
+            --
+            Node {
+                width: percent(100),
+                flex_direction: FlexDirection::Column,
+                row_gap: rem(space::S4),
+            }
+            Children [
+                { rows }
+            ]
+        ]
+    })
+}
+
+fn subscription_profile_row_scene(profile: &ProfileSnapshot, language: &str) -> Box<dyn Scene> {
+    let traffic = profile_metadata_projection::traffic(
+        profile.upload_bytes,
+        profile.download_bytes,
+        profile.total_bytes,
+    );
+    let traffic_copy = profile_metadata_projection::traffic_caption(&traffic, &Lang(language));
+    let status = profile_metadata_projection::active_status(profile.is_active, &Lang(language));
+    let updated = profile_metadata_projection::updated(&profile.updated_at, &Lang(language));
+    Box::new(bsn! {
+        Node {
+            width: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::SpaceBetween,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: rem(space::S4),
+            padding: UiRect::vertical(rem(space::S4)),
+        }
+        Children [
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: rem(space::S2),
+            }
+            Children [
+                Text({ profile.name.clone() }) TextRole(design_resources::TextRole::BodyStrong)
+                --
+                Text({ updated }) TextRole(design_resources::TextRole::Caption)
+            ]
+            --
+            Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                row_gap: rem(space::S2),
+            }
+            Children [
+                Text({ traffic_copy }) TextRole(design_resources::TextRole::Caption)
+                --
+                Text({ status }) TextRole(design_resources::TextRole::Caption)
+            ]
+        ]
+    })
 }
 
 pub(crate) fn quota_progress_color_token(grade: QuotaGrade) -> Token {

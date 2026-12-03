@@ -222,7 +222,13 @@ android {
     namespace = androidNamespace
     // BANDROID-024: compile SDK is independent from the registered target SDK.
     // Shared SDK values live in android/toolchain.properties.
-    compileSdk = toolchainInt("android.compile.sdk")
+    compileSdk {
+        val platform = toolchainValue("android.sdk.platform")
+        version = release(platform.substringBefore('.').toInt()) {
+            minorApiLevel = platform.substringAfter('.').toInt()
+        }
+    }
+    buildToolsVersion = toolchainValue("android.build.tools")
     ndkVersion = toolchainValue("android.ndk.version")
 
     defaultConfig {
@@ -659,28 +665,28 @@ dependencies {
     // BANDROID-024: Android dependency baseline tracks the latest stable
     // releases. Compose artifacts are versioned by the BOM; the rest are pinned
     // explicitly. Re-check Google Maven / Maven Central before changing these.
-    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.material3:material3-window-size-class")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.ui:ui")
-    implementation("androidx.compose.ui:ui-tooling-preview")
-    debugImplementation("androidx.compose.ui:ui-tooling")
-    implementation("androidx.core:core-ktx:1.19.1")
-    implementation("androidx.appcompat:appcompat:1.8.0")
-    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
+    implementation(platform(libs.compose.bom))
+    implementation(libs.activity.compose)
+    implementation(libs.material3.wsc)
+    implementation(libs.material3)
+    implementation(libs.compose.ui)
+    implementation(libs.compose.ui.tooling.preview)
+    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.core.ktx)
+    implementation(libs.appcompat)
+    implementation(libs.lifecycle.viewmodel.compose)
+    implementation(libs.lifecycle.runtime.compose)
     // JNA 依赖必须带 @aar 以加载原生库
-    implementation("net.java.dev.jna:jna:5.19.1@aar")
+    implementation(libs.jna) { artifact { type = "aar" } }
 
     // BANDROID-021: JVM unit tests (no device required).
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation(libs.junit)
+    testImplementation(libs.json.jvm)
     // BANDROID-022: instrumented tests (emulator/device only).
-    androidTestImplementation("androidx.test.ext:junit:1.3.0")
-    androidTestImplementation("androidx.test:runner:1.7.0")
-    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.4.0")
-    androidTestImplementation(platform("androidx.compose:compose-bom:2026.09.00"))
-    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
-    debugImplementation("androidx.compose.ui:ui-test-manifest")
+    androidTestImplementation(libs.test.ext.junit)
+    androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.uiautomator)
+    androidTestImplementation(platform(libs.compose.bom))
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    debugImplementation(libs.compose.ui.test.manifest)
 }

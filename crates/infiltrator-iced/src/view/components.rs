@@ -8,7 +8,7 @@ use crate::sidebar_chrome::{
     NAV_CONTENT_OFFSET_PX, NAV_INDICATOR_HEIGHT_PX, NAV_INDICATOR_WIDTH_PX,
 };
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::svg_icons::Icon;
 use crate::view::theme::{Elevation, Tokens, skins};

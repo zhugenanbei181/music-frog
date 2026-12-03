@@ -1,15 +1,25 @@
 //! Desktop-owned sing-box lifecycle composition.
 
-use crate::core_owner_runtime::DesktopCoreOwnerRuntime;
+use crate::core_owner_runtime::{DesktopCoreOwnerRuntime, DesktopCoreOwnerRuntimeInputs};
+use crate::host::DesktopHostCapabilities;
+use infiltrator_application::command_application::CommandApplication;
+use infiltrator_application::connection_application::ConnectionApplication;
+use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
+use infiltrator_application::core_capability_application::CoreCapabilityApplication;
+use infiltrator_application::outbound_application::OutboundApplication;
+use infiltrator_application::outbound_application::preferences::OutboundUiPreferencesApplication;
+use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_composition::active_profile_backend::{
     ActiveProfileBackendSelector, ActiveProfileSelectionPreflight, PreviousCoreOwner,
     SelectedActiveProfileBackend,
 };
 use infiltrator_composition::singbox_engine_backend_provider::SingBoxEngineBackendProvider;
+use infiltrator_contract::controller_policy::ControllerEndpointState;
 use infiltrator_contract::core_capabilities::EngineBinaryTarget;
 use infiltrator_contract::version::CoreArtifactVerification;
 use infiltrator_ports::active_profile_reference_store::ActiveProfileReferenceStore;
+use infiltrator_ports::connection::ConnectionPort;
 use infiltrator_ports::core_binary_selection::{CoreBinarySelection, CoreBinarySelectionSource};
 use infiltrator_ports::core_lifecycle::CoreLifecyclePort;
 use infiltrator_ports::engine_backend::ProductEngineBackendPorts;
@@ -20,8 +30,13 @@ use lurker_core_contract::identity::{CoreInstanceId, EngineId};
 use lurker_core_ports::core_scope::CoreScopeSource;
 use lurker_core_ports::engine_backend::EngineBackendProvider;
 use lurker_core_ports::error::PortError;
+use lurker_core_ports::outbound::OutboundPort;
+use lurker_core_ports::routing_intent::RoutingIntentPort;
 use lurker_engine_runtime::registry::EngineBackendProviderRegistry;
+use singbox_api::connection::SingBoxConnectionPort;
+use singbox_api::controller_endpoint::{SingBoxControllerEndpointSource, SingBoxControllerPolicy};
 use singbox_api::engine_id;
+use singbox_driver::api::clash_api::SingBoxClashApiClient;
 use singbox_driver::api::controller_configuration::SingBoxControllerConfiguration;
 use singbox_driver::api::http::{ReqwestSingBoxClashHttpPort, SingBoxClashHttpPort};
 use singbox_driver::process::command::{SingBoxCommandPort, TokioSingBoxCommandPort};
@@ -31,6 +46,34 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(crate) struct SingBoxRuntime;
+
+/// Build the minimal Desktop command owner for a core that has no product
+/// services yet. Only the shared Core capability gate, the outbound adapter,
+/// routing-intent observer and connection owner are attached; every other
+/// command stays typed `Unsupported` because no owner is present.
+pub(crate) fn desktop_core_command_application(
+    core_capabilities: CoreCapabilityApplication,
+    outbound_port: Arc<dyn OutboundPort>,
+    outbound_ui_preferences: OutboundUiPreferencesApplication,
+    routing_intent_port: Arc<dyn RoutingIntentPort>,
+    connections: Option<ConnectionApplication>,
+    controller_endpoint: Option<ControllerEndpointApplication>,
+) -> CommandApplication {
+    let command = CommandApplication::new()
+        .with_core_capabilities(core_capabilities)
+        .with_outbound(OutboundApplication::new(outbound_port))
+        .with_outbound_ui_preferences(outbound_ui_preferences)
+        .with_routing_intent_port(routing_intent_port)
+        .with_host_capabilities(Arc::new(DesktopHostCapabilities));
+    let command = match connections {
+        Some(connections) => command.with_connections(connections),
+        None => command,
+    };
+    match controller_endpoint {
+        Some(controller) => command.with_controller_endpoint(controller),
+        None => command,
+    }
+}
 
 impl SingBoxRuntime {
     pub(crate) async fn prepare(
@@ -82,8 +125,10 @@ impl SingBoxRuntime {
                 true,
             ))));
         }
-        let controller =
-            SingBoxControllerConfiguration::from_profile_json(&workspace.document.raw_bytes)?;
+        let controller_policy =
+            SingBoxControllerPolicy::from_profile_json(&workspace.document.raw_bytes)
+                .map_err(|state| anyhow::Error::new(unsupported_controller_error(state)))?;
+        let controller = controller_policy.configuration().clone();
         let capability_provider = preflight.capability_provider();
         DesktopCoreOwnerRuntime::validate_engine_start_capability(
             &capability_provider,
@@ -96,7 +141,7 @@ impl SingBoxRuntime {
             desktop_singbox_instance_id()?,
             controller.clone(),
             command,
-            http,
+            Arc::clone(&http),
         )?);
         let registry_provider: Arc<dyn EngineBackendProvider<ProductEngineBackendPorts>> =
             provider.clone();
@@ -109,7 +154,15 @@ impl SingBoxRuntime {
         )
         .select_backend_from_preflight(preflight, &PreviousCoreOwner::Unowned)
         .await?;
-        Self::compose_selected(selection, profile_store, controller, provider, selected).await
+        Self::compose_selected_with_http(
+            selection,
+            profile_store,
+            controller,
+            provider,
+            selected,
+            http,
+        )
+        .await
     }
 
     pub(crate) async fn compose_selected(
@@ -118,6 +171,25 @@ impl SingBoxRuntime {
         controller: SingBoxControllerConfiguration,
         provider: Arc<SingBoxEngineBackendProvider>,
         selected: SelectedActiveProfileBackend,
+    ) -> anyhow::Result<DesktopCoreOwnerRuntime> {
+        Self::compose_selected_with_http(
+            selection,
+            profile_store,
+            controller,
+            provider,
+            selected,
+            Arc::new(ReqwestSingBoxClashHttpPort),
+        )
+        .await
+    }
+
+    async fn compose_selected_with_http(
+        selection: CoreBinarySelection,
+        profile_store: Arc<dyn ProfileStore>,
+        controller: SingBoxControllerConfiguration,
+        provider: Arc<SingBoxEngineBackendProvider>,
+        selected: SelectedActiveProfileBackend,
+        http: Arc<dyn SingBoxClashHttpPort>,
     ) -> anyhow::Result<DesktopCoreOwnerRuntime> {
         if let Err(error) = validate_selection(&selection, &engine_id()) {
             let abort_error = selected.abort_before_core_application().await.err();
@@ -143,6 +215,17 @@ impl SingBoxRuntime {
             let abort_error = selected.abort_before_core_application().await.err();
             return Err(close_candidate_error(error, abort_error));
         }
+        let connections_supported = match DesktopCoreOwnerRuntime::supports_connections(
+            &capability_provider,
+            &selection,
+            &engine_id(),
+        ) {
+            Ok(supported) => supported,
+            Err(error) => {
+                let abort_error = selected.abort_before_core_application().await.err();
+                return Err(close_candidate_error(error, abort_error));
+            }
+        };
         let backend = selected.backend.clone();
         let application_runtime = match infiltrator_composition::tokio_application_runtime() {
             Ok(runtime) => runtime,
@@ -168,7 +251,14 @@ impl SingBoxRuntime {
                 .err();
             return Err(close_candidate_error(error, discard_error));
         }
-        let binding = bind_core(application.as_ref(), &provider, &backend, profile_store);
+        let profiles = ProfileApplication::new(Arc::clone(&profile_store))
+            .with_document_codec(backend.configuration());
+        let binding = bind_core(
+            application.as_ref(),
+            &provider,
+            &backend,
+            Arc::clone(&profile_store),
+        );
         if let Err(error) = binding {
             let discard_error = selected
                 .discard_application_candidate(application.as_ref())
@@ -176,19 +266,91 @@ impl SingBoxRuntime {
                 .err();
             return Err(close_candidate_error(error, discard_error));
         }
+        let outbound_port = match backend.core_operations().outbound() {
+            Ok(port) => port,
+            Err(error) => {
+                let discard_error = selected
+                    .discard_application_candidate(application.as_ref())
+                    .await
+                    .err();
+                return Err(close_candidate_error(error, discard_error));
+            }
+        };
+        let routing_intent_port: Arc<dyn RoutingIntentPort> =
+            match backend.core_operations().routing_intent() {
+                Ok(port) => port,
+                Err(error) => {
+                    let discard_error = selected
+                        .discard_application_candidate(application.as_ref())
+                        .await
+                        .err();
+                    return Err(close_candidate_error(error, discard_error));
+                }
+            };
+        if let Err(failure) = application.install_outbound_port(Arc::clone(&outbound_port)) {
+            let discard_error = selected
+                .discard_application_candidate(application.as_ref())
+                .await
+                .err();
+            return Err(close_candidate_error(
+                PortError::Rejected(failure),
+                discard_error,
+            ));
+        }
+        let connection_scope_source: Arc<dyn CoreScopeSource> =
+            Arc::new(application.as_ref().clone());
+        let connection_api = match SingBoxClashApiClient::new(controller.clone(), http) {
+            Ok(api) => api,
+            Err(error) => {
+                let discard_error = selected
+                    .discard_application_candidate(application.as_ref())
+                    .await
+                    .err();
+                return Err(close_candidate_error(error, discard_error));
+            }
+        };
+        let connection_port: Option<Arc<dyn ConnectionPort>> = connections_supported.then(|| {
+            Arc::new(SingBoxConnectionPort::new(
+                connection_api,
+                Arc::clone(&connection_scope_source),
+            )) as Arc<dyn ConnectionPort>
+        });
+        let connections = connection_port.as_ref().map(|port| {
+            ConnectionApplication::new(Arc::clone(&connection_scope_source), Arc::clone(port))
+        });
+        let controller_source = Arc::new(SingBoxControllerEndpointSource::new(Arc::clone(
+            &profile_store,
+        )));
+        let controller_endpoint = ControllerEndpointApplication::new(controller_source.clone())
+            .with_writer(controller_source);
         if let Err(error) = selected
             .install_owner_binding_for_application(application.as_ref())
             .await
         {
             return Err(anyhow::Error::new(error));
         }
+        let commands = desktop_core_command_application(
+            CoreCapabilityApplication::new(Arc::clone(&capability_provider)),
+            outbound_port,
+            application.outbound_ui_preferences_application(),
+            Arc::clone(&routing_intent_port),
+            connections,
+            Some(controller_endpoint.clone()),
+        );
+        application.install_command_handler(Arc::new(commands));
 
         let configuration_transaction = backend.configuration_transaction();
         Ok(DesktopCoreOwnerRuntime::from_bound_application(
-            application,
-            selection.binary_path,
-            controller.endpoint(),
-            configuration_transaction,
+            DesktopCoreOwnerRuntimeInputs {
+                application,
+                binary_path: selection.binary_path,
+                controller_url: controller.endpoint(),
+                profiles,
+                configuration_transaction,
+                routing_intent_port: Some(routing_intent_port),
+                connection_port,
+                controller_endpoint: Some(controller_endpoint),
+            },
         ))
     }
 }
@@ -213,6 +375,19 @@ fn close_candidate_error(error: PortError, discard_error: Option<PortError>) -> 
             format!("{error}; discarding the unstarted sing-box candidate failed: {discard_error}"),
             true,
         ))),
+    }
+}
+
+fn unsupported_controller_error(state: ControllerEndpointState) -> PortError {
+    match state {
+        ControllerEndpointState::Unsupported { reason } => {
+            PortError::unsupported(Capability::CoreLifecycle, reason)
+        }
+        other => PortError::Rejected(Failure::new(
+            ErrorCode::InvalidState,
+            format!("unexpected sing-box controller state: {other:?}"),
+            true,
+        )),
     }
 }
 

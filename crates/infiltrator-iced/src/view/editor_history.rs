@@ -8,7 +8,7 @@
 //! rollback is never inferred from an error string.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::style_ghost;
 use crate::view::components::{BadgeKind, badge, card_surface, modern_scrollable};
 use crate::view::svg_icons::{Icon, icon_themed};

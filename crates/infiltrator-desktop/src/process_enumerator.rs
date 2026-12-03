@@ -203,7 +203,8 @@ pub fn deduplicate_processes(processes: Vec<ProcessInfo>) -> Vec<ProcessInfo> {
 
 /// Enumerates all currently active processes on the system, identifying system vs user processes.
 pub fn enumerate_active_processes() -> Result<Vec<ProcessInfo>> {
-    let mut sys = System::new();
+    let mut sys = System::new()
+        .map_err(|error| anyhow::anyhow!("cannot read the OS process table: {error}"))?;
     sys.refresh_processes(ProcessesToUpdate::All, true);
 
     let mut raw_list = Vec::new();
@@ -238,7 +239,8 @@ pub fn enumerate_active_processes() -> Result<Vec<ProcessInfo>> {
 
 /// Enumerates extended process information including memory and PPID.
 pub fn enumerate_extended_processes() -> Result<Vec<ExtendedProcessInfo>> {
-    let mut sys = System::new();
+    let mut sys = System::new()
+        .map_err(|error| anyhow::anyhow!("cannot read the OS process table: {error}"))?;
     sys.refresh_processes(ProcessesToUpdate::All, true);
 
     let mut raw_list = Vec::new();

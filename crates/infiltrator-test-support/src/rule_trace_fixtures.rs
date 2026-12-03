@@ -2,12 +2,12 @@
 use crate::profile_document_codec_test_support::TestProfileDocumentCodec;
 use crate::profile_workspace_test_support::workspace_with_raw_sidecar;
 use async_trait::async_trait;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
 use infiltrator_contract::rule_trace_run::{
     RuleTraceOwnerBinding, RuleTraceRequest, ScopedRuleTraceRequest,
 };
 use infiltrator_domain::profiles::{ProfileInfo, ProfileMetadata};
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationCodecPort, ProfileRuleWorkspaceUpdate,
 };
@@ -195,7 +195,7 @@ impl RuleOverridePort for RuleTraceStore {
     async fn compare_and_apply_rules(
         &self,
         expected: &RuleWorkspace,
-        entries: &[RuleEntry],
+        entries: &[RuleDefinition],
     ) -> Result<(), PortError> {
         self.check_read()?;
         let mut files = self.files.lock().expect("isolated rule files");

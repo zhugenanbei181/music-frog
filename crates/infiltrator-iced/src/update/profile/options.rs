@@ -9,7 +9,7 @@
 
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::profile_edit::{ProfileEditReply, ProfileOptionsReadReply};
 use crate::update::profile::editor::ViewportSync;

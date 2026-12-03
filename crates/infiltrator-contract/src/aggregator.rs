@@ -7,7 +7,10 @@
 //! group synthesis.
 
 use lurker_core_contract::lifecycle::CoreInactiveLifecycle;
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use std::fmt;
+use std::ops::Deref;
+use std::str::Lines;
 
 /// DUAL-08-08: one user-authored regular-expression rename rule applied to
 /// node names during aggregation.
@@ -65,10 +68,113 @@ impl AggregationRenameRule {
 pub struct AggregationCustomGroup {
     /// Group name written into the profile.
     pub name: String,
-    /// Mihomo group type: `select` or `url-test`.
-    pub group_type: String,
+    /// Typed proxy-group strategy. The contract keeps unknown wire values as
+    /// `Other` so a persisted draft cannot be silently retyped; aggregation
+    /// rejects them before rendering.
+    pub group_type: AggregationGroupKind,
     /// Case-insensitive node-name keywords selecting the members.
     pub member_keywords: Vec<String>,
+}
+
+/// The proxy-group strategy understood by the aggregation pipeline.
+///
+/// `Other` is an explicit forward-compatibility state for a persisted or
+/// external value this version does not understand. It is never synthesized
+/// and the domain rejects it for user-authored groups.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub enum AggregationGroupKind {
+    #[default]
+    Select,
+    UrlTest,
+    Other(String),
+}
+
+impl AggregationGroupKind {
+    /// The exact Mihomo group type token.
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Select => "select",
+            Self::UrlTest => "url-test",
+            Self::Other(raw) => raw,
+        }
+    }
+
+    /// Whether this is one of the two strategies the aggregator can emit for
+    /// a user-authored group.
+    pub const fn is_supported_custom(&self) -> bool {
+        matches!(self, Self::Select | Self::UrlTest)
+    }
+
+    /// Copy the typed kind. Kept explicit because the presentation projection
+    /// still reads the legacy text field through [`Self::clone`] below.
+    pub fn clone_kind(&self) -> Self {
+        Clone::clone(self)
+    }
+
+    /// Projection compatibility: the shared preview text expects the wire
+    /// token as an owned string. Business logic must use [`Self::clone_kind`].
+    #[allow(clippy::should_implement_trait)]
+    pub fn clone(&self) -> String {
+        self.as_str().to_owned()
+    }
+}
+
+impl From<&str> for AggregationGroupKind {
+    fn from(raw: &str) -> Self {
+        match raw.trim() {
+            "select" => Self::Select,
+            "url-test" => Self::UrlTest,
+            other => Self::Other(other.to_owned()),
+        }
+    }
+}
+
+impl From<String> for AggregationGroupKind {
+    fn from(raw: String) -> Self {
+        Self::from(raw.as_str())
+    }
+}
+
+impl AsRef<str> for AggregationGroupKind {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl Deref for AggregationGroupKind {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for AggregationGroupKind {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl Serialize for AggregationGroupKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        serializer.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> Deserialize<'de> for AggregationGroupKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let raw = String::deserialize(deserializer)?;
+        if raw.trim().is_empty() {
+            return Err(de::Error::custom("proxy-group type cannot be empty"));
+        }
+        Ok(Self::from(raw))
+    }
 }
 
 /// DUAL-08-13: a persisted aggregation draft that can be reused later.
@@ -146,12 +252,96 @@ pub struct RegionalClusterSnapshot {
 #[serde(default)]
 pub struct GeneratedGroupSnapshot {
     pub name: String,
-    pub group_type: String,
+    pub group_type: AggregationGroupKind,
     /// DUAL-08-05: whether this is the master selector cascading the regions.
     pub is_master: bool,
     /// DUAL-08-10: whether this group came from the user-authored topology.
     pub is_custom: bool,
     pub members: Vec<String>,
+}
+
+/// The format of the rendered aggregation document.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AggregationDocumentFormat {
+    /// A standalone Mihomo/Clash YAML document.
+    #[default]
+    MihomoYaml,
+}
+
+/// A rendered aggregation document paired with its typed format.
+///
+/// The bytes are produced by an adapter-owned renderer after the domain has
+/// published its structured plan. The wrapper keeps the format explicit and
+/// prevents a bare `String` from masquerading as a render contract.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AggregationDocument {
+    pub format: AggregationDocumentFormat,
+    pub content: String,
+}
+
+impl AggregationDocument {
+    pub fn mihomo_yaml(content: impl Into<String>) -> Self {
+        Self {
+            format: AggregationDocumentFormat::MihomoYaml,
+            content: content.into(),
+        }
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.content
+    }
+
+    pub fn lines(&self) -> Lines<'_> {
+        self.content.lines()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.content.is_empty()
+    }
+
+    pub fn len(&self) -> usize {
+        self.content.len()
+    }
+}
+
+impl AsRef<str> for AggregationDocument {
+    fn as_ref(&self) -> &str {
+        self.as_str()
+    }
+}
+
+impl Deref for AggregationDocument {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        self.as_str()
+    }
+}
+
+impl fmt::Display for AggregationDocument {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.as_str())
+    }
+}
+
+impl From<String> for AggregationDocument {
+    fn from(content: String) -> Self {
+        Self::mihomo_yaml(content)
+    }
+}
+
+impl From<&str> for AggregationDocument {
+    fn from(content: &str) -> Self {
+        Self::mihomo_yaml(content)
+    }
+}
+
+impl FromIterator<String> for AggregationDocument {
+    fn from_iter<I: IntoIterator<Item = String>>(iter: I) -> Self {
+        Self::mihomo_yaml(iter.into_iter().collect::<String>())
+    }
 }
 
 /// The shared aggregation preview report.
@@ -186,16 +376,26 @@ pub struct AggregationReport {
     pub regions: Vec<RegionalClusterSnapshot>,
     /// Synthesized cascade groups (empty when topology generation is off).
     pub groups: Vec<GeneratedGroupSnapshot>,
-    /// Full rendered mihomo YAML document.
-    pub yaml: String,
+    /// Adapter-rendered document with its typed format.
+    pub yaml: AggregationDocument,
     /// RFC3339 instant the report was produced.
     pub generated_at: String,
 }
 
 impl AggregationReport {
+    /// The adapter-authored document format reported with the preview.
+    pub fn document_format(&self) -> AggregationDocumentFormat {
+        self.yaml.format
+    }
+
+    /// The adapter-authored rendered document.
+    pub fn document(&self) -> &AggregationDocument {
+        &self.yaml
+    }
+
     /// A bounded YAML viewport for the surface preview (DUAL-08-11).
     pub fn yaml_preview(&self, max_lines: usize) -> String {
-        let mut lines = self.yaml.lines();
+        let mut lines = self.yaml.content.lines();
         let mut preview: Vec<&str> = lines.by_ref().take(max_lines).collect();
         let truncated = lines.next().is_some();
         if truncated {
@@ -241,4 +441,36 @@ pub struct AggregatedProfileOutcome {
     /// the host store keeps no template sidecar (typed unsupported).
     #[serde(default)]
     pub template_name: Option<String>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn group_kind_serializes_as_the_mihomo_wire_token() {
+        assert_eq!(
+            serde_json::to_string(&AggregationGroupKind::Select).expect("serialize select"),
+            "\"select\""
+        );
+        assert_eq!(
+            serde_json::to_string(&AggregationGroupKind::UrlTest).expect("serialize url-test"),
+            "\"url-test\""
+        );
+        assert_eq!(
+            serde_json::from_str::<AggregationGroupKind>("\"future-strategy\"")
+                .expect("unknown wire token"),
+            AggregationGroupKind::Other("future-strategy".into())
+        );
+    }
+
+    #[test]
+    fn report_carries_the_typed_document_format() {
+        let report = AggregationReport {
+            yaml: AggregationDocument::mihomo_yaml("mode: rule\n"),
+            ..AggregationReport::default()
+        };
+        assert_eq!(report.yaml.format, AggregationDocumentFormat::MihomoYaml);
+        assert_eq!(report.yaml_preview(1), "mode: rule");
+    }
 }

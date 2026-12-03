@@ -1,6 +1,6 @@
 //! The history entry opens the shared node inspector; measurements never originate in UI data.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::style_accent;
 use crate::view::theme;

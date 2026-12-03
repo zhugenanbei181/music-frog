@@ -10,6 +10,7 @@ use anyhow::anyhow;
 use axum::http::StatusCode;
 use axum::{Json, extract};
 use chrono::Utc;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::config::validate_yaml;
 use infiltrator_domain::profiles::{ProfileDetail, ProfileInfo, sanitize_profile_name};
 use infiltrator_domain::subscription::mask_subscription_url;
@@ -469,7 +470,12 @@ async fn import_profile_from_url_internal<C: AdminApiContext>(
     let application = ctx.profile_application().await?;
     let source = ctx.subscription_source().await?;
     let mut info = application
-        .import_subscription(source.as_ref(), &profile_name, source_url)
+        .import_subscription(
+            source.as_ref(),
+            &profile_name,
+            source_url,
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .map_err(|failure| anyhow!(failure.message))?;
 

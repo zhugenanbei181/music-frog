@@ -14,8 +14,9 @@ use lurker_core_contract::identity::{
 use lurker_core_contract::outbound::details::OutboundSnapshot;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::session::SessionToken;
 use serde_json::{from_value, json};
@@ -67,7 +68,9 @@ fn inventory(group_count: usize) -> OutboundInventorySnapshot {
                 .map(|index| OutboundSelectionSet {
                     id: OutboundId::new(engine.clone(), format!("group-{index}")).unwrap(),
                     member_ids: vec![outbound_id.clone()],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: outbound_id.clone(),
                     },

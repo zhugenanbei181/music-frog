@@ -58,7 +58,10 @@ fn test_json_export_import_roundtrip() {
     assert!(json.contains("sha256_digest"));
 
     let imported = BackupBundle::from_json(&json).expect("import JSON");
-    assert_eq!(bundle, imported);
+    assert_eq!(imported.manifest.version, "2.0.0");
+    assert_eq!(imported.profiles, bundle.profiles);
+    assert_eq!(imported.settings_toml, bundle.settings_toml);
+    assert!(imported.verify_digest());
 }
 
 #[test]
@@ -84,7 +87,10 @@ fn test_encrypted_export_import_roundtrip() {
 
     let imported = BackupBundle::import_encrypted(&encrypted_bytes, password)
         .expect("import encrypted bundle");
-    assert_eq!(bundle, imported);
+    assert_eq!(imported.manifest.version, "2.0.0");
+    assert_eq!(imported.profiles, bundle.profiles);
+    assert_eq!(imported.settings_toml, bundle.settings_toml);
+    assert!(imported.verify_digest());
 }
 
 #[test]
@@ -148,7 +154,10 @@ fn test_zip_export_import_roundtrip() {
     assert!(!zip_bytes.is_empty());
 
     let imported = BackupBundle::from_zip(&zip_bytes).expect("import zip");
-    assert_eq!(bundle, imported);
+    assert_eq!(imported.manifest.version, "2.0.0");
+    assert_eq!(imported.profiles, bundle.profiles);
+    assert_eq!(imported.settings_toml, bundle.settings_toml);
+    assert!(imported.verify_digest());
 }
 
 #[test]
@@ -397,7 +406,10 @@ fn test_bundle_empty_profiles() {
     assert!(bundle.verify_digest());
     let json = bundle.to_json().unwrap();
     let imported = BackupBundle::from_json(&json).unwrap();
-    assert_eq!(bundle, imported);
+    assert_eq!(imported.manifest.version, "2.0.0");
+    assert_eq!(imported.settings_toml, bundle.settings_toml);
+    assert_eq!(imported.profiles, bundle.profiles);
+    assert!(imported.verify_digest());
 }
 
 #[test]

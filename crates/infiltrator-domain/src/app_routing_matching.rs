@@ -1,7 +1,7 @@
 //! Linux cgroup matching and canonical application route tables.
 
 use super::{CanonicalAppRule, CgroupV2Classifier};
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 
 impl CgroupV2Classifier {
     /// Extracts an application or service identifier from a raw cgroup v2 path.
@@ -57,8 +57,8 @@ impl CanonicalAppRule {
         }
     }
 
-    /// Compiles the canonical rule into platform-appropriate `RuleEntry` items.
-    pub fn compile_rules(&self) -> Vec<RuleEntry> {
+    /// Compiles the canonical rule into platform-appropriate `RuleDefinition` items.
+    pub fn compile_rules(&self) -> Vec<RuleDefinition> {
         if !self.enabled {
             return Vec::new();
         }
@@ -70,111 +70,111 @@ impl CanonicalAppRule {
 
         match cid.as_str() {
             "chrome" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,chrome.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,chrome,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,google-chrome,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,google-chrome-stable,{target}"),
                     enabled: true,
                 });
             }
             "firefox" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,firefox.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,firefox,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,firefox-bin,{target}"),
                     enabled: true,
                 });
             }
             "msedge" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,msedge.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,msedge,{target}"),
                     enabled: true,
                 });
             }
             "telegram" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,Telegram.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,telegram-desktop,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,telegram,{target}"),
                     enabled: true,
                 });
             }
             "discord" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,Discord.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,discord,{target}"),
                     enabled: true,
                 });
             }
             "code" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,Code.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,code,{target}"),
                     enabled: true,
                 });
             }
             "steam" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,steam.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,steamwebhelper.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,steam,{target}"),
                     enabled: true,
                 });
             }
             "spotify" => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,Spotify.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,spotify,{target}"),
                     enabled: true,
                 });
             }
             _ => {
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,{cid}.exe,{target}"),
                     enabled: true,
                 });
-                entries.push(RuleEntry {
+                entries.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,{cid},{target}"),
                     enabled: true,
                 });

@@ -3,7 +3,7 @@
 use crate::state::AppState;
 use crate::test_mounts::command_harness::install_lifecycle_test_capabilities;
 use crate::test_mounts::execute_at_observed_scope;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::runtime::traffic_legend::legend_indicator;
 use iced::advanced::layout::{Layout, Limits};
 use iced::advanced::widget::{Id, Operation, Tree};

@@ -4,7 +4,7 @@
 //! from client routing rules, with support for LAN bypass, custom bypass domains,
 //! custom JS rules, syntax validation, minification, and system `ProxyOverride` strings.
 
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -15,7 +15,7 @@ mod tests;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PacConfig {
     pub default_proxy: String,
-    pub rules: Vec<RuleEntry>,
+    pub rules: Vec<RuleDefinition>,
 }
 
 /// Errors returned when validating PAC script syntax.
@@ -151,7 +151,7 @@ impl PacGenerator {
     }
 
     /// Compiles rules into a standards-compliant JavaScript PAC script (`FindProxyForURL`).
-    pub fn compile_pac_script(&self, rules: &[RuleEntry]) -> String {
+    pub fn compile_pac_script(&self, rules: &[RuleDefinition]) -> String {
         let mut js_rules = Vec::new();
 
         // 1. Injected custom rules
@@ -333,7 +333,7 @@ impl PacGenerator {
     }
 
     /// Compiles rules into a minified JavaScript PAC script.
-    pub fn compile_pac_script_minified(&self, rules: &[RuleEntry]) -> String {
+    pub fn compile_pac_script_minified(&self, rules: &[RuleDefinition]) -> String {
         let unminified = self.clone().minified(false).compile_pac_script(rules);
         minify_pac_script(&unminified)
     }

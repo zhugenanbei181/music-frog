@@ -12,8 +12,8 @@ fn test_rules_virtual_window_renders_bounded_rows_for_50k_list() {
     use infiltrator_domain::rules::view;
 
     let (mut state, _) = AppState::new();
-    let rules: Vec<RuleEntry> = (0..50_000)
-        .map(|i| RuleEntry {
+    let rules: Vec<RuleDefinition> = (0..50_000)
+        .map(|i| RuleDefinition {
             rule: format!("DOMAIN,host-{i}.example,DIRECT"),
             enabled: true,
         })

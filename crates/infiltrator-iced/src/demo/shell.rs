@@ -1,7 +1,7 @@
 //! The shell owns the command palette, the keyboard focus cycle and the
 //! Fake-IP cache confirmation.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::parity::FeatureId;
 use infiltrator_contract::shortcuts::KeyModifiers;

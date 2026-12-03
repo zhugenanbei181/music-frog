@@ -29,7 +29,7 @@
 //! [`capture`].
 
 use crate::capture_section::CaptureSection;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme::{theme_from_name, theme_to_name};
 use crate::window_chrome::{MIN_WINDOW_SIZE, window_settings};
 use iced::Task;
@@ -360,7 +360,7 @@ pub fn run(env: DemoEnv) -> iced::Result {
         app = app.font(font_data);
     }
     app.default_font(iced::Font::with_name("HarmonyOS Sans SC"))
-        .window(window_settings(window_size, MIN_WINDOW_SIZE))
+        .window(window_settings(window_size, MIN_WINDOW_SIZE, true))
         .run()
 }
 

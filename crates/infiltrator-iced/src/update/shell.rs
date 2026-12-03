@@ -10,7 +10,8 @@ use crate::state::runtime::ProbeSettingsDialogState;
 use crate::state::runtime::ProxyGroupOrderDialogState;
 use crate::types::app::ToastStatus;
 use crate::types::dns_query::QueryAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::proxy_group_editor_intent::ProxyGroupEditorIntent;
 use crate::utils::sanitize_ui_text;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
@@ -180,6 +181,9 @@ impl AppState {
             }
             if self.runtime.group_order_dialog == ProxyGroupOrderDialogState::Editing {
                 return self.update(Message::CancelProxyGroupOrder);
+            }
+            if self.runtime.proxy_group_editor.phase().is_open() {
+                return self.update(Message::ProxyGroupEditor(ProxyGroupEditorIntent::Close));
             }
             if matches!(
                 self.runtime.probe_settings_dialog,

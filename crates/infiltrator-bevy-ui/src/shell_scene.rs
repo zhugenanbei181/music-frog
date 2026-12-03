@@ -403,7 +403,9 @@ pub fn sidebar_scene(palette: &UiPalette) -> impl Scene + use<> {
                 height: percent(100),
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::all(rem(space::S12)),
+                // The labelled selection wash is full-bleed. The row owns the
+                // one leading the receipt publishes; the column adds none.
+                padding: UiRect::vertical(rem(space::S12)),
                 row_gap: rem(space::S8),
                 overflow: Overflow::visible(),
             }

@@ -2,6 +2,7 @@
 //! test-intent: behavior
 
 use super::*;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 
 #[test]
@@ -41,16 +42,19 @@ fn test_profiles_import_channels_submit_shared_command() {
                 profile_id: "new-sub".to_owned(),
                 channel: SubscriptionImportChannel::Url,
                 source: "https://example.com/sub".to_owned(),
+                network_policy: ProfileImportNetworkPolicy::Direct,
             },
             UiCommand::ImportSubscription {
                 profile_id: "new-sub".to_owned(),
                 channel: SubscriptionImportChannel::LocalFile,
                 source: "/tmp/local.yaml".to_owned(),
+                network_policy: ProfileImportNetworkPolicy::Direct,
             },
             UiCommand::ImportSubscription {
                 profile_id: "new-sub".to_owned(),
                 channel: SubscriptionImportChannel::Clipboard,
                 source: String::new(),
+                network_policy: ProfileImportNetworkPolicy::Direct,
             },
         ],
         "all three import channels route through the shared command bus"

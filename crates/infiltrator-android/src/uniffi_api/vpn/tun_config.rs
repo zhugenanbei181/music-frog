@@ -1,6 +1,7 @@
 use super::*;
 #[cfg(target_os = "android")]
 use crate::uniffi_api::settings::read_dns_settings_local;
+use infiltrator_contract::profile_configuration::TunProfileConfiguration;
 
 #[cfg(target_os = "android")]
 pub(super) async fn start_prepared_vpn(request: VpnStartRequest) -> FfiStatus {
@@ -124,7 +125,7 @@ pub(super) async fn save_vpn_tun_settings(
     Ok(build_vpn_tun_settings(tun_config))
 }
 
-pub(super) fn build_vpn_tun_settings(tun_config: tun::TunConfig) -> VpnTunSettings {
+pub(super) fn build_vpn_tun_settings(tun_config: TunProfileConfiguration) -> VpnTunSettings {
     VpnTunSettings {
         mtu: tun_config.mtu,
         auto_route: tun_config.auto_route,

@@ -109,6 +109,7 @@ pub fn tab_body_scene(tab: RulesTab, content: Box<dyn Scene>) -> Box<dyn Scene> 
                 flex_direction: FlexDirection::Column,
                 row_gap: rem(space::S16),
             }
+            crate::app::FramedPageRhythm
             RulesTabBody(tab)
             Children [
                 { vec![content] }

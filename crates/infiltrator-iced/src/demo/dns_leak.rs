@@ -2,7 +2,7 @@
 use super::capabilities::DemoHostCapabilityProvider;
 use crate::demo::owner::attach_capture_owner_with_snapshot;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::command_application::CommandApplication;
 use infiltrator_application::core_application::CoreApplication;

@@ -1,4 +1,4 @@
-//! The sort strip's owner seam: the four shared sort orders the page offers.
+//! The sort strip's owner seam: the five shared sort orders the page offers.
 //!
 //! The strip itself is the official headless tab list, so the selection, the
 //! keyboard navigation and the accessibility roles belong to the widget layer.
@@ -26,6 +26,7 @@ use lurker_core_contract::outbound::preferences::{OutboundSortOrder, OutboundUiP
 /// The owner's sort order one strip position selects.
 pub fn proxy_sort_order(mode: ProxySortMode) -> OutboundSortOrder {
     match mode {
+        ProxySortMode::Default => OutboundSortOrder::Default,
         ProxySortMode::LatencyAsc => OutboundSortOrder::LatencyAscending,
         ProxySortMode::LatencyDesc => OutboundSortOrder::LatencyDescending,
         ProxySortMode::NameAsc => OutboundSortOrder::NameAscending,
@@ -116,8 +117,9 @@ pub fn sync_proxy_sort_selection(
 mod tests {
     use super::*;
 
-    /// The strip's four positions, in the order the strip renders them.
-    const STRIP_MODES: [ProxySortMode; 4] = [
+    /// The strip's five positions, in the order the strip renders them.
+    const STRIP_MODES: [ProxySortMode; 5] = [
+        ProxySortMode::Default,
         ProxySortMode::LatencyAsc,
         ProxySortMode::LatencyDesc,
         ProxySortMode::NameAsc,

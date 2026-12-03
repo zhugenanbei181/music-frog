@@ -62,6 +62,8 @@ def doc_level(rel: str) -> int:
         return 3
     if rel.startswith("scripts/") and rel.endswith(".md"):
         return 3
+    if rel.startswith("release/") and rel.endswith(".md"):
+        return 3
     return -1
 
 

@@ -12,6 +12,9 @@ use crate::profile_application::{ProfileApplication, ProfileRuntimeAccess, valid
 use crate::profile_editor_observations::EditorFacet;
 use infiltrator_contract::profile_document::{DocumentInspection, ProfileDocumentSnapshot};
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use infiltrator_ports::profile_workspace::{
     ProfileWorkspace, ProfileWorkspacePurpose, ProfileWorkspaceUpdate,
 };
@@ -44,6 +47,18 @@ impl ProfileDocumentApplication {
     ) -> DocumentInspection {
         self.profiles
             .inspect_document_buffer(identity, content.as_bytes())
+    }
+
+    /// Format an editor buffer through the same engine-scoped codec used by
+    /// inspection. This is pure and has no profile-store or runtime effect.
+    pub fn format_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.profiles
+            .format_document_buffer(identity, content, request)
     }
 
     /// Insert a codec-owned editor snippet for a particular document identity.

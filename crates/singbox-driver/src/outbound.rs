@@ -4,15 +4,15 @@ use crate::api::clash_api::{SingBoxClashApiClient, SingBoxCoreVersionProvider};
 use crate::api::delay::{DelayAnswer, MAX_SINGBOX_DELAY_TIMEOUT_MS, refusal_code};
 use crate::api::scope_fence::{engine_id, rejected, verify_live_scope, verify_owner_scope};
 use lurker_core_contract::error::{ErrorCode, Failure};
-use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::identity::{CoreScope, EngineId};
 use lurker_core_contract::outbound::details::{
     OutboundDetailsSnapshot, OutboundDetailsState, OutboundSnapshot,
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-    OutboundProbeSnapshot, OutboundProbeState, OutboundSelectionSet, OutboundSelectionState,
-    SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundProbeSnapshot,
+    OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_ports::core_scope::CoreScopeSource;
 use lurker_core_ports::error::PortError;
@@ -206,6 +206,79 @@ impl OutboundPort for SingBoxOutboundAdapter {
         Err(rejected(
             ErrorCode::InvalidState,
             "sing-box selector readback did not confirm the requested outbound",
+        ))
+    }
+
+    async fn pin_preferred(
+        &self,
+        scope: CoreScope,
+        expected_revision: SnapshotRevision,
+        collection_id: OutboundId,
+        outbound_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        verify_id_engine(&scope, &collection_id)?;
+        verify_id_engine(&scope, &outbound_id)?;
+        let mut state = self.observation.lock().await;
+        let inventory = self
+            .preflight_revision(&scope, expected_revision, &mut state)
+            .await?;
+        verify_preferred_member(&inventory, &collection_id, Some(&outbound_id))?;
+        verify_owner_scope(self.scope_source.as_ref(), &scope)?;
+
+        let write_result = self
+            .api
+            .put_json_status(
+                &["proxies", collection_id.value()],
+                serde_json::json!({"name": outbound_id.value()}),
+            )
+            .await
+            .and_then(selection_write_status);
+        let observed = self.read_inventory().await;
+        verify_live_scope(&self.version_provider, self.scope_source.as_ref(), &scope).await?;
+        let observed = observed?;
+        state.observe(&scope, observed)?;
+        let snapshot = current_inventory(&state, &scope)?;
+        if preferred_member(snapshot.inventory(), &collection_id) == Some(&outbound_id) {
+            return Ok(snapshot);
+        }
+        write_result?;
+        Err(rejected(
+            ErrorCode::InvalidState,
+            "sing-box preferred-member readback did not confirm the requested outbound",
+        ))
+    }
+
+    async fn clear_preferred(
+        &self,
+        scope: CoreScope,
+        expected_revision: SnapshotRevision,
+        collection_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        verify_id_engine(&scope, &collection_id)?;
+        let mut state = self.observation.lock().await;
+        let inventory = self
+            .preflight_revision(&scope, expected_revision, &mut state)
+            .await?;
+        verify_preferred_member(&inventory, &collection_id, None)?;
+        verify_owner_scope(self.scope_source.as_ref(), &scope)?;
+
+        let write_result = self
+            .api
+            .delete_status(&["proxies", collection_id.value()])
+            .await
+            .and_then(selection_write_status);
+        let observed = self.read_inventory().await;
+        verify_live_scope(&self.version_provider, self.scope_source.as_ref(), &scope).await?;
+        let observed = observed?;
+        state.observe(&scope, observed)?;
+        let snapshot = current_inventory(&state, &scope)?;
+        if preferred_is_automatic(snapshot.inventory(), &collection_id) {
+            return Ok(snapshot);
+        }
+        write_result?;
+        Err(rejected(
+            ErrorCode::InvalidState,
+            "sing-box preferred-member readback did not restore automatic selection",
         ))
     }
 
@@ -418,6 +491,10 @@ struct ClashProxy {
     now: Option<String>,
     #[serde(default)]
     all: Option<Vec<String>>,
+    #[serde(default)]
+    fixed: Option<String>,
+    #[serde(default)]
+    hidden: Option<bool>,
 }
 
 fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryState, PortError> {
@@ -435,7 +512,14 @@ fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryStat
                 "sing-box /proxies key did not match its reported proxy name",
             ));
         }
-        proxies.push((proxy.proxy_type, proxy.name, proxy.now, proxy.all));
+        proxies.push((
+            proxy.proxy_type,
+            proxy.name,
+            proxy.now,
+            proxy.all,
+            proxy.fixed,
+            proxy.hidden,
+        ));
     }
 
     if proxies.is_empty() {
@@ -444,7 +528,7 @@ fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryStat
 
     let mut entries = Vec::with_capacity(proxies.len());
     let mut ids = BTreeMap::new();
-    for (_, name, _, _) in &proxies {
+    for (_, name, _, _, _, _) in &proxies {
         let id = OutboundId::new(engine.clone(), name.clone())
             .map_err(|error| rejected(ErrorCode::InvalidState, error.to_string()))?;
         ids.insert(name.clone(), id.clone());
@@ -455,8 +539,8 @@ fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryStat
     }
 
     let mut collections = Vec::new();
-    for (proxy_type, name, now, all) in proxies {
-        let is_known_group = matches!(proxy_type.as_str(), "Selector" | "URLTest");
+    for (proxy_type, name, now, all, fixed, hidden) in proxies {
+        let is_known_group = matches!(proxy_type.as_str(), "Selector" | "URLTest" | "Fallback");
         if !is_known_group && all.is_none() && now.is_none() {
             continue;
         }
@@ -496,14 +580,28 @@ fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryStat
             {
                 SelectionAvailability::Selectable
             }
-            "URLTest" => SelectionAvailability::Automatic,
+            "URLTest" | "Fallback" => SelectionAvailability::Automatic,
             "Selector" => SelectionAvailability::Unknown,
             _ => SelectionAvailability::Unknown,
         };
+        let preferred = preferred_observation(
+            proxy_type.as_str(),
+            fixed.as_deref(),
+            fixed.is_some(),
+            &members,
+            &selected,
+            &engine,
+        );
         collections.push(OutboundSelectionSet {
             id: collection_id,
             member_ids: members,
+            hidden: match hidden {
+                Some(true) => OutboundGroupVisibility::Hidden,
+                Some(false) => OutboundGroupVisibility::Visible,
+                None => OutboundGroupVisibility::Unknown,
+            },
             availability,
+            preferred,
             selection: selected,
         });
     }
@@ -512,6 +610,38 @@ fn map_inventory(response: ClashProxiesResponse) -> Result<OutboundInventoryStat
         entries,
         collections,
     })
+}
+
+fn preferred_observation(
+    proxy_type: &str,
+    fixed: Option<&str>,
+    fixed_observed: bool,
+    members: &[OutboundId],
+    selection: &OutboundSelectionState,
+    engine: &EngineId,
+) -> OutboundPreferredSelectionState {
+    if !matches!(proxy_type, "URLTest" | "Fallback") {
+        return match proxy_type {
+            "Selector" => OutboundPreferredSelectionState::Unsupported,
+            _ => OutboundPreferredSelectionState::Unsupported,
+        };
+    }
+    if !fixed_observed {
+        return OutboundPreferredSelectionState::Unsupported;
+    }
+    match fixed {
+        Some(name) if !name.is_empty() => match OutboundId::new(engine.clone(), name) {
+            Ok(selected) if members.contains(&selected) => {
+                OutboundPreferredSelectionState::Pinned { selected }
+            }
+            _ => OutboundPreferredSelectionState::Unknown,
+        },
+        Some(_) if matches!(selection, OutboundSelectionState::Ready { .. }) => {
+            OutboundPreferredSelectionState::Automatic
+        }
+        Some(_) => OutboundPreferredSelectionState::Unknown,
+        None => OutboundPreferredSelectionState::Unknown,
+    }
 }
 
 fn verify_selectable_member(
@@ -546,6 +676,92 @@ fn verify_selectable_member(
         ));
     }
     Ok(())
+}
+
+fn verify_preferred_member(
+    inventory: &OutboundInventoryState,
+    collection_id: &OutboundId,
+    outbound_id: Option<&OutboundId>,
+) -> Result<(), PortError> {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return Err(rejected(
+            ErrorCode::NotReady,
+            "sing-box inventory is not ready",
+        ));
+    };
+    let collection = collections
+        .iter()
+        .find(|collection| &collection.id == collection_id)
+        .ok_or_else(|| {
+            rejected(
+                ErrorCode::InvalidState,
+                "sing-box automatic group was not observed",
+            )
+        })?;
+    match &collection.preferred {
+        OutboundPreferredSelectionState::Automatic
+        | OutboundPreferredSelectionState::Pinned { .. } => {}
+        OutboundPreferredSelectionState::Unsupported => {
+            return Err(PortError::Rejected(Failure::unsupported(
+                "sing-box only accepts preferred-member writes for URLTest/Fallback groups",
+            )));
+        }
+        OutboundPreferredSelectionState::Unknown => {
+            return Err(rejected(
+                ErrorCode::NotReady,
+                "sing-box has not reported the group preference state",
+            ));
+        }
+    }
+    if let Some(outbound_id) = outbound_id
+        && !collection.member_ids.contains(outbound_id)
+    {
+        return Err(rejected(
+            ErrorCode::InvalidState,
+            "requested outbound is not a member of the observed sing-box automatic group",
+        ));
+    }
+    Ok(())
+}
+
+fn selection_write_status(status: u16) -> Result<(), PortError> {
+    match status {
+        204 => Ok(()),
+        400 | 405 | 501 => Err(PortError::Rejected(Failure::unsupported(
+            "the running sing-box does not support automatic-group preferred-member writes",
+        ))),
+        _ => Err(PortError::Network(format!(
+            "sing-box Clash API selection write returned HTTP {status}"
+        ))),
+    }
+}
+
+fn preferred_member<'a>(
+    inventory: &'a OutboundInventoryState,
+    collection_id: &OutboundId,
+) -> Option<&'a OutboundId> {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return None;
+    };
+    collections
+        .iter()
+        .find(|collection| &collection.id == collection_id)
+        .and_then(|collection| match &collection.preferred {
+            OutboundPreferredSelectionState::Pinned { selected } => Some(selected),
+            OutboundPreferredSelectionState::Unsupported
+            | OutboundPreferredSelectionState::Automatic
+            | OutboundPreferredSelectionState::Unknown => None,
+        })
+}
+
+fn preferred_is_automatic(inventory: &OutboundInventoryState, collection_id: &OutboundId) -> bool {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return false;
+    };
+    collections.iter().any(|collection| {
+        &collection.id == collection_id
+            && collection.preferred == OutboundPreferredSelectionState::Automatic
+    })
 }
 
 fn selected_member<'a>(

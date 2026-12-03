@@ -1,7 +1,7 @@
 //! An independent review surface exposes complete frozen contents and real transaction status.
 use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::snapshot_restore::RestoreAction;
 use crate::view::component_forms::{style_accent, style_danger, style_ghost};
 use crate::view::theme;

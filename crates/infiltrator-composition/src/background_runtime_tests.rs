@@ -4,6 +4,18 @@ use std::time::{Duration, Instant};
 use tokio::sync::oneshot::channel;
 
 #[test]
+fn runtime_can_drop_inside_an_async_context() {
+    let outer = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("outer runtime builds");
+    outer.block_on(async {
+        let runtime = TokioApplicationRuntime::new().expect("application runtime builds");
+        drop(runtime);
+    });
+}
+
+#[test]
 fn background_scheduler_has_one_slot_and_closes_after_its_task_leaves() {
     let runtime = Arc::new(TokioApplicationRuntime::new().expect("host runtime builds"));
     let (entered_tx, entered_rx) = mpsc::channel();

@@ -98,6 +98,25 @@ fn mixin_update_strips_old_injected_rules_preserves_filter_and_does_not_mutate_i
 }
 
 #[test]
+fn mixin_cannot_bypass_the_controller_policy_owner() {
+    let codec = MihomoProfileConfigurationCodec;
+    let identity = identity("mihomo", "mihomo-yaml", 1);
+    let document = b"mode: rule\n";
+
+    for overlay in [
+        "external-controller: 0.0.0.0:9090\n",
+        "secret: injected-by-mixin\n",
+    ] {
+        assert!(matches!(
+            codec.apply_mixin(&identity, document, None, overlay),
+            Err(PortError::Rejected(failure))
+                if failure.code == ErrorCode::InvalidInput
+                    && failure.message.contains("controller policy")
+        ));
+    }
+}
+
+#[test]
 fn typed_mixin_toggle_and_studio_observation_are_pure_and_schema_scoped() {
     let codec = MihomoProfileConfigurationCodec;
     let document_identity = identity("mihomo", "mihomo-yaml", 1);

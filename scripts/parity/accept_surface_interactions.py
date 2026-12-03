@@ -33,7 +33,11 @@ from interaction_delta import changed_pixels, corroborate
 from resolve_surface_evidence import ROOT, command_json, read_table, EVIDENCE_FIELDS
 from visual_receipts import (build_receipts_tolerant, interaction_bounds, manifest_rows,
                               source_fingerprint, verified_receipts_tolerant)
-from generate_unified_matrix import business_shape, shape_for_selector
+from generate_unified_matrix import (
+    NON_RENDERED_SHARED_FEATURES,
+    business_shape,
+    shape_for_selector,
+)
 
 SURFACE_PACKAGES = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
 # The column layout each surface's own capture script demands. The harness
@@ -72,15 +76,21 @@ def catalogue_specs():
     return {spec["id"]: spec for spec in payload}
 
 
-def anchor_selection(evidence, features):
+def anchor_selection(evidence, features, surfaces=None):
     """The declared anchors of the selected businesses and the packages that own them.
 
     The discovery has to cover every package the registry anchors to (the
     closure resolver rejects an anchor it cannot see), while only the selected
-    businesses are actually executed.
+    businesses are actually executed.  ``surfaces`` narrows that discovery to
+    the surfaces this acceptance run judges: a single-surface run must not
+    compile the other surfaces' test targets merely to throw their anchors
+    away at classification time.
     """
+    selected = set(surfaces) if surfaces else None
     wanted, pending, owners = {}, {}, set()
     for row in evidence:
+        if selected is not None and row["surface"] not in selected:
+            continue
         if row["status"] != "anchored":
             if row["feature_id"] in features:
                 pending.setdefault((row["feature_id"], row["surface"]), []).append(f"{row['level']}: {row['reason']}")
@@ -224,6 +234,11 @@ def capture_matrix(features, pages, replicates, surface="iced", specs=None):
         return row
 
     for feature in sorted(features):
+        if feature in NON_RENDERED_SHARED_FEATURES:
+            # Shared shell behaviour has no rendered page: its evidence is the
+            # declared anchors, and a business row would ask the surface to
+            # activate a page it never mounts.
+            continue
         for viewport, (width, height) in VIEWPORT_SIZES.items():
             rows.append(business_row(f"{feature}-{viewport}", feature, pages[feature],
                                      f"{width}x{height}"))
@@ -510,17 +525,25 @@ def main():
     features = set(specs) if args.all else set(args.features.split(","))
     if not features <= specs.keys():
         parser.error(f"unknown feature IDs: {sorted(features - specs.keys())}")
+    anchor_only = sorted(features & NON_RENDERED_SHARED_FEATURES)
+    # A shared shell business has behaviour anchors but no page of its own.
+    # The pixel acceptance cannot certify it without inventing a frame, so it
+    # stays in the registry as its own surface state and is reported here
+    # instead of being forced through the rendered-page closure.
+    features -= NON_RENDERED_SHARED_FEATURES
     evidence = read_table(ROOT / "scripts/parity/feature_evidence.tsv", EVIDENCE_FIELDS)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + f"_{os.getpid()}"
     output = args.out.resolve() if args.out else ROOT / ".evidence/runs" / stamp
     output.mkdir(parents=True, exist_ok=True)
     (output / "catalogue.json").write_text(json.dumps([specs[feature] for feature in sorted(specs)], indent=2) + "\n")
-    (output / "selection.json").write_text(json.dumps({"features": sorted(features), "surfaces": list(surfaces)},
+    (output / "selection.json").write_text(json.dumps({"features": sorted(features),
+                                                       "anchor_only_features": anchor_only,
+                                                       "surfaces": list(surfaces)},
                                                       indent=2) + "\n")
 
     # ---------------------------------------------------------- behaviour anchors
-    wanted, pending_anchors, owners = anchor_selection(evidence, features)
+    wanted, pending_anchors, owners = anchor_selection(evidence, features, surfaces)
     anchor_results = {}
     if args.skip_anchors:
         anchor_results = {package: {"status": "skipped", "tests": {test_id: "skipped" for test_id in tests}}
@@ -532,7 +555,8 @@ def main():
     # ----------------------------------------------------------------- captures
     runs, cells, capture_reports = {}, [], {}
     for surface in surfaces:
-        carried = {feature: specs[feature][f"{surface}_page"] for feature in features if specs[feature][f"{surface}_page"]}
+        carried = {feature: specs[feature][f"{surface}_page"] for feature in features
+                   if specs[feature][f"{surface}_page"]}
         if not carried:
             capture_reports[surface] = {"status": "no-carrier",
                                         "reason": "no selected business has a carrier page on this surface"}
@@ -564,7 +588,7 @@ def main():
 
     # --------------------------------------------------------- pixel receipts
     return finalize(output, specs, features, surfaces, evidence, anchor_results, pending_anchors,
-                    owners, args.replicates, runs, cells, capture_reports)
+                    owners, args.replicates, runs, cells, capture_reports, anchor_only)
 
 
 def capture_source_state(run):
@@ -579,7 +603,7 @@ def capture_source_state(run):
 
 
 def finalize(output, specs, features, surfaces, evidence, anchor_results, pending_anchors, owners,
-             replicates, runs, cells, capture_reports):
+             replicates, runs, cells, capture_reports, anchor_only=()):
     """Receipts, per-cell report and registry closure of one acceptance scope."""
     wanted_cells = {(cell["feature_id"], cell["surface"], cell["viewport"]) for cell in cells
                     if cell["status"] == "certified"}
@@ -657,6 +681,7 @@ def finalize(output, specs, features, surfaces, evidence, anchor_results, pendin
         "schema_version": 1,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "features": sorted(features),
+        "anchor_only_features": sorted(anchor_only),
         "surfaces": list(surfaces),
         "replicates": replicates,
         "cells": cells,
@@ -750,17 +775,22 @@ def reclassify(previous, output=None, surfaces=None, rerun_anchors=False):
     """
     report = json.loads((previous / "certification.json").read_text())
     selection = json.loads((previous / "selection.json").read_text())
-    features = set(selection["features"])
+    features = set(selection["features"]) - NON_RENDERED_SHARED_FEATURES
     surfaces = tuple(filter(None, surfaces.split(","))) if surfaces else tuple(selection["surfaces"])
-    specs = catalogue_specs()
+    # Reclassification is a new reading of evidence that already exists.  The
+    # catalogue is part of that evidence; rebuilding it with `cargo run` would
+    # contend with the capture lane and could describe a different tree.
+    specs = {spec["id"]: spec for spec in json.loads((previous / "catalogue.json").read_text())}
     evidence = read_table(ROOT / "scripts/parity/feature_evidence.tsv", EVIDENCE_FIELDS)
     anchor_results = json.loads((previous / "anchors.json").read_text())
-    wanted, pending_anchors, owners = anchor_selection(evidence, features)
+    wanted, pending_anchors, owners = anchor_selection(evidence, features, surfaces)
     output = output.resolve() if output else previous
     output.mkdir(parents=True, exist_ok=True)
     (output / "catalogue.json").write_text(json.dumps([specs[feature] for feature in sorted(specs)], indent=2) + "\n")
-    (output / "selection.json").write_text(json.dumps({"features": sorted(features), "surfaces": list(surfaces)},
-                                                       indent=2) + "\n")
+    (output / "selection.json").write_text(json.dumps({"features": sorted(features),
+                                                       "anchor_only_features": selection.get("anchor_only_features", []),
+                                                       "surfaces": list(surfaces)},
+                                                      indent=2) + "\n")
     if rerun_anchors:
         anchor_results = run_anchors(output, wanted, owners)
     (output / "anchors.json").write_text(json.dumps(anchor_results, indent=2, sort_keys=True) + "\n")
@@ -769,6 +799,14 @@ def reclassify(previous, output=None, surfaces=None, rerun_anchors=False):
     (output / "discovery").mkdir(exist_ok=True)
     for package in sorted(owners):
         if (output / "discovery" / f"{package}.json").is_file():
+            continue
+        reusable = previous / "discovery" / f"{package}.json"
+        if reusable.is_file() and not rerun_anchors:
+            # The earlier run discovered this package in the same build.  A
+            # reclassification is a new reading of existing evidence, not a
+            # new build, so it must not pay for another full test-target
+            # compilation merely to reach the same answer.
+            (output / "discovery" / f"{package}.json").write_text(reusable.read_text())
             continue
         try:
             payload, _ = discovery_index(package)
@@ -805,7 +843,8 @@ def reclassify(previous, output=None, surfaces=None, rerun_anchors=False):
             for viewport in VIEWPORTS:
                 cells.append(classify_cell(run, surface, feature, viewport, page, rows_by_scenario, baselines))
     return finalize(output, specs, features, surfaces, evidence, anchor_results, pending_anchors,
-                    owners, report.get("replicates", 2), runs, cells, capture_reports)
+                    owners, report.get("replicates", 2), runs, cells, capture_reports,
+                    selection.get("anchor_only_features", []))
 
 
 if __name__ == "__main__":

@@ -247,6 +247,9 @@ pub struct ConfigEditorState {
     pub dns_model: DnsPageModel,
     pub dns_heavy_ready: bool,
     pub advanced_configs_loaded_once: bool,
+    /// Exact source revision bound to the advanced config editors. A save
+    /// without it is refused rather than applied to a guessed profile.
+    pub advanced_config_identity: Option<ProfileDocumentIdentity>,
     pub dns_json_dirty: bool,
     pub fake_ip_json_dirty: bool,
     pub tun_json_dirty: bool,

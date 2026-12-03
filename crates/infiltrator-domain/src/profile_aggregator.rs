@@ -2,18 +2,17 @@
 //! and proxy-group cascade synthesis.
 //!
 //! [`ProfileAggregator::plan`] is the single source of truth behind
-//! [`crate::profile_converter::MultiSubscriptionAggregator::aggregate`]. It
-//! merges the selected source documents, optionally drops the nodes failing
-//! the required-field precheck, runs the user's rename rules first and then
-//! the shared [`FilterPipeline`] (content-fingerprint dedup, name dedup,
-//! country-code normalisation, emoji removal, sorting), clusters the
-//! surviving nodes by ISO region, synthesises the proxy-group cascade (region
-//! groups plus the user-authored groups), and renders the mihomo YAML
-//! document.
+//! the shared aggregation use-case. It merges the selected source documents,
+//! optionally drops the nodes failing the required-field precheck, runs the
+//! user's rename rules first and then the shared [`FilterPipeline`]
+//! (content-fingerprint dedup, name dedup, country-code normalisation, emoji
+//! removal, sorting), clusters the surviving nodes by ISO region, and
+//! synthesises the proxy-group cascade (region groups plus the user-authored
+//! groups). Rendering belongs to the selected engine adapter.
 //!
-//! Unlike the legacy string-only aggregate, the plan surfaces the per-stage
-//! counters and the derived topology, so both surfaces can render real dedup
-//! facts and real regional groups instead of fabricated placeholders.
+//! The plan surfaces the per-stage counters and the derived topology, so both
+//! surfaces can render real dedup facts and real regional groups instead of
+//! fabricated placeholders. The plan contains no rendered document.
 
 use crate::error::DomainError;
 use crate::filter::{
@@ -21,11 +20,11 @@ use crate::filter::{
     NodeSortOrder, extract_country_code,
 };
 use crate::profile_converter::{
-    AggregationOptions, ProfileConverter, ProfileFormat, ProxyNodeItem, SourceSubscription,
+    AggregationOptions, ProfileConverter, ProxyNodeItem, SourceSubscription,
 };
-use crate::proxy_nodes::profile_yaml::parse_profile_yaml;
+use crate::proxy_nodes::model::ProxyNode;
 use crate::proxy_nodes::validate::{validate, validate_item};
-use infiltrator_contract::aggregator::AggregationCustomGroup;
+use infiltrator_contract::aggregator::{AggregationCustomGroup, AggregationGroupKind};
 use std::collections::{BTreeMap, BTreeSet};
 
 #[cfg(test)]
@@ -34,15 +33,6 @@ mod profile_aggregator_test;
 
 /// Bounded number of precheck findings surfaced in the report (DUAL-08-09).
 pub const MAX_PRECHECK_SAMPLES: usize = 8;
-/// Proxy-group types a user-authored custom group may use (DUAL-08-10).
-pub const CUSTOM_GROUP_TYPES: [&str; 2] = ["select", "url-test"];
-
-/// Default health-check URL used by every generated `url-test` group.
-pub const AGGREGATION_HEALTH_CHECK_URL: &str = "http://www.gstatic.com/generate_204";
-/// Default `url-test` probe interval in seconds.
-pub const AGGREGATION_HEALTH_CHECK_INTERVAL: u64 = 300;
-/// Default `url-test` tolerance in milliseconds.
-pub const AGGREGATION_HEALTH_CHECK_TOLERANCE: u64 = 50;
 /// Master selection group that cascades the regional groups.
 pub const MASTER_SELECT_GROUP: &str = "🚀 节点选择";
 /// Global automatic `url-test` group over every surviving node.
@@ -77,8 +67,8 @@ impl RegionalCluster {
 pub struct GeneratedGroup {
     /// Group name as written into the profile.
     pub name: String,
-    /// Mihomo group type: `select` or `url-test`.
-    pub group_type: String,
+    /// Typed proxy-group strategy.
+    pub group_type: AggregationGroupKind,
     /// Whether this is the master selector that cascades the region groups.
     pub is_master: bool,
     /// DUAL-08-10: whether this group came from the user-authored topology.
@@ -88,7 +78,7 @@ pub struct GeneratedGroup {
 }
 
 /// Structured aggregation result shared by the application and both surfaces.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AggregationPlan {
     /// Number of source subscriptions that contributed to this plan.
     pub source_count: usize,
@@ -110,8 +100,9 @@ pub struct AggregationPlan {
     pub regions: Vec<RegionalCluster>,
     /// Synthesized cascade groups (empty when group generation is disabled).
     pub groups: Vec<GeneratedGroup>,
-    /// Rendered mihomo YAML document.
-    pub yaml: String,
+    /// Surviving proxy nodes in final order. This is the only structured
+    /// source an engine renderer needs in addition to the topology.
+    pub proxies: Vec<ProxyNodeItem>,
 }
 
 /// Structured aggregator over multiple source subscriptions.
@@ -132,8 +123,7 @@ impl ProfileAggregator {
         let mut invalid_node_samples: Vec<String> = Vec::new();
 
         for source in sources {
-            let converted = ProfileConverter::detect_and_convert(&source.content)?;
-            let mut nodes = ProfileConverter::parse_nodes(&converted, ProfileFormat::ClashYaml)?;
+            let mut nodes = ProfileConverter::parse_subscription_nodes(&source.content)?;
             if nodes.is_empty() {
                 continue;
             }
@@ -148,9 +138,10 @@ impl ProfileAggregator {
             }
             merged_nodes += nodes.len();
             if options.availability_precheck {
+                let rich = ProfileConverter::decode_rich_nodes(&nodes).ok();
                 nodes = Self::precheck_nodes(
                     nodes,
-                    &converted,
+                    rich.as_deref(),
                     &mut invalid_nodes_removed,
                     &mut invalid_node_samples,
                 );
@@ -181,8 +172,6 @@ impl ProfileAggregator {
         } else {
             Vec::new()
         };
-        let yaml = Self::render_yaml(&all_nodes, &groups)?;
-
         Ok(AggregationPlan {
             source_count: contributing_sources,
             input_nodes,
@@ -194,7 +183,7 @@ impl ProfileAggregator {
             invalid_node_samples,
             regions,
             groups,
-            yaml,
+            proxies: all_nodes,
         })
     }
 
@@ -206,17 +195,15 @@ impl ProfileAggregator {
     /// the flat [`crate::proxy_nodes::validate::validate_item`] rules.
     fn precheck_nodes(
         nodes: Vec<ProxyNodeItem>,
-        converted: &str,
+        rich: Option<&[ProxyNode]>,
         removed: &mut usize,
         samples: &mut Vec<String>,
     ) -> Vec<ProxyNodeItem> {
-        let rich = parse_profile_yaml(converted)
-            .ok()
-            .filter(|rich| rich.len() == nodes.len());
+        let rich = rich.filter(|rich| rich.len() == nodes.len());
         let mut kept = Vec::with_capacity(nodes.len());
         for (index, node) in nodes.into_iter().enumerate() {
             let mut issues = validate_item(&node);
-            if let Some(rich) = &rich {
+            if let Some(rich) = rich {
                 issues.extend(validate(&rich[index]));
             }
             if issues.is_empty() {
@@ -273,11 +260,11 @@ impl ProfileAggregator {
                     index + 1
                 )));
             }
-            let group_type = group.group_type.trim();
-            if !CUSTOM_GROUP_TYPES.contains(&group_type) {
+            if !group.group_type.is_supported_custom() {
                 return Err(DomainError::invalid(format!(
-                    "custom group `{}` has unsupported type `{}` (expected one of {:?})",
-                    group.name, group_type, CUSTOM_GROUP_TYPES
+                    "custom group `{}` has unsupported type `{}` (expected `select` or `url-test`)",
+                    group.name,
+                    group.group_type.as_str()
                 )));
             }
         }
@@ -371,14 +358,14 @@ impl ProfileAggregator {
         let mut groups = vec![
             GeneratedGroup {
                 name: MASTER_SELECT_GROUP.to_owned(),
-                group_type: "select".to_owned(),
+                group_type: AggregationGroupKind::Select,
                 is_master: true,
                 is_custom: false,
                 members: master_members,
             },
             GeneratedGroup {
                 name: AUTO_SELECT_GROUP.to_owned(),
-                group_type: "url-test".to_owned(),
+                group_type: AggregationGroupKind::UrlTest,
                 is_master: false,
                 is_custom: false,
                 members: node_names.clone(),
@@ -388,7 +375,7 @@ impl ProfileAggregator {
         for region in regions {
             groups.push(GeneratedGroup {
                 name: region.group_name(),
-                group_type: "url-test".to_owned(),
+                group_type: AggregationGroupKind::UrlTest,
                 is_master: false,
                 is_custom: false,
                 members: region.node_names.clone(),
@@ -398,7 +385,7 @@ impl ProfileAggregator {
         for custom in custom_groups {
             groups.push(GeneratedGroup {
                 name: custom.name.trim().to_owned(),
-                group_type: custom.group_type.trim().to_owned(),
+                group_type: custom.group_type.clone_kind(),
                 is_master: false,
                 is_custom: true,
                 members: custom_members(nodes, &custom.member_keywords),
@@ -407,99 +394,20 @@ impl ProfileAggregator {
 
         groups.push(GeneratedGroup {
             name: DIRECT_GROUP.to_owned(),
-            group_type: "select".to_owned(),
+            group_type: AggregationGroupKind::Select,
             is_master: false,
             is_custom: false,
             members: vec!["DIRECT".to_owned()],
         });
         groups.push(GeneratedGroup {
             name: REJECT_GROUP.to_owned(),
-            group_type: "select".to_owned(),
+            group_type: AggregationGroupKind::Select,
             is_master: false,
             is_custom: false,
             members: vec!["REJECT".to_owned(), "DIRECT".to_owned()],
         });
 
         groups
-    }
-
-    /// Render the plan as a standalone mihomo YAML document.
-    fn render_yaml(
-        nodes: &[ProxyNodeItem],
-        groups: &[GeneratedGroup],
-    ) -> Result<String, DomainError> {
-        let mut doc = serde_yaml_ng::Mapping::new();
-        doc.insert(
-            serde_yaml_ng::Value::String("port".into()),
-            serde_yaml_ng::Value::Number(7890.into()),
-        );
-        doc.insert(
-            serde_yaml_ng::Value::String("socks-port".into()),
-            serde_yaml_ng::Value::Number(7891.into()),
-        );
-        doc.insert(
-            serde_yaml_ng::Value::String("mode".into()),
-            serde_yaml_ng::Value::String("rule".into()),
-        );
-        doc.insert(
-            serde_yaml_ng::Value::String("log-level".into()),
-            serde_yaml_ng::Value::String("info".into()),
-        );
-        doc.insert(
-            serde_yaml_ng::Value::String("proxies".into()),
-            serde_yaml_ng::to_value(nodes)?,
-        );
-
-        if !groups.is_empty() {
-            let group_values: Vec<serde_yaml_ng::Value> = groups
-                .iter()
-                .map(|group| {
-                    let mut entry = serde_yaml_ng::Mapping::new();
-                    entry.insert(
-                        serde_yaml_ng::Value::String("name".into()),
-                        serde_yaml_ng::Value::String(group.name.clone()),
-                    );
-                    entry.insert(
-                        serde_yaml_ng::Value::String("type".into()),
-                        serde_yaml_ng::Value::String(group.group_type.clone()),
-                    );
-                    if group.group_type == "url-test" {
-                        entry.insert(
-                            serde_yaml_ng::Value::String("url".into()),
-                            serde_yaml_ng::Value::String(AGGREGATION_HEALTH_CHECK_URL.into()),
-                        );
-                        entry.insert(
-                            serde_yaml_ng::Value::String("interval".into()),
-                            serde_yaml_ng::Value::Number(AGGREGATION_HEALTH_CHECK_INTERVAL.into()),
-                        );
-                        entry.insert(
-                            serde_yaml_ng::Value::String("tolerance".into()),
-                            serde_yaml_ng::Value::Number(AGGREGATION_HEALTH_CHECK_TOLERANCE.into()),
-                        );
-                    }
-                    entry.insert(
-                        serde_yaml_ng::Value::String("proxies".into()),
-                        serde_yaml_ng::to_value(&group.members)?,
-                    );
-                    Ok(serde_yaml_ng::Value::Mapping(entry))
-                })
-                .collect::<Result<Vec<_>, DomainError>>()?;
-            doc.insert(
-                serde_yaml_ng::Value::String("proxy-groups".into()),
-                serde_yaml_ng::Value::Sequence(group_values),
-            );
-        }
-
-        let rules = vec![serde_yaml_ng::Value::String(format!(
-            "MATCH,{MASTER_SELECT_GROUP}"
-        ))];
-        doc.insert(
-            serde_yaml_ng::Value::String("rules".into()),
-            serde_yaml_ng::Value::Sequence(rules),
-        );
-
-        serde_yaml_ng::to_string(&serde_yaml_ng::Value::Mapping(doc))
-            .map_err(|e| DomainError::invalid(format!("{e}")))
     }
 }
 

@@ -6,7 +6,7 @@
 //! - Token-driven lazy JSON editors for rule providers, proxy providers, and sniffer.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_list::RuleListAction;
 use crate::types::rules::RuleBadgeKind;
 use crate::view::component_card::card;
@@ -28,6 +28,7 @@ use infiltrator_presentation::rules_page_model::RulesOperation;
 use infiltrator_shared::locales::{Lang, Localizer};
 
 pub(crate) mod providers;
+mod rule_interaction_panel;
 pub(crate) mod rules_list;
 
 /// Format raw rule type into the shared semantic display label (`Domain`,

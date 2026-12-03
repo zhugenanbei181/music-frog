@@ -5,7 +5,7 @@ use crate::profile_application::ProfileRuntimeAccess;
 use async_trait::async_trait;
 use infiltrator_contract::aggregator::AggregationActivationOutcome;
 use infiltrator_contract::aggregator::{
-    AggregationCustomGroup, AggregationRenameRule, AggregationTemplate,
+    AggregationCustomGroup, AggregationGroupKind, AggregationRenameRule, AggregationTemplate,
 };
 use infiltrator_domain::profiles::{ProfileInfo, ProfileMetadata};
 use infiltrator_ports::profile_store::ProfileStore;
@@ -17,6 +17,7 @@ use lurker_core_contract::active_profile_reference::{
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_ports::error::PortError;
+use mihomo_config::profile_document_codec::MihomoProfileConfigurationCodec;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -290,7 +291,11 @@ fn draft() -> AggregationDraft {
 }
 
 fn application(entries: &[(&str, &str)]) -> ProfileAggregationApplication {
-    ProfileAggregationApplication::new(ProfileApplication::new(FakeStore::with(entries)))
+    ProfileAggregationApplication::new(profiles(FakeStore::with(entries)))
+}
+
+fn profiles(store: Arc<dyn ProfileStore>) -> ProfileApplication {
+    ProfileApplication::new(store).with_document_codec(Arc::new(MihomoProfileConfigurationCodec))
 }
 
 #[tokio::test]
@@ -356,6 +361,18 @@ async fn preview_rejects_when_no_source_can_be_read() {
     let app = application(&[]);
     let failure = app.preview(&draft()).await.expect_err("no sources");
     assert_eq!(failure.code, ErrorCode::Configuration);
+}
+
+#[tokio::test]
+async fn preview_without_an_engine_renderer_fails_closed() {
+    let app = ProfileAggregationApplication::new(ProfileApplication::new(FakeStore::with(&[(
+        "A", SOURCE_A,
+    )])));
+    let failure = app
+        .preview(&draft())
+        .await
+        .expect_err("renderer unsupported");
+    assert_eq!(failure.code, ErrorCode::Unsupported);
 }
 
 #[tokio::test]
@@ -446,12 +463,12 @@ async fn preview_synthesizes_custom_groups_from_the_draft() {
     request.custom_groups = vec![
         AggregationCustomGroup {
             name: "流媒体专用".to_owned(),
-            group_type: "select".to_owned(),
+            group_type: AggregationGroupKind::Select,
             member_keywords: vec!["west".to_owned()],
         },
         AggregationCustomGroup {
             name: "游戏专用".to_owned(),
-            group_type: "url-test".to_owned(),
+            group_type: AggregationGroupKind::UrlTest,
             member_keywords: Vec::new(),
         },
     ];
@@ -474,7 +491,7 @@ async fn preview_synthesizes_custom_groups_from_the_draft() {
 #[tokio::test]
 async fn create_profile_activates_through_the_shared_profile_path() {
     let store: Arc<dyn ProfileStore> = FakeStore::with(&[("A", SOURCE_A), ("B", SOURCE_B)]);
-    let app = ProfileAggregationApplication::new(ProfileApplication::new(Arc::clone(&store)));
+    let app = ProfileAggregationApplication::new(profiles(Arc::clone(&store)));
     let mut request = draft();
     request.activate_after_create = true;
 
@@ -494,7 +511,7 @@ async fn create_profile_activates_through_the_shared_profile_path() {
 #[tokio::test]
 async fn create_profile_reports_missing_template_sidecar_without_failing() {
     let store = FakeStore::without_sidecar(&[("A", SOURCE_A)]);
-    let app = ProfileAggregationApplication::new(ProfileApplication::new(store));
+    let app = ProfileAggregationApplication::new(profiles(store));
     let outcome = app.create_profile(&draft()).await.expect("create");
     assert!(outcome.template_name.is_none());
     assert!(outcome.report.total_nodes > 0);
@@ -549,7 +566,7 @@ async fn templates_upsert_list_and_delete() {
 #[tokio::test]
 async fn reaggregate_refreshes_a_generated_profile_from_live_sources() {
     let store: Arc<dyn ProfileStore> = FakeStore::with(&[("A", SOURCE_A), ("B", SOURCE_B)]);
-    let app = ProfileAggregationApplication::new(ProfileApplication::new(Arc::clone(&store)));
+    let app = ProfileAggregationApplication::new(profiles(Arc::clone(&store)));
     let created = app.create_profile(&draft()).await.expect("create");
     assert_eq!(created.report.total_nodes, 3);
 
@@ -632,7 +649,7 @@ fn aggregation_options_follow_the_draft_switches() {
     }];
     request.custom_groups = vec![AggregationCustomGroup {
         name: "自定义".to_owned(),
-        group_type: "select".to_owned(),
+        group_type: AggregationGroupKind::Select,
         member_keywords: Vec::new(),
     }];
     let on = aggregation_options(&request);

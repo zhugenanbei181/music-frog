@@ -3,7 +3,7 @@
 //! Split out of the single `Debug` impl along the message-family seam; the
 //! parent `debug` module dispatches to these sections in turn.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_ports::runtime_configuration::ObservedValue;
 use std::fmt;
 
@@ -64,17 +64,12 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         ),
         Message::DismissOutboundProbeBatch => write!(f, "DismissOutboundProbeBatch"),
         Message::CoreStopped => write!(f, "CoreStopped"),
-        Message::CoreControlFinished {
-            action,
-            token,
-            result,
-            ..
-        } => {
-            write!(
-                f,
-                "CoreControlFinished({action:?}, {result:?}, token={token})"
-            )
-        }
+        Message::CoreControlFinished(outcome) => write!(
+            f,
+            "CoreControlFinished({:?}, {:?}, token={})",
+            outcome.action, outcome.result, outcome.token
+        ),
+        Message::ControllerPolicy(action) => write!(f, "ControllerPolicy({action:?})"),
         Message::SettingsLoaded(Ok(_)) => write!(f, "SettingsLoaded(Ok)"),
         Message::SettingsLoaded(Err(e)) => write!(f, "SettingsLoaded(Err({:?}))", e),
         Message::LoadProfiles => write!(f, "LoadProfiles"),
@@ -91,6 +86,9 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         Message::UpdateImportName(name) => write!(f, "UpdateImportName({})", name),
         Message::UpdateImportActivate(enabled) => {
             write!(f, "UpdateImportActivate({})", enabled)
+        }
+        Message::UpdateImportNetworkChoice(choice) => {
+            write!(f, "UpdateImportNetworkChoice({choice:?})")
         }
         Message::ImportProfile => write!(f, "ImportProfile"),
         Message::ProfileImported(Ok(Some(outcome))) => {
@@ -148,17 +146,7 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         Message::SubscriptionSettingsSaved(Err(e)) => {
             write!(f, "SubscriptionSettingsSaved(Err({:?}))", e)
         }
-        Message::UpdateSubscriptionNow => write!(f, "UpdateSubscriptionNow"),
-        Message::SubscriptionUpdatedNow(Ok(report)) => {
-            write!(
-                f,
-                "SubscriptionUpdatedNow(Ok(profile={}))",
-                report.profile_name
-            )
-        }
-        Message::SubscriptionUpdatedNow(Err(e)) => {
-            write!(f, "SubscriptionUpdatedNow(Err({:?}))", e)
-        }
+        Message::ProfilePage(intent) => write!(f, "ProfilePage({intent:?})"),
         Message::SubscriptionAutoUpdated(Ok((names, active_updated))) => write!(
             f,
             "SubscriptionAutoUpdated(Ok({} profiles, active_updated={}))",
@@ -176,13 +164,6 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         ),
         Message::AllSubscriptionsUpdated(Err(e)) => {
             write!(f, "AllSubscriptionsUpdated(Err({:?}))", e)
-        }
-        Message::RestoreSubscriptionBackup => write!(f, "RestoreSubscriptionBackup"),
-        Message::SubscriptionBackupRestored(Ok(restored)) => {
-            write!(f, "SubscriptionBackupRestored(Ok({restored}))")
-        }
-        Message::SubscriptionBackupRestored(Err(e)) => {
-            write!(f, "SubscriptionBackupRestored(Err({:?}))", e)
         }
         Message::SetProfileAutoUpdate { name, enabled } => {
             write!(f, "SetProfileAutoUpdate({name}, {enabled})")
@@ -217,6 +198,9 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         ),
         Message::FilterProxies(s) => write!(f, "FilterProxies({})", s),
         Message::ProxyPageIntent(intent) => write!(f, "ProxyPageIntent({intent:?})"),
+        Message::ProxyGroupEditor(intent) => write!(f, "ProxyGroupEditor({intent:?})"),
+        Message::StartupPolicy(action) => write!(f, "StartupPolicy({action:?})"),
+        Message::HostStartup(action) => write!(f, "HostStartup({action:?})"),
         Message::ToggleFilterAlive(v) => write!(f, "ToggleFilterAlive({v})"),
         Message::ToggleProxyCompactView => write!(f, "ToggleProxyCompactView"),
         Message::InspectOutbound(id) => write!(f, "InspectOutbound({id:?})"),
@@ -247,23 +231,23 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
             write!(f, "UpdateRuntimeConnectionFilter({})", s)
         }
         Message::SetConnectionTab(tab) => write!(f, "SetConnectionTab({tab:?})"),
+        Message::ToggleConnectionsFeed => write!(f, "ToggleConnectionsFeed"),
         Message::ClearClosedConnections => write!(f, "ClearClosedConnections"),
+        Message::DeleteClosedConnection(id) => {
+            write!(f, "DeleteClosedConnection({})", id.as_str())
+        }
+        Message::ClosedConnectionDeleted(Ok(())) => {
+            write!(f, "ClosedConnectionDeleted(Ok)")
+        }
+        Message::ClosedConnectionDeleted(Err(e)) => {
+            write!(f, "ClosedConnectionDeleted(Err({:?}))", e)
+        }
         Message::UpdateRuntimeConnectionSort(s) => {
             write!(f, "UpdateRuntimeConnectionSort({:?})", s)
         }
         Message::RefreshRuntimeNow => write!(f, "RefreshRuntimeNow"),
         Message::TrafficReceived(t) => {
             write!(f, "TrafficReceived(up: {}, down: {})", t.up, t.down)
-        }
-        Message::IpInfoReceived(Ok(result), id) => {
-            write!(
-                f,
-                "IpInfoReceived(Ok(ip={}, provider={}), taskId: {})",
-                result.ip, result.provider, id
-            )
-        }
-        Message::IpInfoReceived(Err(e), id) => {
-            write!(f, "IpInfoReceived(Err({:?}), taskId: {})", e, id)
         }
         Message::ConnectionsReceived(c) => write!(
             f,
@@ -322,6 +306,7 @@ pub(super) fn fmt(m: &Message, f: &mut fmt::Formatter<'_>) -> Option<fmt::Result
         Message::ConnectionsNextPage => write!(f, "ConnectionsNextPage"),
         Message::FetchRuntimeConfig => write!(f, "FetchRuntimeConfig"),
         Message::FetchIpInfo => write!(f, "FetchIpInfo"),
+        Message::RefreshIpQuality => write!(f, "RefreshIpQuality"),
         Message::RuntimeConfigFetched(Ok(config), generation) => {
             let tun = match &config.tun.value.enabled {
                 ObservedValue::Unreported => "unknown",

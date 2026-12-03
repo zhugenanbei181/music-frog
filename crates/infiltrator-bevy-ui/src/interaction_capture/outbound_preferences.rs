@@ -55,6 +55,7 @@ impl OutboundPreferenceCaptureOwner {
         let mut sort_order = current.sort_order;
         let mut health_filter = current.health_filter;
         let mut layout = current.layout;
+        let mut show_hidden_groups = current.show_hidden_groups;
         match request.intent() {
             OutboundUiPreferenceIntent::SetSearchQuery(query) => search_query.clone_from(query),
             OutboundUiPreferenceIntent::SetFavorite { outbound_id, state } => match state {
@@ -70,6 +71,9 @@ impl OutboundPreferenceCaptureOwner {
             OutboundUiPreferenceIntent::SetSortOrder(order) => sort_order = *order,
             OutboundUiPreferenceIntent::SetHealthFilter(filter) => health_filter = *filter,
             OutboundUiPreferenceIntent::SetLayout(value) => layout = *value,
+            OutboundUiPreferenceIntent::SetShowHiddenGroups(value) => {
+                show_hidden_groups = *value;
+            }
             OutboundUiPreferenceIntent::SetGroupExpansion {
                 group_id,
                 expansion,
@@ -106,7 +110,8 @@ impl OutboundPreferenceCaptureOwner {
                 layout,
             },
         )
-        .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?;
+        .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?
+        .with_show_hidden_groups(show_hidden_groups);
         *current = next.clone();
         Ok(next)
     }

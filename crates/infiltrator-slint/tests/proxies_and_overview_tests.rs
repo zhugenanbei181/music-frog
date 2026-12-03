@@ -29,8 +29,9 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, OutboundProtocolId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundHealthFilter, OutboundLayout, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -144,7 +145,9 @@ fn proxy_snapshot(query: &str, sort: OutboundSortOrder, favorites: &[&str]) -> S
             collections: vec![OutboundSelectionSet {
                 id: outbound_id("PROXIES"),
                 member_ids: NODES.iter().map(|node| outbound_id(node.id)).collect(),
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: outbound_id("HK-01"),
                 },
@@ -252,6 +255,7 @@ fn default_settings_snapshot() -> SettingsPageSnapshot {
         tun_auto_route: None,
         tun_strict_route: None,
         controller_port: None,
+        controller_revision: 0,
         log_level: None,
         core_channel: "stable".into(),
         mini_hud: Default::default(),

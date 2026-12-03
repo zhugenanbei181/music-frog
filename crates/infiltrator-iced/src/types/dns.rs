@@ -6,9 +6,10 @@
 //! (`infiltrator_presentation::dns_page_model`); the surface keeps no
 //! private copy of them.
 
-use infiltrator_domain::dns::DnsConfig;
-use infiltrator_domain::fake_ip::FakeIpConfig;
-use infiltrator_domain::tun::TunConfig;
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, FakeIpConfiguration, TunProfileConfiguration,
+};
+use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 
 #[derive(Debug, Clone, Default)]
 pub struct FakeIpFormDraft {
@@ -39,12 +40,13 @@ pub struct AdvancedValidationState {
 
 #[derive(Debug, Clone, Default)]
 pub struct AdvancedConfigsBundle {
+    pub identity: Option<ProfileDocumentIdentity>,
     pub dns_json: String,
     pub fake_ip_json: String,
     pub tun_json: String,
-    pub dns: DnsConfig,
-    pub fake_ip: FakeIpConfig,
-    pub tun: TunConfig,
+    pub dns: DnsConfiguration,
+    pub fake_ip: FakeIpConfiguration,
+    pub tun: TunProfileConfiguration,
 }
 
 /// Configuration and negotiation state for TUN network stacks and MTU probe.

@@ -291,7 +291,7 @@ fn test_profiles_aggregator_previews_and_saves_through_shared_command() {
     let mut with_group = expected.clone();
     with_group.custom_groups = vec![AggregationCustomGroup {
         name: "游戏专用".to_owned(),
-        group_type: "select".to_owned(),
+        group_type: AggregationGroupKind::Select,
         member_keywords: vec!["LAN".to_owned(), "调试".to_owned()],
     }];
     assert_eq!(

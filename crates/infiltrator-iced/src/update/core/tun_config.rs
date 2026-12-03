@@ -1,20 +1,20 @@
 //! TUN advanced configuration: the form draft and its JSON editor twin,
 //! validation (stack/MTU) and persistence.
 
-use super::profile_apply::runtime_access;
-use super::profile_apply::save_task_with_strategy;
+use super::profile_apply::save_profile_configuration_task;
 use crate::configuration::application;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
 use crate::types::dns::TunFormDraft;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::ConfigurationSaveState;
 use iced::Task;
 use iced::widget::text_editor::Content;
+use infiltrator_contract::profile_configuration::{
+    ProfileConfigurationUpdate, TunProfileConfiguration, TunProfilePatch,
+};
 use infiltrator_contract::tun::{TunDnsModeUpdate, TunStack, TunStackUpdate};
-use infiltrator_domain::apply::ApplyStrategy;
-use infiltrator_domain::tun::{TunConfig, TunConfigPatch, apply_tun_patch_to_yaml};
 use infiltrator_presentation::dns_page_model::{DnsEditMode, DnsOperation};
 use lurker_core_contract::error::{ErrorCode, Failure, InfiltratorError};
 use std::time::Instant;
@@ -34,7 +34,7 @@ impl AppState {
         self.diag.perf_snapshot.dns_with_text_apply_ms = start.elapsed().as_millis();
     }
 
-    pub(super) fn apply_tun_form_from_config(&mut self, config: &TunConfig) {
+    pub(super) fn apply_tun_form_from_config(&mut self, config: &TunProfileConfiguration) {
         self.editor.tun_form = TunFormDraft {
             enable: config.enable.unwrap_or(false),
             stack: config.stack.clone().unwrap_or_else(|| "gvisor".to_string()),
@@ -49,7 +49,7 @@ impl AppState {
         };
     }
 
-    fn tun_patch_from_form(&self) -> Result<TunConfigPatch, InfiltratorError> {
+    fn tun_patch_from_form(&self) -> Result<TunProfilePatch, InfiltratorError> {
         let stack_text = self.editor.tun_form.stack.trim();
         let stack_update = if stack_text.is_empty() {
             TunStackUpdate::Clear
@@ -81,7 +81,7 @@ impl AppState {
             ));
         }
 
-        Ok(TunConfigPatch {
+        Ok(TunProfilePatch {
             enable: Some(self.editor.tun_form.enable),
             stack: stack_update,
             dns_mode: TunDnsModeUpdate::Keep,
@@ -119,12 +119,13 @@ impl AppState {
         match message {
             Message::RefreshTunOnly => Task::perform(
                 async {
-                    let config = application()
+                    let observed = application()
                         .await?
-                        .load_tun_config()
+                        .load_tun_config_observed()
                         .await
                         .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                    serde_json::to_string_pretty(&config)
+                    serde_json::to_string_pretty(&observed.config)
+                        .map(|json| (observed.identity, json))
                         .map_err(|e| InfiltratorError::Config(e.to_string()))
                 },
                 Message::TunConfigJsonLoaded,
@@ -135,23 +136,30 @@ impl AppState {
             }
             Message::TunConfigJsonLoaded(result) => {
                 match result {
-                    Ok(json) => match serde_json::from_str::<TunConfig>(&json) {
-                        Ok(config) => {
-                            self.editor.advanced_configs_loaded_once = true;
-                            self.editor.tun_json_cache = json;
-                            self.apply_tun_form_from_config(&config);
-                            if self.editor.tun_editor_state == EditorLazyState::Loaded {
-                                self.ensure_tun_editor_loaded();
+                    Ok((identity, json)) => {
+                        match serde_json::from_str::<TunProfileConfiguration>(&json) {
+                            Ok(config) => {
+                                self.editor.advanced_configs_loaded_once = true;
+                                self.editor.advanced_config_identity = Some(identity);
+                                self.editor.tun_json_cache = json;
+                                self.apply_tun_form_from_config(&config);
+                                if self.editor.tun_editor_state == EditorLazyState::Loaded {
+                                    self.ensure_tun_editor_loaded();
+                                }
+                                self.editor.tun_json_dirty = false;
+                                self.editor.tun_form_dirty = false;
+                                self.editor.advanced_validation.tun = None;
                             }
-                            self.editor.tun_json_dirty = false;
-                            self.editor.tun_form_dirty = false;
-                            self.editor.advanced_validation.tun = None;
+                            Err(e) => {
+                                self.editor.advanced_config_identity = None;
+                                self.set_error(&e);
+                            }
                         }
-                        Err(e) => {
-                            self.set_error(&e);
-                        }
-                    },
-                    Err(e) => self.set_error(&e),
+                    }
+                    Err(e) => {
+                        self.editor.advanced_config_identity = None;
+                        self.set_error(&e);
+                    }
                 }
                 Task::none()
             }
@@ -207,7 +215,7 @@ impl AppState {
                     self.ensure_tun_editor_loaded();
                     let text = self.editor.tun_json_content.text();
                     self.editor.tun_json_cache = text.clone();
-                    serde_json::from_str::<TunConfigPatch>(&text)
+                    serde_json::from_str::<TunProfilePatch>(&text)
                         .map_err(|e| InfiltratorError::Config(format!("Invalid TUN JSON: {}", e)))
                 };
                 let patch = match patch {
@@ -232,10 +240,10 @@ impl AppState {
                         ]);
                     }
                 };
-                save_task_with_strategy(
-                    runtime_access(self.runtime.runtime.clone()),
-                    ApplyStrategy::AlwaysRestart,
-                    move |content| apply_tun_patch_to_yaml(content, patch),
+                save_profile_configuration_task(
+                    self.editor.advanced_config_identity.clone(),
+                    self.command_ingress(),
+                    ProfileConfigurationUpdate::Tun(patch),
                     Message::TunConfigSaved,
                 )
             }

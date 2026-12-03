@@ -20,4 +20,5 @@ pub mod i18n_interpolator;
 pub mod latency_chart;
 pub mod locales;
 pub mod metrics_summary;
+pub mod structured_document_codec;
 pub mod subscription_quota;

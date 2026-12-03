@@ -2,8 +2,11 @@
 
 use super::helpers::read_clipboard_url;
 use crate::state::AppState;
+use crate::state::profiles::ProfileImportNetworkChoice;
 use crate::types::app::{ConfirmAction, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
     banner_alert, form_field_label, form_input_style, form_toggle_row, search_input, style_accent,
@@ -83,7 +86,7 @@ pub(super) fn header<'a>(state: &'a AppState) -> Element<'a, Message> {
         )
         .padding([6, 10])
         .style(style_ghost)
-        .on_press(Message::OpenAggregatorModal),
+        .on_press(Message::Aggregator(AggregatorAction::Open)),
         Space::new().width(Length::Fill),
         text_btn(
             lang.tr("profiles_open_folder").to_string(),
@@ -124,7 +127,9 @@ pub(super) fn active_alert<'a>(state: &'a AppState) -> Option<Element<'a, Messag
                     Some(text_btn(
                         lang.tr("profiles_update_now").to_string(),
                         style_ghost,
-                        Some(Message::UpdateSubscriptionNow),
+                        Some(Message::ProfilePage(
+                            ProfilePageIntent::RefreshSelectedSubscription,
+                        )),
                     )),
                 ))
             } else if is_expiring_soon {
@@ -135,7 +140,9 @@ pub(super) fn active_alert<'a>(state: &'a AppState) -> Option<Element<'a, Messag
                     Some(text_btn(
                         lang.tr("profiles_update_now").to_string(),
                         style_ghost,
-                        Some(Message::UpdateSubscriptionNow),
+                        Some(Message::ProfilePage(
+                            ProfilePageIntent::RefreshSelectedSubscription,
+                        )),
                     )),
                 ))
             } else if is_exhausted {
@@ -150,7 +157,9 @@ pub(super) fn active_alert<'a>(state: &'a AppState) -> Option<Element<'a, Messag
                     Some(text_btn(
                         lang.tr("profiles_update_now").to_string(),
                         style_ghost,
-                        Some(Message::UpdateSubscriptionNow),
+                        Some(Message::ProfilePage(
+                            ProfilePageIntent::RefreshSelectedSubscription,
+                        )),
                     )),
                 ))
             } else {
@@ -253,6 +262,20 @@ pub(super) fn import_section<'a>(state: &'a AppState) -> Element<'a, Message> {
                 lang.tr("profiles_import_activate").to_string(),
                 state.profile.import_activate,
                 Message::UpdateImportActivate
+            ),
+            form_toggle_row(
+                lang.tr("profiles_import_through_core").to_string(),
+                matches!(
+                    state.profile.import_network_choice,
+                    ProfileImportNetworkChoice::RuntimeProxy
+                ),
+                |enabled| {
+                    Message::UpdateImportNetworkChoice(if enabled {
+                        ProfileImportNetworkChoice::RuntimeProxy
+                    } else {
+                        ProfileImportNetworkChoice::Direct
+                    })
+                },
             ),
         ],
     ))

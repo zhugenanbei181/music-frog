@@ -13,6 +13,7 @@ use infiltrator_contract::profile_options::ProfileOptionsSnapshot;
 use infiltrator_contract::subscription_filter_result::SubscriptionFilterApplied;
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
 use infiltrator_contract::yaml_snippets::YAML_SNIPPETS;
+use infiltrator_ports::profile_document_codec::ProfileDocumentFormatReport;
 use infiltrator_presentation::profile_edit_session::ProfileEditOperationPhase;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -93,6 +94,11 @@ fn test_profiles_editor_runs_the_shared_preflight_and_formatter() {
         .resource::<ProfileEditorState>()
         .buffer
         .full_text();
+    sink.queue_profile_format(Err(Failure::new(
+        ErrorCode::Configuration,
+        "格式化失败：语法错误",
+        false,
+    )));
     let format = marker_entity::<ProfileEditorFormatButton>(&mut app);
     app.world_mut()
         .commands()
@@ -134,6 +140,11 @@ fn test_profiles_editor_formats_with_the_shared_engine_and_saves_through_the_gua
         )));
     app.update();
 
+    sink.queue_profile_format(Ok(ProfileDocumentFormatReport {
+        content: "# 手写注释\nmode: rule\nrules:\n  - MATCH,DIRECT\n".to_owned(),
+        reordered_top_level_keys: false,
+        notes: Vec::new(),
+    }));
     let format = marker_entity::<ProfileEditorFormatButton>(&mut app);
     app.world_mut()
         .commands()

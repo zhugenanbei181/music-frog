@@ -6,7 +6,8 @@ use super::{
 use crate::app::ContentSlot;
 use crate::app::ShellLayoutState;
 use crate::history::TrafficHistory;
-use crate::pages::about::{about_page, disclaimer_page, licenses_page, tools_page};
+use crate::page_chrome::{MountedPageChrome, chrome_for_route};
+use crate::pages::about::{about_page, disclaimer_page, licenses_page, tools_page_from_model};
 use crate::pages::app_routing::app_routing_page;
 use crate::pages::connections::connections_page;
 use crate::pages::dns::dns_page;
@@ -36,6 +37,7 @@ use infiltrator_bevy_widgets::palette::UiPalette;
 use infiltrator_contract::responsive_viewport::ResponsiveViewportSnapshot;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::motion_projection::is_headless_capture_active;
+use infiltrator_presentation::tools_page_projection::tools_page_model;
 use infiltrator_shared::locales::resolve_language_code;
 
 #[derive(SystemParam)]
@@ -71,6 +73,11 @@ pub(crate) fn sync_route(trigger: On<RouteChanged>, mut mount: RouteMount, mut c
         .copied()
         .unwrap_or_else(ShellLayoutState::default);
     let viewport = ResponsiveViewportSnapshot::from_dimensions(shell.width_px, 760.0);
+    // The page chrome is the presentation owner's answer for this route at this
+    // tier: which bands mount and which share a row. Pages compose their
+    // controls from it and never re-derive the fold, so this is the seam's only
+    // read of the ladder.
+    let chrome = MountedPageChrome(chrome_for_route(route, &viewport, &snapshot));
     let mut projection = overview_projection(&snapshot);
     projection.viewport = viewport.clone();
     let language = snapshot
@@ -86,6 +93,12 @@ pub(crate) fn sync_route(trigger: On<RouteChanged>, mut mount: RouteMount, mut c
     let scene = match route {
         Route::Overview => Box::new(overview_page(
             &projection,
+            snapshot
+                .pages
+                .profiles
+                .data
+                .as_ref()
+                .map_or(&[][..], |profiles| profiles.profiles.as_slice()),
             &mount.history_ring,
             &mount.palette,
             &language,
@@ -94,6 +107,7 @@ pub(crate) fn sync_route(trigger: On<RouteChanged>, mut mount: RouteMount, mut c
             route,
             &snapshot,
             &viewport,
+            &chrome,
             &mount.history_ring,
             &mount.palette,
             &language,
@@ -108,9 +122,11 @@ pub(crate) fn sync_route(trigger: On<RouteChanged>, mut mount: RouteMount, mut c
     } else {
         SpringRouteTransition::default()
     };
+    // The chrome rides the mounted page root so a scene can be checked against
+    // the bands the assembly actually used, without a test re-deriving them.
     commands
         .spawn_scene(scene)
-        .insert((ChildOf(slot), transition));
+        .insert((ChildOf(slot), transition, chrome));
     // Spawn is committed before plugin-installed projection observers run.
     trigger_page_projection_events(&snapshot, &mut commands);
     commands.insert_resource(ActiveRoute(Some(route)));
@@ -122,13 +138,25 @@ pub(crate) fn page_scene(
     route: Route,
     snapshot: &SurfaceSnapshot,
     viewport: &ResponsiveViewportSnapshot,
+    chrome: &MountedPageChrome,
     history: &TrafficHistory,
     palette: &UiPalette,
     language: &str,
 ) -> Box<dyn Scene> {
     let projection = overview_projection(snapshot);
     match route {
-        Route::Overview => Box::new(overview_page(&projection, history, palette, language)),
+        Route::Overview => Box::new(overview_page(
+            &projection,
+            snapshot
+                .pages
+                .profiles
+                .data
+                .as_ref()
+                .map_or(&[][..], |profiles| profiles.profiles.as_slice()),
+            history,
+            palette,
+            language,
+        )),
         Route::Proxies => Box::new(proxies_page(
             &proxies_projection(snapshot),
             viewport,
@@ -148,13 +176,17 @@ pub(crate) fn page_scene(
             RequestFeed::default(),
             palette,
         )),
-        Route::Logs => Box::new(logs_page(&logs_projection(snapshot), palette)),
+        Route::Logs => Box::new(logs_page(&logs_projection(snapshot), palette, chrome)),
         Route::Dns => Box::new(dns_page(&dns_projection(snapshot), palette)),
         Route::Doctor => Box::new(doctor_page(&doctor_projection(snapshot), palette)),
         Route::AppRouting => Box::new(app_routing_page(&app_routing_projection(snapshot), palette)),
         Route::Sync => Box::new(sync_page(&sync_projection(snapshot), palette)),
         Route::Settings => Box::new(settings_page(&settings_projection(snapshot), palette)),
-        Route::Tools => Box::new(tools_page(palette)),
+        Route::Tools => {
+            let navigation = crate::surface::NavigationCapabilityMirror::from_snapshot(snapshot);
+            let entries = navigation.tool_entries_or_default();
+            Box::new(tools_page_from_model(palette, &tools_page_model(&entries)))
+        }
         Route::About => Box::new(about_page(palette)),
         Route::Disclaimer => Box::new(disclaimer_page(palette)),
         Route::Licenses => Box::new(licenses_page(palette)),

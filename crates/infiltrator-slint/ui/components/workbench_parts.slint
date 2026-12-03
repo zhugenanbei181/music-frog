@@ -146,6 +146,7 @@ export component DraftField inherits Rectangle {
     in property <string> draft-id;
     in property <string> placeholder;
     in property <bool> mono: false;
+    in property <bool> password: false;
     in-out property <string> text;
 
     callback edited(string, string);
@@ -175,6 +176,7 @@ export component DraftField inherits Rectangle {
             font-family: root.mono ? LumenTheme.mono-family : "";
             wrap: root.mono ? word-wrap : no-wrap;
             vertical-alignment: root.mono ? top : center;
+            input-type: root.password ? InputType.password : InputType.text;
             edited => { root.edited(root.draft-id, self.text); }
             accepted => { root.accepted(self.text); }
         }

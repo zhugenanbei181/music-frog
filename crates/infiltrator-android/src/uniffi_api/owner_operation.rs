@@ -46,22 +46,21 @@ use lurker_core_contract::active_profile_reference::{
     ActiveProfileReferenceState, ActiveProfileReferenceTarget,
 };
 use serde::{Deserialize, Serialize};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::sync;
 
+#[path = "owner_operation/app_routing.rs"]
+pub mod app_routing_state;
+#[path = "owner_operation/backup.rs"]
+pub mod backup;
 #[path = "owner_operation/version.rs"]
 pub mod version;
 #[path = "owner_operation/wire.rs"]
 pub mod wire;
+use backup::{AndroidBackupDestinationKind, AndroidBackupResult, AndroidBackupScope};
 use version::{AndroidCoreVersionManagementOperation, AndroidCoreVersionManagementReadback};
 
 static OWNER_OPERATION_SERIALIZER: sync::Mutex<()> = sync::Mutex::const_new(());
-static APP_ROUTING_SERIALIZER: sync::Mutex<()> = sync::Mutex::const_new(());
-static APP_ROUTING_REVISION: AtomicU64 = AtomicU64::new(1);
-static NEXT_VPN_ROUTING_LEASE_ID: AtomicU64 = AtomicU64::new(1);
-static VPN_ROUTING_ACTIVATION: Mutex<AppRoutingActivationState> =
-    Mutex::new(AppRoutingActivationState::Available);
 
 /// One serializer fences Core/TUN/DNS preparation reads and their owner writes.
 /// VPN activation holds only the typed preparation lease; it never keeps this
@@ -120,138 +119,6 @@ pub(super) fn owner_operation_mutation_admission(
             | VpnConfigurationActivationStatus::DataPlaneStarting,
         ) => OwnerOperationMutationAdmission::VpnConfigurationBusy,
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AppRoutingActivationState {
-    Available,
-    Active {
-        lease: AndroidVpnRoutingActivationLease,
-    },
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum AppRoutingMutationPermission {
-    Allowed,
-    Blocked(FfiStatus),
-}
-
-impl AppRoutingActivationState {
-    fn begin(
-        &mut self,
-        expected_routing_revision: u64,
-        observed_routing_revision: u64,
-        lease_id: u64,
-    ) -> AndroidVpnRoutingActivationResult {
-        match self {
-            Self::Active { .. } => AndroidVpnRoutingActivationResult::Busy,
-            Self::Available if expected_routing_revision != observed_routing_revision => {
-                AndroidVpnRoutingActivationResult::Stale {
-                    observed_routing_revision,
-                }
-            }
-            Self::Available => {
-                let lease = AndroidVpnRoutingActivationLease {
-                    lease_id,
-                    routing_revision: observed_routing_revision,
-                };
-                *self = Self::Active { lease };
-                AndroidVpnRoutingActivationResult::Acquired { lease }
-            }
-        }
-    }
-
-    fn finish(&mut self, lease_id: u64) -> AndroidVpnRoutingActivationReleaseResult {
-        match *self {
-            Self::Available => AndroidVpnRoutingActivationReleaseResult::LeaseMissing,
-            Self::Active { lease } if lease.lease_id != lease_id => {
-                AndroidVpnRoutingActivationReleaseResult::LeaseMismatch
-            }
-            Self::Active { .. } => {
-                *self = Self::Available;
-                AndroidVpnRoutingActivationReleaseResult::Released
-            }
-        }
-    }
-
-    fn blocks_mutations(self) -> bool {
-        matches!(self, Self::Active { .. })
-    }
-}
-
-pub(super) fn begin_vpn_routing_activation(
-    expected_routing_revision: u64,
-) -> AndroidVpnRoutingActivationResult {
-    let Ok(mut state) = VPN_ROUTING_ACTIVATION.lock() else {
-        return AndroidVpnRoutingActivationResult::Failed {
-            status: FfiStatus::err(
-                FfiErrorCode::Unknown,
-                "VPN routing activation state is unavailable",
-            ),
-        };
-    };
-    if state.blocks_mutations() {
-        return AndroidVpnRoutingActivationResult::Busy;
-    }
-    let observed_routing_revision = app_routing_revision();
-    if expected_routing_revision != observed_routing_revision {
-        return AndroidVpnRoutingActivationResult::Stale {
-            observed_routing_revision,
-        };
-    }
-    let lease_id =
-        NEXT_VPN_ROUTING_LEASE_ID.try_update(Ordering::SeqCst, Ordering::SeqCst, |next| {
-            next.checked_add(1)
-        });
-    let Ok(lease_id) = lease_id else {
-        return AndroidVpnRoutingActivationResult::Failed {
-            status: FfiStatus::err(
-                FfiErrorCode::InvalidState,
-                "VPN routing activation lease identifiers are exhausted",
-            ),
-        };
-    };
-    state.begin(
-        expected_routing_revision,
-        observed_routing_revision,
-        lease_id,
-    )
-}
-
-pub(super) fn finish_vpn_routing_activation(
-    lease_id: u64,
-) -> AndroidVpnRoutingActivationReleaseResult {
-    let Ok(mut state) = VPN_ROUTING_ACTIVATION.lock() else {
-        return AndroidVpnRoutingActivationReleaseResult::Failed {
-            status: FfiStatus::err(
-                FfiErrorCode::Unknown,
-                "VPN routing activation state is unavailable",
-            ),
-        };
-    };
-    state.finish(lease_id)
-}
-
-fn app_routing_mutation_permission() -> AppRoutingMutationPermission {
-    match VPN_ROUTING_ACTIVATION.lock() {
-        Ok(state) if !state.blocks_mutations() => AppRoutingMutationPermission::Allowed,
-        Ok(_) => AppRoutingMutationPermission::Blocked(FfiStatus::err(
-            FfiErrorCode::NotReady,
-            "VPN routing cannot change while a tunnel activation lease is active",
-        )),
-        Err(_) => AppRoutingMutationPermission::Blocked(FfiStatus::err(
-            FfiErrorCode::Unknown,
-            "VPN routing activation state is unavailable; mutations are blocked",
-        )),
-    }
-}
-
-pub(super) fn try_lock_app_routing() -> Result<sync::MutexGuard<'static, ()>, ()> {
-    APP_ROUTING_SERIALIZER.try_lock().map_err(|_| ())
-}
-
-pub(super) fn app_routing_revision() -> u64 {
-    APP_ROUTING_REVISION.load(Ordering::SeqCst)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
@@ -405,6 +272,19 @@ pub enum AndroidOwnerOperation {
         settings: WebDavSettings,
     },
     WebDavSyncNow,
+    BackupSnapshot,
+    BackupExport {
+        destination: AndroidBackupDestinationKind,
+        path: String,
+        scope: AndroidBackupScope,
+        passphrase: String,
+    },
+    BackupRestore {
+        destination: AndroidBackupDestinationKind,
+        path: String,
+        scope: AndroidBackupScope,
+        passphrase: String,
+    },
 }
 
 impl AndroidOwnerOperation {
@@ -421,7 +301,8 @@ impl AndroidOwnerOperation {
             | Self::AppRoutingSnapshot
             | Self::WebDavSettings
             | Self::WebDavTest { .. }
-            | Self::WebDavSyncNow => AndroidOwnerDataMutation::ReadOnly,
+            | Self::WebDavSyncNow
+            | Self::BackupSnapshot => AndroidOwnerDataMutation::ReadOnly,
             Self::ProfileCreate { .. }
             | Self::ProfileSelect { .. }
             | Self::ProfileUpdate { .. }
@@ -432,9 +313,9 @@ impl AndroidOwnerOperation {
             | Self::TunSettingsSave { .. }
             | Self::WebDavSettingsSave { .. }
             | Self::AppRoutingModeSet { .. }
-            | Self::AppRoutingPackagesSet { .. } => {
-                AndroidOwnerDataMutation::CommitRegardlessOfOutcome
-            }
+            | Self::AppRoutingPackagesSet { .. }
+            | Self::BackupExport { .. }
+            | Self::BackupRestore { .. } => AndroidOwnerDataMutation::CommitRegardlessOfOutcome,
             Self::DnsSettingsSave { .. }
             | Self::FakeIpSettingsSave { .. }
             | Self::FakeIpCacheClear
@@ -472,6 +353,9 @@ impl AndroidOwnerOperation {
             | Self::WebDavSettingsSave { .. }
             | Self::WebDavTest { .. }
             | Self::WebDavSyncNow => AndroidOwnerDataDomain::WebDav,
+            Self::BackupSnapshot | Self::BackupExport { .. } | Self::BackupRestore { .. } => {
+                AndroidOwnerDataDomain::Backup
+            }
         }
     }
 }
@@ -488,6 +372,7 @@ pub enum AndroidOwnerDataDomain {
     RuleProviders,
     AppRouting,
     WebDav,
+    Backup,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
@@ -527,6 +412,7 @@ pub enum AndroidOwnerDataSnapshotData {
     RuleProviders(AndroidRuleProvidersResult),
     AppRouting(AndroidAppRoutingResult),
     WebDavSettings(WebDavSettingsResult),
+    Backup(AndroidBackupResult),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, uniffi::Enum)]
@@ -547,6 +433,7 @@ pub enum AndroidOwnerOperationReadback {
     WebDavTest(FfiStatus),
     WebDavSyncNow(WebDavSyncResult),
     FakeIpCacheClear(FfiBoolResult),
+    Backup(AndroidBackupResult),
     Rejected(FfiStatus),
 }
 
@@ -603,15 +490,6 @@ pub fn android_owner_data_revision() -> u64 {
 
 pub(super) fn advance_owner_data_revision() -> Option<u64> {
     OWNER_DATA_REVISION
-        .try_update(Ordering::SeqCst, Ordering::SeqCst, |revision| {
-            revision.checked_add(1)
-        })
-        .ok()
-        .and_then(|revision| revision.checked_add(1))
-}
-
-fn advance_app_routing_revision() -> Option<u64> {
-    APP_ROUTING_REVISION
         .try_update(Ordering::SeqCst, Ordering::SeqCst, |revision| {
             revision.checked_add(1)
         })
@@ -825,6 +703,7 @@ fn status_from_readback(readback: &AndroidOwnerOperationReadback) -> FfiStatus {
         AndroidOwnerOperationReadback::WebDavSettings(result) => result.status.clone(),
         AndroidOwnerOperationReadback::WebDavTest(status) => status.clone(),
         AndroidOwnerOperationReadback::WebDavSyncNow(result) => result.status.clone(),
+        AndroidOwnerOperationReadback::Backup(result) => result.status.clone(),
         AndroidOwnerOperationReadback::ProfileMutation(status)
         | AndroidOwnerOperationReadback::Rejected(status) => status.clone(),
         AndroidOwnerOperationReadback::CoreVersionManagement(result) => result.status(),

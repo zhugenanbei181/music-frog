@@ -5,7 +5,7 @@
 //! exact string/integer values, and mathematical invariants.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view_root::modals::log_export::tests::exercise_redacted_export;
 use infiltrator_contract::logs::LogLevel;
 use infiltrator_contract::network_roaming::{

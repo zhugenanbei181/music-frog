@@ -1,6 +1,7 @@
 //! Outbound port for fetching a profile's prepared subscription document.
 
 use async_trait::async_trait;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::subscription::{CheckedSubscriptionUrl, SubscriptionUserInfo};
 use lurker_core_contract::capability::Capability;
 use lurker_core_ports::error::PortError;
@@ -49,6 +50,27 @@ pub trait SubscriptionSource: Send + Sync {
         profile: &str,
         url: &CheckedSubscriptionUrl,
     ) -> Result<SubscriptionDocument, PortError>;
+
+    /// Fetch under an explicit import network policy.
+    ///
+    /// The default adapter cannot build a proxy transport, so it accepts only
+    /// an explicit direct policy. A runtime-proxy policy must be implemented
+    /// by the concrete HTTP adapter or it fails as typed unsupported; it never
+    /// degrades into a direct request.
+    async fn fetch_with_network_policy(
+        &self,
+        profile: &str,
+        url: &CheckedSubscriptionUrl,
+        policy: &ProfileImportNetworkPolicy,
+    ) -> Result<SubscriptionDocument, PortError> {
+        match policy {
+            ProfileImportNetworkPolicy::Direct => self.fetch(profile, url).await,
+            ProfileImportNetworkPolicy::RuntimeProxy { .. } => Err(PortError::unsupported(
+                Capability::Profiles,
+                "this subscription source cannot use the runtime HTTP proxy",
+            )),
+        }
+    }
 
     /// Conditional fetch with support for ETag, If-Modified-Since, custom User-Agent, and 304 Not Modified.
     ///
@@ -143,5 +165,16 @@ mod tests {
             }
             other => panic!("expected typed unsupported, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn the_default_proxy_policy_fails_closed_instead_of_going_direct() {
+        let source = PlainSource;
+        let url = CheckedSubscriptionUrl::parse("https://example.com/sub.yaml").expect("url");
+        let policy = ProfileImportNetworkPolicy::runtime_proxy("http://127.0.0.1:7890")
+            .expect("loopback policy");
+        let error = block_on(source.fetch_with_network_policy("p", &url, &policy))
+            .expect_err("a proxy policy cannot silently fall back to direct");
+        assert!(matches!(error, PortError::Unsupported { .. }));
     }
 }

@@ -5,7 +5,7 @@
 use crate::state::AppState;
 
 use crate::types::app::{ConfirmAction, Route, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_trace::RuleTraceAction;
 use crate::types::rules::{RuleBadgeKind, RuleRenderItem};
 use crate::view::rules_window::{
@@ -522,6 +522,7 @@ impl AppState {
                 }
                 Task::none()
             }
+            Message::RuleListInteraction(action) => self.update_rule_list_interaction(action),
             Message::ApplyGameRoutingPresets => {
                 self.editor
                     .rule_form_binding

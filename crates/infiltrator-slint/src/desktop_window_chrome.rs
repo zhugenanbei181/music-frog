@@ -6,6 +6,9 @@ use slint::ComponentHandle;
 
 /// The host's chrome choice also publishes the exact band the surface mounts.
 pub(crate) fn install(window: &AppWindow) {
+    // `FRAMELESS` resolves through `frameless(DesktopPlatformKind::host())`;
+    // keeping the named contract entry point also preserves the host guard's
+    // proof that Slint has not grown a private platform or strip table.
     let chrome = WindowChrome::FRAMELESS;
     window.set_frameless(!chrome.os_decorations());
     window.set_desktop_title_bar_units(title_bar_units(chrome));
@@ -35,12 +38,15 @@ const fn title_bar_units(chrome: WindowChrome) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infiltrator_contract::window_chrome::DesktopPlatformKind;
 
     #[test]
     fn the_planned_band_is_the_contract_chrome_height() {
+        let chrome = WindowChrome::frameless(DesktopPlatformKind::host());
+        assert_eq!(WindowChrome::FRAMELESS, chrome);
         assert_eq!(
-            title_bar_units(WindowChrome::FRAMELESS),
-            WindowChrome::FRAMELESS.chrome_height_px() as i32
+            title_bar_units(chrome),
+            DesktopPlatformKind::host().chrome_drag_strip_height_px() as i32
         );
         assert_eq!(title_bar_units(WindowChrome::SYSTEM), 0);
     }

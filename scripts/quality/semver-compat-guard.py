@@ -14,7 +14,9 @@ The guard has two layers, and both use the *same* baseline file.
    guard extracts the current surface from the crate sources with a
    deterministic lexical scanner and compares it with the baseline. A removed
    item or a changed signature is a breaking change and fails the gate; an
-   added item is reported as drift.
+   added item is reported as drift. A trait method added with a default body
+   is drift under the source rule because it adds no implementation
+   requirement. A newly required trait method stays a break.
 
 2. Tool layer (`cargo-semver-checks`, optional).
    The baseline file also records the git revision the surface was reviewed
@@ -115,6 +117,12 @@ METHOD_RE = re.compile(
 FIELD_RE = re.compile(
     r"pub(?:\s*\([^)]*\))?\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s*:\s*(?P<type>[^,;]+)"
 )
+
+# The mark the scanner puts on a trait member that already carries a default
+# body. A provided member is the one API addition a consumer `impl` survives
+# unchanged, so the comparison reads it as drift rather than a changed
+# signature. A newly *required* trait member keeps breaking.
+PROVIDED_MARKER = " @provided"
 
 
 @dataclass(frozen=True)
@@ -240,8 +248,13 @@ def _body_members(body: str, kind: str) -> list[str]:
             members.append(f"variant {name}")
     elif kind == "trait":
         for match in METHOD_RE.finditer(cleaned):
-            head, _ = _declaration_head(cleaned, match.start())
-            members.append(_normalize(head))
+            head, end = _declaration_head(cleaned, match.start())
+            # A member whose declaration is followed by a brace body carries a
+            # default body, so a consumer `impl` compiles without touching it.
+            provided = 0 < end <= len(cleaned) and cleaned[end - 1] == "}"
+            members.append(
+                _normalize(head) + (PROVIDED_MARKER if provided else "")
+            )
     return members
 
 
@@ -354,6 +367,125 @@ def collect_api(root: Path = ROOT) -> dict[str, dict[str, str]]:
     return {crate: extract_crate_api(root / "crates" / crate) for crate in NEUTRAL_CRATES}
 
 
+TRAIT_PREFIX = "pub trait "
+MEMBER_NAME_RE = re.compile(
+    r"^(?:(?:const|async|unsafe|extern)\s+)*fn\s+([A-Za-z_][A-Za-z0-9_]*)"
+)
+
+
+def _is_trait_signature(signature: str) -> bool:
+    """Whether an API entry is a trait, folded or member-less.
+
+    A trait without any member is recorded as its bare header, so both forms
+    must be recognised; otherwise adding the first method to an empty trait
+    would be judged by the naive string compare.
+    """
+    if not signature.startswith(TRAIT_PREFIX):
+        return False
+    return signature.endswith(" }") or "{" not in signature[len(TRAIT_PREFIX) :]
+
+
+def _trait_members(signature: str) -> list[str]:
+    """The member heads a folded trait signature carries, in order.
+
+    Members are joined with "; ", so the split must skip separators that sit
+    inside a parameter list or an array type (`[u8; 4]`), which are legal in a
+    member head and would otherwise be read as two members.
+    """
+    brace = signature.find("{", len(TRAIT_PREFIX))
+    if brace < 0:
+        return []
+    body = signature[brace + 1 : signature.rindex("}")]
+    members: list[str] = []
+    depth = 0
+    current: list[str] = []
+    for char in body:
+        if char in "([{":
+            depth += 1
+        elif char in ")]}":
+            depth -= 1
+        if char == ";" and depth == 0:
+            member = "".join(current).strip()
+            if member:
+                members.append(member)
+            current = []
+            continue
+        current.append(char)
+    member = "".join(current).strip()
+    if member:
+        members.append(member)
+    return members
+
+
+def _member_parts(member: str) -> tuple[str, str, bool]:
+    """(identity, text without the mark, provided) of one folded member."""
+    provided = member.endswith(PROVIDED_MARKER)
+    plain = member[: -len(PROVIDED_MARKER)] if provided else member
+    match = MEMBER_NAME_RE.match(plain)
+    return (match.group(1) if match else plain, plain, provided)
+
+
+def _trait_member_map(signature: str) -> dict[str, tuple[str, bool]]:
+    """The folded trait's members keyed by identity: name -> (text, provided)."""
+    members: dict[str, tuple[str, bool]] = {}
+    for member in _trait_members(signature):
+        identity, text, provided = _member_parts(member)
+        members[identity] = (text, provided)
+    return members
+
+
+def _trait_header(signature: str) -> str:
+    """The part of a folded trait signature before its member list."""
+    brace = signature.find("{", len(TRAIT_PREFIX))
+    if brace < 0:
+        return _normalize(signature)
+    return _normalize(signature[:brace])
+
+
+def _trait_change(baseline: str, current: str) -> str | None:
+    """Classify a folded trait difference: `changed`, `added`, or no change.
+
+    The scanner folds trait members into the trait's own signature, so a plain
+    string compare cannot tell "a consumer breaks" from "the trait offers one
+    more optional method". A method that ships with a default body is the one
+    addition an existing `impl` survives untouched, so it is drift. A removed
+    member, an altered member signature, a changed trait header, a new *required*
+    member or a member that loses its default body stays a break.
+    """
+    if not _is_trait_signature(baseline) or not _is_trait_signature(current):
+        return "changed"
+    if _trait_header(baseline) != _trait_header(current):
+        return "changed"
+    before = _trait_member_map(baseline)
+    after = _trait_member_map(current)
+    # A baseline captured before the mark existed records no provided-ness, so a
+    # mark appearing on an otherwise identical member is not a change at all.
+    baseline_marks_known = any(provided for _text, provided in before.values())
+    breaking = False
+    additive = False
+    for identity, (old_text, old_provided) in before.items():
+        if identity not in after:
+            breaking = True  # a member a consumer may already call disappeared
+            continue
+        new_text, new_provided = after[identity]
+        if old_text != new_text:
+            breaking = True  # the member itself changed shape
+        elif old_provided and not new_provided:
+            breaking = True  # a relied-upon default body was taken away
+        elif not old_provided and new_provided and baseline_marks_known:
+            additive = True
+    for identity, (_text, provided) in after.items():
+        if identity in before:
+            continue
+        if provided:
+            additive = True
+        else:
+            breaking = True
+    if breaking:
+        return "changed"
+    return "added" if additive else None
+
+
 def compare(baseline: dict[str, str], current: dict[str, str], crate: str) -> list[ApiChange]:
     """Every difference between the baseline surface and the current surface."""
     changes: list[ApiChange] = []
@@ -361,7 +493,10 @@ def compare(baseline: dict[str, str], current: dict[str, str], crate: str) -> li
         if key not in current:
             changes.append(ApiChange(crate, key, "removed", signature, ""))
         elif current[key] != signature:
-            changes.append(ApiChange(crate, key, "changed", signature, current[key]))
+            kind = _trait_change(signature, current[key])
+            if kind is None:
+                continue
+            changes.append(ApiChange(crate, key, kind, signature, current[key]))
     for key, signature in sorted(current.items()):
         if key not in baseline:
             changes.append(ApiChange(crate, key, "added", "", signature))
@@ -384,24 +519,43 @@ def write_baseline(root: Path, document: dict) -> None:
     )
 
 
-def _workspace_version(root: Path) -> str | None:
+def _crate_version(root: Path, crate: str) -> str | None:
+    """The version this neutral crate publishes, read from its own manifest.
+
+    The neutral crates own their release lifecycle (PUB-006.12): each carries an
+    explicit `version` of `1.0.0-rc.1` instead of inheriting the product
+    workspace version, because a product release (0.68.x) and a neutral RC are
+    two different facts. Reading `[workspace.package].version` here would pin
+    the neutral API promise to the product's version line and make the baseline
+    fail every time the app bumps. A crate that still inherits the workspace
+    version falls back to it, so the guard keeps working while a crate is
+    migrated.
+    """
     import tomllib
 
-    document = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
-    version = document.get("workspace", {}).get("package", {}).get("version")
-    return version if isinstance(version, str) else None
+    document = tomllib.loads(
+        (root / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8")
+    )
+    version = document.get("package", {}).get("version")
+    if isinstance(version, str):
+        return version
+    workspace = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))
+    inherited = workspace.get("workspace", {}).get("package", {}).get("version")
+    return inherited if isinstance(inherited, str) else None
 
 
 def build_baseline(root: Path, revision: str) -> dict:
     """The baseline document of the current public API surface."""
-    version = _workspace_version(root)
     crates: dict[str, dict] = {}
     for crate, api in collect_api(root).items():
-        crates[crate] = {"version": version, "api": dict(sorted(api.items()))}
+        crates[crate] = {
+            "version": _crate_version(root, crate),
+            "api": dict(sorted(api.items())),
+        }
     return {
         "schema": BASELINE_SCHEMA,
         "generated_by": "scripts/quality/semver-compat-guard.py --mode capture",
-        "workspace_version": version,
+        "workspace_version": _crate_version(root, NEUTRAL_CRATES[0]),
         "tool_baseline_revision": revision,
         "crates": crates,
     }
@@ -418,17 +572,13 @@ def structure_problems(root: Path = ROOT) -> list[str]:
         problems.append(
             f"{BASELINE}: schema is {document.get('schema')!r}, expected {BASELINE_SCHEMA}"
         )
-    version = _workspace_version(root)
-    if document.get("workspace_version") != version:
-        problems.append(
-            f"{BASELINE}: the baseline was captured for version "
-            f"{document.get('workspace_version')!r}, this release publishes {version!r}"
-        )
     revision = document.get("tool_baseline_revision")
     if not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{40}", revision):
         problems.append(
             f"{BASELINE}: `tool_baseline_revision` must be a 40 character git revision"
         )
+    else:
+        problems.extend(_revision_problems(root, document, revision))
     crates = document.get("crates")
     if not isinstance(crates, dict):
         problems.append(f"{BASELINE}: the `crates` table is missing")
@@ -441,13 +591,91 @@ def structure_problems(root: Path = ROOT) -> list[str]:
         api = entry.get("api")
         if not isinstance(api, dict) or not api:
             problems.append(f"{BASELINE}: the crate `{crate}` has no recorded public API")
-        if entry.get("version") != version:
+        # Each neutral crate carries its own published version now, so the
+        # baseline is judged per crate rather than against the product
+        # workspace version. All seven are released together, so they must also
+        # agree with each other - a drifted crate is the bug this catches.
+        crate_version = _crate_version(root, crate)
+        if entry.get("version") != crate_version:
             problems.append(
                 f"{BASELINE}: the crate `{crate}` was captured for version "
-                f"{entry.get('version')!r}, this release publishes {version!r}"
+                f"{entry.get('version')!r}, this release publishes {crate_version!r}"
             )
     for crate in sorted(set(crates) - set(NEUTRAL_CRATES)):
         problems.append(f"{BASELINE}: `{crate}` is not a neutral crate")
+    return problems
+
+
+def _revision_problems(root: Path, document: dict, revision: str) -> list[str]:
+    """The named revision must exist and own the baseline's public API.
+
+    A revision is an identity, not decoration: it must be a real commit in
+    this repository, and the neutral crates in that commit must reproduce
+    the recorded surface exactly. Otherwise a baseline captured from an
+    uncommitted tree can pass by pointing at an unrelated commit.
+    """
+    try:
+        exists = subprocess.run(
+            ["git", "cat-file", "-e", f"{revision}^{{commit}}"],
+            cwd=root,
+            capture_output=True,
+            check=False,
+            timeout=60,
+        ).returncode == 0
+    except (FileNotFoundError, subprocess.TimeoutExpired):
+        return [
+            f"{BASELINE}: `tool_baseline_revision` {revision} cannot be verified "
+            "because git is unavailable"
+        ]
+    if not exists:
+        return [
+            f"{BASELINE}: `tool_baseline_revision` {revision} is not a commit in "
+            "this repository"
+        ]
+
+    crates = document.get("crates")
+    if not isinstance(crates, dict):
+        return []
+    problems: list[str] = []
+    with tempfile.TemporaryDirectory() as directory:
+        tree = Path(directory) / "tree"
+        tree.mkdir()
+        archive = subprocess.run(
+            ["git", "archive", revision, "crates"],
+            cwd=root,
+            capture_output=True,
+            timeout=300,
+            check=False,
+        )
+        if archive.returncode != 0:
+            return [
+                f"{BASELINE}: `tool_baseline_revision` {revision} cannot be read"
+            ]
+        extract = subprocess.run(
+            ["tar", "-x", "-C", str(tree)],
+            input=archive.stdout,
+            capture_output=True,
+            timeout=300,
+            check=False,
+        )
+        if extract.returncode != 0:
+            return [
+                f"{BASELINE}: `tool_baseline_revision` {revision} cannot be read"
+            ]
+        for crate in NEUTRAL_CRATES:
+            recorded = crates.get(crate)
+            if not isinstance(recorded, dict) or not isinstance(
+                recorded.get("api"), dict
+            ):
+                continue
+            committed = extract_crate_api(tree / "crates" / crate)
+            for change in compare(recorded["api"], committed, crate):
+                if change.breaking:
+                    problems.append(
+                        f"{BASELINE}: `tool_baseline_revision` {revision} does not "
+                        f"record the public API of `{crate}` ({change.kind} "
+                        f"`{change.key}`)"
+                    )
     return problems
 
 
@@ -594,7 +822,124 @@ def tool_problems(root: Path = ROOT, timeout: int = 3600) -> tuple[list[str], bo
     return problems, True
 
 
+def _trait_fixture_api(directory: Path, name: str, source: str) -> dict[str, str]:
+    """Extract the public API of a one-file fixture crate."""
+    crate = directory / name
+    (crate / "src").mkdir(parents=True, exist_ok=True)
+    (crate / "src" / "lib.rs").write_text(source, encoding="utf-8")
+    return extract_crate_api(crate)
+
+
+def _self_test_trait_provision(directory: Path) -> None:
+    """Planted cases for the folded-trait rule.
+
+    Each case writes a real fixture crate and compares the two extracted
+    surfaces, so both the default-body marking and the classification are
+    covered, not just a hand-written signature string.
+    """
+    base_source = """
+pub trait Writer: Send + Sync {
+    fn write(&self, value: u32) -> bool;
+    fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }
+}
+"""
+    key = "src/lib::Writer"
+    baseline = _trait_fixture_api(directory, "base", base_source)
+    assert PROVIDED_MARKER in baseline[key], baseline[key]
+    # `[u8; 4]` must survive as one member, not two.
+    assert len(_trait_members(baseline[key])) == 2, baseline[key]
+
+    # The committed baseline predates the mark, so it holds no provided-ness.
+    legacy = {key: baseline[key].replace(PROVIDED_MARKER, "")}
+    assert compare(legacy, baseline, "demo") == [], compare(legacy, baseline, "demo")
+
+    reordered = _trait_fixture_api(
+        directory,
+        "reordered",
+        base_source.replace(
+            "    fn write(&self, value: u32) -> bool;\n"
+            "    fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }\n",
+            "    fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }\n"
+            "    fn write(&self, value: u32) -> bool;\n",
+        ),
+    )
+    assert compare(baseline, reordered, "demo") == [], compare(
+        baseline, reordered, "demo"
+    )
+
+    required_with_provided_peer = base_source.replace(
+        "fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }",
+        "fn checksum(&self, buffer: &[u8; 4]) -> u32;",
+    ).replace(
+        "    fn checksum(",
+        "    fn optional(&self) { }\n    fn checksum(",
+    )
+    provided_with_provided_peer = required_with_provided_peer.replace(
+        "fn checksum(&self, buffer: &[u8; 4]) -> u32;",
+        "fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }",
+    )
+    required_baseline = _trait_fixture_api(
+        directory, "required", required_with_provided_peer
+    )
+    provided_current = _trait_fixture_api(
+        directory, "provided", provided_with_provided_peer
+    )
+    relaxation = compare(required_baseline, provided_current, "demo")
+    assert len(relaxation) == 1 and not relaxation[0].breaking, relaxation
+
+    cases = [
+        (
+            "new provided method is drift",
+            base_source.replace(
+                "    fn checksum(", "    fn clear(&self) { }\n    fn checksum("
+            ),
+            "added",
+        ),
+        (
+            "new required method breaks",
+            base_source.replace("    fn checksum(", "    fn flush(&self) -> bool;\n    fn checksum("),
+            "changed",
+        ),
+        (
+            "removed provided method breaks",
+            base_source.replace("    fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }\n", ""),
+            "changed",
+        ),
+        (
+            "provided method signature change breaks",
+            base_source.replace(
+                "fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }",
+                "fn checksum(&self, buffer: &[u8; 8]) -> u32 { 0 }",
+            ),
+            "changed",
+        ),
+        (
+            "a default body taken away breaks",
+            base_source.replace(
+                "fn checksum(&self, buffer: &[u8; 4]) -> u32 { 0 }",
+                "fn checksum(&self, buffer: &[u8; 4]) -> u32;",
+            ),
+            "changed",
+        ),
+        (
+            "trait header bound change breaks",
+            base_source.replace("pub trait Writer: Send + Sync", "pub trait Writer: Send"),
+            "changed",
+        ),
+    ]
+    for note, source, expected in cases:
+        current = _trait_fixture_api(directory, "current", source)
+        changes = compare(baseline, current, "demo")
+        kinds = [change.kind for change in changes]
+        assert kinds == [expected], f"{note}: expected [{expected}], got {kinds}: {changes}"
+        if expected == "changed":
+            assert changes[0].breaking, f"{note}: a changed trait must break"
+        else:
+            assert not changes[0].breaking, f"{note}: a provided addition must not break"
+
+
 def self_test() -> int:
+    _self_test_revision_identity()
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
         crate = root / "crates" / "demo"
@@ -640,8 +985,59 @@ impl Contract for Demo { fn call(&self) -> u32 { self.value } }
         assert [change.kind for change in changes] == ["added"], changes
         assert not changes[0].breaking
 
+        _self_test_trait_provision(root / "traitdemo")
+
     print("semver compatibility guard self-test: PASS")
     return 0
+
+
+def _self_test_revision_identity() -> None:
+    """A well-formed revision must be a real commit that owns the API."""
+    with tempfile.TemporaryDirectory() as directory:
+        root = Path(directory)
+        crate = "lurker-core-contract"
+        source = root / "crates" / crate / "src"
+        source.mkdir(parents=True)
+        (source / "lib.rs").write_text("pub fn old() -> u32 { 1 }\n", encoding="utf-8")
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+        subprocess.run(["git", "add", "crates"], cwd=root, check=True)
+        env = dict(__import__("os").environ)
+        env.update(
+            GIT_AUTHOR_NAME="guard",
+            GIT_AUTHOR_EMAIL="guard@example.invalid",
+            GIT_COMMITTER_NAME="guard",
+            GIT_COMMITTER_EMAIL="guard@example.invalid",
+        )
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "api"], cwd=root, check=True, env=env
+        )
+        revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        recorded = {"crates": {crate: {"api": extract_crate_api(root / "crates" / crate)}}}
+        assert _revision_problems(root, recorded, revision) == []
+
+        missing = "0" * 40
+        assert any("not a commit" in issue for issue in _revision_problems(root, recorded, missing))
+
+        (source / "lib.rs").write_text("pub fn next() -> u32 { 2 }\n", encoding="utf-8")
+        subprocess.run(["git", "add", "crates"], cwd=root, check=True)
+        subprocess.run(
+            ["git", "commit", "-q", "-m", "changed api"], cwd=root, check=True, env=env
+        )
+        changed_revision = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        issues = _revision_problems(root, recorded, changed_revision)
+        assert any("does not record the public API" in issue for issue in issues), issues
 
 
 def main() -> int:

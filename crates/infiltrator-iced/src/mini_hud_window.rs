@@ -14,7 +14,7 @@
 //! unsupported instead of claiming the window moved.
 
 use crate::host::mini_hud::bind_window_handle;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::window::{Id, Level, resize, set_min_size, set_resizable};
 use iced::{Point, Size, Task, window};
 use infiltrator_contract::mini_hud::MiniHudPlacement;

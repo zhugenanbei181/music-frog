@@ -16,7 +16,7 @@ use infiltrator_contract::dns_self_heal::{
     DnsSelfHealCheck, DnsSelfHealFix, DnsSelfHealKind, DnsSelfHealSnapshot, DnsSelfHealState,
 };
 use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
-use infiltrator_domain::dns::DnsConfig;
+use infiltrator_contract::profile_configuration::DnsConfiguration;
 use infiltrator_domain::dns_topology::{
     DnsTopologyDiagnostic, TopologySeverity, validate_dns_topology,
 };
@@ -33,7 +33,7 @@ pub fn dns_listen_conflict(snapshot: &PortConflictSnapshot) -> Option<&PortConfl
 /// Build the shared self-heal read model from the configured profile and the
 /// two host observations.
 pub fn dns_self_heal_snapshot(
-    config: &DnsConfig,
+    config: &DnsConfiguration,
     listen: Option<&PortConflict>,
     latency: &DnsLatencyReport,
 ) -> DnsSelfHealSnapshot {
@@ -161,7 +161,7 @@ mod tests {
     use infiltrator_contract::dns_latency::{
         DEFAULT_PROBE_QUESTION, DnsProbeOutcome, DnsProbeTransport, DnsServerLatency,
     };
-    use infiltrator_domain::dns::FallbackFilter;
+    use infiltrator_contract::profile_configuration::FallbackFilter;
 
     fn conflict(available: bool, owner: Option<(&str, u32)>) -> PortConflict {
         PortConflict {
@@ -196,13 +196,13 @@ mod tests {
         }
     }
 
-    fn healthy_config() -> DnsConfig {
-        DnsConfig {
+    fn healthy_config() -> DnsConfiguration {
+        DnsConfiguration {
             enable: Some(true),
             default_nameserver: Some(vec!["223.5.5.5".to_owned()]),
             direct_nameserver: Some(vec!["223.5.5.5".to_owned()]),
             proxy_server_nameserver: Some(vec!["223.5.5.5".to_owned()]),
-            ..DnsConfig::default()
+            ..DnsConfiguration::default()
         }
     }
 
@@ -305,9 +305,9 @@ mod tests {
 
     #[test]
     fn the_static_topology_audit_drives_its_own_fix() {
-        let unconfigured = DnsConfig {
+        let unconfigured = DnsConfiguration {
             enable: Some(true),
-            ..DnsConfig::default()
+            ..DnsConfiguration::default()
         };
         let snapshot = dns_self_heal_snapshot(
             &unconfigured,
@@ -320,7 +320,7 @@ mod tests {
         assert!(check.detail.contains("BOOTSTRAP_DNS_MISSING"));
 
         // A fallback-filter without fallback servers is a real warning too.
-        let mismatched = DnsConfig {
+        let mismatched = DnsConfiguration {
             enable: Some(true),
             default_nameserver: Some(vec!["223.5.5.5".to_owned()]),
             direct_nameserver: Some(vec!["223.5.5.5".to_owned()]),
@@ -329,7 +329,7 @@ mod tests {
                 geoip: Some(true),
                 ..FallbackFilter::default()
             }),
-            ..DnsConfig::default()
+            ..DnsConfiguration::default()
         };
         let snapshot = dns_self_heal_snapshot(
             &mismatched,

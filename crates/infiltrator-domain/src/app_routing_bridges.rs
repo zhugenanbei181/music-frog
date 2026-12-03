@@ -4,7 +4,7 @@ use super::{
     BridgeRoutingMode, VirtualBridgeType, VirtualNetworkBridge, VirtualNetworkBridgeDetector,
     matches_cidr,
 };
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 use std::net::{IpAddr, Ipv4Addr};
 
 impl VirtualNetworkBridgeDetector {
@@ -86,71 +86,71 @@ impl VirtualNetworkBridgeDetector {
         &self,
         mode: BridgeRoutingMode,
         proxy_outbound: &str,
-    ) -> Vec<RuleEntry> {
+    ) -> Vec<RuleDefinition> {
         let mut rules = Vec::new();
 
         // 1. Process-level rules for WSL & Docker daemons
         match mode {
             BridgeRoutingMode::BypassAllBridges => {
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,wsl.exe,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,wslservice.exe,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,dockerd.exe,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,dockerd,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,docker-proxy,DIRECT".to_string(),
                     enabled: true,
                 });
             }
             BridgeRoutingMode::ProxyWslOnly => {
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,wsl.exe,{proxy_outbound}"),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,wslservice.exe,{proxy_outbound}"),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,dockerd.exe,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,dockerd,DIRECT".to_string(),
                     enabled: true,
                 });
             }
             BridgeRoutingMode::ProxyDockerOnly => {
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: "PROCESS-NAME,wsl.exe,DIRECT".to_string(),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,dockerd.exe,{proxy_outbound}"),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,dockerd,{proxy_outbound}"),
                     enabled: true,
                 });
             }
             BridgeRoutingMode::ProxyAllBridges => {
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,wsl.exe,{proxy_outbound}"),
                     enabled: true,
                 });
-                rules.push(RuleEntry {
+                rules.push(RuleDefinition {
                     rule: format!("PROCESS-NAME,dockerd.exe,{proxy_outbound}"),
                     enabled: true,
                 });
@@ -180,7 +180,7 @@ impl VirtualNetworkBridgeDetector {
                 "IP-CIDR"
             };
 
-            rules.push(RuleEntry {
+            rules.push(RuleDefinition {
                 rule: format!("{},{},{},no-resolve", rule_type, bridge.subnet_cidr, target),
                 enabled: true,
             });

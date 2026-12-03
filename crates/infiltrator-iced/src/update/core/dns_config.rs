@@ -3,13 +3,13 @@
 //! the Fake-IP cache flush.
 
 use super::profile_apply::runtime_access;
-use super::profile_apply::save_task;
+use super::profile_apply::save_profile_configuration_task;
 use crate::configuration::application;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
 use crate::types::dns::FakeIpFormDraft;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::ConfigurationSaveState;
 use iced::Task;
 use iced::widget::text_editor::Content;
@@ -19,8 +19,9 @@ use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns::parse_server_list;
 use infiltrator_contract::dns_form::DnsFormIssue;
 use infiltrator_contract::dns_latency::{DnsLatencyProbeRequest, DnsProbeTarget};
-use infiltrator_domain::dns::DnsConfig;
-use infiltrator_domain::fake_ip::{FakeIpConfig, FakeIpConfigPatch, apply_fake_ip_patch_to_yaml};
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, FakeIpConfiguration, FakeIpPatch, ProfileConfigurationUpdate,
+};
 use infiltrator_presentation::dns_page_model::{DnsEditMode, DnsOperation};
 use lurker_core_contract::error::{ErrorCode, Failure, InfiltratorError};
 use std::time::Instant;
@@ -52,11 +53,11 @@ impl AppState {
         self.diag.perf_snapshot.dns_with_text_apply_ms = start.elapsed().as_millis();
     }
 
-    pub(super) fn apply_dns_form_from_config(&mut self, config: &DnsConfig) {
+    pub(super) fn apply_dns_form_from_config(&mut self, config: &DnsConfiguration) {
         self.editor.dns_form = form_from_config(config);
     }
 
-    pub(super) fn apply_fake_ip_form_from_config(&mut self, config: &FakeIpConfig) {
+    pub(super) fn apply_fake_ip_form_from_config(&mut self, config: &FakeIpConfiguration) {
         self.editor.fake_ip_form = FakeIpFormDraft {
             fake_ip_range: config.fake_ip_range.clone().unwrap_or_default(),
             fake_ip_filter: Self::join_list_field(&config.fake_ip_filter),
@@ -97,9 +98,9 @@ impl AppState {
         }
     }
 
-    fn fake_ip_patch_from_form(&self) -> Result<FakeIpConfigPatch, InfiltratorError> {
+    fn fake_ip_patch_from_form(&self) -> Result<FakeIpPatch, InfiltratorError> {
         let fake_ip_range = self.editor.fake_ip_form.fake_ip_range.trim();
-        Ok(FakeIpConfigPatch {
+        Ok(FakeIpPatch {
             fake_ip_range: if fake_ip_range.is_empty() {
                 None
             } else {
@@ -215,24 +216,26 @@ impl AppState {
             }
             Message::RefreshDnsOnly => Task::perform(
                 async {
-                    let config = application()
+                    let observed = application()
                         .await?
-                        .load_dns_config()
+                        .load_dns_config_observed()
                         .await
                         .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                    serde_json::to_string_pretty(&config)
+                    serde_json::to_string_pretty(&observed.config)
+                        .map(|json| (observed.identity, json))
                         .map_err(|e| InfiltratorError::Config(e.to_string()))
                 },
                 Message::DnsConfigJsonLoaded,
             ),
             Message::RefreshFakeIpOnly => Task::perform(
                 async {
-                    let config = application()
+                    let observed = application()
                         .await?
-                        .load_fake_ip_config()
+                        .load_fake_ip_config_observed()
                         .await
                         .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                    serde_json::to_string_pretty(&config)
+                    serde_json::to_string_pretty(&observed.config)
+                        .map(|json| (observed.identity, json))
                         .map_err(|e| InfiltratorError::Config(e.to_string()))
                 },
                 Message::FakeIpConfigJsonLoaded,
@@ -247,9 +250,10 @@ impl AppState {
             }
             Message::DnsConfigJsonLoaded(result) => {
                 match result {
-                    Ok(json) => match serde_json::from_str::<DnsConfig>(&json) {
+                    Ok((identity, json)) => match serde_json::from_str::<DnsConfiguration>(&json) {
                         Ok(config) => {
                             self.editor.advanced_configs_loaded_once = true;
+                            self.editor.advanced_config_identity = Some(identity);
                             self.editor.dns_json_cache = json;
                             self.apply_dns_form_from_config(&config);
                             if self.editor.dns_editor_state == EditorLazyState::Loaded {
@@ -260,32 +264,43 @@ impl AppState {
                             self.editor.advanced_validation.dns = None;
                         }
                         Err(e) => {
+                            self.editor.advanced_config_identity = None;
                             self.set_error(&e);
                         }
                     },
-                    Err(e) => self.set_error(&e),
+                    Err(e) => {
+                        self.editor.advanced_config_identity = None;
+                        self.set_error(&e);
+                    }
                 }
                 Task::none()
             }
             Message::FakeIpConfigJsonLoaded(result) => {
                 match result {
-                    Ok(json) => match serde_json::from_str::<FakeIpConfig>(&json) {
-                        Ok(config) => {
-                            self.editor.advanced_configs_loaded_once = true;
-                            self.editor.fake_ip_json_cache = json;
-                            self.apply_fake_ip_form_from_config(&config);
-                            if self.editor.fake_ip_editor_state == EditorLazyState::Loaded {
-                                self.ensure_fake_ip_editor_loaded();
+                    Ok((identity, json)) => {
+                        match serde_json::from_str::<FakeIpConfiguration>(&json) {
+                            Ok(config) => {
+                                self.editor.advanced_configs_loaded_once = true;
+                                self.editor.advanced_config_identity = Some(identity);
+                                self.editor.fake_ip_json_cache = json;
+                                self.apply_fake_ip_form_from_config(&config);
+                                if self.editor.fake_ip_editor_state == EditorLazyState::Loaded {
+                                    self.ensure_fake_ip_editor_loaded();
+                                }
+                                self.editor.fake_ip_json_dirty = false;
+                                self.editor.fake_ip_form_dirty = false;
+                                self.editor.advanced_validation.fake_ip = None;
                             }
-                            self.editor.fake_ip_json_dirty = false;
-                            self.editor.fake_ip_form_dirty = false;
-                            self.editor.advanced_validation.fake_ip = None;
+                            Err(e) => {
+                                self.editor.advanced_config_identity = None;
+                                self.set_error(&e);
+                            }
                         }
-                        Err(e) => {
-                            self.set_error(&e);
-                        }
-                    },
-                    Err(e) => self.set_error(&e),
+                    }
+                    Err(e) => {
+                        self.editor.advanced_config_identity = None;
+                        self.set_error(&e);
+                    }
                 }
                 Task::none()
             }
@@ -552,7 +567,7 @@ impl AppState {
                     self.ensure_fake_ip_editor_loaded();
                     let text = self.editor.fake_ip_json_content.text();
                     self.editor.fake_ip_json_cache = text.clone();
-                    serde_json::from_str::<FakeIpConfigPatch>(&text).map_err(|e| {
+                    serde_json::from_str::<FakeIpPatch>(&text).map_err(|e| {
                         InfiltratorError::Config(format!("Invalid Fake-IP JSON: {}", e))
                     })
                 };
@@ -578,9 +593,10 @@ impl AppState {
                         ]);
                     }
                 };
-                save_task(
-                    runtime_access(self.runtime.runtime.clone()),
-                    move |content| apply_fake_ip_patch_to_yaml(content, patch),
+                save_profile_configuration_task(
+                    self.editor.advanced_config_identity.clone(),
+                    self.command_ingress(),
+                    ProfileConfigurationUpdate::FakeIp(patch),
                     Message::FakeIpConfigSaved,
                 )
             }

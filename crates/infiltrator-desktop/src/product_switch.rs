@@ -20,11 +20,11 @@ use crate::storage::{
     DesktopEngineProfileStores, engine_profile_stores, home_dir, version_factory,
 };
 use infiltrator_application::core_application::CoreApplication;
-use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_composition::active_profile_backend::{
     ActiveProfileBackendSelector, PreviousCoreOwner, SelectedActiveProfileBackend,
 };
 use infiltrator_composition::singbox_engine_backend_provider::SingBoxEngineBackendProvider;
+use infiltrator_contract::controller_policy::ControllerEndpointState;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_core::settings_io::app_config_manager;
 use infiltrator_core::version_port::MihomoVersionPort;
@@ -51,6 +51,7 @@ use mihomo_config::manager::ConfigManager;
 use mihomo_config::yaml;
 use mihomo_driver::api::client::MihomoClient;
 use mihomo_version::bundled_kernel::packaged_candidates;
+use singbox_api::controller_endpoint::SingBoxControllerPolicy;
 use singbox_driver::api::controller_configuration::SingBoxControllerConfiguration;
 use singbox_driver::api::http::ReqwestSingBoxClashHttpPort;
 use singbox_driver::process::command::TokioSingBoxCommandPort;
@@ -286,7 +287,6 @@ async fn compose_desktop_switch(
             provider,
             profile_document: _,
         } => {
-            let profiles = ProfileApplication::new(Arc::clone(&profile_store));
             let runtime = SingBoxRuntime::compose_selected(
                 selection,
                 profile_store,
@@ -297,6 +297,7 @@ async fn compose_desktop_switch(
             .await
             .map_err(old_owner_closed)?;
             let application = runtime.application();
+            let profiles = runtime.profiles();
             let surface_pump = match runtime
                 .surface_pump(surface, Duration::from_millis(700))
                 .await
@@ -434,8 +435,10 @@ async fn prepare_sing_box(
             true,
         ))));
     }
-    let controller = SingBoxControllerConfiguration::from_profile_json(&document.raw_bytes)
-        .map_err(before_reservation)?;
+    let controller = SingBoxControllerPolicy::from_profile_json(&document.raw_bytes)
+        .map_err(|state| before_reservation(controller_state_error(state)))?
+        .configuration()
+        .clone();
     let provider = Arc::new(
         SingBoxEngineBackendProvider::new(
             selection.binary_path.clone(),
@@ -454,6 +457,19 @@ async fn prepare_sing_box(
         provider,
         profile_document: document,
     })
+}
+
+fn controller_state_error(state: ControllerEndpointState) -> PortError {
+    match state {
+        ControllerEndpointState::Unsupported { reason } => {
+            PortError::unsupported(Capability::CoreLifecycle, reason)
+        }
+        other => PortError::Rejected(Failure::new(
+            ErrorCode::InvalidState,
+            format!("unexpected sing-box controller state: {other:?}"),
+            true,
+        )),
+    }
 }
 
 struct MihomoSwitchCompositionInputs {

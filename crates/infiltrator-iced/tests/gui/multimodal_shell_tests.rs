@@ -6,7 +6,7 @@ use crate::mini_hud_window::IcedMiniHudWindowHandle;
 use crate::state::AppState;
 use crate::tray::TRAY_RATE_REFRESH_INTERVAL;
 use crate::types::app::{Route, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::chrome::strip_height_px;
 use crate::view::mini_hud::mini_hud_view;
 use crate::view::theme::skins::{AMOLED, DARK, FOREST, LIGHT};
@@ -769,7 +769,7 @@ fn the_frameless_window_settings_consume_the_shared_chrome_contract() {
     use infiltrator_contract::window_chrome::WindowChrome;
 
     let chrome = WindowChrome::FRAMELESS;
-    let settings = window_settings((1180.0, 780.0), (420.0, 560.0));
+    let settings = window_settings((1180.0, 780.0), (420.0, 560.0), true);
     assert!(!settings.decorations, "the host runs frameless");
     assert!(settings.transparent, "Wayland transparent surface");
     assert_eq!(settings.decorations, chrome.os_decorations());

@@ -1,6 +1,6 @@
 //! Hosts TEA actions consume the shared editor and real command terminal results.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use lurker_core_contract::error::{ErrorCode, Failure};

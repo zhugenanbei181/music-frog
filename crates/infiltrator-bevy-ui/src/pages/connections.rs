@@ -264,6 +264,7 @@ pub fn connections_page(
                     row_gap: rem(space::S16), overflow: Overflow::scroll_y(),
                 }
                 ScrollArea ConnectionsScrollArea
+                crate::app::FramedPageRhythm
                 Children [
                 @{ header_card_scene(summary, traffic, palette) }
                 --
@@ -462,7 +463,7 @@ fn connections_table_scene(
             ]
         })
     };
-    surface_scene(
+    let card = surface_scene(
         vec![
             Box::new(bsn! {
                             Node {
@@ -537,7 +538,11 @@ fn connections_table_scene(
             rows_scene,
         ],
         palette,
-    )
+    );
+    bsn! {
+        @{ card }
+        crate::app::FramedPageCard
+    }
 }
 
 /// A quiet inline action: no fill, no frame — the row's own actions must not

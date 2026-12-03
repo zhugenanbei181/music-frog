@@ -11,14 +11,15 @@
 //! list that differs from the requested one.
 
 use super::{SourceDoc, YamlEditError};
-use crate::rules::{RuleEntry, format_rule_entry, load_rules_from_yaml, parse_rule_entry};
+use crate::rules::{format_rule_entry, load_rules_from_yaml, parse_rule_entry};
+use infiltrator_contract::rule_document::RuleDefinition;
 use std::collections::{HashMap, VecDeque};
 
 /// Replace the document's `rules` sequence with `rules`.
 ///
 /// The callers keep their structural fallback: `Err` means "this shape is not
 /// splice-safe", not "the edit is invalid".
-pub fn apply_rule_list(doc: &mut SourceDoc, rules: &[RuleEntry]) -> Result<(), YamlEditError> {
+pub fn apply_rule_list(doc: &mut SourceDoc, rules: &[RuleDefinition]) -> Result<(), YamlEditError> {
     if rules.is_empty() {
         return Err(YamlEditError::Unsupported(
             "emptying the rules list removes the key; use the structural writer".into(),
@@ -31,7 +32,7 @@ pub fn apply_rule_list(doc: &mut SourceDoc, rules: &[RuleEntry]) -> Result<(), Y
     }
 
     let (header, slots) = read_rule_slots(doc)?;
-    let old: Vec<RuleEntry> = slots.iter().map(|slot| slot.entry.clone()).collect();
+    let old: Vec<RuleDefinition> = slots.iter().map(|slot| slot.entry.clone()).collect();
     if old == rules {
         return Ok(());
     }
@@ -74,7 +75,7 @@ struct RuleSlot {
     line_idx: usize,
     raw: String,
     indent: usize,
-    entry: RuleEntry,
+    entry: RuleDefinition,
 }
 
 /// Read the existing `rules` header and its item lines without normalizing.
@@ -149,7 +150,7 @@ fn read_rule_slots(doc: &SourceDoc) -> Result<(Option<usize>, Vec<RuleSlot>), Ya
 ///
 /// Matching on the rule text (not the enabled flag) lets a toggle reuse its
 /// original physical line, keeping the inline comment on that line.
-fn match_order_preserving(old: &[RuleEntry], new: &[RuleEntry]) -> Vec<Option<usize>> {
+fn match_order_preserving(old: &[RuleDefinition], new: &[RuleDefinition]) -> Vec<Option<usize>> {
     let mut available: HashMap<&str, VecDeque<usize>> = HashMap::new();
     for (index, entry) in old.iter().enumerate() {
         available
@@ -250,7 +251,7 @@ fn append_new_block(doc: &mut SourceDoc, new_texts: &[String]) -> Result<(), Yam
 }
 
 /// Format a brand-new item line, quoting payloads YAML would misread.
-fn render_item_line(entry: &RuleEntry, indent: usize) -> String {
+fn render_item_line(entry: &RuleDefinition, indent: usize) -> String {
     let value = format_rule_entry(entry);
     let payload = if value.starts_with('#') || value.starts_with(['\'', '"']) {
         format!("'{}'", value.replace('\'', "''"))
@@ -261,7 +262,7 @@ fn render_item_line(entry: &RuleEntry, indent: usize) -> String {
 }
 
 /// Rewrite only the payload of an existing item line, keeping its comment.
-fn retarget_item_line(raw: &str, entry: &RuleEntry) -> String {
+fn retarget_item_line(raw: &str, entry: &RuleDefinition) -> String {
     let indent = indent_of(raw);
     let body = raw.trim_start();
     let after = body.strip_prefix("- ").unwrap_or(body);

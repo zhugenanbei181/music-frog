@@ -12,9 +12,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-        OutboundProbeSnapshot, OutboundProbeState, OutboundSelectionSet, OutboundSelectionState,
-        SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundProbeSnapshot,
+        OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
     },
     probe::{
         OutboundProbeBatchOutcome, OutboundProbeBatchScope, OutboundProbeConcurrency,
@@ -163,7 +163,9 @@ fn observation(
                 id(engine.as_str(), "proxy-b"),
                 id(engine.as_str(), "selector/nested"),
             ],
+            hidden: OutboundGroupVisibility::Visible,
             availability: SelectionAvailability::Selectable,
+            preferred: OutboundPreferredSelectionState::Unsupported,
             selection: OutboundSelectionState::Ready {
                 selected: id(engine.as_str(), "proxy-a"),
             },
@@ -175,7 +177,9 @@ fn observation(
                 id(engine.as_str(), "proxy-d"),
                 id(engine.as_str(), "proxy-e"),
             ],
+            hidden: OutboundGroupVisibility::Visible,
             availability: SelectionAvailability::Selectable,
+            preferred: OutboundPreferredSelectionState::Unsupported,
             selection: OutboundSelectionState::Ready {
                 selected: id(engine.as_str(), "proxy-c"),
             },

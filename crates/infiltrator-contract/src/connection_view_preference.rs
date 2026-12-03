@@ -6,9 +6,10 @@
 //! and the only legal transitions. Parsing is fail-closed: an empty column
 //! list, an unknown ID, or a duplicate column never constructs a preference.
 
-use serde::de::{self, SeqAccess, Visitor};
-use serde::ser::SerializeSeq;
+use serde::de::{self, MapAccess, SeqAccess, Visitor};
+use serde::ser::{SerializeMap, SerializeSeq};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
+use std::array::from_fn;
 use std::error;
 use std::fmt::{self, Display, Formatter};
 
@@ -227,6 +228,32 @@ impl ConnectionColumn {
     pub const fn is_reported(self) -> bool {
         matches!(self.support(), ConnectionColumnSupport::Reported)
     }
+
+    /// The width this column uses until the reader adjusts it.
+    pub const fn default_width_px(self) -> u16 {
+        match self {
+            Self::Status
+            | Self::Type
+            | Self::SourcePort
+            | Self::DestinationPort
+            | Self::InboundPort
+            | Self::UploadSpeed
+            | Self::DownloadSpeed
+            | Self::Upload
+            | Self::Download
+            | Self::Dscp
+            | Self::DnsMode
+            | Self::Duration => 92,
+            Self::EstablishTime
+            | Self::SniffHost
+            | Self::Process
+            | Self::Rule
+            | Self::SourceIp
+            | Self::DestinationIp
+            | Self::InboundIp => 152,
+            Self::Host | Self::ProcessPath | Self::ProxyChain | Self::RemoteDestination => 224,
+        }
+    }
 }
 
 /// Whether the kernel publishes the fact a Connections column names.
@@ -258,9 +285,13 @@ impl<'de> Deserialize<'de> for ConnectionColumn {
     }
 }
 
-/// An ordered, non-empty, duplicate-free column vocabulary or selection.
+/// An ordered, non-empty, duplicate-free column vocabulary or selection,
+/// together with the reader's bounded width for every column in the registry.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ConnectionColumnSet(Vec<ConnectionColumn>);
+pub struct ConnectionColumnSet {
+    columns: Vec<ConnectionColumn>,
+    widths: ConnectionColumnWidths,
+}
 
 impl ConnectionColumnSet {
     pub fn new(columns: Vec<ConnectionColumn>) -> Result<Self, ConnectionViewPreferenceError> {
@@ -275,23 +306,29 @@ impl ConnectionColumnSet {
             }
             seen[index] = true;
         }
-        Ok(Self(columns))
+        Ok(Self {
+            columns,
+            widths: ConnectionColumnWidths::default(),
+        })
     }
 
     pub fn all() -> Self {
-        Self(ConnectionColumn::ALL.to_vec())
+        Self {
+            columns: ConnectionColumn::ALL.to_vec(),
+            widths: ConnectionColumnWidths::default(),
+        }
     }
 
     pub fn as_slice(&self) -> &[ConnectionColumn] {
-        &self.0
+        &self.columns
     }
 
     pub fn contains(&self, column: ConnectionColumn) -> bool {
-        self.0.contains(&column)
+        self.columns.contains(&column)
     }
 
     pub fn wire_ids(&self) -> Vec<&'static str> {
-        self.0.iter().map(|column| column.wire_id()).collect()
+        self.columns.iter().map(|column| column.wire_id()).collect()
     }
 
     pub fn from_wire_ids<'a, I>(raw: I) -> Result<Self, ConnectionViewPreferenceError>
@@ -311,6 +348,30 @@ impl ConnectionColumnSet {
             .position(|candidate| *candidate == column)
             .expect("complete column registry")
     }
+
+    pub fn widths(&self) -> &ConnectionColumnWidths {
+        &self.widths
+    }
+
+    pub fn width(&self, column: ConnectionColumn) -> ConnectionColumnWidth {
+        self.widths.get(column)
+    }
+
+    pub fn with_widths(mut self, widths: ConnectionColumnWidths) -> Self {
+        self.widths = widths;
+        self
+    }
+
+    pub fn adjusted_width(
+        &self,
+        column: ConnectionColumn,
+        delta: ConnectionColumnWidthDelta,
+    ) -> Self {
+        Self {
+            columns: self.columns.clone(),
+            widths: self.widths.adjusted(column, delta),
+        }
+    }
 }
 
 impl Serialize for ConnectionColumnSet {
@@ -318,8 +379,8 @@ impl Serialize for ConnectionColumnSet {
     where
         S: Serializer,
     {
-        let mut sequence = serializer.serialize_seq(Some(self.0.len()))?;
-        for column in &self.0 {
+        let mut sequence = serializer.serialize_seq(Some(self.columns.len()))?;
+        for column in &self.columns {
             sequence.serialize_element(column)?;
         }
         sequence.end()
@@ -356,12 +417,212 @@ impl<'de> Deserialize<'de> for ConnectionColumnSet {
     }
 }
 
+/// The narrowest width a Connections column may take.
+pub const CONNECTION_COLUMN_MIN_WIDTH_PX: u16 = 72;
+/// The widest width a Connections column may take.
+pub const CONNECTION_COLUMN_MAX_WIDTH_PX: u16 = 360;
+/// One typed width adjustment changes a column by this many pixels.
+pub const CONNECTION_COLUMN_WIDTH_STEP_PX: u16 = 24;
+
+/// One bounded, persisted width for a typed Connections column.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
+#[serde(transparent)]
+pub struct ConnectionColumnWidth(u16);
+
+impl ConnectionColumnWidth {
+    pub fn new(width_px: u16) -> Result<Self, ConnectionViewPreferenceError> {
+        if !(CONNECTION_COLUMN_MIN_WIDTH_PX..=CONNECTION_COLUMN_MAX_WIDTH_PX).contains(&width_px) {
+            return Err(ConnectionViewPreferenceError::WidthOutsideBounds(width_px));
+        }
+        Ok(Self(width_px))
+    }
+
+    const fn default_for(column: ConnectionColumn) -> Self {
+        Self(column.default_width_px())
+    }
+
+    pub const fn px(self) -> u16 {
+        self.0
+    }
+
+    pub const fn adjusted(self, delta: ConnectionColumnWidthDelta) -> Self {
+        let next = match delta {
+            ConnectionColumnWidthDelta::Narrower => {
+                self.0.saturating_sub(CONNECTION_COLUMN_WIDTH_STEP_PX)
+            }
+            ConnectionColumnWidthDelta::Wider => {
+                self.0.saturating_add(CONNECTION_COLUMN_WIDTH_STEP_PX)
+            }
+        };
+        let bounded = if next < CONNECTION_COLUMN_MIN_WIDTH_PX {
+            CONNECTION_COLUMN_MIN_WIDTH_PX
+        } else if next > CONNECTION_COLUMN_MAX_WIDTH_PX {
+            CONNECTION_COLUMN_MAX_WIDTH_PX
+        } else {
+            next
+        };
+        Self(bounded)
+    }
+}
+
+impl<'de> Deserialize<'de> for ConnectionColumnWidth {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        Self::new(u16::deserialize(deserializer)?).map_err(de::Error::custom)
+    }
+}
+
+/// The two legal directions of a typed column-width adjustment.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConnectionColumnWidthDelta {
+    Narrower,
+    Wider,
+}
+
+/// One complete, typed width for every column in the closed registry.
+///
+/// Missing persisted entries migrate to the column's default width. Only
+/// widths that differ from that default are serialized, so a preference
+/// written before per-column widths existed remains byte-for-byte stable.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConnectionColumnWidths([ConnectionColumnWidth; 23]);
+
+impl ConnectionColumnWidths {
+    pub fn get(&self, column: ConnectionColumn) -> ConnectionColumnWidth {
+        self.0[ConnectionColumnSet::index(column)]
+    }
+
+    pub fn adjusted(&self, column: ConnectionColumn, delta: ConnectionColumnWidthDelta) -> Self {
+        let mut widths = self.clone();
+        let index = ConnectionColumnSet::index(column);
+        widths.0[index] = widths.0[index].adjusted(delta);
+        widths
+    }
+
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+impl Default for ConnectionColumnWidths {
+    fn default() -> Self {
+        Self(from_fn(|index| {
+            ConnectionColumnWidth::default_for(ConnectionColumn::ALL[index])
+        }))
+    }
+}
+
+impl Serialize for ConnectionColumnWidths {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut map = serializer.serialize_map(None)?;
+        for (index, column) in ConnectionColumn::ALL.into_iter().enumerate() {
+            let width = self.0[index];
+            if width != ConnectionColumnWidth::default_for(column) {
+                map.serialize_entry(column.wire_id(), &width)?;
+            }
+        }
+        map.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for ConnectionColumnWidths {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct WidthsVisitor;
+
+        impl<'de> Visitor<'de> for WidthsVisitor {
+            type Value = ConnectionColumnWidths;
+
+            fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+                formatter.write_str("a map of known connection columns to bounded pixel widths")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: MapAccess<'de>,
+            {
+                let mut widths = ConnectionColumnWidths::default();
+                let mut seen = [false; ConnectionColumn::ALL.len()];
+                while let Some((raw_column, width)) =
+                    map.next_entry::<String, ConnectionColumnWidth>()?
+                {
+                    let column =
+                        ConnectionColumn::from_wire_id(&raw_column).map_err(de::Error::custom)?;
+                    let index = ConnectionColumnSet::index(column);
+                    if seen[index] {
+                        return Err(de::Error::custom(
+                            ConnectionViewPreferenceError::DuplicateColumn(column),
+                        ));
+                    }
+                    seen[index] = true;
+                    widths.0[index] = width;
+                }
+                Ok(widths)
+            }
+        }
+
+        deserializer.deserialize_map(WidthsVisitor)
+    }
+}
+
 /// The complete persisted Connections view preference.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ConnectionViewPreference {
     pub mode: ConnectionViewMode,
     pub visible_columns: ConnectionColumnSet,
+}
+
+#[derive(Serialize)]
+struct ConnectionViewPreferenceRef<'a> {
+    mode: ConnectionViewMode,
+    visible_columns: &'a ConnectionColumnSet,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    column_widths: Option<&'a ConnectionColumnWidths>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ConnectionViewPreferenceWire {
+    mode: ConnectionViewMode,
+    visible_columns: ConnectionColumnSet,
+    #[serde(default)]
+    column_widths: ConnectionColumnWidths,
+}
+
+impl Serialize for ConnectionViewPreference {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let widths = self.visible_columns.widths();
+        ConnectionViewPreferenceRef {
+            mode: self.mode,
+            visible_columns: &self.visible_columns,
+            column_widths: (!widths.is_default()).then_some(widths),
+        }
+        .serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for ConnectionViewPreference {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let wire = ConnectionViewPreferenceWire::deserialize(deserializer)?;
+        Ok(Self {
+            mode: wire.mode,
+            visible_columns: wire.visible_columns.with_widths(wire.column_widths),
+        })
+    }
 }
 
 impl ConnectionViewPreference {
@@ -394,6 +655,11 @@ impl ConnectionViewPreference {
             visible_columns: default_visible_columns(),
         }
     }
+
+    /// The reader's bounded width for every column in the closed registry.
+    pub fn column_widths(&self) -> &ConnectionColumnWidths {
+        self.visible_columns.widths()
+    }
 }
 
 impl Default for ConnectionViewPreference {
@@ -403,15 +669,26 @@ impl Default for ConnectionViewPreference {
 }
 
 fn default_visible_columns() -> ConnectionColumnSet {
-    ConnectionColumnSet(ConnectionColumn::DEFAULT_VISIBLE.to_vec())
+    ConnectionColumnSet {
+        columns: ConnectionColumn::DEFAULT_VISIBLE.to_vec(),
+        widths: ConnectionColumnWidths::default(),
+    }
 }
 
 /// One typed command from a surface to the preference owner.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "intent", rename_all = "snake_case", deny_unknown_fields)]
 pub enum ConnectionViewIntent {
-    SetViewMode { mode: ConnectionViewMode },
-    ToggleColumn { column: ConnectionColumn },
+    SetViewMode {
+        mode: ConnectionViewMode,
+    },
+    ToggleColumn {
+        column: ConnectionColumn,
+    },
+    ResizeColumn {
+        column: ConnectionColumn,
+        delta: ConnectionColumnWidthDelta,
+    },
     ResetColumns,
 }
 
@@ -425,6 +702,7 @@ pub enum ConnectionViewPreferenceError {
     EmptyColumns,
     DuplicateColumn(ConnectionColumn),
     WouldRemoveLastColumn,
+    WidthOutsideBounds(u16),
 }
 
 impl Display for ConnectionViewPreferenceError {
@@ -451,6 +729,11 @@ impl Display for ConnectionViewPreferenceError {
                     "the last visible connection column cannot be removed"
                 )
             }
+            Self::WidthOutsideBounds(width_px) => write!(
+                formatter,
+                "connection column width {width_px}px is outside {}..={}px",
+                CONNECTION_COLUMN_MIN_WIDTH_PX, CONNECTION_COLUMN_MAX_WIDTH_PX
+            ),
         }
     }
 }
@@ -486,7 +769,17 @@ pub fn apply_connection_view_intent(
             }
             Ok(ConnectionViewPreference {
                 mode: current.mode,
-                visible_columns: ConnectionColumnSet::new(remaining)?,
+                visible_columns: ConnectionColumnSet::new(remaining)?
+                    .with_widths(current.visible_columns.widths().clone()),
+            })
+        }
+        ConnectionViewIntent::ResizeColumn { column, delta } => {
+            if !ordered_columns.contains(column) {
+                return Err(ConnectionViewPreferenceError::ColumnOutsideRegistry(column));
+            }
+            Ok(ConnectionViewPreference {
+                mode: current.mode,
+                visible_columns: current.visible_columns.adjusted_width(column, delta),
             })
         }
         ConnectionViewIntent::ResetColumns => Ok(ConnectionViewPreference {

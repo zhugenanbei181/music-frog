@@ -101,7 +101,6 @@ pub mod storage {
     use infiltrator_ports::port_conflict::PortConflictPort;
     use infiltrator_ports::profile_reset::ProfileResetPort;
     use infiltrator_ports::profile_store::ProfileStore;
-    use infiltrator_ports::public_ip_probe::PublicIpProbe;
     use infiltrator_ports::settings_store::SettingsStore;
     use infiltrator_ports::snapshot_store::SnapshotStore;
     use infiltrator_ports::subscription_import::SubscriptionImportPort;
@@ -161,10 +160,6 @@ pub mod storage {
 
     pub fn port_conflict() -> anyhow::Result<impl PortConflictPort> {
         storage::port_conflict()
-    }
-
-    pub fn public_ip_probe() -> impl PublicIpProbe {
-        storage::public_ip_probe()
     }
 
     pub fn doctor() -> anyhow::Result<impl DoctorPort> {

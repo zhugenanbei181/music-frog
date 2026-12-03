@@ -9,6 +9,7 @@ use infiltrator_contract::mini_hud::MiniHudPlacement;
 use infiltrator_contract::runtime_settings::{RuntimeDelaySortOrder, RuntimeProbeSettings};
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::shortcuts::ShortcutBinding;
+use infiltrator_contract::startup_policy::StartupPolicy;
 use serde::{Deserialize, Serialize};
 
 pub const CURRENT_SETTINGS_SCHEMA_VERSION: u32 = 2;
@@ -91,6 +92,10 @@ pub struct AppSettings {
     pub notifications_enabled: bool,
     #[serde(default = "default_close_to_tray")]
     pub close_to_tray: bool,
+    /// Persisted startup path and exit semantics. Missing legacy fields fall
+    /// back to the interactive, tray-resident policy.
+    #[serde(default)]
+    pub startup: StartupPolicy,
     pub webdav: WebDavConfig,
     pub runtime_panel: RuntimePanelConfig,
     pub admin: AdminServerConfig,
@@ -164,6 +169,7 @@ impl Default for AppSettings {
             theme: "system".to_string(),
             notifications_enabled: default_notifications_enabled(),
             close_to_tray: default_close_to_tray(),
+            startup: StartupPolicy::default(),
             webdav: WebDavConfig::default(),
             runtime_panel: RuntimePanelConfig::default(),
             admin: AdminServerConfig::default(),

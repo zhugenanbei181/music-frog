@@ -62,8 +62,8 @@ use tokio::sync;
 use tokio::task::JoinHandle;
 use tokio::time::{sleep, timeout};
 
-const MIHOMO_LOCKED_VERSION: &str = "v1.19.33";
-const SING_BOX_LOCKED_VERSION: &str = "v1.14.3";
+const MIHOMO_LOCKED_VERSION: &str = "v1.19.34";
+const SING_BOX_LOCKED_VERSION: &str = "v1.14.7";
 
 struct SmokeSecureStore(Mutex<HashMap<(String, String), String>>);
 
@@ -337,7 +337,8 @@ rules:
         binary_target: EngineBinaryTarget::current(),
         adapter_revision: AdapterRevision::new(2),
         declared_operations: {
-            let mut operations = backend_conformance_declarations::supported_engine_operations();
+            let mut operations =
+                backend_conformance_declarations::mihomo_supported_engine_operations();
             operations.extend(
                 backend_conformance_declarations::unsupported_profile_transaction_operations(),
             );
@@ -559,7 +560,7 @@ pub async fn locked_real_sing_box_runs_the_shared_core_conformance_suite() -> Re
         expected_version,
         binary_target: EngineBinaryTarget::current(),
         adapter_revision: AdapterRevision::new(1),
-        declared_operations: backend_conformance_declarations::unsupported_engine_operations(),
+        declared_operations: backend_conformance_declarations::sing_box_engine_operations(),
         valid_profile,
         invalid_profile: b"{".to_vec(),
         native_invalid_profile:

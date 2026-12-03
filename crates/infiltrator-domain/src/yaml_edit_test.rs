@@ -5,8 +5,9 @@ use super::mixin_fidelity::{apply_mixin_to_doc, can_apply_mixin_via_fidelity};
 use super::*;
 use crate::config::validate_yaml;
 use crate::mixin::{MixinConfig, RuleMixin};
-use crate::rules::{RuleEntry, apply_rules_to_yaml, load_rules_from_yaml};
+use crate::rules::{apply_rules_to_yaml, load_rules_from_yaml};
 use crate::yaml_edit::rules_fidelity::apply_rule_list;
+use infiltrator_contract::rule_document::RuleDefinition;
 use std::collections::HashMap;
 
 fn doc(s: &str) -> SourceDoc {
@@ -518,8 +519,8 @@ fn can_apply_mixin_detects_complex_ast_features() {
 
 // --- Scenario D: rule-list splice (DUAL-09-01 / LEFT-05 L1) --------------
 
-fn entry(rule: &str, enabled: bool) -> RuleEntry {
-    RuleEntry {
+fn entry(rule: &str, enabled: bool) -> RuleDefinition {
+    RuleDefinition {
         rule: rule.to_string(),
         enabled,
     }
@@ -641,7 +642,14 @@ rules:
 
 // --- DUAL-09-05: AST-preserving formatter ---------------------------------
 
-use super::format::{CLASH_TOP_LEVEL_ORDER, FormatSkipReason, format_yaml};
+use super::format::{FormatSkipReason, format_yaml};
+use super::layout_policy::YamlLayoutPolicy;
+
+const TEST_TOP_LEVEL_ORDER: &[&str] = &["mixed-port", "mode", "dns", "rules"];
+
+fn reorder_policy() -> YamlLayoutPolicy {
+    YamlLayoutPolicy::ReorderTopLevelKeys(TEST_TOP_LEVEL_ORDER)
+}
 
 const UNFORMATTED: &str = "\
 # 端口与模式（手写注释）
@@ -658,7 +666,7 @@ proxies:
 
 #[test]
 fn format_keeps_every_comment_anchor_and_scalar_style() {
-    let report = format_yaml(UNFORMATTED).expect("format");
+    let report = format_yaml(UNFORMATTED, reorder_policy()).expect("format");
     // Anchors are present: no reordering, and the file says why.
     assert!(!report.reordered_top_level_keys);
     assert_eq!(report.skip_reason(), Some(FormatSkipReason::AnchorsPresent));
@@ -691,7 +699,7 @@ dns:
 mode: rule
 mixed-port: 7890
 ";
-    let report = format_yaml(input).expect("format");
+    let report = format_yaml(input, reorder_policy()).expect("format");
     assert!(report.reordered_top_level_keys);
     assert_eq!(
         report.content,
@@ -709,14 +717,14 @@ rules:
     );
     // Every canonical key really is known to the table.
     for key in ["mixed-port", "mode", "dns", "rules"] {
-        assert!(CLASH_TOP_LEVEL_ORDER.contains(&key), "{key} must be known");
+        assert!(TEST_TOP_LEVEL_ORDER.contains(&key), "{key} must be known");
     }
 }
 
 #[test]
 fn format_is_idempotent_and_reports_no_change_on_second_pass() {
-    let first = format_yaml(UNFORMATTED).expect("format");
-    let second = format_yaml(&first.content).expect("format again");
+    let first = format_yaml(UNFORMATTED, reorder_policy()).expect("format");
+    let second = format_yaml(&first.content, reorder_policy()).expect("format again");
     assert_eq!(first.content, second.content);
     assert!(!second.changed(&first.content));
     assert_eq!(second.skip_reason(), Some(FormatSkipReason::AnchorsPresent));
@@ -725,7 +733,7 @@ fn format_is_idempotent_and_reports_no_change_on_second_pass() {
 #[test]
 fn format_collapses_blank_runs_and_strips_trailing_whitespace() {
     let input = "mode: rule  \n\n\n\nrules:\n  - MATCH,DIRECT\n\n\n";
-    let report = format_yaml(input).expect("format");
+    let report = format_yaml(input, reorder_policy()).expect("format");
     assert_eq!(report.content, "mode: rule\n\nrules:\n  - MATCH,DIRECT\n");
 }
 
@@ -741,7 +749,7 @@ experimental:
 rules:
     - MATCH,DIRECT
 ";
-    let report = format_yaml(input).expect("format");
+    let report = format_yaml(input, reorder_policy()).expect("format");
     // Block-scalar bodies are data: their indentation is never rewritten.
     assert!(report.content.contains("        line one"));
     assert!(report.content.contains("            indented"));
@@ -751,18 +759,18 @@ rules:
 
 #[test]
 fn format_refuses_documents_that_do_not_parse() {
-    let error = format_yaml("mode: [\n").unwrap_err();
+    let error = format_yaml("mode: [\n", reorder_policy()).unwrap_err();
     assert!(matches!(error, YamlEditError::Unsupported(_)));
 }
 
 #[test]
 fn format_skips_root_sequences_and_merge_keys_without_guessing() {
-    let sequence = format_yaml("- one\n- two\n").expect("format");
+    let sequence = format_yaml("- one\n- two\n", reorder_policy()).expect("format");
     assert!(!sequence.reordered_top_level_keys);
     assert_eq!(sequence.skip_reason(), Some(FormatSkipReason::RootSequence));
 
     let merge = "base: &base\n  a: 1\nitem:\n  <<: *base\n  b: 2\n";
-    let report = format_yaml(merge).expect("format");
+    let report = format_yaml(merge, reorder_policy()).expect("format");
     assert!(!report.reordered_top_level_keys);
     assert_eq!(report.skip_reason(), Some(FormatSkipReason::AnchorsPresent));
     assert!(report.content.contains("  <<: *base"));
@@ -771,7 +779,7 @@ fn format_skips_root_sequences_and_merge_keys_without_guessing() {
 #[test]
 fn format_keeps_crlf_and_bom_out_of_its_way() {
     let input = "\u{feff}mode: rule  \r\nrules:\r\n    - MATCH,DIRECT\r\n";
-    let report = format_yaml(input).expect("format");
+    let report = format_yaml(input, reorder_policy()).expect("format");
     assert!(report.content.starts_with('\u{feff}'));
     assert!(report.content.contains("\r\n"));
     assert_eq!(report.content.matches('\n').count(), 3);

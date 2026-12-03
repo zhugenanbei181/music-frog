@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "purpose": "Pinned AppImage packaging toolchain: the appimagetool release and the type 2 runtime it embeds. Both upstream projects publish their newest build under a rolling 'continuous' tag, so every download here is pinned by SHA-256 to a selected stable release.",
+  "selection": {
+    "reviewed_at": "2026-12-02",
+    "method": "Official first-party release metadata only: the GitHub release lists of AppImage/appimagetool and AppImage/type2-runtime, read per release for its tag, prerelease/draft markers, published_at, release notes and per-asset digest. No mirror, no guess from a tag name.",
+    "appimagetool": {
+      "considered": [
+        {
+          "tag": "continuous",
+          "published_at": "2026-11-06T00:48:33Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "rejected",
+          "reason": "A rolling tag, not a version: the release is named 'Continuous build', its notes are a single CI build-log link, and it is rebuilt from master (target_commitish 11d54c9acc7f246df1398050a4b880314ac76862). Its assets are replaced in place on every upstream build, so no digest can pin them."
+        },
+        {
+          "tag": "1.9.1",
+          "published_at": "2025-11-18T17:47:57Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "selected",
+          "reason": "The newest versioned release: a semver tag at commit 8c8c91f762b412a19f4e8d2c4b35afb98f2d7c81, and every asset carries an upstream-published sha256 digest."
+        },
+        {
+          "tag": "1.9.0",
+          "published_at": "2024-08-08T00:24:29Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "rejected",
+          "reason": "Superseded by 1.9.1."
+        }
+      ],
+      "latest_endpoint_note": "The GitHub 'latest release' endpoint for AppImage/appimagetool resolves to 'continuous' (2026-11-06) because that rolling tag carries prerelease=false. That result is an artifact of the marker, not a stability signal, so it is not the selection criterion here."
+    },
+    "runtime": {
+      "considered": [
+        {
+          "tag": "continuous",
+          "published_at": "2026-10-19T20:37:20Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "rejected",
+          "reason": "A rolling tag: the runtime bytes change without a version, which is exactly the float appimagetool fetches on its own."
+        },
+        {
+          "tag": "20251108",
+          "published_at": "2025-12-08T17:50:07Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "selected",
+          "reason": "The newest dated release; every runtime asset carries an upstream-published sha256 digest and a detached GnuPG signature made with the key published in the same release."
+        },
+        {
+          "tag": "old",
+          "published_at": "2022-09-17T12:46:52Z",
+          "prerelease": false,
+          "draft": false,
+          "verdict": "rejected",
+          "reason": "Legacy fuse2/fuse3 runtime layout."
+        }
+      ]
+    }
+  },
+  "appimagetool": {
+    "version": "1.9.1",
+    "tag": "1.9.1",
+    "release_url": "https://github.com/AppImage/appimagetool/releases/tag/1.9.1",
+    "published_at": "2025-11-18T17:47:57Z",
+    "source_commit": "8c8c91f762b412a19f4e8d2c4b35afb98f2d7c81",
+    "assets": {
+      "x86_64": {
+        "name": "appimagetool-x86_64.AppImage",
+        "url": "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage",
+        "sha256": "ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0",
+        "size": 15092216
+      },
+      "aarch64": {
+        "name": "appimagetool-aarch64.AppImage",
+        "url": "https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-aarch64.AppImage",
+        "sha256": "f0837e7448a0c1e4e650a93bb3e85802546e60654ef287576f46c71c126a9158",
+        "size": 14678536
+      }
+    }
+  },
+  "runtime": {
+    "version": "20251108",
+    "tag": "20251108",
+    "release_url": "https://github.com/AppImage/type2-runtime/releases/tag/20251108",
+    "published_at": "2025-12-08T17:50:07Z",
+    "signing_key": {
+      "uid": "AppImage type 2 runtime <type2-runtime@appimage.org>",
+      "fingerprint": "570C77ACEA40C0F1B758902CBF96CCA56490F695"
+    },
+    "pubkey": {
+      "name": "signing-pubkey.asc",
+      "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/signing-pubkey.asc",
+      "sha256": "db8b615eb5bbf5e8418d52906b4a492960926370e2c5041ad6acaccda56ef0c6",
+      "size": 685
+    },
+    "assets": {
+      "x86_64": {
+        "name": "runtime-x86_64",
+        "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64",
+        "sha256": "2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d",
+        "size": 944632,
+        "signature_name": "runtime-x86_64.sig",
+        "signature_url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64.sig",
+      "signature_sha256": "de8262d60b5f82bcff11b77598aedef86d2c375fc246d6a675f6cac68b6dfda7",
+      "signature_size": 119
+      },
+      "aarch64": {
+        "name": "runtime-aarch64",
+        "url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64",
+        "sha256": "00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444",
+        "size": 936456,
+        "signature_name": "runtime-aarch64.sig",
+        "signature_url": "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-aarch64.sig",
+      "signature_sha256": "512946512baf245b3304e974ca4f4c19bcdbee3a73dc6e3bfae642b92f7e2c6f",
+      "signature_size": 119
+      }
+    }
+  }
+}

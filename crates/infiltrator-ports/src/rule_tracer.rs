@@ -5,10 +5,10 @@
 //! tracer engine through a host runtime facade.
 
 use async_trait::async_trait;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::rule_trace_run::RuleTraceOwnerBinding;
-use infiltrator_domain::rules::RuleEntry;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_ports::error::PortError;
@@ -17,9 +17,9 @@ use std::collections::BTreeMap;
 pub struct RuleWorkspace {
     pub source: RuleSourceIdentity,
     pub profile_identity: ProfileWorkspaceIdentity,
-    pub rules: Vec<RuleEntry>,
+    pub rules: Vec<RuleDefinition>,
     pub targets: Vec<String>,
-    pub sub_rules: BTreeMap<String, Vec<RuleEntry>>,
+    pub sub_rules: BTreeMap<String, Vec<RuleDefinition>>,
 }
 
 /// DUAL-12-08: the persistence capability behind the tracer reverse-apply.
@@ -59,7 +59,7 @@ pub trait RuleOverridePort: Send + Sync {
     async fn compare_and_apply_rules(
         &self,
         expected: &RuleWorkspace,
-        entries: &[RuleEntry],
+        entries: &[RuleDefinition],
     ) -> Result<(), PortError>;
 
     async fn compare_and_apply_named_rule(

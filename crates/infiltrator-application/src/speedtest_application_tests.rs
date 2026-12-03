@@ -17,9 +17,9 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-    OutboundProbeSnapshot, OutboundProbeState, OutboundSelectionSet, OutboundSelectionState,
-    SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundProbeSnapshot,
+    OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::outbound::probe::OutboundProbeBatchScope;
 use lurker_core_ports::error::PortError;
@@ -211,7 +211,9 @@ pub(crate) fn observation(scope: CoreScope, revision: u64) -> OutboundObservatio
             collections: vec![OutboundSelectionSet {
                 id: group.clone(),
                 member_ids: vec![first.clone(), second.clone()],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: first.clone(),
                 },

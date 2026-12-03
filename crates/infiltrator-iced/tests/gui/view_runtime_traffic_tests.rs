@@ -1,8 +1,11 @@
 use super::*;
+use crate::types::message::traffic_page_intent::TrafficPageIntent;
+use infiltrator_application::traffic_audit_application::TrafficAuditApplication;
 use infiltrator_domain::connection_rate::{ConnectionRate, ConnectionRates};
 use infiltrator_domain::runtime::{Connection, ConnectionMetadata};
-use infiltrator_domain::traffic_audit::{TrafficDimension, TrafficWindow};
-use infiltrator_domain::traffic_audit_readback::UNATTRIBUTED_PROCESS_ENTITY;
+use infiltrator_domain::traffic_audit::{
+    TrafficDimension, TrafficWindow, UNATTRIBUTED_PROCESS_ENTITY,
+};
 
 fn make_test_conn(
     id: &str,
@@ -69,6 +72,10 @@ fn the_default_selection_is_the_reference_default() {
 #[test]
 fn the_rows_follow_the_selected_dimension() {
     let (mut state, _) = AppState::new();
+    state
+        .diag
+        .traffic_audit
+        .attach_shared_audit(TrafficAuditApplication::new());
     let conns = vec![
         make_test_conn(
             "c1",
@@ -95,6 +102,7 @@ fn the_rows_follow_the_selected_dimension() {
     assert_eq!(domains.rows[0].total_bytes, 4_000);
     assert_eq!(domains.rows[0].share_percent, 80.0);
     assert_eq!(domains.totals.total_bytes(), 5_000);
+    assert_eq!(domains.totals.session_count, 2);
 
     state.diag.traffic_audit.dimension = TrafficDimension::Device;
     let devices = state.diag.traffic_audit.readback(AUDIT_RANK_LIMIT).unwrap();
@@ -117,6 +125,10 @@ fn the_rows_follow_the_selected_dimension() {
 #[test]
 fn the_controls_move_the_selection_the_readback_answers() {
     let (mut state, _) = AppState::new();
+    state
+        .diag
+        .traffic_audit
+        .attach_shared_audit(TrafficAuditApplication::new());
     let conns = vec![make_test_conn(
         "c1",
         "google.com",
@@ -130,8 +142,12 @@ fn the_controls_move_the_selection_the_readback_answers() {
         .traffic_audit
         .observe(1_700_000_000, &conns, &rates);
 
-    let _ = state.update(Message::SetTrafficAuditWindow(TrafficWindow::LastMonth));
-    let _ = state.update(Message::SetTrafficAuditDimension(TrafficDimension::Process));
+    let _ = state.update(Message::TrafficPage(TrafficPageIntent::SetWindow(
+        TrafficWindow::LastMonth,
+    )));
+    let _ = state.update(Message::TrafficPage(TrafficPageIntent::SetDimension(
+        TrafficDimension::Process,
+    )));
 
     let readback = state.diag.traffic_audit.readback(AUDIT_RANK_LIMIT).unwrap();
     assert_eq!(readback.window, TrafficWindow::LastMonth);
@@ -144,6 +160,10 @@ fn the_controls_move_the_selection_the_readback_answers() {
 #[test]
 fn the_range_cuts_the_window_the_rows_and_the_trend_are_drawn_from() {
     let (mut state, _) = AppState::new();
+    state
+        .diag
+        .traffic_audit
+        .attach_shared_audit(TrafficAuditApplication::new());
     let conns = vec![make_test_conn(
         "c1",
         "google.com",

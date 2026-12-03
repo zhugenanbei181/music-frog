@@ -1,11 +1,11 @@
 //! Behaviour of the isolated rule-provider runtime and cache port fixtures.
 
+use infiltrator_contract::profile_configuration::{
+    ProviderBehavior, ProviderFormat, RuleProviderDeclaration,
+};
 use infiltrator_contract::provider_cache::{ProviderContentOrigin, RuleProviderCacheState};
 use infiltrator_contract::rule_provider_runtime::{
     RuleProviderId, RuleProviderPayload, RuleProviderRevision,
-};
-use infiltrator_domain::rules::provider_store::{
-    ProviderBehavior, ProviderFormat, RuleProviderDeclaration,
 };
 use infiltrator_ports::rule_provider_cache::RuleProviderCachePort;
 use infiltrator_ports::rule_provider_runtime::RuleProviderPort;

@@ -13,16 +13,16 @@ use super::backend_conformance::{
     assert_evidence_open_or_unsupported, expected_support, run_backend_conformance,
 };
 use super::backend_conformance_declarations::{
-    declarations_for_engine, mihomo_declarations, sing_box_declarations,
-    supported_engine_operations, unsupported_engine_operations,
-    unsupported_profile_transaction_operations,
+    declarations_for_engine, mihomo_declarations, mihomo_supported_engine_operations,
+    sing_box_declarations, sing_box_engine_operations, unsupported_profile_transaction_operations,
 };
 use infiltrator_contract::adapter_operation_declaration::{
     AdapterOperationOwner, AdapterOperationSupport,
 };
 use infiltrator_contract::core_capabilities::{
-    AdapterRevision, CoreLifecycleOperation, CoreOperation, EngineBinaryTarget, OutboundOperation,
-    ProfileOperation, ProxyControlOperation, VersionOperation,
+    AdapterRevision, ConnectionOperation, CoreLifecycleOperation, CoreOperation,
+    EngineBinaryTarget, OutboundOperation, ProfileOperation, ProxyControlOperation,
+    VersionOperation,
 };
 use infiltrator_ports::profile_configuration_transaction::ProfileConfigurationTransactionScope;
 use infiltrator_ports::profile_store::ProfileStore;
@@ -68,7 +68,7 @@ impl FakeBackend {
         let (engine_name, version, instance_name, details, probe, routing) = match kind {
             FakeBackendKind::MihomoLike => (
                 "mihomo",
-                "v1.19.33",
+                "v1.19.34",
                 "fake-mihomo",
                 DetailsBehavior::Ready,
                 ProbeBehavior::Measured,
@@ -79,10 +79,10 @@ impl FakeBackend {
             ),
             FakeBackendKind::SingBoxLike => (
                 "sing-box",
-                "v1.14.3",
+                "v1.14.7",
                 "fake-sing-box",
                 DetailsBehavior::Unsupported,
-                ProbeBehavior::Unsupported,
+                ProbeBehavior::Measured,
                 RoutingBehavior::ReadOnlyUnsupported {
                     initial: RoutingIntent::EngineDefined(EngineDefinedRoutingIntent::new(
                         EngineId::new("sing-box").expect("static engine ID is valid"),
@@ -144,11 +144,11 @@ impl FakeBackend {
             },
             declared_operations: match kind {
                 FakeBackendKind::MihomoLike => {
-                    let mut operations = supported_engine_operations();
+                    let mut operations = mihomo_supported_engine_operations();
                     operations.extend(unsupported_profile_transaction_operations());
                     operations
                 }
-                FakeBackendKind::SingBoxLike => unsupported_engine_operations(),
+                FakeBackendKind::SingBoxLike => sing_box_engine_operations(),
             },
             valid_profile: valid_profile.clone(),
             invalid_profile,
@@ -278,6 +278,8 @@ pub fn declaration_matrix_keeps_evidence_open_and_unsupported_out_of_verified_su
     let outbound_probe = CoreOperation::Outbound(OutboundOperation::Probe);
     let routing_read = CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent);
     let routing_write = CoreOperation::ProxyControl(ProxyControlOperation::SetRoutingIntent);
+    let connection_list = CoreOperation::Connection(ConnectionOperation::List);
+    let connection_close = CoreOperation::Connection(ConnectionOperation::Close);
 
     for operation in [
         outbound_list,
@@ -297,7 +299,7 @@ pub fn declaration_matrix_keeps_evidence_open_and_unsupported_out_of_verified_su
             AdapterOperationSupport::Unsupported { .. }
         ));
     }
-    let mihomo_version = CoreVersion::new("v1.19.33").expect("locked Mihomo version is valid");
+    let mihomo_version = CoreVersion::new("v1.19.34").expect("locked Mihomo version is valid");
     for operation in [
         outbound_list,
         outbound_select,
@@ -353,43 +355,63 @@ pub fn declaration_matrix_keeps_evidence_open_and_unsupported_out_of_verified_su
     );
     assert_eq!(
         expected_support(&sing_box, outbound_list),
-        OperationDeclarationState::Unsupported
+        OperationDeclarationState::Supported
     );
     assert_eq!(
         expected_support(&sing_box, outbound_select),
-        OperationDeclarationState::Unsupported
+        OperationDeclarationState::Supported
     );
     assert_eq!(
         expected_support(&sing_box, outbound_probe),
-        OperationDeclarationState::Unsupported
+        OperationDeclarationState::Supported
     );
     assert_eq!(
         expected_support(&sing_box, routing_read),
-        OperationDeclarationState::Unsupported
+        OperationDeclarationState::Supported
+    );
+    assert_eq!(
+        expected_support(&sing_box, connection_list),
+        OperationDeclarationState::Supported
+    );
+    assert_eq!(
+        expected_support(&sing_box, connection_close),
+        OperationDeclarationState::Supported
     );
     assert_eq!(
         expected_support(&sing_box, routing_write),
         OperationDeclarationState::Unsupported
     );
+    let sing_box_version = CoreVersion::new("v1.14.7").expect("locked sing-box version is valid");
     for operation in [
-        profile_validate,
-        profile_apply,
         outbound_list,
         outbound_select,
         routing_read,
         outbound_probe,
-        routing_write,
+        connection_list,
+        connection_close,
     ] {
+        assert!(sing_box.has_verified_support_for_scope(
+            operation,
+            &sing_box_version,
+            EngineBinaryTarget::X86_64UnknownLinuxGnu,
+            AdapterRevision::new(1),
+        ));
+    }
+    for operation in [profile_validate, profile_apply, routing_write] {
+        assert_eq!(
+            expected_support(&sing_box, operation),
+            OperationDeclarationState::Unsupported
+        );
         assert_evidence_open_or_unsupported(&sing_box, operation);
         assert!(!sing_box.has_verified_support_for_scope(
             operation,
-            &CoreVersion::new("v1.14.3").expect("locked sing-box version is valid"),
+            &sing_box_version,
             EngineBinaryTarget::X86_64UnknownLinuxGnu,
             AdapterRevision::new(1),
         ));
     }
     assert!(matches!(
-        sing_box.support(outbound_probe),
+        sing_box.support(routing_write),
         AdapterOperationSupport::Unsupported { reason } if !reason.trim().is_empty()
     ));
     for (declarations, engine) in [(&mihomo, "mihomo"), (&sing_box, "sing-box")] {

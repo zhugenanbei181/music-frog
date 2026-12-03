@@ -52,6 +52,9 @@ pub async fn export_bundle_from_dir(base_dir: &Path) -> Result<BackupBundle, Cor
                     name: stem,
                     content,
                     options_yaml,
+                    profile_id: None,
+                    sidecar_bytes_b64: None,
+                    metadata: None,
                 });
             }
         }

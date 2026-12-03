@@ -18,9 +18,9 @@ use infiltrator_contract::dns_form::DnsWorkbenchForm;
 use infiltrator_contract::dns_latency::DnsLatencyReport;
 use infiltrator_contract::dns_leak::DnsLeakReport;
 use infiltrator_contract::dns_self_heal::DnsSelfHealSnapshot;
+use infiltrator_contract::profile_configuration::DnsConfiguration;
 use infiltrator_contract::stun_probe::StunProbeReport;
 use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot};
-use infiltrator_domain::dns;
 use infiltrator_domain::dns_tester::DnsTester;
 use infiltrator_domain::runtime::ConnectionSnapshot;
 
@@ -36,7 +36,7 @@ pub fn dns_protocol(address: &str) -> String {
 /// Primary nameservers come first, then the fallback tier; each entry carries
 /// its shared semantic tags and a `None` latency because the host exposes no
 /// per-nameserver latency fact yet.
-pub fn dns_servers(config: &dns::DnsConfig) -> Vec<DnsServerSnapshot> {
+pub fn dns_servers(config: &DnsConfiguration) -> Vec<DnsServerSnapshot> {
     let primary = config.nameserver.clone().unwrap_or_default();
     let fallback = config.fallback.clone().unwrap_or_default();
     dns_servers_from_lists(primary, fallback)
@@ -68,7 +68,7 @@ pub fn dns_servers_from_lists(
 }
 
 /// Build the shared DNS page read model from the configured profile.
-pub fn dns_page_snapshot(config: &dns::DnsConfig, fake_ip_range: String) -> DnsPageSnapshot {
+pub fn dns_page_snapshot(config: &DnsConfiguration, fake_ip_range: String) -> DnsPageSnapshot {
     use infiltrator_contract::surface_snapshot::DnsPageSnapshot;
     DnsPageSnapshot {
         enhanced_mode: DnsEnhancedMode::from_config_value(config.enhanced_mode.as_deref()),
@@ -184,7 +184,7 @@ pub fn fake_ip_pool_from_connections(
 }
 
 /// Map the six profile switches onto the shared switch value object.
-pub fn dns_core_switches(config: &dns::DnsConfig) -> DnsCoreSwitches {
+pub fn dns_core_switches(config: &DnsConfiguration) -> DnsCoreSwitches {
     DnsCoreSwitches {
         enable: config.enable.unwrap_or(false),
         ipv6: config.ipv6.unwrap_or(false),
@@ -196,7 +196,7 @@ pub fn dns_core_switches(config: &dns::DnsConfig) -> DnsCoreSwitches {
 }
 
 /// Map `fallback-filter` onto the shared fallback policy.
-pub fn fallback_policy(config: &dns::DnsConfig) -> DnsFallbackPolicy {
+pub fn fallback_policy(config: &DnsConfiguration) -> DnsFallbackPolicy {
     let filter = config.fallback_filter.as_ref();
     DnsFallbackPolicy {
         geoip: filter.and_then(|filter| filter.geoip).unwrap_or(false),
@@ -210,7 +210,7 @@ pub fn fallback_policy(config: &dns::DnsConfig) -> DnsFallbackPolicy {
 }
 
 /// Seed the shared workbench form draft from the configured profile.
-pub fn form_from_config(config: &dns::DnsConfig) -> DnsWorkbenchForm {
+pub fn form_from_config(config: &DnsConfiguration) -> DnsWorkbenchForm {
     let snapshot = dns_page_snapshot(config, config.fake_ip_range.clone().unwrap_or_default());
     DnsWorkbenchForm::from_snapshot(&snapshot)
 }
@@ -230,8 +230,10 @@ mod tests {
     use infiltrator_contract::dns::DnsFallbackPolicy;
     #[cfg(test)]
     use infiltrator_contract::dns_leak::DnsLeakConclusion;
-    fn config() -> dns::DnsConfig {
-        dns::DnsConfig {
+    #[cfg(test)]
+    use infiltrator_contract::profile_configuration::FallbackFilter;
+    fn config() -> DnsConfiguration {
+        DnsConfiguration {
             enable: Some(true),
             ipv6: Some(true),
             nameserver: Some(vec![
@@ -242,15 +244,15 @@ mod tests {
             default_nameserver: Some(vec!["223.5.5.5".to_owned()]),
             proxy_server_nameserver: Some(vec!["tls://223.5.5.5:853".to_owned()]),
             direct_nameserver: Some(vec!["system".to_owned()]),
-            fallback_filter: Some(dns::FallbackFilter {
+            fallback_filter: Some(FallbackFilter {
                 geoip: Some(true),
                 geoip_code: Some("CN".to_owned()),
                 ipcidr: Some(vec!["192.168.0.0/16".to_owned()]),
-                ..dns::FallbackFilter::default()
+                ..FallbackFilter::default()
             }),
             fake_ip_range: Some("198.18.0.1/16".to_owned()),
             fake_ip_filter: Some(vec!["*.lan".to_owned()]),
-            ..dns::DnsConfig::default()
+            ..DnsConfiguration::default()
         }
     }
 

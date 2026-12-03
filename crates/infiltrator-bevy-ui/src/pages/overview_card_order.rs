@@ -37,6 +37,7 @@ use infiltrator_bevy_widgets::theme::radius;
 use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::design_resources;
 use infiltrator_contract::overview_layout::{OverviewCardKind, OverviewLayoutSnapshot};
+use infiltrator_contract::surface_snapshot::ProfileSnapshot;
 
 /// One card move control's square extent in baseline pixels. The reorder pair
 /// is a quiet affordance — the reference dashboard shows no move chrome at
@@ -51,6 +52,7 @@ const CARD_MOVE_CONTROL_PX: f32 = 26.0;
 /// a locally asserted position.
 pub fn overview_card_scenes(
     projection: &OverviewProjection,
+    profiles: &[ProfileSnapshot],
     history: &TrafficHistory,
     palette: &UiPalette,
     language: &str,
@@ -95,6 +97,8 @@ pub fn overview_card_scenes(
     ));
     let quota: Box<dyn Scene> = Box::new(overview_cards::subscription_quota_scene_with_snapshot(
         &projection.subscription_quota,
+        profiles,
+        language,
         palette,
     ));
 
@@ -388,6 +392,7 @@ mod tests {
         let layout = OverviewLayoutSnapshot {
             order: OverviewCardKind::DASHBOARD_FIXED_ORDER.to_vec(),
             is_customized: true,
+            locked: false,
         };
         assert_eq!(
             published_order(&layout),
@@ -400,6 +405,7 @@ mod tests {
         let layout = OverviewLayoutSnapshot {
             order: Vec::new(),
             is_customized: false,
+            locked: false,
         };
         assert_eq!(
             published_order(&layout),

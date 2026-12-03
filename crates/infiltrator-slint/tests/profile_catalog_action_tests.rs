@@ -10,6 +10,7 @@
 use infiltrator_slint::age_action::execute_slint_age_action;
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::{
     ProfileSnapshot, ProfilesPageSnapshot, SurfaceSnapshot,
@@ -458,6 +459,7 @@ fn local_file_import_profile_and_override_dispatch_and_error_handling() {
             profile_id: "my-profile".into(),
             channel: SubscriptionImportChannel::LocalFile,
             source: profile_file.to_string_lossy().to_string(),
+            network_policy: ProfileImportNetworkPolicy::Direct,
         }
     );
     assert_eq!(

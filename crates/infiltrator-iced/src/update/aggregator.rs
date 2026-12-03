@@ -7,25 +7,23 @@
 //! library all route through the same shared application, so the source
 //! profiles are never touched.
 
-use crate::configs_dir::config_manager;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::profile_aggregation_application::ProfileAggregationApplication;
+use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::profile_application::ProfileRuntimeAccess;
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_contract::aggregator::{
     AggregatedProfileOutcome, AggregationActivationOutcome, AggregationCustomGroup,
-    AggregationDraft, AggregationRenameRule,
+    AggregationDraft, AggregationGroupKind, AggregationRenameRule,
 };
-use infiltrator_ports::profile_store::ProfileStore;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::InfiltratorError;
 use lurker_core_contract::lifecycle::CoreInactiveLifecycle;
-use std::sync::Arc;
 
 type AggregationOutcome = AggregatedProfileOutcome;
 
@@ -62,13 +60,13 @@ impl AppState {
         })
     }
 
-    fn aggregator_application(store: Arc<dyn ProfileStore>) -> ProfileAggregationApplication {
-        ProfileAggregationApplication::new(profiles_for_mihomo(store))
+    fn aggregator_application(profiles: ProfileApplication) -> ProfileAggregationApplication {
+        ProfileAggregationApplication::new(profiles)
     }
 
-    pub(super) fn update_aggregator(&mut self, message: Message) -> Task<Message> {
-        match message {
-            Message::OpenAggregatorModal => {
+    pub(super) fn update_aggregator(&mut self, action: AggregatorAction) -> Task<Message> {
+        match action {
+            AggregatorAction::Open => {
                 self.profile.aggregator_modal_open = true;
                 self.profile.aggregator_selected_profiles = self
                     .profile
@@ -77,13 +75,13 @@ impl AppState {
                     .map(|profile| profile.name.clone())
                     .collect();
                 self.profile.aggregator_report = None;
-                Task::done(Message::LoadAggregatorTemplates)
+                Task::done(Message::Aggregator(AggregatorAction::LoadTemplates))
             }
-            Message::CloseAggregatorModal => {
+            AggregatorAction::Close => {
                 self.profile.aggregator_modal_open = false;
                 Task::none()
             }
-            Message::ToggleAggregatorProfileSelection(name) => {
+            AggregatorAction::ToggleProfileSelection(name) => {
                 let selected = &mut self.profile.aggregator_selected_profiles;
                 match selected.iter().position(|entry| entry == &name) {
                     Some(position) => {
@@ -95,59 +93,59 @@ impl AppState {
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::UpdateAggregatorName(name) => {
+            AggregatorAction::UpdateName(name) => {
                 self.profile.aggregator_name_input = name;
                 Task::none()
             }
-            Message::ToggleAggregatorDeduplicate => {
+            AggregatorAction::ToggleDeduplicate => {
                 self.profile.aggregator_deduplicate = !self.profile.aggregator_deduplicate;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::ToggleAggregatorGeoCluster => {
+            AggregatorAction::ToggleGeoCluster => {
                 self.profile.aggregator_geo_cluster = !self.profile.aggregator_geo_cluster;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::ToggleAggregatorGenerateGroups => {
+            AggregatorAction::ToggleGenerateGroups => {
                 self.profile.aggregator_generate_groups = !self.profile.aggregator_generate_groups;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::ToggleAggregatorRemoveEmojis => {
+            AggregatorAction::ToggleRemoveEmojis => {
                 self.profile.aggregator_remove_emojis = !self.profile.aggregator_remove_emojis;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::ToggleAggregatorAvailabilityPrecheck => {
+            AggregatorAction::ToggleAvailabilityPrecheck => {
                 self.profile.aggregator_availability_precheck =
                     !self.profile.aggregator_availability_precheck;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::ToggleAggregatorActivateAfterCreate => {
+            AggregatorAction::ToggleActivateAfterCreate => {
                 self.profile.aggregator_activate_after_create =
                     !self.profile.aggregator_activate_after_create;
                 Task::none()
             }
-            Message::UpdateAggregatorRenames(text) => {
+            AggregatorAction::UpdateRenames(text) => {
                 self.profile.aggregator_renames = text;
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::UpdateAggregatorTemplateName(name) => {
+            AggregatorAction::UpdateTemplateName(name) => {
                 self.profile.aggregator_template_name = name;
                 Task::none()
             }
-            Message::UpdateAggregatorCustomGroupName(name) => {
+            AggregatorAction::UpdateCustomGroupName(name) => {
                 self.profile.aggregator_custom_name = name;
                 Task::none()
             }
-            Message::UpdateAggregatorCustomGroupKeywords(keywords) => {
+            AggregatorAction::UpdateCustomGroupKeywords(keywords) => {
                 self.profile.aggregator_custom_keywords = keywords;
                 Task::none()
             }
-            Message::AddAggregatorCustomGroup => {
+            AggregatorAction::AddCustomGroup => {
                 let name = self.profile.aggregator_custom_name.trim().to_string();
                 if name.is_empty() {
                     let lang = Lang(&self.shell.lang);
@@ -168,7 +166,7 @@ impl AppState {
                     .aggregator_custom_groups
                     .push(AggregationCustomGroup {
                         name,
-                        group_type: "select".to_string(),
+                        group_type: AggregationGroupKind::Select,
                         member_keywords: keywords,
                     });
                 self.profile.aggregator_custom_name.clear();
@@ -176,24 +174,29 @@ impl AppState {
                 self.profile.aggregator_report = None;
                 Task::none()
             }
-            Message::RemoveAggregatorCustomGroup(index) => {
+            AggregatorAction::RemoveCustomGroup(index) => {
                 if index < self.profile.aggregator_custom_groups.len() {
                     self.profile.aggregator_custom_groups.remove(index);
                     self.profile.aggregator_report = None;
                 }
                 Task::none()
             }
-            Message::LoadAggregatorTemplates => Task::perform(
-                async {
-                    let store = config_manager().await?;
-                    Self::aggregator_application(store)
-                        .list_templates()
-                        .await
-                        .map_err(|failure| InfiltratorError::Config(failure.message))
-                },
-                Message::AggregatorTemplatesLoaded,
-            ),
-            Message::AggregatorTemplatesLoaded(result) => match result {
+            AggregatorAction::LoadTemplates => {
+                let profiles = self.profiles();
+                Task::perform(
+                    async move {
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
+                            .list_templates()
+                            .await
+                            .map_err(|failure| InfiltratorError::Config(failure.message))
+                    },
+                    |result| Message::Aggregator(AggregatorAction::TemplatesLoaded(result)),
+                )
+            }
+            AggregatorAction::TemplatesLoaded(result) => match result {
                 Ok(templates) => {
                     self.profile.aggregator_templates = templates;
                     Task::none()
@@ -203,7 +206,7 @@ impl AppState {
                     Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error))
                 }
             },
-            Message::ApplyAggregatorTemplate(name) => {
+            AggregatorAction::ApplyTemplate(name) => {
                 let Some(template) = self
                     .profile
                     .aggregator_templates
@@ -225,27 +228,30 @@ impl AppState {
                 self.profile.aggregator_template_name = template.name;
                 Task::none()
             }
-            Message::SaveAggregatorTemplate => {
+            AggregatorAction::SaveTemplate => {
                 let draft = match self.aggregator_submit_draft() {
                     Ok(draft) => draft,
                     Err(task) => return task,
                 };
                 let name = self.profile.aggregator_template_name.clone();
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let store = config_manager().await?;
-                        Self::aggregator_application(store)
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
                             .save_template(&name, &draft)
                             .await
                             .map(|template| template.name)
                             .map_err(|failure| InfiltratorError::Config(failure.message))
                     },
-                    Message::AggregatorTemplateSaved,
+                    |result| Message::Aggregator(AggregatorAction::TemplateSaved(result)),
                 )
             }
-            Message::AggregatorTemplateSaved(result) => match result {
+            AggregatorAction::TemplateSaved(result) => match result {
                 Ok(name) => Task::batch(vec![
-                    Task::done(Message::LoadAggregatorTemplates),
+                    Task::done(Message::Aggregator(AggregatorAction::LoadTemplates)),
                     Task::done(Message::ShowToast(
                         interpolate(
                             &Lang(&self.shell.lang).tr("aggregator_template_saved"),
@@ -259,19 +265,26 @@ impl AppState {
                     Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error))
                 }
             },
-            Message::DeleteAggregatorTemplate(name) => Task::perform(
-                async move {
-                    let store = config_manager().await?;
-                    Self::aggregator_application(store)
-                        .delete_template(&name)
-                        .await
-                        .map(|removed| (name, removed))
-                        .map_err(|failure| InfiltratorError::Config(failure.message))
-                },
-                Message::AggregatorTemplateDeleted,
-            ),
-            Message::AggregatorTemplateDeleted(result) => match result {
-                Ok((_name, true)) => Task::done(Message::LoadAggregatorTemplates),
+            AggregatorAction::DeleteTemplate(name) => {
+                let profiles = self.profiles();
+                Task::perform(
+                    async move {
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
+                            .delete_template(&name)
+                            .await
+                            .map(|removed| (name, removed))
+                            .map_err(|failure| InfiltratorError::Config(failure.message))
+                    },
+                    |result| Message::Aggregator(AggregatorAction::TemplateDeleted(result)),
+                )
+            }
+            AggregatorAction::TemplateDeleted(result) => match result {
+                Ok((_name, true)) => {
+                    Task::done(Message::Aggregator(AggregatorAction::LoadTemplates))
+                }
                 Ok((name, false)) => {
                     let lang = Lang(&self.shell.lang);
                     Task::batch(vec![
@@ -282,7 +295,7 @@ impl AppState {
                             ),
                             ToastStatus::Warning,
                         )),
-                        Task::done(Message::LoadAggregatorTemplates),
+                        Task::done(Message::Aggregator(AggregatorAction::LoadTemplates)),
                     ])
                 }
                 Err(error) => {
@@ -290,7 +303,7 @@ impl AppState {
                     Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error))
                 }
             },
-            Message::PreviewProfileAggregation => {
+            AggregatorAction::Preview => {
                 if self.profile.aggregator_selected_profiles.is_empty() {
                     let lang = Lang(&self.shell.lang);
                     return Task::done(Message::ShowToast(
@@ -303,18 +316,21 @@ impl AppState {
                     Err(task) => return task,
                 };
                 self.profile.begin_operation(ProfilesOperation::Aggregate);
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let store = config_manager().await?;
-                        Self::aggregator_application(store)
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
                             .preview(&draft)
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))
                     },
-                    Message::AggregationPreviewFinished,
+                    |result| Message::Aggregator(AggregatorAction::PreviewFinished(result)),
                 )
             }
-            Message::AggregationPreviewFinished(result) => {
+            AggregatorAction::PreviewFinished(result) => {
                 self.profile.reset_operation(ProfilesOperation::Aggregate);
                 match result {
                     Ok(report) => {
@@ -327,7 +343,7 @@ impl AppState {
                     }
                 }
             }
-            Message::CreateAggregatedProfile => {
+            AggregatorAction::Create => {
                 if self.profile.aggregator_name_input.trim().is_empty() {
                     let lang = Lang(&self.shell.lang);
                     return Task::done(Message::ShowToast(
@@ -346,41 +362,46 @@ impl AppState {
                     Some(runtime) => ProfileRuntimeAccess::CoreOwner(runtime),
                     None => ProfileRuntimeAccess::Offline,
                 };
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let store = config_manager().await?;
-                        Self::aggregator_application(store)
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
                             .create_profile_with_access(runtime, &draft)
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))
                     },
-                    Message::AggregatedProfileCreated,
+                    |result| Message::Aggregator(AggregatorAction::Created(result)),
                 )
             }
-            Message::AggregatedProfileCreated(result) => {
+            AggregatorAction::Created(result) => {
                 self.profile.reset_operation(ProfilesOperation::Aggregate);
                 self.aggregation_outcome_tasks(result, "aggregator_created")
             }
-            Message::ReAggregateProfile(template_name) => {
+            AggregatorAction::ReAggregate(template_name) => {
                 let runtime = match self.runtime.runtime.clone() {
                     Some(runtime) => ProfileRuntimeAccess::CoreOwner(runtime),
                     None => ProfileRuntimeAccess::Offline,
                 };
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
-                        let store = config_manager().await?;
-                        Self::aggregator_application(store)
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        Self::aggregator_application(profiles)
                             .reaggregate(runtime, &template_name)
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))
                     },
-                    Message::AggregationReaggregated,
+                    |result| Message::Aggregator(AggregatorAction::Reaggregated(result)),
                 )
             }
-            Message::AggregationReaggregated(result) => {
+            AggregatorAction::Reaggregated(result) => {
                 self.aggregation_outcome_tasks(result, "aggregator_refreshed")
             }
-            _ => Task::none(),
         }
     }
 
@@ -450,7 +471,7 @@ impl AppState {
                 );
                 Task::batch(vec![
                     Task::done(Message::LoadProfiles),
-                    Task::done(Message::LoadAggregatorTemplates),
+                    Task::done(Message::Aggregator(AggregatorAction::LoadTemplates)),
                     Task::done(Message::ShowToast(text, ToastStatus::Success)),
                 ])
             }

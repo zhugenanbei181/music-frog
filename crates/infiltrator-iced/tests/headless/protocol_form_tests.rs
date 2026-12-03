@@ -12,7 +12,7 @@ use infiltrator_contract::shortcuts::KeyModifiers;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::state::runtime::CustomNodeSaveState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use tokio::runtime::Builder;
 
 const URI: &str =

@@ -8,7 +8,8 @@
 use super::*;
 use async_trait::async_trait;
 use infiltrator_contract::connection_view_preference::{
-    ConnectionColumn, ConnectionViewIntent, ConnectionViewMode, ConnectionViewPreference,
+    CONNECTION_COLUMN_WIDTH_STEP_PX, ConnectionColumn, ConnectionColumnWidthDelta,
+    ConnectionViewIntent, ConnectionViewMode, ConnectionViewPreference,
 };
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::mini_hud::MiniHudPlacement;
@@ -53,6 +54,12 @@ fn settings_application() -> (CommandApplication, Arc<FakeSettingsStore>) {
     let application =
         CommandApplication::new().with_settings(SettingsApplication::new(store.clone()));
     (application, store)
+}
+
+#[test]
+fn the_persisted_settings_owner_is_exposed_to_core_consumers() {
+    let (application, _store) = settings_application();
+    assert!(application.settings_application().is_ok());
 }
 
 #[tokio::test]
@@ -583,6 +590,35 @@ async fn connection_view_readback_equals_the_persisted_store_value() {
         readback.visible_columns.wire_ids().last().copied(),
         Some("dnsMode")
     );
+}
+
+#[tokio::test]
+async fn connection_column_width_is_written_and_read_back_by_the_settings_owner() {
+    let (application, store) = settings_application();
+
+    application
+        .execute(CommandIntent::ApplyConnectionViewPreference {
+            intent: ConnectionViewIntent::ResizeColumn {
+                column: ConnectionColumn::Host,
+                delta: ConnectionColumnWidthDelta::Wider,
+            },
+        })
+        .await
+        .expect("typed width adjustment applies");
+
+    let stored = store.settings.lock().expect("lock").connection_view.clone();
+    assert_eq!(
+        stored.visible_columns.width(ConnectionColumn::Host).px(),
+        ConnectionColumn::Host.default_width_px() + CONNECTION_COLUMN_WIDTH_STEP_PX
+    );
+    let readback = application
+        .settings()
+        .expect("settings application is composed")
+        .load()
+        .await
+        .expect("settings store readback")
+        .connection_view;
+    assert_eq!(readback, stored);
 }
 
 #[tokio::test]

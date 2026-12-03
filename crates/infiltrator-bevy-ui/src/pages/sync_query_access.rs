@@ -1,5 +1,6 @@
 //! Scoped native component access for sync systems.
 
+use super::sync_backup::BackupCardText;
 use super::{
     ConflictCardContainer, ConflictSummaryText, RestoreSnapshotButton, SnapshotDeviceText,
     SnapshotSizeText, SyncLine,
@@ -15,6 +16,7 @@ pub struct ApplySyncProjectionLinesFilter {
     without_conflict_summary_text: Without<ConflictSummaryText>,
     without_snapshot_device_text: Without<SnapshotDeviceText>,
     without_snapshot_size_text: Without<SnapshotSizeText>,
+    without_backup_card_text: Without<BackupCardText>,
 }
 
 #[derive(QueryFilter)]
@@ -23,6 +25,7 @@ pub struct ApplySyncProjectionConflictTextsFilter {
     without_sync_line: Without<SyncLine>,
     without_snapshot_device_text: Without<SnapshotDeviceText>,
     without_snapshot_size_text: Without<SnapshotSizeText>,
+    without_backup_card_text: Without<BackupCardText>,
 }
 
 #[derive(QueryFilter)]
@@ -31,6 +34,7 @@ pub struct ApplySyncProjectionSnapshotDevicesFilter {
     without_sync_line: Without<SyncLine>,
     without_conflict_summary_text: Without<ConflictSummaryText>,
     without_snapshot_size_text: Without<SnapshotSizeText>,
+    without_backup_card_text: Without<BackupCardText>,
 }
 
 #[derive(QueryFilter)]
@@ -39,6 +43,16 @@ pub struct ApplySyncProjectionSnapshotSizesFilter {
     without_sync_line: Without<SyncLine>,
     without_conflict_summary_text: Without<ConflictSummaryText>,
     without_snapshot_device_text: Without<SnapshotDeviceText>,
+    without_backup_card_text: Without<BackupCardText>,
+}
+
+#[derive(QueryFilter)]
+pub struct ApplySyncProjectionBackupTextsFilter {
+    with_backup_card_text: With<BackupCardText>,
+    without_sync_line: Without<SyncLine>,
+    without_conflict_summary_text: Without<ConflictSummaryText>,
+    without_snapshot_device_text: Without<SnapshotDeviceText>,
+    without_snapshot_size_text: Without<SnapshotSizeText>,
 }
 
 #[derive(SystemParam)]
@@ -63,6 +77,12 @@ pub struct SyncProjectionTargets<'w, 's> {
         's,
         (&'static mut Text, &'static SnapshotSizeText),
         ApplySyncProjectionSnapshotSizesFilter,
+    >,
+    pub(super) backup_texts: Query<
+        'w,
+        's,
+        (&'static mut Text, &'static BackupCardText),
+        ApplySyncProjectionBackupTextsFilter,
     >,
     pub(super) restore_buttons: Query<'w, 's, &'static mut RestoreSnapshotButton>,
 }

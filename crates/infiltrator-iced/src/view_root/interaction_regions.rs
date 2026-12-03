@@ -34,6 +34,7 @@ pub(crate) enum InteractionRegion {
     ConnectionViewModeTable,
     ConnectionViewResetColumns,
     ConnectionViewColumns,
+    ConnectionFeedToggle,
     ConnectionSearch,
     ConnectionSearchClear,
     LogsSearch,
@@ -57,6 +58,12 @@ pub(crate) enum InteractionRegion {
     ProxyProbeTimeout,
     ProxyGroupOrder,
     ProxyGroupOrderList,
+    /// The proxy-group editor modal over the profile document.
+    ProxyGroupEditor,
+    /// The declared-group list of the proxy-group editor.
+    ProxyGroupEditorList,
+    /// The selected-group pane of the proxy-group editor.
+    ProxyGroupEditorDetail,
     LanguageChoices,
     RoutingIntentFailure,
     RoutingIntentRetry,
@@ -192,6 +199,7 @@ impl InteractionRegion {
             Self::ConnectionViewModeTable => "connection-view-mode-table",
             Self::ConnectionViewResetColumns => "connection-view-reset-columns",
             Self::ConnectionViewColumns => "connection-view-columns",
+            Self::ConnectionFeedToggle => "connection-feed-toggle",
             Self::ConnectionSearch => "connection-search",
             Self::ConnectionSearchClear => "connection-search-clear",
             Self::Protocol => "protocol-node-editor",
@@ -241,6 +249,9 @@ impl InteractionRegion {
             Self::TunPermissionAction => "tun-permission-action",
             Self::ProxyGroupOrder => "proxy-group-order",
             Self::ProxyGroupOrderList => "proxy-group-order-list",
+            Self::ProxyGroupEditor => "proxy-group-editor",
+            Self::ProxyGroupEditorList => "proxy-group-editor-list",
+            Self::ProxyGroupEditorDetail => "proxy-group-editor-detail",
             Self::ProxyProbeTimeout => "proxy-probe-timeout",
             Self::ProxyProbeSettings => "proxy-probe-settings",
             Self::ProxyInspectionHistory => "proxy-inspection-history",

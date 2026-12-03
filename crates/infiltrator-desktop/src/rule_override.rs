@@ -8,10 +8,10 @@
 use async_trait::async_trait;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::profile_application::ProfileApplication;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
 use infiltrator_contract::rule_trace_run::RuleTraceOwnerBinding;
 use infiltrator_domain::apply::ApplyStrategy;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_ports::profile_configuration_transaction::{
     ProfileConfigurationCommitEffect, ProfileConfigurationTransactionOutcome,
@@ -182,7 +182,7 @@ impl RuleOverridePort for DesktopRuleOverridePort {
     async fn compare_and_apply_rules(
         &self,
         expected: &RuleWorkspace,
-        entries: &[RuleEntry],
+        entries: &[RuleDefinition],
     ) -> Result<(), PortError> {
         let guard = self.apply_guard.lock().await;
         let workspace =

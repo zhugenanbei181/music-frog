@@ -14,6 +14,7 @@
 //! and the rows are one surface.
 
 use crate::command::{CommandSinkHandle, UiCommand};
+use crate::page_chrome::{BandRow, MountedPageChrome, tag_band};
 use crate::pages::logs_export::{LogsExportPlugin, LogsExportState};
 use crate::pages::logs_follow::{LogFollowLabel, LogsFollowPlugin};
 use crate::pages::logs_ring::LogsRing;
@@ -58,6 +59,7 @@ use infiltrator_contract::design_resources;
 #[cfg(any(feature = "capture-tools", test))]
 use infiltrator_contract::fixture_identities::{HK_PRIMARY, PROXIES, US};
 use infiltrator_contract::logs::LogLevel;
+use infiltrator_presentation::page_chrome::ChromeBandKind;
 use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::session::SessionToken;
 use zhuge_ui_core::easing::lerp;
@@ -199,7 +201,17 @@ pub struct LastLogsProjection(pub Option<LogsProjection>);
 
 // ---- Scene constructors ---------------------------------------------------
 
-pub fn logs_page(projection: &LogsProjection, palette: &UiPalette) -> impl Scene + use<> {
+/// The Logs page: the header band, the query band and the stream.
+///
+/// The header carries the page title and the page actions; the query band is
+/// handed to [`place_band`], so it joins the header row or owns the row under it
+/// exactly where the shared owner publishes it. This page keeps no fold rule of
+/// its own: it only matches on the placement it was given.
+pub fn logs_page(
+    projection: &LogsProjection,
+    palette: &UiPalette,
+    chrome: &MountedPageChrome,
+) -> impl Scene + use<> {
     // BANDROID-010: large ring buffers mount through the recycler (bounded
     // window + spacers). Small buffers keep the full-mount vocabulary.
     let virtualized = projection.entries.len() > LOGS_VIRTUAL_THRESHOLD;
@@ -214,6 +226,27 @@ pub fn logs_page(projection: &LogsProjection, palette: &UiPalette) -> impl Scene
             .collect()
     };
 
+    // The query band is this page's filter band: the owner's placement answers
+    // whether it shares the header row or owns the row under it. The page never
+    // measures the window to decide, so no second folding rule lives here.
+    let filter = tag_band(
+        &chrome.0,
+        ChromeBandKind::Filter,
+        logs_search_scene(palette),
+    );
+    let (header_filter, column_filter) = match BandRow::of(&chrome.0, ChromeBandKind::Filter) {
+        BandRow::HeaderRow => (Some(filter.scene), None),
+        BandRow::ColumnRow { .. } => (None, Some(filter.scene)),
+        BandRow::NotMounted => (None, None),
+    };
+    let header = header_card_scene(projection.total_entries, palette, header_filter);
+    let stream = Box::new(logs_stream_scene(
+        log_scenes,
+        virtualized,
+        projection.active_level,
+        palette,
+    )) as Box<dyn Scene>;
+    let column = logs_column(Box::new(header), column_filter, stream);
     bsn! {
             Node {
                 width: percent(100),
@@ -228,14 +261,26 @@ pub fn logs_page(projection: &LogsProjection, palette: &UiPalette) -> impl Scene
             PageRoot(Route::Logs)
             LogsPageRoot
             ScrollArea
-            Children [
-                @{ header_card_scene(projection.total_entries, palette) }
-                --
-                @{ logs_search_scene(palette) }
-                --
-                @{ logs_stream_scene(log_scenes, virtualized, projection.active_level, palette) }
-            ]
+            crate::app::FramedPageRhythm
+            Children [ { column } ]
     }
+}
+
+/// The page column children in the owner's reading order.
+///
+/// A folded filter band lives inside the header row, so the column is header
+/// then stream; otherwise the band takes the row between them.
+fn logs_column(
+    header: Box<dyn Scene>,
+    filter: Option<Box<dyn Scene>>,
+    stream: Box<dyn Scene>,
+) -> Vec<Box<dyn Scene>> {
+    let mut column: Vec<Box<dyn Scene>> = vec![header];
+    if let Some(filter) = filter {
+        column.push(filter);
+    }
+    column.push(stream);
+    column
 }
 
 /// The page toolbar: the stream summary and the three console actions.
@@ -243,8 +288,13 @@ pub fn logs_page(projection: &LogsProjection, palette: &UiPalette) -> impl Scene
 /// The actions carry a real hierarchy — the export is the affirmative
 /// (secondary) control, the clear is a hairline outline, and the scroll lock
 /// is a ghost toggle that only paints when the stream is actually held.
-pub fn header_card_scene(total_entries: usize, palette: &UiPalette) -> impl Scene + use<> {
+pub fn header_card_scene(
+    total_entries: usize,
+    palette: &UiPalette,
+    filter: Option<Box<dyn Scene>>,
+) -> impl Scene + use<> {
     let header_a11y = accesskit::Node::new(accesskit::Role::Header);
+    let filter_children: Vec<Box<dyn Scene>> = filter.into_iter().collect();
 
     surface_scene(
         vec![Box::new(bsn! {
@@ -278,6 +328,8 @@ pub fn header_card_scene(total_entries: usize, palette: &UiPalette) -> impl Scen
                             @{ export_button_scene(palette) }
                             --
                             @{ clear_button_scene(palette) }
+                            --
+                            { filter_children }
                         ]
                     ]
         })],
@@ -400,7 +452,7 @@ pub fn logs_stream_scene(
             ]
         })
     };
-    surface_scene(
+    let card = surface_scene(
         vec![
             Box::new(bsn! {
                             Node {
@@ -439,7 +491,11 @@ pub fn logs_stream_scene(
             rows_scene,
         ],
         palette,
-    )
+    );
+    bsn! {
+        @{ card }
+        crate::app::FramedPageCard
+    }
 }
 
 /// The console's soft-wrap switch: the shared track with the shared knob.

@@ -2,7 +2,7 @@
 use crate::state::AppState;
 use crate::test_mounts::command_harness::test_command_application_for;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::routing_intent_issue::controls;
 use crate::view_root::interaction_regions::InteractionRegion;
 use futures_util::StreamExt;

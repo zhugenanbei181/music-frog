@@ -412,7 +412,7 @@ pub fn build_mrs_bytes(
     bytes
 }
 
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 use std::io::Read;
 
 /// Deconstruct raw MRS binary payload into line items (domains, CIDRs, or classical rules).
@@ -492,7 +492,7 @@ pub fn deconstruct_mrs_payload(bytes: &[u8]) -> Result<Vec<String>, DomainError>
 pub fn unpack_mrs_to_rule_entries(
     bytes: &[u8],
     target: &str,
-) -> Result<Vec<RuleEntry>, DomainError> {
+) -> Result<Vec<RuleDefinition>, DomainError> {
     let rules = deconstruct_mrs_payload(bytes)?;
     Ok(rules
         .into_iter()
@@ -507,7 +507,7 @@ pub fn unpack_mrs_to_rule_entries(
             } else {
                 format!("{r},{target}")
             };
-            RuleEntry {
+            RuleDefinition {
                 rule: full_rule,
                 enabled: true,
             }

@@ -1,4 +1,5 @@
 use anyhow::anyhow;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::profiles::{ProfileInfo, sanitize_profile_name};
 #[cfg(test)]
 use std::path;
@@ -109,7 +110,12 @@ async fn import(runtime: &Runtime, name: &str, url: &str) -> anyhow::Result<()> 
     let source = runtime.subscription_source();
     runtime
         .profile_application()?
-        .import_subscription(&source, &profile_name, url)
+        .import_subscription(
+            &source,
+            &profile_name,
+            url,
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .map_err(|failure| anyhow!(failure.message))?;
     print_success(&format!("Imported profile '{profile_name}'"));

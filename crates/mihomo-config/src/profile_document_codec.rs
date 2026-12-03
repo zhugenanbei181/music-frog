@@ -11,18 +11,26 @@
 //! injects it into the neutral driver codec as data; the driver owns the splice
 //! mechanics but no snippet body.
 
+use crate::aggregation_renderer::MihomoAggregationRenderer;
+use crate::proxy_group_configuration::MihomoProxyGroupConfiguration;
+use crate::yaml_layout;
 use crate::{profile_configuration_codec, profile_options_codec};
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
 use infiltrator_contract::yaml_snippets::yaml_snippet;
+use infiltrator_domain::yaml_edit::format::format_yaml;
+use infiltrator_domain::yaml_edit::layout_policy::YamlLayoutPolicy;
+use infiltrator_ports::aggregation_renderer::AggregationRendererPort;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationCodecPort, ProfileConfigurationMutation, ProfileConfigurationQuery,
-    ProfileConfigurationReadout, ProfileConfigurationUpdate, ProfileFilterMutation,
-    ProfileMixinMutation, ProfileOptionsCodecScope, ProfileOptionsProjection,
-    ProfileRuleWorkspaceMutation, ProfileRuleWorkspaceProjection, ProfileRuleWorkspaceUpdate,
+    ProfileConfigurationReadout, ProfileConfigurationUpdate, ProfileDocumentFormatReport,
+    ProfileDocumentFormatRequest, ProfileFilterMutation, ProfileMixinMutation,
+    ProfileOptionsCodecScope, ProfileOptionsProjection, ProfileRuleWorkspaceMutation,
+    ProfileRuleWorkspaceProjection, ProfileRuleWorkspaceUpdate,
 };
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::profile_document::DocumentValidation;
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileWorkspaceIdentity,
@@ -32,7 +40,13 @@ use lurker_core_ports::profile_document_codec::{
     ProfileDocumentCaret, ProfileDocumentCodecPort, ProfileDocumentCodecScope,
     ProfileDocumentSnippetOutcome,
 };
+use lurker_core_ports::proxy_group::ProxyGroupConfigurationPort;
 use mihomo_driver::codec::profile_document_codec::MihomoProfileDocumentCodec;
+use std::sync::Arc;
+
+/// The one Mihomo YAML proxy-group codec this crate owns.
+static MIHOMO_PROXY_GROUP_CONFIGURATION: MihomoProxyGroupConfiguration =
+    MihomoProxyGroupConfiguration;
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct MihomoProfileConfigurationCodec;
@@ -69,9 +83,39 @@ impl ProfileDocumentCodecPort for MihomoProfileConfigurationCodec {
     ) -> Result<ProfileDocumentSnippetOutcome, PortError> {
         Self::document_codec().insert_snippet(content, snippet_id, caret)
     }
+
+    fn proxy_group_configuration(&self) -> Option<&dyn ProxyGroupConfigurationPort> {
+        Some(&MIHOMO_PROXY_GROUP_CONFIGURATION)
+    }
 }
 
 impl ProfileConfigurationCodecPort for MihomoProfileConfigurationCodec {
+    fn format_document(
+        &self,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, PortError> {
+        let policy = match request {
+            ProfileDocumentFormatRequest::PreserveTopLevelOrder => {
+                YamlLayoutPolicy::PreserveTopLevelOrder
+            }
+            ProfileDocumentFormatRequest::EngineCanonical => yaml_layout::clash_layout_policy(),
+        };
+        format_yaml(content, policy)
+            .map(Into::into)
+            .map_err(|error| {
+                PortError::Rejected(Failure::new(
+                    ErrorCode::Configuration,
+                    error.to_string(),
+                    false,
+                ))
+            })
+    }
+
+    fn aggregation_renderer(&self) -> Option<Arc<dyn AggregationRendererPort>> {
+        Some(Arc::new(MihomoAggregationRenderer))
+    }
+
     fn read_configuration(
         &self,
         identity: &ProfileDocumentIdentity,

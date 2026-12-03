@@ -27,6 +27,7 @@ mod product_switch;
 pub mod proxy;
 pub mod rule_override;
 pub mod rule_provider_cache;
+pub mod rule_provider_layout;
 mod runtime;
 pub mod script_export;
 pub mod service;
@@ -35,6 +36,7 @@ pub mod shortcut_manager;
 pub mod sidebar_material;
 mod singbox_runtime;
 pub mod speedtest_history_store;
+pub mod startup_host;
 pub mod storage;
 pub mod subscription_import_port;
 pub mod subscription_notification_port;
@@ -51,3 +53,5 @@ pub mod window_chrome;
 
 #[cfg(test)]
 mod desktop_pages_matrix_tests;
+#[cfg(test)]
+mod startup_host_tests;

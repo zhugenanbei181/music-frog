@@ -1,9 +1,8 @@
-use infiltrator_contract::rule_document::RuleDocumentSnapshot;
+use infiltrator_contract::rule_document::{RuleDefinition, RuleDocumentSnapshot};
 use infiltrator_contract::rule_source::RuleSourceIdentity;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::document::definitions_from_entries;
 
-pub fn list_document(entries: Vec<RuleEntry>) -> RuleDocumentSnapshot {
+pub fn list_document(entries: Vec<RuleDefinition>) -> RuleDocumentSnapshot {
     let rules = definitions_from_entries(&entries);
     let document_hash = serde_json::to_string(&rules).expect("rule fixture serializes");
     RuleDocumentSnapshot {

@@ -327,7 +327,7 @@ pub(crate) fn ready(state: &AppState, feature: FeatureId) -> bool {
         FeatureId::OverviewCardReorder => {
             // The shared layout order really moved: the page assembles its
             // cards from that order.
-            let order = &state.diag.overview_card_order;
+            let order = &state.diag.overview_card_layout.order;
             order.first() == Some(&OverviewCardKind::Metrics)
                 && order != &OverviewCardKind::DEFAULT_ORDER.to_vec()
         }

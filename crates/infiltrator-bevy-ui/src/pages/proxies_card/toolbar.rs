@@ -50,18 +50,19 @@ use lurker_core_contract::outbound::preferences::OutboundSortOrder;
 /// The "只看可用" indicator chip's fixed width in baseline pixels.
 const FILTER_ALIVE_INDICATOR_WIDTH_PX: f32 = 28.0;
 
-/// The sort strip's fixed width in baseline pixels: four equal tabs, so the
+/// The sort strip's fixed width in baseline pixels: five equal tabs, so the
 /// official capsule indicator lands exactly on the selected tab.
-const SORT_STRIP_WIDTH_PX: f32 = 440.0;
+const SORT_STRIP_WIDTH_PX: f32 = 550.0;
 
 /// The sort strip's tab share of the strip, in percent.
-const SORT_TAB_WIDTH_PERCENT: f32 = 25.0;
+const SORT_TAB_WIDTH_PERCENT: f32 = 20.0;
 
 /// The sort tab's height, as a share of the shared control height.
 const SORT_TAB_HEIGHT_RATIO: f32 = 0.8;
 
 /// The sort orders the strip offers, in the shared control order.
-const SORT_KEYS: [&str; 4] = [
+const SORT_KEYS: [&str; 5] = [
+    "outbound_sort_default",
     "outbound_sort_latency_ascending",
     "outbound_sort_latency_descending",
     "outbound_sort_name_ascending",
@@ -69,7 +70,8 @@ const SORT_KEYS: [&str; 4] = [
 ];
 
 /// The sort mode each strip position selects.
-const SORT_MODES: [ProxySortMode; 4] = [
+const SORT_MODES: [ProxySortMode; 5] = [
+    ProxySortMode::Default,
     ProxySortMode::LatencyAsc,
     ProxySortMode::LatencyDesc,
     ProxySortMode::NameAsc,
@@ -176,7 +178,7 @@ fn alive_only_filter(palette: &UiPalette) -> impl Scene + use<> {
     }
 }
 
-/// The sort strip: the official headless tab list over the four shared sort
+/// The sort strip: the official headless tab list over the five shared sort
 /// orders, so the selection, the keyboard navigation and the accessibility
 /// roles are the widget layer's.
 ///

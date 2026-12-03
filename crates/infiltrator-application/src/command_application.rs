@@ -8,9 +8,11 @@ use self::handler::{
     CommandFuture, CommandHandler, CommandOutputFuture, CoreLifecycleChildPermit,
     ValidatedCoreCommandScope,
 };
+use crate::backup_restore_application::BackupRestoreApplication;
 use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::configuration_application::ConfigurationApplication;
 use crate::connection_application::ConnectionApplication;
+use crate::controller_endpoint_application::ControllerEndpointApplication;
 use crate::core_capability_application::CoreCapabilityApplication;
 use crate::dns_cache_application::DnsCacheApplication;
 use crate::dns_latency_application::DnsLatencyApplication;
@@ -19,6 +21,7 @@ use crate::dns_query_application::DnsQueryApplication;
 use crate::dns_workbench_application::dns_servers;
 use crate::doctor_application::DoctorApplication;
 use crate::geo_database_application::GeoDatabaseApplication;
+use crate::ip_quality_application::IpQualityApplication;
 use crate::log_application::LogApplication;
 use crate::log_export_application::LogExportApplication;
 use crate::mtu_application::MtuApplication;
@@ -51,6 +54,8 @@ use crate::subscription_refresh_application::SubscriptionRefreshApplication;
 use crate::sync_application::SyncApplication;
 use crate::sync_conflict_application::SyncConflictApplication;
 use crate::system_proxy_application::SystemProxyApplication;
+use crate::traffic_audit_application::TrafficAuditApplication;
+use crate::traffic_history_application::TrafficHistoryApplication;
 use crate::traffic_waveform_application::TrafficWaveformApplication;
 use crate::uwp_loopback_application::UwpLoopbackApplication;
 use crate::version_application::VersionApplication;
@@ -63,6 +68,7 @@ use infiltrator_contract::connection_view_preference::{
 };
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::mtu::MtuProbeState;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, apply_sidebar_expansion_intent,
 };
@@ -70,8 +76,8 @@ use infiltrator_contract::shortcuts::{ShortcutAction, ShortcutChord};
 use infiltrator_contract::sync::{SyncConflictResolution, SyncConflictResolutionReceipt};
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_contract::version::{EngineReleaseChannel, ReleaseChannelId};
+use infiltrator_domain::rules::edit;
 use infiltrator_domain::rules::provider_store::parse_rule_provider_declarations;
-use infiltrator_domain::rules::{RuleEntry, edit};
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
 use infiltrator_ports::application_runtime::ApplicationRuntime;
 use infiltrator_ports::capability_provider::CapabilityProvider;
@@ -92,6 +98,8 @@ use std::sync::Arc;
 mod closed_connections;
 mod composition;
 mod dispatch;
+mod dispatch_backup_sync;
+mod dispatch_runtime_configuration;
 pub mod handler;
 mod observed_values;
 mod output;
@@ -115,6 +123,7 @@ pub struct CommandApplication {
     profile: Option<ProfileApplication>,
     runtime_configuration_ports: Option<RuntimeConfigurationPorts>,
     connections: Option<ConnectionApplication>,
+    controller_endpoint: Option<ControllerEndpointApplication>,
     runtime_queries: Option<RuntimeQueryApplication>,
     profile_reference_applier: Option<Arc<dyn ActiveProfileReferenceApplier>>,
     /// DUAL-07-05/06: executor-neutral delay seam + single-flight refresh.
@@ -134,6 +143,7 @@ pub struct CommandApplication {
     /// The Overview page's card-order owner.
     overview_layout: Option<OverviewLayoutApplication>,
     settings: Option<SettingsApplication>,
+    backup_restore: Option<BackupRestoreApplication>,
     snapshots: Option<SnapshotApplication>,
     versions: Option<VersionApplication>,
     service_mode: Option<ServiceModeApplication>,
@@ -146,9 +156,18 @@ pub struct CommandApplication {
     vpn: Option<VpnServiceApplication>,
     privileged_network: Option<PrivilegedNetworkApplication>,
     public_ip_probe: Option<PublicIpProbeApplication>,
+    /// The shared IP quality owner (same instance the surface reader
+    /// projects), so `RefreshIpQuality` populates the snapshot the UI reads.
+    ip_quality: Option<IpQualityApplication>,
     /// Shared live traffic history owner (same instance as the surface
     /// reader), so `ClearTrafficHistory` resets the real curve.
     traffic_waveform: Option<TrafficWaveformApplication>,
+    /// Shared rolling traffic-history owner (same instance as the surface
+    /// reader), so `ClearTrafficHistory` resets both histories.
+    traffic_history: Option<TrafficHistoryApplication>,
+    /// The one traffic-audit owner shared by observations, readbacks and the
+    /// clear command.
+    traffic_audit: TrafficAuditApplication,
     /// Shared closed-connection history owner (same instance the surface
     /// reader records into), so `ClearClosedConnections` resets real rows.
     closed_connections: Option<ClosedConnectionsApplication>,
@@ -174,6 +193,21 @@ pub struct CommandApplication {
 impl CommandApplication {
     pub fn core_capability_application(&self) -> CoreCapabilityApplication {
         self.core_capabilities.clone()
+    }
+
+    /// The shared backup/restore owner when this host composed one.
+    pub fn backup_restore_application(&self) -> Option<&BackupRestoreApplication> {
+        self.backup_restore.as_ref()
+    }
+
+    /// The one persisted settings owner shared with startup-policy readers.
+    pub fn settings_application(&self) -> Result<SettingsApplication, Failure> {
+        self.settings()
+    }
+
+    /// The command owner's traffic-audit handle.
+    pub fn traffic_audit_application(&self) -> TrafficAuditApplication {
+        self.traffic_audit.clone()
     }
 
     /// Execute one inbound command through the shared dispatch table.
@@ -340,7 +374,7 @@ impl CommandApplication {
     /// an unchanged list is a no-op so a stale click never rewrites the file.
     async fn edit_rules<F>(&self, mutate: F) -> Result<(), Failure>
     where
-        F: FnOnce(&mut Vec<RuleEntry>) -> bool,
+        F: FnOnce(&mut Vec<RuleDefinition>) -> bool,
     {
         let configuration = self.configuration()?;
         let mut rules = configuration.load_rules().await?;
@@ -577,6 +611,12 @@ impl CommandApplication {
             .ok_or_else(|| missing("connection application"))
     }
 
+    fn controller_endpoint(&self) -> Result<ControllerEndpointApplication, Failure> {
+        self.controller_endpoint
+            .clone()
+            .ok_or_else(|| missing("controller endpoint application"))
+    }
+
     fn runtime_queries(&self) -> Result<RuntimeQueryApplication, Failure> {
         self.runtime_queries
             .clone()
@@ -739,6 +779,12 @@ impl CommandApplication {
             .ok_or_else(|| Failure::unsupported("public IP probe application is not composed"))
     }
 
+    fn ip_quality(&self) -> Result<IpQualityApplication, Failure> {
+        self.ip_quality
+            .clone()
+            .ok_or_else(|| Failure::unsupported("IP quality application is not composed"))
+    }
+
     fn outbound(&self) -> Result<OutboundApplication, Failure> {
         self.outbound
             .clone()
@@ -812,5 +858,13 @@ mod traffic_history_tests;
 mod closed_history_tests;
 
 #[cfg(test)]
+#[path = "controller_endpoint_command_tests.rs"]
+mod controller_endpoint_command_tests;
+
+#[cfg(test)]
 #[path = "public_ip_probe_command_tests.rs"]
 mod public_ip_probe_command_tests;
+
+#[cfg(test)]
+#[path = "ip_quality_command_tests.rs"]
+mod ip_quality_command_tests;

@@ -7,7 +7,7 @@
 
 use crate::demo::owner::attach_capture_owner_with_snapshot;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::reconnect_mask_application::ReconnectMaskApplication;

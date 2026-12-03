@@ -114,7 +114,7 @@ mod tests {
             identity: CoreIdentity::new(
                 engine,
                 CoreInstanceId::new(instance).unwrap(),
-                Some(CoreVersion::new("v1.19.33").unwrap()),
+                Some(CoreVersion::new("v1.19.34").unwrap()),
             ),
             generation: CoreGeneration::new(2),
             session_token: None,

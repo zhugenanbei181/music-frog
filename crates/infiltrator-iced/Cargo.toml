@@ -51,7 +51,7 @@ infiltrator-composition = { path = "../infiltrator-composition" }
 infiltrator-test-support = { path = "../infiltrator-test-support", optional = true }
 infiltrator-domain = { path = "../infiltrator-domain" }
 infiltrator-presentation = { path = "../infiltrator-presentation" }
-lurker-ui-presentation = { version = "0.68.7", path = "../lurker-ui-presentation" }
+lurker-ui-presentation = { version = "1.0.0-rc.1", path = "../lurker-ui-presentation" }
 infiltrator-ports = { path = "../infiltrator-ports" }
 infiltrator-desktop = { path = "../infiltrator-desktop" }
 infiltrator-shared = { path = "../infiltrator-shared" }
@@ -59,8 +59,6 @@ infiltrator-admin = { path = "../infiltrator-admin" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml_ng = { workspace = true }
-ksni = { workspace = true }
-is_elevated = "0.1"
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 futures-util = { workspace = true }
@@ -71,7 +69,7 @@ webbrowser = "1.0"
 single-instance = "0.3"
 sys-locale = "0.3"
 image = { version = "0.25", default-features = false, features = ["ico", "png"] }
-rfd = "0.17"
+rfd = "0.18"
 
 # 0.20 OS system notifications: Linux/*BSD go through notify-rust's pure-Rust
 # zbus ("z") backend, sharing the zbus 5 tree ksni already pulls in; the C
@@ -84,6 +82,9 @@ notify-rust = { workspace = true }
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
 muda = { workspace = true }
 tray-icon = { workspace = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+is_elevated = "0.1"
 
 # TLS 经 reqwest/tokio-tungstenite 的 native-tls 进入依赖闭包。这里声明
 # openssl crate（Linux 限定、可选）不是为直接使用，而是让 static-openssl

@@ -8,10 +8,10 @@
 //!
 //! # Event-handler lifecycle (contract §2.1)
 //!
-//! muda 0.19 (Cargo.lock) exposes process-global, install-once handlers:
-//! `MenuEvent::set_event_handler` / `TrayIconEvent::set_event_handler` back
-//! onto a `OnceCell<Option<_>>`, so a second `Some(...)` is a silent no-op
-//! and `None` can never clear an installed closure. To keep repeated
+//! muda 0.22 exposes one process-global handler slot
+//! (`MenuEvent::set_event_handler` takes an `Arc<dyn Fn(..)>` and returns the
+//! handler it replaced); `TrayIconEvent::set_event_handler` is still
+//! install-once over a `OnceCell<Option<_>>`. To keep repeated
 //! spawn/refresh cycles from accumulating handlers (or from silently
 //! attaching to a dead sender), this backend installs each global handler
 //! **exactly once per process** and routes events through a swappable sink
@@ -21,7 +21,7 @@
 
 use super::{TrayController, TrayStartup};
 use infiltrator_contract::tray_menu::{
-    TRAY_ACTION_NO_PROXIES, TrayActionId, TrayIconData, TrayMenuItem, TraySpec,
+    TRAY_ACTION_NO_PROXIES, TrayActionId, TrayMenuItem, TraySpec,
 };
 use infiltrator_contract::tray_status::TrayEvent;
 use muda::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
@@ -29,7 +29,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Sender, channel};
-use std::sync::{LazyLock, Mutex, MutexGuard, Once};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard, Once};
 use tray_icon::{Icon, TrayIcon, TrayIconBuilder};
 
 struct TrayManager {
@@ -319,9 +319,9 @@ static EVENT_HANDLERS: Once = Once::new();
 /// then route through the current [`EVENT_SINK`].
 fn install_event_handlers_once() {
     EVENT_HANDLERS.call_once(|| {
-        muda::MenuEvent::set_event_handler(Some(|event: muda::MenuEvent| {
+        let _ = muda::MenuEvent::set_event_handler(Some(Arc::new(|event: muda::MenuEvent| {
             handle_menu_event(event);
-        }));
+        })));
         tray_icon::TrayIconEvent::set_event_handler(Some(|event| {
             handle_tray_icon_event(event);
         }));

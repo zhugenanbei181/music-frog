@@ -360,6 +360,7 @@ private fun String.toOutboundProbeAvailability(): OutboundProbeAvailability = wh
 }
 
 private fun parseOutboundSortOrder(value: String): OutboundSortOrder = when (value) {
+    "default" -> OutboundSortOrder.Default
     "latency_ascending" -> OutboundSortOrder.LatencyAscending
     "latency_descending" -> OutboundSortOrder.LatencyDescending
     "name_ascending" -> OutboundSortOrder.NameAscending

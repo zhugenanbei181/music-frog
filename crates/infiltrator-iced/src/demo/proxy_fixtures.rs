@@ -23,8 +23,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{
         OutboundHealthFilter, OutboundLayout, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -243,7 +244,17 @@ pub(super) fn demo_outbound_surface(core_lifecycle: CoreLifecycle) -> SurfaceSna
             OutboundSelectionSet {
                 id: id(group.id),
                 member_ids: group.members.iter().map(|member| id(member)).collect(),
+                hidden: OutboundGroupVisibility::Visible,
                 availability: group.availability,
+                preferred: match group.kind {
+                    OutboundCollectionKind::AutomaticSelection
+                    | OutboundCollectionKind::Failover => {
+                        OutboundPreferredSelectionState::Automatic
+                    }
+                    OutboundCollectionKind::ManualSelection
+                    | OutboundCollectionKind::LoadBalancing
+                    | OutboundCollectionKind::Relay => OutboundPreferredSelectionState::Unsupported,
+                },
                 selection: OutboundSelectionState::Ready { selected },
             }
         })

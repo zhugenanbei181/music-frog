@@ -1,7 +1,7 @@
 //! A persistent native confirmation becomes an actual saved-file receipt panel.
 use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::theme;
 use crate::view::theme::tokens;

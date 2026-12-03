@@ -479,7 +479,10 @@ async fn age_subscription_payload_decrypts_only_inside_profile_owner() {
     let profile_id = ProfileId::new("primary").unwrap();
     create_profile(&store, &profile_id).await;
 
-    let identity = Identity::generate();
+    let identity: Identity =
+        "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+            .parse()
+            .expect("deterministic x25519 identity");
     let private_key = identity.to_string();
     let private_key_text = private_key.expose_secret().to_owned();
     let encrypted = age::encrypt_and_armor(&identity.to_public(), b"proxies: []\n")
@@ -527,7 +530,10 @@ async fn age_subscription_payload_decrypts_only_inside_profile_owner() {
     assert_eq!(credential_revision, ProfileAgeCredentialRevision::new(1));
     assert!(!format!("{content:?}").contains("proxies: []"));
 
-    let wrong_identity = Identity::generate();
+    let wrong_identity: Identity =
+        "AGE-SECRET-KEY-1YY3ZXFP9YCNJS2F29VKZ6T30XQCNYVE5X5MRWWPE8GANC0F78AQQ2X9KSF"
+            .parse()
+            .expect("deterministic wrong x25519 identity");
     let wrong_key = wrong_identity.to_string();
     let current = ProfileStore::mutate_profile_age_credential(
         &store,
@@ -580,7 +586,10 @@ async fn age_subscription_can_preconfigure_a_new_profile_before_import() {
         observation(&profile_id, 0, ProfileAgeCredentialState::NotConfigured)
     );
 
-    let identity = Identity::generate();
+    let identity: Identity =
+        "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+            .parse()
+            .expect("deterministic x25519 identity");
     let private_key_text = identity.to_string().expose_secret().to_owned();
     let encrypted = age::encrypt_and_armor(&identity.to_public(), b"proxies: []\n")
         .expect("armored Age document");
@@ -628,7 +637,10 @@ async fn sing_box_age_subscription_payload_decrypts_inside_its_profile_owner() {
     let profile_id = ProfileId::new("primary").unwrap();
     create_profile(&store, &profile_id).await;
 
-    let identity = Identity::generate();
+    let identity: Identity =
+        "AGE-SECRET-KEY-1QYPQXPQ9QCRSSZG2PVXQ6RS0ZQG3YYC5Z5TPWXQERGD3C8G7RUSQGPQYEE"
+            .parse()
+            .expect("deterministic x25519 identity");
     let private_key_text = identity.to_string().expose_secret().to_owned();
     let encrypted = age::encrypt_and_armor(&identity.to_public(), b"outbounds: []\n")
         .expect("armored Age document");

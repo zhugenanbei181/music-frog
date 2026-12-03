@@ -19,12 +19,14 @@ use infiltrator_contract::dns_leak::{
     DnsLeakObservation, DnsLeakObservationOutcome, DnsLeakProbeSource, DnsLeakProbeTransport,
     DnsLeakReport,
 };
+use infiltrator_contract::dns_query_history::{DnsQueryHistoryFilter, DnsQueryHistorySnapshot};
 use infiltrator_contract::dns_self_heal::{
     DnsSelfHealCheck, DnsSelfHealFix, DnsSelfHealKind, DnsSelfHealSnapshot, DnsSelfHealState,
 };
 use infiltrator_contract::stun_probe::{
     DEFAULT_STUN_SERVER, StunMappedAddress, StunProbeObservation, StunProbeReport,
 };
+use infiltrator_presentation::dns_query_history_projection::project_dns_history_page;
 
 impl DnsProjection {
     /// Believable demo fixture for the DNS page.
@@ -100,6 +102,10 @@ impl DnsProjection {
                     address: "192.168.1.20".to_owned(),
                 },
             ],
+            history: project_dns_history_page(
+                &DnsQueryHistorySnapshot::demo_fixture(),
+                &DnsQueryHistoryFilter::default(),
+            ),
             servers: vec![
                 DnsServerItem {
                     address: "https://1.1.1.1/dns-query".to_owned(),

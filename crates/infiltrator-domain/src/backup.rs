@@ -1,7 +1,11 @@
 //! Backup and export/import utilities for all local configurations, profiles, and settings.
 
+use crate::profiles::ProfileMetadata;
 use crate::snapshots::SnapshotMeta;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
 use chrono::Utc;
+use lurker_core_contract::identity::EngineId;
 use ring::aead::{AES_256_GCM, Aad, LessSafeKey, Nonce, UnboundKey};
 use ring::pbkdf2;
 use ring::rand::{SecureRandom, SystemRandom};
@@ -60,6 +64,15 @@ pub struct ProfileBackupItem {
     pub content: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options_yaml: Option<String>,
+    /// Stable profile identity, when the source store exposes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile_id: Option<String>,
+    /// Exact non-UTF-8 sidecar bytes, base64 encoded for JSON transport.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sidecar_bytes_b64: Option<String>,
+    /// Profile metadata captured with the document.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<ProfileMetadata>,
 }
 
 impl ProfileBackupItem {
@@ -68,6 +81,9 @@ impl ProfileBackupItem {
             name: name.into(),
             content: content.into(),
             options_yaml: None,
+            profile_id: None,
+            sidecar_bytes_b64: None,
+            metadata: None,
         }
     }
 
@@ -80,7 +96,30 @@ impl ProfileBackupItem {
             name: name.into(),
             content: content.into(),
             options_yaml,
+            profile_id: None,
+            sidecar_bytes_b64: None,
+            metadata: None,
         }
+    }
+
+    /// Attaches the stable identity, exact sidecar bytes and metadata.
+    pub fn with_identity(
+        mut self,
+        profile_id: impl Into<String>,
+        sidecar_bytes: Option<&[u8]>,
+        metadata: Option<ProfileMetadata>,
+    ) -> Self {
+        self.profile_id = Some(profile_id.into());
+        self.sidecar_bytes_b64 = sidecar_bytes.map(|bytes| STANDARD.encode(bytes));
+        self.metadata = metadata;
+        self
+    }
+
+    /// Decodes the exact sidecar bytes, if present.
+    pub fn sidecar_bytes(&self) -> Option<Vec<u8>> {
+        self.sidecar_bytes_b64
+            .as_deref()
+            .and_then(|encoded| STANDARD.decode(encoded).ok())
     }
 }
 
@@ -94,7 +133,7 @@ pub struct BackupManifest {
 }
 
 impl BackupManifest {
-    pub const CURRENT_BUNDLE_VERSION: &'static str = "1.0.0";
+    pub const CURRENT_BUNDLE_VERSION: &'static str = "2.0.0";
 
     pub fn new(client_version: impl Into<String>, sha256_digest: impl Into<String>) -> Self {
         Self {
@@ -110,6 +149,12 @@ impl BackupManifest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupBundle {
     pub manifest: BackupManifest,
+    /// Engine that produced this bundle. `None` identifies a legacy v1 bundle.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine_id: Option<EngineId>,
+    /// Active profile identity at capture time, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_profile_id: Option<String>,
     pub settings_toml: String,
     pub mixin_yaml: String,
     pub profiles: Vec<ProfileBackupItem>,
@@ -122,9 +167,12 @@ impl BackupBundle {
         mixin_yaml: String,
     ) -> Self {
         let digest = compute_sha256_digest(&profiles, &settings_toml, &mixin_yaml);
-        let manifest = BackupManifest::new(env!("CARGO_PKG_VERSION"), digest);
+        let mut manifest = BackupManifest::new(env!("CARGO_PKG_VERSION"), digest);
+        manifest.version = "1.0.0".to_string();
         Self {
             manifest,
+            engine_id: None,
+            active_profile_id: None,
             settings_toml,
             mixin_yaml,
             profiles,
@@ -138,9 +186,39 @@ impl BackupBundle {
         client_version: impl Into<String>,
     ) -> Self {
         let digest = compute_sha256_digest(&profiles, &settings_toml, &mixin_yaml);
-        let manifest = BackupManifest::new(client_version, digest);
+        let mut manifest = BackupManifest::new(client_version, digest);
+        manifest.version = "1.0.0".to_string();
         Self {
             manifest,
+            engine_id: None,
+            active_profile_id: None,
+            settings_toml,
+            mixin_yaml,
+            profiles,
+        }
+    }
+
+    /// Creates an engine-aware v2 bundle with exact sidecar bytes and active
+    /// selection. Legacy `new` remains the v1-compatible fixture constructor.
+    pub fn new_for_engine(
+        engine_id: EngineId,
+        active_profile_id: Option<String>,
+        profiles: Vec<ProfileBackupItem>,
+        settings_toml: String,
+        mixin_yaml: String,
+    ) -> Self {
+        let digest = compute_sha256_digest_v2(
+            Some(&engine_id),
+            active_profile_id.as_deref(),
+            &profiles,
+            &settings_toml,
+            &mixin_yaml,
+        );
+        let manifest = BackupManifest::new(env!("CARGO_PKG_VERSION"), digest);
+        Self {
+            manifest,
+            engine_id: Some(engine_id),
+            active_profile_id,
             settings_toml,
             mixin_yaml,
             profiles,
@@ -149,7 +227,17 @@ impl BackupBundle {
 
     /// Computes the deterministic SHA256 digest over the bundle payload.
     pub fn compute_digest(&self) -> String {
-        compute_sha256_digest(&self.profiles, &self.settings_toml, &self.mixin_yaml)
+        if manifest_major(&self.manifest.version) >= 2 {
+            compute_sha256_digest_v2(
+                self.engine_id.as_ref(),
+                self.active_profile_id.as_deref(),
+                &self.profiles,
+                &self.settings_toml,
+                &self.mixin_yaml,
+            )
+        } else {
+            compute_sha256_digest(&self.profiles, &self.settings_toml, &self.mixin_yaml)
+        }
     }
 
     /// Verifies if the manifest SHA256 digest matches the calculated payload digest.
@@ -203,6 +291,25 @@ impl BackupBundle {
     pub fn import_encrypted(encrypted_bytes: &[u8], password: &str) -> Result<Self> {
         import_encrypted_bundle(encrypted_bytes, password)
     }
+
+    /// Upgrades a legacy v1 bundle to the v2 envelope after verifying the
+    /// legacy digest. The engine remains unknown until a production capture
+    /// supplies it.
+    pub fn migrate_imported(mut self) -> Result<Self> {
+        match manifest_major(&self.manifest.version) {
+            1 => {
+                self.validate_checksum()?;
+                self.manifest.version = BackupManifest::CURRENT_BUNDLE_VERSION.to_string();
+                self.update_digest();
+                Ok(self)
+            }
+            2 => {
+                self.validate_checksum()?;
+                Ok(self)
+            }
+            _ => self.validate_checksum().map(|()| self),
+        }
+    }
 }
 
 /// Deterministically computes the SHA256 checksum over profiles, settings, and mixin configurations.
@@ -231,6 +338,68 @@ pub fn compute_sha256_digest(
             hasher.update(b"\n");
         }
         hasher.update(b"---PROFILE_END---\n");
+    }
+
+    let result = hasher.finalize();
+    let mut hex = String::with_capacity(result.len() * 2);
+    for byte in result {
+        use std::fmt::Write;
+        let _ = write!(hex, "{:02x}", byte);
+    }
+    hex
+}
+
+fn manifest_major(version: &str) -> u32 {
+    version
+        .trim()
+        .split('.')
+        .next()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
+}
+
+/// Computes the v2 digest over engine identity, active selection, exact
+/// sidecar bytes and profile metadata as well as the legacy document fields.
+pub fn compute_sha256_digest_v2(
+    engine_id: Option<&EngineId>,
+    active_profile_id: Option<&str>,
+    profiles: &[ProfileBackupItem],
+    settings_toml: &str,
+    mixin_yaml: &str,
+) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(b"INFILTRATOR_BACKUP_DIGEST_V2\n");
+    hasher.update(engine_id.map(EngineId::as_str).unwrap_or("").as_bytes());
+    hasher.update(b"\n---ENGINE_END---\n");
+    hasher.update(active_profile_id.unwrap_or("").as_bytes());
+    hasher.update(b"\n---ACTIVE_END---\n");
+    hasher.update(settings_toml.as_bytes());
+    hasher.update(b"\n---SETTINGS_END---\n");
+    hasher.update(mixin_yaml.as_bytes());
+    hasher.update(b"\n---MIXIN_END---\n");
+
+    let mut sorted_profiles: Vec<&ProfileBackupItem> = profiles.iter().collect();
+    sorted_profiles.sort_by(|a, b| a.name.cmp(&b.name));
+    for item in sorted_profiles {
+        hasher.update(item.name.as_bytes());
+        hasher.update(b"\n");
+        hasher.update(item.profile_id.as_deref().unwrap_or("").as_bytes());
+        hasher.update(b"\n");
+        hasher.update(item.content.as_bytes());
+        hasher.update(b"\n");
+        if let Some(opts) = &item.options_yaml {
+            hasher.update(opts.as_bytes());
+            hasher.update(b"\n");
+        }
+        hasher.update(b"---SIDECAR---\n");
+        hasher.update(item.sidecar_bytes_b64.as_deref().unwrap_or("").as_bytes());
+        hasher.update(b"\n---METADATA---\n");
+        if let Some(metadata) = &item.metadata
+            && let Ok(json) = serde_json::to_string(metadata)
+        {
+            hasher.update(json.as_bytes());
+        }
+        hasher.update(b"\n---PROFILE_END---\n");
     }
 
     let result = hasher.finalize();
@@ -354,9 +523,7 @@ pub fn import_encrypted_bundle(encrypted_bytes: &[u8], password: &str) -> Result
         .map_err(|_| BackupError::DecryptionFailed)?;
 
     let bundle: BackupBundle = serde_json::from_slice(decrypted_bytes)?;
-    bundle.validate_checksum()?;
-
-    Ok(bundle)
+    bundle.migrate_imported()
 }
 
 /// Export a bundle to a formatted JSON string.
@@ -368,8 +535,7 @@ pub fn export_json_bundle(bundle: &BackupBundle) -> Result<String> {
 /// Import a bundle from a JSON string and verify its checksum.
 pub fn import_json_bundle(json_str: &str) -> Result<BackupBundle> {
     let bundle: BackupBundle = serde_json::from_str(json_str)?;
-    bundle.validate_checksum()?;
-    Ok(bundle)
+    bundle.migrate_imported()
 }
 
 /// Export a bundle into a standard unencrypted ZIP archive byte vector.
@@ -379,6 +545,11 @@ pub fn export_zip_bundle(bundle: &BackupBundle) -> Result<Vec<u8>> {
     let mut buffer = Cursor::new(Vec::new());
     let mut zip = ZipWriter::new(&mut buffer);
     let options = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+
+    // Canonical v2 envelope: preserves engine identity, active selection and
+    // exact sidecar bytes without relying on per-file layout conventions.
+    zip.start_file("bundle.json", options)?;
+    zip.write_all(serde_json::to_string_pretty(bundle)?.as_bytes())?;
 
     // 1. Manifest
     zip.start_file("manifest.json", options)?;
@@ -416,6 +587,7 @@ pub fn import_zip_bundle(zip_bytes: &[u8]) -> Result<BackupBundle> {
     let mut archive = ZipArchive::new(cursor)?;
 
     let mut manifest_opt: Option<BackupManifest> = None;
+    let mut canonical_bundle: Option<BackupBundle> = None;
     let mut settings_toml = String::new();
     let mut mixin_yaml = String::new();
     let mut profile_contents: HashMap<String, String> = HashMap::new();
@@ -441,6 +613,8 @@ pub fn import_zip_bundle(zip_bytes: &[u8]) -> Result<BackupBundle> {
 
         if name == "manifest.json" {
             manifest_opt = Some(serde_json::from_str(&content)?);
+        } else if name == "bundle.json" {
+            canonical_bundle = Some(serde_json::from_str(&content)?);
         } else if name == "settings.toml" {
             settings_toml = content;
         } else if name == "mixin.yaml" {
@@ -457,6 +631,10 @@ pub fn import_zip_bundle(zip_bytes: &[u8]) -> Result<BackupBundle> {
         }
     }
 
+    if let Some(bundle) = canonical_bundle {
+        return bundle.migrate_imported();
+    }
+
     let manifest = manifest_opt
         .ok_or_else(|| BackupError::InvalidFormat("Zip archive missing manifest.json".into()))?;
 
@@ -467,6 +645,9 @@ pub fn import_zip_bundle(zip_bytes: &[u8]) -> Result<BackupBundle> {
             name,
             content,
             options_yaml,
+            profile_id: None,
+            sidecar_bytes_b64: None,
+            metadata: None,
         });
     }
 
@@ -474,13 +655,14 @@ pub fn import_zip_bundle(zip_bytes: &[u8]) -> Result<BackupBundle> {
 
     let bundle = BackupBundle {
         manifest,
+        engine_id: None,
+        active_profile_id: None,
         settings_toml,
         mixin_yaml,
         profiles,
     };
 
-    bundle.validate_checksum()?;
-    Ok(bundle)
+    bundle.migrate_imported()
 }
 
 /// Intelligent snapshot pruning: retains newest snapshots, deduplicates
@@ -515,4 +697,50 @@ pub fn prune_snapshots(snapshots: &[SnapshotMeta], max_retain: usize) -> Vec<Str
         }
     }
     pruned_paths
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn v2_bundle_preserves_engine_selection_and_exact_sidecar_bytes() {
+        let profile = ProfileBackupItem::new("main", "{}").with_identity(
+            "main-id",
+            Some(&[0, 159, 255]),
+            None,
+        );
+        let bundle = BackupBundle::new_for_engine(
+            EngineId::sing_box(),
+            Some("main-id".to_string()),
+            vec![profile],
+            String::new(),
+            String::new(),
+        );
+        assert_eq!(bundle.manifest.version, "2.0.0");
+        assert!(bundle.verify_digest());
+
+        let imported = BackupBundle::from_json(&bundle.to_json().unwrap()).unwrap();
+        assert_eq!(imported, bundle);
+        assert_eq!(imported.engine_id, Some(EngineId::sing_box()));
+        assert_eq!(imported.active_profile_id.as_deref(), Some("main-id"));
+        assert_eq!(
+            imported.profiles[0].sidecar_bytes().as_deref(),
+            Some(&[0, 159, 255][..])
+        );
+    }
+
+    #[test]
+    fn v1_bundle_migrates_to_v2_with_unknown_engine() {
+        let bundle = BackupBundle::new(
+            vec![ProfileBackupItem::new("main", "port: 7890")],
+            "port = 7890".to_string(),
+            String::new(),
+        );
+        assert_eq!(bundle.manifest.version, "1.0.0");
+        let imported = BackupBundle::from_json(&bundle.to_json().unwrap()).unwrap();
+        assert_eq!(imported.manifest.version, "2.0.0");
+        assert_eq!(imported.engine_id, None);
+        assert!(imported.verify_digest());
+    }
 }

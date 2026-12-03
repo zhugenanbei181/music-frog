@@ -4,9 +4,9 @@ use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::ipv6::Ipv6RoutingSnapshot;
 use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::mtu::{MAX_TUN_MTU_BYTES, MIN_TUN_MTU_BYTES};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::tun::TunStack;
 use infiltrator_domain::lan_security::{normalize_cidrs, validate_credentials};
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::runtime_configuration::{
     ConfigurationApply, ConfigurationObservation, DnsRuntimeConfiguration, Ipv6Configuration,
     Ipv6ConfigurationUpdate, LanAuthenticationState, LanAuthenticationUpdate,
@@ -427,7 +427,7 @@ impl RuntimeConfigurationApplication {
 
     pub async fn observe_pac_rules(
         &self,
-    ) -> Result<ConfigurationObservation<Vec<RuleEntry>>, Failure> {
+    ) -> Result<ConfigurationObservation<Vec<RuleDefinition>>, Failure> {
         let observed = self
             .ports
             .pac_rules

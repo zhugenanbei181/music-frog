@@ -6,11 +6,13 @@ use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
+use infiltrator_ports::aggregation_renderer::AggregationRendererPort;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationCodecPort, ProfileConfigurationMutation, ProfileConfigurationQuery,
-    ProfileConfigurationReadout, ProfileConfigurationUpdate, ProfileFilterMutation,
-    ProfileMixinMutation, ProfileOptionsCodecScope, ProfileOptionsProjection,
-    ProfileRuleWorkspaceMutation, ProfileRuleWorkspaceProjection, ProfileRuleWorkspaceUpdate,
+    ProfileConfigurationReadout, ProfileConfigurationUpdate, ProfileDocumentFormatReport,
+    ProfileDocumentFormatRequest, ProfileFilterMutation, ProfileMixinMutation,
+    ProfileOptionsCodecScope, ProfileOptionsProjection, ProfileRuleWorkspaceMutation,
+    ProfileRuleWorkspaceProjection, ProfileRuleWorkspaceUpdate,
 };
 use infiltrator_ports::profile_workspace::ProfileWorkspace;
 use infiltrator_ports::rule_tracer::RuleWorkspace;
@@ -19,12 +21,29 @@ use lurker_core_contract::profile_document::{DocumentDiagnosticSnapshot, Documen
 use lurker_core_contract::profile_document_identity::{
     ProfileDocument, ProfileDocumentIdentity, ProfileWorkspaceIdentity,
 };
+use lurker_core_contract::proxy_group::{ProxyGroupConfigurationSnapshot, ProxyGroupEdit};
 use lurker_core_ports::profile_document_codec::{
     ProfileDocumentCaret, ProfileDocumentCodecScope, ProfileDocumentSnippetOutcome,
 };
+use lurker_core_ports::proxy_group::ProxyGroupConfigurationMutation;
 use std::sync::Arc;
 
 impl ProfileApplication {
+    pub fn with_aggregation_renderer(mut self, renderer: Arc<dyn AggregationRendererPort>) -> Self {
+        self.aggregation_renderer = Some(renderer);
+        self
+    }
+
+    /// The engine-owned aggregation renderer selected by the active profile
+    /// codec, unless the host explicitly installed one.
+    pub fn aggregation_renderer(&self) -> Option<Arc<dyn AggregationRendererPort>> {
+        self.aggregation_renderer.clone().or_else(|| {
+            self.document_codec
+                .as_ref()
+                .and_then(|codec| codec.aggregation_renderer())
+        })
+    }
+
     pub fn with_document_codec(mut self, codec: Arc<dyn ProfileConfigurationCodecPort>) -> Self {
         self.document_codec = Some(codec);
         self
@@ -68,6 +87,21 @@ impl ProfileApplication {
                 },
             ),
         }
+    }
+
+    /// Format an editor buffer through the codec selected by its immutable
+    /// engine/format/schema identity. The adapter owns the layout policy; the
+    /// application only validates the scope and transports the typed report.
+    pub fn format_document_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        let codec = self.configuration_codec_for(identity)?;
+        codec
+            .format_document(content, request)
+            .map_err(Failure::from)
     }
 
     /// Apply a snippet through the scoped codec. The adapter owns snippet
@@ -204,6 +238,40 @@ impl ProfileApplication {
         codec
             .apply_configuration(identity, raw_bytes, update)
             .map_err(Failure::from)
+    }
+
+    /// Read the proxy groups a profile document declares.
+    ///
+    /// A document format that cannot express proxy groups has no codec, so
+    /// the caller reads a typed unsupported failure instead of an empty group
+    /// list it would have to interpret.
+    pub fn read_profile_proxy_groups(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        raw_bytes: &[u8],
+    ) -> Result<ProxyGroupConfigurationSnapshot, Failure> {
+        let codec = self.configuration_codec_for(identity)?;
+        let port = codec.proxy_group_configuration().ok_or_else(|| {
+            Failure::unsupported("this profile format cannot express proxy groups")
+        })?;
+        port.read(identity, raw_bytes).map_err(Failure::from)
+    }
+
+    /// Apply one typed proxy-group edit to a profile document.
+    ///
+    /// The adapter owns the document grammar; the returned mutation carries
+    /// the exact bytes to commit and the readback that describes them.
+    pub fn apply_profile_proxy_group_edit(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        raw_bytes: &[u8],
+        edit: &ProxyGroupEdit,
+    ) -> Result<ProxyGroupConfigurationMutation, Failure> {
+        let codec = self.configuration_codec_for(identity)?;
+        let port = codec.proxy_group_configuration().ok_or_else(|| {
+            Failure::unsupported("this profile format cannot express proxy groups")
+        })?;
+        port.apply(identity, raw_bytes, edit).map_err(Failure::from)
     }
 
     /// Project the Mihomo-owned rules/sub-rules schema from one coherent

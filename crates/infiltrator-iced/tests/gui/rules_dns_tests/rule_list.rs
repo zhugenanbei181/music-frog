@@ -3,7 +3,7 @@
 use super::rules_tracer::{publish, run, setup};
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_list::RuleListAction;
 use futures_util::StreamExt;
 use iced::Task;

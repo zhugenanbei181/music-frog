@@ -21,7 +21,7 @@
 # reported as a system install.
 #
 # Usage:
-#   bash packaging/linux/smoke-install.sh --product iced \
+#   bash packaging/linux/smoke-install.sh --product iced --arch x86_64 \
 #       --deb dist/infiltrator_0.50.0_amd64.deb \
 #       --appimage dist/Infiltrator-Linux-x86_64.AppImage
 #
@@ -35,6 +35,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 PRODUCT="iced"
+ARCH="x86_64"
 DEB_PATH=""
 APPIMAGE_PATH=""
 STRATEGY="auto"
@@ -50,6 +51,10 @@ while [ "$#" -gt 0 ]; do
     case "$1" in
         --product)
             PRODUCT="${2:-}"
+            shift 2
+            ;;
+        --arch)
+            ARCH="${2:-}"
             shift 2
             ;;
         --deb)
@@ -292,8 +297,11 @@ raise SystemExit(1)
 
 # ------------------------------------------------------------------- the run --
 start_product() {
-    local binary="$1"
-    local home="$EVIDENCE_DIR/home"
+    local binary="$1" artifact_kind="$2"
+    # Each artifact is an independent install/run/remove proof. A shared home
+    # would let the first product's shutdown state mask the second artifact's
+    # startup, so the run leg gets one private home per artifact.
+    local home="$EVIDENCE_DIR/home-$artifact_kind"
     mkdir -p "$home/.config" "$home/.local/share" "$home/.local/state" "$home/.cache"
     XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$NIRI_SOCK" DISPLAY= \
         LIBGL_ALWAYS_SOFTWARE=1 HOME="$home" \
@@ -436,7 +444,9 @@ install_appimage() {
 verify_installed() {
     local layout="$1"
     python3 "$REPO_ROOT/packaging/linux/verify-linux-artifacts.py" \
-        --product "$PRODUCT" --layout "$layout" --installed-root "$INSTALLED_TREE" \
+        --product "$PRODUCT" --arch "$ARCH" --layout "$layout" \
+        --installed-root "$INSTALLED_TREE" \
+        --require-elf-abi \
         >>"$EVIDENCE_DIR/identity.log" 2>&1
 }
 
@@ -500,7 +510,7 @@ run_artifact() {
         return 2
     fi
 
-    if start_product "$INSTALLED_BINARY"; then
+    if start_product "$INSTALLED_BINARY" "$kind"; then
         RUN_STATUS="proven"
         RUN_DETAIL="the installed binary mapped its window: ${WINDOW_RECEIPT}"
         note "run: window ${WINDOW_RECEIPT}"

@@ -11,11 +11,14 @@ use super::fixtures::{
 use super::proxy_fixtures::demo_outbound_surface;
 use crate::admin_server::ADMIN_DEFAULT_PORT;
 use crate::capture_scenario;
+use crate::capture_section::CaptureSection;
+use crate::demo::owner::attach_capture_traffic_audit_owner;
 use crate::state::AppState;
 use crate::state::runtime::SystemProxyStage;
 use crate::types::app::SyncConflict;
 use crate::types::dns::{FakeIpFormDraft, TunFormDraft};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::traffic_page_intent::TrafficPageIntent;
 use crate::types::options::{MrsProviderDetail, SyncDiffBundle, SyncDiffState};
 use crate::types::runtime::RuntimeStatus;
 use iced::widget::text_editor::Content;
@@ -142,6 +145,9 @@ impl AppState {
             conn.upload /= 2;
             conn.download /= 2;
         }
+        if env.capture_section == CaptureSection::TrafficAudit {
+            attach_capture_traffic_audit_owner(&mut state);
+        }
         let now = Instant::now();
         let _ = state.apply_connections_snapshot(
             demo_observation(previous),
@@ -153,8 +159,10 @@ impl AppState {
         // two controls send - so the frame proves the selection itself moved,
         // not that a state field was written behind the control's back.
         if let Some((window, dimension)) = env.traffic_audit {
-            let _ = state.update(Message::SetTrafficAuditWindow(window));
-            let _ = state.update(Message::SetTrafficAuditDimension(dimension));
+            let _ = state.update(Message::TrafficPage(TrafficPageIntent::SetWindow(window)));
+            let _ = state.update(Message::TrafficPage(TrafficPageIntent::SetDimension(
+                dimension,
+            )));
         }
         state.diag.log_level = "info".to_string();
         state.diag.logs = demo_logs();

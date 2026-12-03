@@ -1,6 +1,6 @@
 //! TEA adapter submits the same typed restoration state machine as the Bevy observer adapter.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::snapshot_restore::RestoreAction;
 use iced::Task;
 use infiltrator_presentation::snapshot_restore_workbench::RestorePending;

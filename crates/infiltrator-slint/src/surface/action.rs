@@ -206,6 +206,15 @@ pub fn selection_action(
     }))
 }
 
+/// Builds the owner command that refreshes the owner-published IP quality.
+///
+/// The refresh always asks for the active egress address. A specific address
+/// belongs to the record the owner published, and the owner decides which one
+/// is current; the surface never caches or guesses it.
+pub fn ip_quality_refresh_action() -> SlintAction {
+    SlintAction::Command(CommandIntent::RefreshIpQuality { ip: None })
+}
+
 /// Builds the owner command that updates the outbound presentation preferences.
 pub fn outbound_preference_action(
     snapshot: &SurfaceSnapshot,

@@ -8,7 +8,7 @@
 
 use crate::accessibility::labelled;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_presentation::routing_intent_projection::routing_intent_copy;
 use infiltrator_presentation::system_toggle_projection::compact_status_line;
 use infiltrator_shared::byte_units::format_bytes;

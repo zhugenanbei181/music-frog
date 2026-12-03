@@ -1,6 +1,6 @@
 //! test-intent: behavior
 //! Drive production native widgets through ordinary pointer and keyboard events.
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::advanced::Shell;
 use iced::advanced::clipboard::Null;
 use iced::advanced::layout::{Layout, Limits};

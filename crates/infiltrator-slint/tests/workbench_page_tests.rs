@@ -5,7 +5,12 @@
 //! vocabulary and the rendered cells are the shared presentation reductions,
 //! so a surface that drifted from the shared contract fails here.
 
+use infiltrator_contract::ProductVersion;
 use infiltrator_contract::app_routing::{AppRoutingMode, AppRoutingRule};
+use infiltrator_contract::backup_restore::{
+    BackupDeliveryTarget, BackupDestination, BackupExportIntent, BackupOperationReceipt,
+    BackupRestoreIntent, BackupRestoreScope,
+};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::dns_hosts::{DnsHostEntry, DnsHostsProfile};
 use infiltrator_contract::snapshot_history::{SnapshotEntry, SnapshotHistorySnapshot};
@@ -14,6 +19,7 @@ use infiltrator_contract::surface_snapshot::{
     AppRoutingPageSnapshot, DoctorPageSnapshot, ProfilesPageSnapshot, SurfaceSnapshot,
 };
 use infiltrator_contract::sync_snapshot::SyncPageSnapshot;
+use infiltrator_presentation::backup_restore_projection::CANONICAL_BACKUP_ARCHIVE;
 use infiltrator_slint::SlintAction;
 use infiltrator_slint::surface::action::workbench;
 use infiltrator_slint::surface::harness;
@@ -536,6 +542,81 @@ fn the_sync_page_creates_the_shared_backup() {
 }
 
 #[test]
+fn the_sync_page_exports_the_encrypted_backup() {
+    let mut snapshot = workbench_snapshot();
+    snapshot.backup_restore.selected_target = BackupDeliveryTarget::LocalFile;
+    snapshot.backup_restore.selected_scope = BackupRestoreScope::ConfigOnly;
+    let surface = harness::SurfaceHarness::new(Some(snapshot)).expect("headless surface");
+    surface.open_page("Sync");
+    surface.set_workbench_draft("correct-horse");
+
+    let command = single_command(surface.workbench_action(workbench::SYNC_EXPORT_BACKUP, ""));
+
+    assert_eq!(
+        command,
+        CommandIntent::ExportBackup {
+            intent: BackupExportIntent {
+                destination: BackupDestination::LocalRelative {
+                    path: CANONICAL_BACKUP_ARCHIVE.to_string(),
+                },
+                scope: BackupRestoreScope::ConfigOnly,
+            },
+            passphrase: "correct-horse".to_string(),
+        }
+    );
+}
+
+#[test]
+fn the_sync_page_restores_the_encrypted_backup() {
+    let mut snapshot = workbench_snapshot();
+    snapshot.backup_restore.selected_target = BackupDeliveryTarget::WebDav;
+    snapshot.backup_restore.selected_scope = BackupRestoreScope::FullData;
+    let surface = harness::SurfaceHarness::new(Some(snapshot)).expect("headless surface");
+    surface.open_page("Sync");
+    surface.set_workbench_draft("correct-horse");
+
+    let command = single_command(surface.workbench_action(workbench::SYNC_RESTORE_BACKUP, ""));
+
+    assert_eq!(
+        command,
+        CommandIntent::RestoreBackup {
+            intent: BackupRestoreIntent {
+                source: BackupDestination::WebDavRelative {
+                    path: CANONICAL_BACKUP_ARCHIVE.to_string(),
+                },
+                scope: BackupRestoreScope::FullData,
+            },
+            passphrase: "correct-horse".to_string(),
+        }
+    );
+}
+
+#[test]
+fn the_sync_page_projects_the_encrypted_backup_receipt() {
+    let mut snapshot = workbench_snapshot();
+    snapshot.backup_restore.last_receipt = BackupOperationReceipt::ExportSucceeded {
+        target: BackupDeliveryTarget::LocalFile,
+        destination: "music-frog-backup.encpkg".to_string(),
+        bundle_version: "2.0.0".to_string(),
+        sha256_digest: "abcdef0123456789".to_string(),
+        profile_count: 2,
+        exported_at_unix_ms: 1,
+    };
+    let surface = harness::SurfaceHarness::new(Some(snapshot)).expect("headless surface");
+    surface.open_page("Sync");
+
+    let header = surface
+        .workbench_item("backup-restore")
+        .expect("the backup card is projected");
+    assert_eq!(header.status, "导出成功");
+
+    let headline = surface
+        .workbench_item("backup-receipt-headline")
+        .expect("the receipt headline is projected");
+    assert!(headline.detail.contains("已导出至"));
+}
+
+#[test]
 fn the_sync_page_projects_the_shared_conflict() {
     let surface = workbench_surface("Sync");
 
@@ -602,6 +683,15 @@ fn the_app_routing_page_projects_the_shared_policy() {
 }
 
 #[test]
+fn the_ip_quality_refresh_dispatches_the_shared_refresh_command() {
+    let surface = workbench_surface("RuntimeWorkbench");
+
+    let command = single_command(surface.workbench_action(workbench::IP_QUALITY_REFRESH, ""));
+
+    assert_eq!(command, CommandIntent::RefreshIpQuality { ip: None });
+}
+
+#[test]
 fn an_unknown_workbench_action_is_refused_with_the_typed_failure() {
     let surface = workbench_surface("Dns");
 
@@ -609,4 +699,18 @@ fn an_unknown_workbench_action_is_refused_with_the_typed_failure() {
 
     assert_eq!(failure.code, ErrorCode::InvalidInput);
     assert_eq!(failure.message, "Unknown workbench action");
+}
+
+/// REL-0752 left `ProductIdentity.version` as an empty non-authoritative
+/// default, so only the one version owner can fill it. A surface built by the
+/// harness must read the same identity the product entry publishes, otherwise a
+/// driven test could pass while the shipped About page shows a blank version.
+#[test]
+fn the_harness_publishes_the_one_version_owner() {
+    let surface = workbench_surface("Dns");
+
+    assert_eq!(
+        surface.window().get_product_version(),
+        ProductVersion::SEMVER
+    );
 }

@@ -2,7 +2,9 @@
 
 > 层级：L3
 
-sing-box 引擎驱动：Clash API 客户端与 controller preflight、`/version` readiness、routing intent 观测、outbound inventory/selector 切换与 typed 节点测速、原生进程启停与 child 守护、原生 JSON document codec 与官方 `check` 事务钩子、binary 版本探测。
+sing-box 引擎驱动：Clash API 客户端（含中性 `GET`/`DELETE` primitive）与 controller preflight、`/version` readiness、routing intent 观测、outbound inventory/selector 切换与 typed 节点测速、原生进程启停与 child 守护、原生 JSON document codec 与官方 `check` 事务钩子、binary 版本探测。
+
+依赖产品端口的 Connections adapter 不在本 neutral crate；它由 `singbox-api` 的 `connection::SingBoxConnectionPort` 拥有。本 crate 只提供 loopback-scoped Clash API 传输与 JSON/delete primitive。
 
 本 crate 只依赖 `lurker-core-contract`、`lurker-core-ports` 与通用库；不携带任何产品类型、平台宿主或 UI 依赖。能力声明证据、profile workspace CAS 事务与版本资产安装锁属产品侧。
 
@@ -63,6 +65,8 @@ cargo run -p singbox-driver --example lifecycle
 环境契约是 typed 的：`tests/real_process_evidence/contract.rs` 的 `RealProcessEnvironment` 只有三个互斥结果——`Absent`（环境没有引擎二进制）、`Present`（可运行的引擎目标）、`Invalid`（环境指向不可用的引擎）。`Absent` 产出 `environment_absent` 回执并让测试失败，绝不静默通过；`Invalid` 产出 `invalid_environment` 回执。
 
 回执是机器可读的 JSON：每条证明一个 typed 结果，整体结论由证明记录推导（`complete` / `unsupported_proof` / `defect`），因此回执不可能声称超过证明本身的事实。回执写入 `SINGBOX_REAL_RECEIPT` 指定的文件，并始终打印到 stdout（`MUSIC_FROG_REAL_PROCESS_RECEIPT <json>`）。
+
+`scripts/core-backend-smoke-singbox.sh` 把这份驱动回执与产品级 smoke 汇总成 `music-frog.core-backend-smoke/1`：只有锁定归档摘要、全部驱动证明、outbound/routing 产品 smoke 与 Connections 产品 smoke 都通过时 `outcome` 才是 `proven`。Desktop 产品根只在该证据登记的 target/version/revision 上把 outbound list/select/probe、routing observation 与 connection list/close 标为 supported；证据未覆盖的 target 由证据锁返回 `HostUnavailable` 或 `VersionUnavailable`，不复制 Linux 回执。
 
 ### 节点测速：typed 端口与引擎的 delay 接口
 

@@ -3,7 +3,7 @@
 use super::rules_tracer::{publish, run, setup};
 use crate::state::AppState;
 use crate::test_mounts::native_widgets;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::rule_hit_card::rule_hit_card;
 use crate::view_root::interaction_regions::InteractionRegion;
 use crate::view_root::modals::rule_statistics::statistics_confirmation;

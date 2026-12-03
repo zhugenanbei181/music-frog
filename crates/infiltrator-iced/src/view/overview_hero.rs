@@ -2,7 +2,7 @@
 //! one-click speedtest / cancel control.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::components::{chip, premium_card, status_dot};
 use crate::view::svg_icons::{Icon, icon_themed};

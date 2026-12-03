@@ -8,7 +8,7 @@ use crate::configuration::application;
 use crate::state::AppState;
 use crate::types::dns::AdvancedConfigsBundle;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_presentation::dns_page_model::{DnsEditMode, DnsPageTab};
 use lurker_core_contract::error::InfiltratorError;
@@ -106,29 +106,22 @@ impl AppState {
                 Task::perform(
                     async {
                         let application = application().await?;
-                        let dns = application
-                            .load_dns_config()
-                            .await
-                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                        let fake_ip = application
-                            .load_fake_ip_config()
-                            .await
-                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
-                        let tun = application
-                            .load_tun_config()
+                        let observed = application
+                            .load_advanced_configs_observed()
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))?;
 
                         Ok(Box::new(AdvancedConfigsBundle {
-                            dns_json: serde_json::to_string_pretty(&dns)
+                            identity: Some(observed.identity),
+                            dns_json: serde_json::to_string_pretty(&observed.dns)
                                 .map_err(|e| InfiltratorError::Config(e.to_string()))?,
-                            fake_ip_json: serde_json::to_string_pretty(&fake_ip)
+                            fake_ip_json: serde_json::to_string_pretty(&observed.fake_ip)
                                 .map_err(|e| InfiltratorError::Config(e.to_string()))?,
-                            tun_json: serde_json::to_string_pretty(&tun)
+                            tun_json: serde_json::to_string_pretty(&observed.tun)
                                 .map_err(|e| InfiltratorError::Config(e.to_string()))?,
-                            dns,
-                            fake_ip,
-                            tun,
+                            dns: observed.dns,
+                            fake_ip: observed.fake_ip,
+                            tun: observed.tun,
                         }))
                     },
                     Message::AdvancedConfigsBundleLoaded,
@@ -138,6 +131,7 @@ impl AppState {
                 match result {
                     Ok(bundle) => {
                         self.editor.advanced_configs_loaded_once = true;
+                        self.editor.advanced_config_identity = bundle.identity;
                         if !self.editor.dns_json_dirty && !self.editor.dns_form_dirty {
                             self.editor.dns_json_cache = bundle.dns_json;
                             self.apply_dns_form_from_config(&bundle.dns);
@@ -171,6 +165,7 @@ impl AppState {
                     }
                     Err(e) => {
                         self.editor.advanced_configs_loaded_once = false;
+                        self.editor.advanced_config_identity = None;
                         self.set_error(&e);
                     }
                 }

@@ -6,12 +6,12 @@ import com.musicfrog.infiltrator.R
 import com.musicfrog.infiltrator.ui.common.AppIcon
 import com.musicfrog.infiltrator.ui.common.AppIconSemantic
 
-internal enum class AppSection(val titleRes: Int, val icon: ImageVector) {
-    Overview(R.string.nav_overview, AppIcon.image(AppIconSemantic.Shield)),
-    Profiles(R.string.nav_profiles, AppIcon.image(AppIconSemantic.Server)),
-    Proxies(R.string.nav_proxies, AppIcon.image(AppIconSemantic.Settings)),
-    AppRouting(R.string.nav_settings, AppIcon.image(AppIconSemantic.Settings)),
-    Sync(R.string.nav_sync, AppIcon.image(AppIconSemantic.Refresh)),
+internal enum class AppSection(val titleRes: Int, val icon: ImageVector, val navigationTestTag: String) {
+    Overview(R.string.nav_overview, AppIcon.image(AppIconSemantic.Shield), "nav_overview"),
+    Profiles(R.string.nav_profiles, AppIcon.image(AppIconSemantic.Server), "nav_profiles"),
+    Proxies(R.string.nav_proxies, AppIcon.image(AppIconSemantic.Settings), "nav_proxies"),
+    AppRouting(R.string.nav_settings, AppIcon.image(AppIconSemantic.Settings), "nav_settings"),
+    Sync(R.string.nav_sync, AppIcon.image(AppIconSemantic.Refresh), "nav_sync"),
 }
 
 internal enum class SettingsDestination(val titleRes: Int) {
@@ -20,6 +20,7 @@ internal enum class SettingsDestination(val titleRes: Int) {
     Dns(R.string.setting_dns_title),
     FakeIp(R.string.setting_fakeip_title),
     Rules(R.string.setting_rules_title),
+    CoreVersions(R.string.setting_core_versions_title),
     Connections(R.string.setting_connections_title),
     Logs(R.string.setting_logs_title),
     About(R.string.setting_about_title),

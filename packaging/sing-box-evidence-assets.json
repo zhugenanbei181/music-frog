@@ -2,63 +2,71 @@
   "schema_version": 2,
   "engine": "sing-box",
   "release": {
-    "version": "v1.14.3",
-    "url": "https://github.com/SagerNet/sing-box/releases/tag/v1.14.3",
-    "api_url": "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.14.3",
-    "published_at": "2026-10-09T05:35:00Z",
+    "version": "v1.14.7",
+    "url": "https://github.com/SagerNet/sing-box/releases/tag/v1.14.7",
+    "api_url": "https://api.github.com/repos/SagerNet/sing-box/releases/tags/v1.14.7",
+    "published_at": "2026-12-01T11:44:16Z",
     "immutable": true,
     "prerelease": false
   },
   "digest_source": "GitHub Releases API release asset digest field (sha256)",
   "assets": [
     {
-      "version": "v1.14.3",
+      "version": "v1.14.7",
       "target": "x86_64-unknown-linux-gnu",
       "binary_target": "x86_64-unknown-linux-gnu",
       "adapter_revision": 1,
-      "operations": [],
+      "operations": [
+        "outbound.list",
+        "outbound.select",
+        "outbound.probe",
+        "routing.get_intent",
+        "connection.list",
+        "connection.close"
+      ],
       "platform": "linux-amd64-glibc",
-      "asset_id": 623965138,
-      "archive": "sing-box-1.14.3-linux-amd64-glibc.tar.gz",
-      "archive_sha256": "cadbaded70a635d0c37bf52614d8e3116542243247211e0b441328595c62acb6",
-      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-linux-amd64-glibc.tar.gz"
+      "asset_id": 816862778,
+      "archive": "sing-box-1.14.7-linux-amd64-glibc.tar.gz",
+      "archive_sha256": "eb97a00e144f930ab45d0012cc339a8d04e3a5177e5fa86f96b8fef1192b34ec",
+      "binary_sha256": "80d64d7682effecf1d8ed990a817adf1569f52709d1de501024fc5633e26e6ed",
+      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-amd64-glibc.tar.gz"
     },
     {
-      "version": "v1.14.3",
+      "version": "v1.14.7",
       "target": "aarch64-unknown-linux-gnu",
       "binary_target": "aarch64-unknown-linux-gnu",
       "adapter_revision": 1,
       "operations": [],
       "platform": "linux-arm64-glibc",
-      "asset_id": 623965232,
-      "archive": "sing-box-1.14.3-linux-arm64-glibc.tar.gz",
-      "archive_sha256": "1612ea46765912efda931a817cf31d830a6e94065a80e3fde9094fa49ab7cd54",
-      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-linux-arm64-glibc.tar.gz"
+      "asset_id": 816862832,
+      "archive": "sing-box-1.14.7-linux-arm64-glibc.tar.gz",
+      "archive_sha256": "d90a103e663d63cef448eab9c2ceaafbec2a0b7041b67abd62a5d6ce67390f12",
+      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-linux-arm64-glibc.tar.gz"
     },
     {
-      "version": "v1.14.3",
+      "version": "v1.14.7",
       "target": "aarch64-linux-android",
       "binary_target": "aarch64-linux-android",
       "adapter_revision": 1,
       "operations": [],
       "platform": "android-arm64",
-      "asset_id": 623964951,
-      "archive": "sing-box-1.14.3-android-arm64.tar.gz",
-      "archive_sha256": "149569b5dbf01958e6598beb3a13078d6fc0e353ef06f4aff85f5f28bc23593b",
-      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-android-arm64.tar.gz"
+      "asset_id": 816862629,
+      "archive": "sing-box-1.14.7-android-arm64.tar.gz",
+      "archive_sha256": "e0d981727db9714441caab2e4d08e70a00a98184bd7b75701270a0b85b34b2e3",
+      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-android-arm64.tar.gz"
     },
     {
-      "version": "v1.14.3",
+      "version": "v1.14.7",
       "target": "x86_64-linux-android",
       "binary_target": "x86_64-linux-android",
       "adapter_revision": 1,
       "operations": [],
       "platform": "android-amd64",
-      "asset_id": 623964902,
-      "archive": "sing-box-1.14.3-android-amd64.tar.gz",
-      "archive_sha256": "a84a5aea86ad0588b76e23051e9e59405a7ed52358acfb9710cfaa055fe60e4a",
-      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.3/sing-box-1.14.3-android-amd64.tar.gz"
+      "asset_id": 816862544,
+      "archive": "sing-box-1.14.7-android-amd64.tar.gz",
+      "archive_sha256": "5a52cc25b0968699f4af73a0f9cd0f3a3f75de3c158df3ecda33bfdf9a44b990",
+      "download_url": "https://github.com/SagerNet/sing-box/releases/download/v1.14.7/sing-box-1.14.7-android-amd64.tar.gz"
     }
   ],
-  "evidence_state": "asset_digests_locked_linux_amd64_binary_smoke_passed_adapter_integration_open"
+  "evidence_state": "asset_digests_locked_v1_14_7_linux_amd64_binary_smoke_passed_outbound_routing_and_connections_supported_other_targets_open"
 }

@@ -18,8 +18,26 @@
 
 use serde::{Deserialize, Serialize};
 
-/// Height of the draggable chrome strip a frameless window must mount.
-pub const CHROME_DRAG_STRIP_HEIGHT_PX: u32 = 38;
+/// Height of the draggable chrome strip on Windows, Linux and other desktops.
+///
+/// Pinned FlClash `lib/common/layout.dart::getWindowHeaderHeight` gives the
+/// Windows/Linux branch 32dp. The macOS branch is a separate fact below; no
+/// surface may keep its own copy of either number.
+pub const CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX: u32 = 32;
+
+/// Height of the draggable chrome strip on the macOS desktop branch.
+///
+/// Pinned FlClash gives macOS 28dp. Kept separate from the Windows/Linux
+/// branch so "one number for every desktop" cannot reappear.
+pub const CHROME_DRAG_STRIP_HEIGHT_MACOS_PX: u32 = 28;
+
+/// Backwards-compatible alias for the Windows/Linux branch.
+///
+/// New code must call [`WindowChrome::frameless`] or
+/// [`DesktopPlatformKind::chrome_drag_strip_height_px`]; the alias exists only
+/// so consumers that have not migrated yet cannot silently pick the macOS
+/// value. It is the same constant, not a second source of truth.
+pub const CHROME_DRAG_STRIP_HEIGHT_PX: u32 = CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX;
 
 /// The pointer interval inside which two presses on the chrome strip count as
 /// a double click (and therefore toggle maximize).
@@ -58,14 +76,24 @@ pub struct WindowChrome {
 }
 
 impl WindowChrome {
-    /// The modern frameless desktop shell: custom strip, double-click maximize,
-    /// no programmatic shadow.
-    pub const FRAMELESS: Self = Self {
-        style: WindowChromeStyle::Frameless,
-        drag_strip_height_px: CHROME_DRAG_STRIP_HEIGHT_PX,
-        double_click_maximizes: true,
-        native_shadow: NativeShadow::Absent,
-    };
+    /// The modern frameless desktop shell for one desktop platform branch:
+    /// custom strip, double-click maximize, no programmatic shadow.
+    pub const fn frameless(platform: DesktopPlatformKind) -> Self {
+        Self {
+            style: WindowChromeStyle::Frameless,
+            drag_strip_height_px: platform.chrome_drag_strip_height_px(),
+            double_click_maximizes: true,
+            native_shadow: NativeShadow::Absent,
+        }
+    }
+
+    /// The frameless shell resolved for the platform this binary runs on.
+    ///
+    /// This is the compatibility entry point for hosts that already build a
+    /// contract chrome before they have a `DesktopPlatformKind` value. It
+    /// still resolves through the typed platform table; it is not a
+    /// cross-platform constant.
+    pub const FRAMELESS: Self = Self::frameless(DesktopPlatformKind::host());
 
     /// The conservative fallback: keep exactly what the OS provides.
     pub const SYSTEM: Self = Self {
@@ -206,6 +234,30 @@ pub enum DesktopPlatformKind {
 }
 
 impl DesktopPlatformKind {
+    /// The host desktop branch this binary runs on.
+    ///
+    /// Compile-target only: Linux X11/Wayland both use the Linux strip branch,
+    /// and the desktop session still decides decoration and material.
+    pub const fn host() -> Self {
+        if cfg!(target_os = "windows") {
+            Self::Windows
+        } else if cfg!(target_os = "macos") {
+            Self::MacOs
+        } else if cfg!(target_os = "linux") {
+            Self::Linux
+        } else {
+            Self::Other
+        }
+    }
+
+    /// The frameless chrome strip height for this desktop branch.
+    pub const fn chrome_drag_strip_height_px(self) -> u32 {
+        match self {
+            Self::MacOs => CHROME_DRAG_STRIP_HEIGHT_MACOS_PX,
+            Self::Windows | Self::Linux | Self::Other => CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX,
+        }
+    }
+
     pub const fn controls_placement(self) -> TitleBarControlsPlacement {
         match self {
             Self::MacOs => TitleBarControlsPlacement::Left,
@@ -228,14 +280,14 @@ impl TitleBarInsets {
             DesktopPlatformKind::MacOs => Self {
                 left_px: 72,
                 right_px: 16,
-                height_px: CHROME_DRAG_STRIP_HEIGHT_PX as u16,
+                height_px: platform.chrome_drag_strip_height_px() as u16,
             },
             DesktopPlatformKind::Windows
             | DesktopPlatformKind::Linux
             | DesktopPlatformKind::Other => Self {
                 left_px: 16,
                 right_px: 138,
-                height_px: CHROME_DRAG_STRIP_HEIGHT_PX as u16,
+                height_px: platform.chrome_drag_strip_height_px() as u16,
             },
         }
     }
@@ -286,12 +338,55 @@ mod tests {
     #[test]
     fn the_frameless_style_owns_a_real_drag_strip() {
         let chrome = WindowChrome::FRAMELESS;
-        assert_eq!(CHROME_DRAG_STRIP_HEIGHT_PX, 38);
+        assert_eq!(
+            chrome.chrome_height_px(),
+            DesktopPlatformKind::host().chrome_drag_strip_height_px()
+        );
         assert!(!chrome.os_decorations());
         assert!(chrome.needs_custom_controls());
-        assert_eq!(chrome.chrome_height_px(), CHROME_DRAG_STRIP_HEIGHT_PX);
         assert!(chrome.double_click_maximizes);
         assert_eq!(chrome.native_shadow, NativeShadow::Absent);
+    }
+
+    #[test]
+    fn every_desktop_platform_has_one_pinned_drag_strip_height() {
+        assert_eq!(
+            DesktopPlatformKind::Windows.chrome_drag_strip_height_px(),
+            32
+        );
+        assert_eq!(DesktopPlatformKind::Linux.chrome_drag_strip_height_px(), 32);
+        assert_eq!(DesktopPlatformKind::MacOs.chrome_drag_strip_height_px(), 28);
+        assert_eq!(DesktopPlatformKind::Other.chrome_drag_strip_height_px(), 32);
+        assert_eq!(
+            CHROME_DRAG_STRIP_HEIGHT_PX,
+            CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX
+        );
+        assert_ne!(
+            CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX,
+            CHROME_DRAG_STRIP_HEIGHT_MACOS_PX
+        );
+    }
+
+    #[test]
+    fn frameless_chrome_reads_the_platform_branch() {
+        for platform in [
+            DesktopPlatformKind::Windows,
+            DesktopPlatformKind::Linux,
+            DesktopPlatformKind::MacOs,
+            DesktopPlatformKind::Other,
+        ] {
+            let chrome = WindowChrome::frameless(platform);
+            assert_eq!(
+                chrome.chrome_height_px(),
+                platform.chrome_drag_strip_height_px(),
+                "{platform:?}"
+            );
+            assert_eq!(chrome.style, WindowChromeStyle::Frameless);
+        }
+        assert_ne!(
+            WindowChrome::frameless(DesktopPlatformKind::MacOs).chrome_height_px(),
+            WindowChrome::frameless(DesktopPlatformKind::Windows).chrome_height_px()
+        );
     }
 
     #[test]
@@ -361,8 +456,29 @@ mod tests {
 
         let mac_insets = TitleBarInsets::for_platform(DesktopPlatformKind::MacOs);
         assert_eq!(mac_insets.left_px, 72);
+        assert_eq!(mac_insets.height_px, 28);
         let win_insets = TitleBarInsets::for_platform(DesktopPlatformKind::Windows);
         assert_eq!(win_insets.right_px, 138);
-        assert_eq!(win_insets.height_px, CHROME_DRAG_STRIP_HEIGHT_PX as u16);
+        assert_eq!(win_insets.height_px, 32);
+        assert_eq!(
+            win_insets.height_px,
+            DesktopPlatformKind::Windows.chrome_drag_strip_height_px() as u16
+        );
+        assert_eq!(
+            mac_insets.height_px,
+            DesktopPlatformKind::MacOs.chrome_drag_strip_height_px() as u16
+        );
+        for platform in [
+            DesktopPlatformKind::Windows,
+            DesktopPlatformKind::Linux,
+            DesktopPlatformKind::MacOs,
+            DesktopPlatformKind::Other,
+        ] {
+            assert_eq!(
+                TitleBarInsets::for_platform(platform).height_px,
+                platform.chrome_drag_strip_height_px() as u16,
+                "{platform:?}"
+            );
+        }
     }
 }

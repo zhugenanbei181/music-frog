@@ -15,6 +15,7 @@ use infiltrator_contract::dns_cache::DnsCacheSnapshot;
 use infiltrator_contract::dns_hosts::DnsHostsProfile;
 use infiltrator_contract::dns_leak::DnsLeakReport;
 use infiltrator_contract::dns_query::DnsQuerySnapshot;
+use infiltrator_contract::dns_query_history::DnsQueryHistorySnapshot;
 use infiltrator_contract::mtu::MtuNegotiationSnapshot;
 use infiltrator_contract::network_roaming::NetworkRoamingSnapshot;
 use infiltrator_contract::offline_startup::OfflineStartupSnapshot;
@@ -53,8 +54,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{OutboundSortOrder, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues},
 };
@@ -150,7 +152,10 @@ fn snapshot_from_overview_fixture(
         dns_cache: DnsCacheSnapshot::default(),
         rule_trace: Default::default(),
         dns_query: DnsQuerySnapshot::unavailable(),
-        dns_query_history: Default::default(),
+        dns_query_history: match fixture {
+            OverviewFixture::DemoPages => DnsQueryHistorySnapshot::demo_fixture(),
+            OverviewFixture::OverviewOnly => Default::default(),
+        },
         requests: Default::default(),
         backup_restore: Default::default(),
         local_proxy: Default::default(),
@@ -247,6 +252,7 @@ fn snapshot_from_overview_fixture(
         },
         public_ip: overview.public_ip.clone(),
         ip_quality: Default::default(),
+        geo_observation: Default::default(),
         overview_layout: overview.layout.clone(),
         reconnect_mask: overview.reconnect_mask.clone(),
         viewport: overview.viewport.clone(),
@@ -288,7 +294,7 @@ pub(crate) fn demo_snapshot() -> surface_snapshot::SurfaceSnapshot {
         dns_cache: DnsCacheSnapshot::default(),
         rule_trace: Default::default(),
         dns_query: DnsQuerySnapshot::unavailable(),
-        dns_query_history: Default::default(),
+        dns_query_history: DnsQueryHistorySnapshot::demo_fixture(),
         requests: Default::default(),
         backup_restore: Default::default(),
         local_proxy: Default::default(),
@@ -351,6 +357,7 @@ pub(crate) fn demo_snapshot() -> surface_snapshot::SurfaceSnapshot {
         protocol_studio: PageData::ready(ProtocolStudioSnapshot::default()),
         public_ip: overview.public_ip.clone(),
         ip_quality: Default::default(),
+        geo_observation: Default::default(),
         overview_layout: overview.layout.clone(),
         reconnect_mask: overview.reconnect_mask.clone(),
         viewport: overview.viewport.clone(),
@@ -436,10 +443,13 @@ fn demo_outbound_inventory() -> OutboundInventorySnapshot {
     let collection = |name: &str,
                       members: &[&str],
                       availability: SelectionAvailability,
+                      preferred: OutboundPreferredSelectionState,
                       selected: &str| OutboundSelectionSet {
         id: id(name),
         member_ids: members.iter().map(|member| id(member)).collect(),
+        hidden: OutboundGroupVisibility::Visible,
         availability,
+        preferred,
         selection: OutboundSelectionState::Ready {
             selected: id(selected),
         },
@@ -454,18 +464,21 @@ fn demo_outbound_inventory() -> OutboundInventorySnapshot {
                     "PROXIES",
                     &["HK-01", "JP-02", "SG-03", "US-04"],
                     SelectionAvailability::Selectable,
+                    OutboundPreferredSelectionState::Unsupported,
                     "HK-01",
                 ),
                 collection(
                     "AUTO",
                     &["HK-01", "JP-02"],
                     SelectionAvailability::Automatic,
+                    OutboundPreferredSelectionState::Automatic,
                     "HK-01",
                 ),
                 collection(
                     "STREAMING",
                     &["SG-03", "US-04"],
                     SelectionAvailability::Selectable,
+                    OutboundPreferredSelectionState::Unsupported,
                     "SG-03",
                 ),
             ],

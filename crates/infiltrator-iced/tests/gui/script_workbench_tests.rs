@@ -4,7 +4,7 @@ use crate::state::AppState;
 use crate::test_mounts::command_harness::{
     attach_product_application_with_accepted_owner_snapshot, recording_application,
 };
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::script::ScriptAction;
 use futures_util::StreamExt;
 use iced::Task;

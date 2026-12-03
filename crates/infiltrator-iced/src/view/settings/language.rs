@@ -1,6 +1,6 @@
 //! Native language controls render the neutral durable-save state.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::theme;

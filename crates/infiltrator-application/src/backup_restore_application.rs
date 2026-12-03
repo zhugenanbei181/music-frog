@@ -1,8 +1,8 @@
 //! Application service for encrypted backup export, verification, local/WebDAV delivery, and atomic restore (FLPARITY-013).
 
 use infiltrator_contract::backup_restore::{
-    BackupBundleHeader, BackupDeliveryTarget, BackupOperationReceipt, BackupRestoreScope,
-    BackupRestoreSnapshot, BackupVerificationFailure,
+    BackupBundleHeader, BackupDeliveryTarget, BackupExportIntent, BackupOperationReceipt,
+    BackupRestoreIntent, BackupRestoreScope, BackupRestoreSnapshot, BackupVerificationFailure,
 };
 use infiltrator_domain::backup::{
     BackupBundle, BackupError, export_encrypted_bundle, import_encrypted_bundle,
@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 /// Minimum required passphrase length for AES-256-GCM backup archives.
 pub const MIN_BACKUP_PASSPHRASE_LEN: usize = 6;
 /// Currently supported major bundle schema version.
-pub const SUPPORTED_BUNDLE_MAJOR_VERSION: u32 = 1;
+pub const SUPPORTED_BUNDLE_MAJOR_VERSION: u32 = 2;
 
 #[derive(Debug)]
 struct InnerState {
@@ -52,7 +52,7 @@ pub fn verify_decoded_bundle(bundle: &BackupBundle) -> Result<(), BackupVerifica
             ),
         }
     })?;
-    if major != SUPPORTED_BUNDLE_MAJOR_VERSION {
+    if major == 0 || major > SUPPORTED_BUNDLE_MAJOR_VERSION {
         return Err(BackupVerificationFailure::IncompatibleSchemaVersion {
             bundle_version: bundle.manifest.version.clone(),
             supported_major: SUPPORTED_BUNDLE_MAJOR_VERSION,
@@ -283,6 +283,7 @@ impl BackupRestoreApplication {
                     client_version: bundle.manifest.client_version.clone(),
                     sha256_digest: bundle.manifest.sha256_digest.clone(),
                     profile_count: bundle.profiles.len(),
+                    engine_id: bundle.engine_id.clone(),
                 };
                 let receipt = BackupOperationReceipt::ExportSucceeded {
                     target,
@@ -307,6 +308,20 @@ impl BackupRestoreApplication {
                 attempted_at_unix_ms: now_unix_ms,
             }),
         }
+    }
+
+    /// Typed export entrypoint: the destination decides the delivery target,
+    /// and the intent scope is published before capture.
+    pub async fn export_intent(
+        &self,
+        intent: BackupExportIntent,
+        passphrase: &str,
+        now_unix_ms: u64,
+    ) -> BackupOperationReceipt {
+        self.set_delivery_target(intent.destination.target());
+        self.set_restore_scope(intent.scope);
+        self.export_backup(passphrase, intent.destination.path(), now_unix_ms)
+            .await
     }
 
     /// Fetch, decrypt, verify schema + digest, and atomically restore a backup archive.
@@ -372,6 +387,20 @@ impl BackupRestoreApplication {
         }
     }
 
+    /// Typed restore entrypoint: the source decides the delivery target, and
+    /// the intent scope is published before fetch.
+    pub async fn restore_intent(
+        &self,
+        intent: BackupRestoreIntent,
+        passphrase: &str,
+        now_unix_ms: u64,
+    ) -> BackupOperationReceipt {
+        self.set_delivery_target(intent.source.target());
+        self.set_restore_scope(intent.scope);
+        self.restore_backup(passphrase, intent.source.path(), now_unix_ms)
+            .await
+    }
+
     /// Produce an authoritative snapshot for UI projection.
     pub fn snapshot(&self) -> BackupRestoreSnapshot {
         let Ok(guard) = self.state.lock() else {
@@ -400,6 +429,7 @@ mod tests {
     use super::*;
     use async_trait::async_trait;
     use infiltrator_domain::backup::ProfileBackupItem;
+    use lurker_core_contract::identity::EngineId;
     use lurker_core_ports::error::PortError;
     use std::collections::HashMap;
 
@@ -634,12 +664,12 @@ mod tests {
             "port = 7890".to_string(),
             String::new(),
         );
-        bundle.manifest.version = "2.0.0".to_string();
+        bundle.manifest.version = "3.0.0".to_string();
         assert_eq!(
             verify_decoded_bundle(&bundle),
             Err(BackupVerificationFailure::IncompatibleSchemaVersion {
-                bundle_version: "2.0.0".to_string(),
-                supported_major: 1,
+                bundle_version: "3.0.0".to_string(),
+                supported_major: 2,
             })
         );
 
@@ -649,5 +679,47 @@ mod tests {
             verify_decoded_bundle(&bundle),
             Err(BackupVerificationFailure::IntegrityDigestMismatch { .. })
         ));
+    }
+
+    #[test]
+    fn v2_bundle_export_keeps_engine_and_exact_sidecar_bytes() {
+        let bundle = BackupBundle::new_for_engine(
+            EngineId::sing_box(),
+            Some("main".to_string()),
+            vec![ProfileBackupItem::new("main", "{}").with_identity(
+                "main",
+                Some(&[0, 159, 255]),
+                None,
+            )],
+            String::new(),
+            String::new(),
+        );
+        let (bytes, receipt) = encrypt_verified_bundle(
+            &bundle,
+            "correct-horse",
+            "backups/main.encpkg",
+            BackupDeliveryTarget::LocalFile,
+            1,
+        )
+        .expect("v2 bundle exports");
+        assert!(!bytes.is_empty());
+        assert!(matches!(
+            receipt,
+            BackupOperationReceipt::ExportSucceeded {
+                bundle_version,
+                profile_count: 1,
+                ..
+            } if bundle_version == "2.0.0"
+        ));
+        let restored =
+            decrypt_and_verify_bundle(&bytes, "correct-horse", 2).expect("v2 bundle decrypts");
+        assert_eq!(
+            restored.engine_id.map(|engine| engine.as_str().to_string()),
+            Some("sing-box".to_string())
+        );
+        assert_eq!(
+            restored.profiles[0].sidecar_bytes().as_deref(),
+            Some(&[0, 159, 255][..])
+        );
     }
 }

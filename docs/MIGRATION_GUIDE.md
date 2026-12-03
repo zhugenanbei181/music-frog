@@ -60,10 +60,12 @@ impl MyWindow {
 从业务 crate 的 `Cargo.toml` 中移除对私有驱动的直接依赖，统一替换为 Lurker 中性三件套：
 ```toml
 [dependencies]
-# 核心契约与抽象端口（完全中立）
-lurker-core-contract = { version = "0.68.7", path = "../../crates/lurker-core-contract" }
-lurker-core-ports = { version = "0.68.7", path = "../../crates/lurker-core-ports" }
-infiltrator-ports = { version = "0.68.7", path = "../../crates/infiltrator-ports" }
+# 核心契约与抽象端口（完全中立）。中性 crate 自 1.0.0-rc.1 起拥有独立版本线，
+# 不再随产品 workspace 版本（0.68.x）漂移；`infiltrator-ports` 是产品 crate，
+# 仍跟随产品版本。
+lurker-core-contract = { version = "1.0.0-rc.1", path = "../../crates/lurker-core-contract" }
+lurker-core-ports = { version = "1.0.0-rc.1", path = "../../crates/lurker-core-ports" }
+infiltrator-ports = { version = "0.70.0", path = "../../crates/infiltrator-ports" }
 ```
 
 ---

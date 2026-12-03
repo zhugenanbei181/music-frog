@@ -10,12 +10,16 @@ use crate::surface::workbenches::{PendingBusiness, Workbenches};
 use crate::{CommandIntent, SlintAction};
 use infiltrator_contract::aggregator::AggregationDraft;
 use infiltrator_contract::app_routing::{AppRoutingMode, AppRoutingRule};
+use infiltrator_contract::backup_restore::{BackupExportIntent, BackupRestoreIntent};
 use infiltrator_contract::dns_hosts::parse_hosts_editor;
 use infiltrator_contract::doctor::DoctorAction;
 use infiltrator_contract::script_export::ScriptExportKind;
 use infiltrator_contract::script_export_review::{ScriptExportDraft, ScriptExportValidationScope};
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_presentation::backup_restore_projection::{
+    canonical_export_destination, canonical_restore_source,
+};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::PageStatus;
 use std::sync::{Mutex, MutexGuard};
@@ -98,6 +102,10 @@ pub const SYNC_TAKE_REMOTE: &str = "sync-take-remote";
 pub const SYNC_CONFLICT_CANCEL: &str = "sync-conflict-cancel";
 /// Create a local backup snapshot of the active profile.
 pub const SYNC_BACKUP: &str = "sync-backup";
+/// Export the encrypted backup through the shared owner.
+pub const SYNC_EXPORT_BACKUP: &str = "sync-export-backup";
+/// Restore from the controlled encrypted backup through the shared owner.
+pub const SYNC_RESTORE_BACKUP: &str = "sync-restore-backup";
 /// Ask the owner to compose the restoration review of one synced snapshot.
 pub const SYNC_RESTORE: &str = "sync-restore";
 /// Change the application routing mode to proxy every application.
@@ -112,6 +120,8 @@ pub const APP_ROUTING_RULE: &str = "app-routing-rule";
 pub const APP_ROUTING_CANCEL: &str = "app-routing-cancel";
 /// Ask the owner for a fresh routing policy.
 pub const APP_ROUTING_REFRESH: &str = "app-routing-refresh";
+/// Refresh the owner-published IP quality from the runtime telemetry panel.
+pub const IP_QUALITY_REFRESH: &str = "runtime-telemetry-observation/refresh-quality";
 
 /// One workbench gesture.
 ///
@@ -229,6 +239,11 @@ fn resolve(
             WorkbenchOutcome::Command(action) => Some(action),
             WorkbenchOutcome::Refresh | WorkbenchOutcome::Local => None,
         });
+    }
+    if gesture.action == IP_QUALITY_REFRESH {
+        // The panel's disabled state is presentation only; the owner still
+        // owns the command's runtime decision and typed terminal.
+        return Ok(Some(crate::surface::action::ip_quality_refresh_action()));
     }
     match gesture.action {
         DNS_LEAK_PROBE => Ok(Some(SlintAction::Command(CommandIntent::TestDnsLeak))),
@@ -572,6 +587,40 @@ fn resolve(
         SYNC_BACKUP => Ok(Some(SlintAction::Command(
             CommandIntent::CreateBackupSnapshot { profile: None },
         ))),
+        SYNC_EXPORT_BACKUP => {
+            let snapshot = snapshot.ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::NotReady,
+                    "The backup owner has not published a snapshot",
+                    true,
+                )
+            })?;
+            let intent = BackupExportIntent {
+                destination: canonical_export_destination(snapshot.backup_restore.selected_target),
+                scope: snapshot.backup_restore.selected_scope,
+            };
+            Ok(Some(SlintAction::Command(CommandIntent::ExportBackup {
+                intent,
+                passphrase: gesture.draft.to_owned(),
+            })))
+        }
+        SYNC_RESTORE_BACKUP => {
+            let snapshot = snapshot.ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::NotReady,
+                    "The backup owner has not published a snapshot",
+                    true,
+                )
+            })?;
+            let intent = BackupRestoreIntent {
+                source: canonical_restore_source(snapshot.backup_restore.selected_target),
+                scope: snapshot.backup_restore.selected_scope,
+            };
+            Ok(Some(SlintAction::Command(CommandIntent::RestoreBackup {
+                intent,
+                passphrase: gesture.draft.to_owned(),
+            })))
+        }
         SYNC_RESTORE => {
             let target = sync_restore_target(snapshot, gesture.row)?;
             let mut restore = lock(&workbenches.restore)?;

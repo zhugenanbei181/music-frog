@@ -34,7 +34,7 @@ impl RuleOverridePort for PendingSource {
     async fn compare_and_apply_rules(
         &self,
         _: &RuleWorkspace,
-        _: &[RuleEntry],
+        _: &[RuleDefinition],
     ) -> Result<(), PortError> {
         panic!("Simulation must never write rules")
     }

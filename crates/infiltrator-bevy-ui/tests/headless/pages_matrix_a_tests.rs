@@ -100,13 +100,15 @@ use infiltrator_bevy_widgets::gesture::SwipeToActionItem;
 use infiltrator_bevy_widgets::text_input::TextField;
 use infiltrator_bevy_widgets::text_input::state::{TextFieldInput, TextFieldState};
 use infiltrator_contract::aggregator::{
-    AggregationCustomGroup, AggregationDraft, AggregationRenameRule, AggregationReport,
+    AggregationCustomGroup, AggregationDocument, AggregationDraft, AggregationGroupKind,
+    AggregationRenameRule, AggregationReport,
 };
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command::RequestId;
 use infiltrator_contract::mrs_acceleration::{
     MrsAccelerationSnapshot, MrsBehaviorKind, MrsCompressionKind, MrsItemSnapshot,
 };
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_hit_audit::{RuleDeadEntry, RuleDeadReason, RuleHitAuditSnapshot};
 use infiltrator_contract::rule_provider_runtime::{RuleProviderId, RuleProviderRevision};
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
@@ -115,7 +117,6 @@ use infiltrator_contract::subscription_filter_form::FilterField;
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_domain::connection_view::ConnectionGroupingMode;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::rule_tracer::{RuleOverridePort, RuleWorkspace};
 use infiltrator_presentation::logical_rule_projection::project_logical_rule;
 use infiltrator_test_support::subscription_filter_fixture::{FIXTURE_DOCUMENT, observation};
@@ -227,7 +228,7 @@ fn subtree_row_index(world: &World, root: Entity) -> Option<usize> {
 
 /// DUAL-12-08: an in-memory host apply capability for the Bevy headless test.
 struct FakeRuleOverridePort {
-    rules: Mutex<Vec<RuleEntry>>,
+    rules: Mutex<Vec<RuleDefinition>>,
 }
 
 #[async_trait::async_trait]
@@ -241,7 +242,7 @@ impl RuleOverridePort for FakeRuleOverridePort {
     async fn compare_and_apply_rules(
         &self,
         expected: &RuleWorkspace,
-        entries: &[RuleEntry],
+        entries: &[RuleDefinition],
     ) -> Result<(), PortError> {
         let mut rules = self.rules.lock().expect("rules lock");
         if tracer_test_workspace(&rules).source != expected.source || *rules != expected.rules {
@@ -256,7 +257,7 @@ impl RuleOverridePort for FakeRuleOverridePort {
     }
 }
 
-fn tracer_test_workspace(rules: &[RuleEntry]) -> RuleWorkspace {
+fn tracer_test_workspace(rules: &[RuleDefinition]) -> RuleWorkspace {
     let raw: Vec<&str> = rules.iter().map(|entry| entry.rule.as_str()).collect();
     let yaml = format!(
         "proxy-groups:\n  - name: PROXY\n    type: select\n    proxies: [DIRECT]\nrules: {}\n",
@@ -502,7 +503,7 @@ fn aggregation_preview_report() -> AggregationReport {
             }],
             custom_groups: vec![AggregationCustomGroup {
                 name: "流媒体专用".to_owned(),
-                group_type: "select".to_owned(),
+                group_type: AggregationGroupKind::Select,
                 member_keywords: vec!["香港".to_owned()],
             }],
             availability_precheck: true,
@@ -534,27 +535,29 @@ fn aggregation_preview_report() -> AggregationReport {
         groups: vec![
             GeneratedGroupSnapshot {
                 name: "🚀 节点选择".to_owned(),
-                group_type: "select".to_owned(),
+                group_type: AggregationGroupKind::Select,
                 is_master: true,
                 is_custom: false,
                 members: vec!["♻️ 自动选择".to_owned(), "香港自动测速".to_owned()],
             },
             GeneratedGroupSnapshot {
                 name: "香港自动测速".to_owned(),
-                group_type: "url-test".to_owned(),
+                group_type: AggregationGroupKind::UrlTest,
                 is_master: false,
                 is_custom: false,
                 members: vec!["香港 01".to_owned()],
             },
             GeneratedGroupSnapshot {
                 name: "流媒体专用".to_owned(),
-                group_type: "select".to_owned(),
+                group_type: AggregationGroupKind::Select,
                 is_master: false,
                 is_custom: true,
                 members: vec!["香港 01".to_owned(), "香港 02".to_owned()],
             },
         ],
-        yaml: "port: 7890\nproxies: []\nproxy-groups:\n  - name: 🚀 节点选择\n".to_owned(),
+        yaml: AggregationDocument::mihomo_yaml(
+            "port: 7890\nproxies: []\nproxy-groups:\n  - name: 🚀 节点选择\n",
+        ),
         generated_at: "2026-09-22T10:00:00+00:00".to_owned(),
     }
 }

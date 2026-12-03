@@ -7,7 +7,7 @@
 use crate::state::AppState;
 use crate::state::runtime::ConnectionTab;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStreamState;
 use crate::view::runtime::{
     connection_search, connection_view_controls, connections_controls, connections_table,
@@ -17,8 +17,8 @@ use infiltrator_shared::byte_units::format_bytes;
 
 use crate::view::component_forms::{row_card_surface, style_danger, style_ghost, text_btn};
 use crate::view::components::{
-    BadgeKind, badge, chip, empty_state, icon_button, modern_scrollable, section_header,
-    segmented_control, status_dot,
+    BadgeKind, badge, chip, empty_state, icon_button, icon_button_maybe, modern_scrollable,
+    section_header, segmented_control, status_dot,
 };
 use crate::view::observation_layout::connection_rows_use_stacked_headline;
 use crate::view::svg_icons::Icon;
@@ -35,13 +35,16 @@ use infiltrator_domain::runtime::Connection;
 use infiltrator_domain::{connection_rate, connection_view};
 use infiltrator_presentation::connection_grouping::sort_label_key;
 use infiltrator_presentation::connection_page_chrome::{
-    self, ConnectionControlBand, ConnectionTrafficPlacement,
+    self, ConnectionControlBand, connection_control_stack,
 };
 use infiltrator_presentation::connection_page_model::{
     CONNECTION_SORT_OPTIONS, sort_option_at, sort_option_index,
 };
 use infiltrator_presentation::connection_view_table_projection::{
     ConnectionTableStatus, project_connection_view_table,
+};
+use infiltrator_presentation::page_chrome::{
+    BandMount, BandPlacement, ChromeBandKind, connection_page_chrome_projection,
 };
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
@@ -182,34 +185,59 @@ fn connections_section_with_scroll_owner<'a>(
         ConfirmAction::CloseAllConnections,
     ));
 
+    // The user's persisted morphology decides what the page body is: the
+    // list of cards or the table of columns. The readback is the owner's, so
+    // the page never keeps a mode of its own and never renders both.
+    let view_mode = state.diag.connection_view.mode;
+
     // Keep metrics, sorting and destructive actions on independent native rows.
-    // Where the traffic summary rides is the page's rule: a narrow window
-    // cannot pay for a band per fact, so the summary rides in the header band
-    // instead of taking a row the table does not get. The fact itself is
-    // published either way.
+    // Where the traffic summary rides comes from the shared page chrome: a
+    // narrow window cannot pay for a band per fact, so the summary rides in
+    // the header band instead of taking a row the table does not get. The
+    // fact itself is published either way.
     let chrome = connection_page_chrome::connection_page_chrome(state.shell.viewport.tier);
+    let shared_chrome = connection_page_chrome_projection(state.shell.viewport.tier, view_mode);
+    let feed_paused = state.diag.connections_feed.is_paused();
     let traffic_summary = row![
-        stream_badge(&state.diag.connections_stream_state, &lang),
+        stream_badge(&state.diag.connections_stream_state, feed_paused, &lang),
         upload_badge,
         download_badge,
     ]
     .spacing(theme::SP_SM)
     .align_y(Alignment::Center);
     let refresh_button = icon_button(Icon::RefreshCw, 14.0, Message::RefreshRuntimeNow);
-    let (header_trailing, traffic_row) = match chrome.traffic {
-        ConnectionTrafficPlacement::HeaderBand => (
-            row![traffic_summary, refresh_button, close_all_btn]
-                .spacing(theme::SP_SM)
-                .align_y(Alignment::Center),
-            None,
-        ),
-        ConnectionTrafficPlacement::OwnRow => (
-            row![refresh_button, close_all_btn]
-                .spacing(theme::SP_SM)
-                .align_y(Alignment::Center),
-            Some(traffic_summary),
-        ),
-    };
+    let feed_button = container(
+        button(theme::role_body_text(lang.tr(if feed_paused {
+            "connections_resume_action"
+        } else {
+            "connections_pause_action"
+        })))
+        .padding([6, 10])
+        .style(style_ghost)
+        .on_press(Message::ToggleConnectionsFeed),
+    )
+    .id(InteractionRegion::ConnectionFeedToggle.id());
+    let (header_trailing, traffic_row) =
+        match shared_chrome.mount_of(ChromeBandKind::TrafficSummary) {
+            BandMount::Mounted(BandPlacement::TitleBand) => (
+                row![traffic_summary, refresh_button, feed_button, close_all_btn]
+                    .spacing(theme::SP_SM)
+                    .align_y(Alignment::Center),
+                None,
+            ),
+            BandMount::Mounted(BandPlacement::OwnRow { .. }) => (
+                row![refresh_button, feed_button, close_all_btn]
+                    .spacing(theme::SP_SM)
+                    .align_y(Alignment::Center),
+                Some(traffic_summary),
+            ),
+            BandMount::Absent => (
+                row![refresh_button, feed_button, close_all_btn]
+                    .spacing(theme::SP_SM)
+                    .align_y(Alignment::Center),
+                None,
+            ),
+        };
 
     // 5. Sub-tabs: the typed destination is state, not a string prefix.
     let user_filter = state.runtime.connection_query.trim();
@@ -229,10 +257,6 @@ fn connections_section_with_scroll_owner<'a>(
         })
     });
 
-    // The user's persisted morphology decides what the page body is: the
-    // list of cards or the table of columns. The readback is the owner's, so
-    // the page never keeps a mode of its own and never renders both.
-    let view_mode = state.diag.connection_view.mode;
     let table_mode = view_mode == ConnectionViewMode::Table;
 
     // The grouping control folds the rows into buckets, which the table
@@ -260,8 +284,7 @@ fn connections_section_with_scroll_owner<'a>(
     // published by the shared owner: the tier is the viewport ladder's fact
     // and the arrangement that follows from it is the page's, so a narrow
     // window's vertical budget is spent the same way on every surface.
-    let control_stack =
-        connection_page_chrome::connection_control_stack(state.shell.viewport.tier, view_mode);
+    let control_stack = connection_control_stack(state.shell.viewport.tier, view_mode);
     let mut tabs_band = Some(sub_tabs);
     let mut grouping_band = group_control;
     let mut search_band = Some(search_control);
@@ -441,6 +464,12 @@ fn connections_section_with_scroll_owner<'a>(
                         format_bytes(row.upload_bytes),
                         format_bytes(row.download_bytes)
                     );
+                    // A closed record belongs to the shared closed-history
+                    // owner: the button asks that owner to drop the row and
+                    // never removes it from this surface's own list. An
+                    // identity the contract rejects cannot be deleted, so the
+                    // affordance is drawn disabled.
+                    let delete_request = connections_table::closed_row_delete_request(&row.id);
                     closed_list = closed_list.push(
                         container(
                             row![
@@ -452,6 +481,8 @@ fn connections_section_with_scroll_owner<'a>(
                                 badge(row.outbound, BadgeKind::Neutral),
                                 Space::new().width(theme::SP_SM),
                                 theme::role_body_text(traffic),
+                                Space::new().width(theme::SP_SM),
+                                icon_button_maybe(Icon::Trash2, 14.0, delete_request),
                             ]
                             .align_y(Alignment::Center),
                         )
@@ -862,8 +893,18 @@ fn high_throughput_pulse<'a>(label: String, intensity: f32) -> Element<'a, Messa
     .into()
 }
 
-fn stream_badge<'a>(state: &RuntimeStreamState, lang: &Lang<'_>) -> Element<'a, Message> {
+fn stream_badge<'a>(
+    state: &RuntimeStreamState,
+    paused: bool,
+    lang: &Lang<'_>,
+) -> Element<'a, Message> {
     use infiltrator_contract::connection::ConnectionStreamPhase;
+    if paused {
+        return badge(
+            lang.tr("connections_stream_paused").to_string(),
+            BadgeKind::Warning,
+        );
+    }
     let (key, kind) = match state.shared_phase() {
         ConnectionStreamPhase::Idle => ("conn_state_disconnected", BadgeKind::Neutral),
         ConnectionStreamPhase::Connecting => ("conn_state_connecting", BadgeKind::Neutral),
@@ -877,3 +918,7 @@ fn stream_badge<'a>(state: &RuntimeStreamState, lang: &Lang<'_>) -> Element<'a, 
 #[cfg(test)]
 #[path = "../../../tests/gui/view_runtime_connections_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../../../tests/gui/page_chrome_band_tests.rs"]
+mod page_chrome_band_tests;

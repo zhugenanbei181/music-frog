@@ -3,14 +3,18 @@ use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::command_application::handler::CommandHandler;
 use crate::command_capability::validate_terminal_scope;
 use crate::core_capability_application::CoreCapabilityApplication;
+use crate::geo_observation_application::GeoObservationApplication;
 use crate::log_application::LogApplication;
 use crate::log_stream::LogPump;
 use crate::outbound_application::preferences::OutboundUiPreferencesApplication;
 use crate::public_ip_probe_application::PublicIpProbeApplication;
 use crate::rule_provider_runtime_application::RuleProviderRuntimeApplication;
+use crate::settings_application::SettingsApplication;
 use crate::speedtest_application::{
     SpeedtestApplication, SpeedtestCompletionAdmission, SpeedtestTaskOutcome,
 };
+use crate::traffic_audit_application::TrafficAuditApplication;
+use crate::traffic_history_application::TrafficHistoryApplication;
 use crate::traffic_waveform_application::TrafficWaveformApplication;
 use futures_util::lock;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
@@ -122,11 +126,17 @@ struct Inner {
     geo_database_port: RwLock<Option<Arc<dyn GeoDatabasePort>>>,
     outbound_ui_preferences: OutboundUiPreferencesApplication,
     public_ip_probe: RwLock<Option<PublicIpProbeApplication>>,
+    /// The one geo observation owner. The surface reader projects its
+    /// scope-bound readback into `SurfaceSnapshot.geo_observation`.
+    geo_observation: RwLock<Option<GeoObservationApplication>>,
     /// The one live traffic sample history. Both the surface reader (which
     /// records samples) and the command handler (which clears them on an
     /// explicit owner command) derive their owner from this single instance;
     /// `Clone` shares the same `Arc<Mutex<_>>`, so a reset is never fake.
     traffic_waveform: TrafficWaveformApplication,
+    /// The one rolling seven-day traffic history. The surface reader records
+    /// samples into it and the command handler clears the same instance.
+    traffic_history: RwLock<Option<TrafficHistoryApplication>>,
     /// The one closed-connection history shared by scoped observations,
     /// command clear, and the surface reader's authoritative readback.
     closed_connections: ClosedConnectionsApplication,
@@ -147,8 +157,12 @@ struct Inner {
     events: Mutex<VecDeque<CoreEvent>>,
 }
 
+#[path = "core_application/geo_observation.rs"]
+mod geo_observation;
 #[path = "core_application/public_ip_probe.rs"]
 mod public_ip_probe;
+#[path = "core_application/traffic_history.rs"]
+mod traffic_history;
 
 pub(super) struct DispatchedCommand {
     request_id: RequestId,
@@ -360,7 +374,9 @@ impl CoreApplication {
             geo_database_port: RwLock::new(None),
             outbound_ui_preferences: OutboundUiPreferencesApplication::default(),
             public_ip_probe: RwLock::new(None),
+            geo_observation: RwLock::new(None),
             traffic_waveform: TrafficWaveformApplication::new(),
+            traffic_history: RwLock::new(None),
             closed_connections: ClosedConnectionsApplication::default(),
             speedtest: RwLock::new(None),
             core_capabilities: RwLock::new(CoreCapabilityApplication::without_provider()),
@@ -412,6 +428,30 @@ impl CoreApplication {
 
     pub fn public_ip_probe_application(&self) -> Option<PublicIpProbeApplication> {
         public_ip_probe::public_ip_probe_application(self)
+    }
+
+    /// Install the single geo observation owner for this Core application.
+    pub fn install_geo_observation_application(
+        &self,
+        owner: GeoObservationApplication,
+    ) -> Result<(), Failure> {
+        geo_observation::install_geo_observation_application(self, owner)
+    }
+
+    pub fn geo_observation_application(&self) -> Option<GeoObservationApplication> {
+        geo_observation::geo_observation_application(self)
+    }
+
+    /// Install the single rolling traffic-history owner for this Core application.
+    pub fn install_traffic_history_application(
+        &self,
+        owner: TrafficHistoryApplication,
+    ) -> Result<(), Failure> {
+        traffic_history::install_traffic_history_application(self, owner)
+    }
+
+    pub fn traffic_history_application(&self) -> Option<TrafficHistoryApplication> {
+        traffic_history::traffic_history_application(self)
     }
 
     /// Register the owner-scoped outbound port shared by command dispatch and
@@ -572,6 +612,30 @@ impl CoreApplication {
         self.inner.traffic_waveform.clone()
     }
 
+    /// The traffic-audit owner installed with the command handler.
+    ///
+    /// A Core owner without that facade refuses instead of letting a surface
+    /// create a private second audit.
+    pub fn traffic_audit_application(&self) -> Result<TrafficAuditApplication, Failure> {
+        let handler = self.inner.command_handler.read().map_err(|_| {
+            Failure::new(
+                ErrorCode::Internal,
+                "Core command handler lock is poisoned",
+                false,
+            )
+        })?;
+        handler
+            .as_ref()
+            .ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::NotReady,
+                    "Core has no installed command handler",
+                    true,
+                )
+            })?
+            .traffic_audit_application()
+    }
+
     /// The one closed-connection history owner. The surface reader records
     /// into it and publishes its readback; `ClearClosedConnections` resets
     /// this same instance, so no host or surface keeps a second list.
@@ -582,6 +646,30 @@ impl CoreApplication {
     pub fn log_application(&self) -> LogApplication {
         self.inner.logs.clone()
     }
+
+    /// Borrow the one persisted-settings owner from the installed command
+    /// handler. A Core owner without that facade keeps the typed unsupported
+    /// answer instead of making a surface open its own settings store.
+    pub fn settings_application(&self) -> Result<SettingsApplication, Failure> {
+        let handler = self.inner.command_handler.read().map_err(|_| {
+            Failure::new(
+                ErrorCode::Internal,
+                "Core command handler lock is poisoned",
+                false,
+            )
+        })?;
+        handler
+            .as_ref()
+            .ok_or_else(|| {
+                Failure::new(
+                    ErrorCode::NotReady,
+                    "Core has no installed command handler",
+                    true,
+                )
+            })?
+            .settings_application()
+    }
+
     pub fn install_log_stream_port(
         &self,
         stream_port: Arc<dyn RuntimeStreamPort>,

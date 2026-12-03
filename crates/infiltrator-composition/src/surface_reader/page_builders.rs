@@ -17,6 +17,7 @@ use infiltrator_application::dns_workbench_application::{
 use infiltrator_application::runtime_configuration_application::RuntimeConfigurationReadout;
 use infiltrator_application::stun_probe_application::StunProbeApplication;
 use infiltrator_contract::apply_transaction::ApplyTransactionSnapshot;
+use infiltrator_contract::controller_policy::ControllerEndpointObservation;
 use infiltrator_contract::dns::DnsEnhancedMode;
 use infiltrator_contract::pac::PacSnapshot;
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
@@ -194,11 +195,12 @@ pub(super) async fn build_sync_page(
     })
 }
 
-pub(super) fn build_settings_page(
+pub(super) fn build_settings_page_with_controller(
     settings: Option<&Result<AppSettings, Failure>>,
     observed: &RuntimeControlSnapshot,
     system_proxy: &SystemProxySnapshot,
     pac: PacSnapshot,
+    controller: &ControllerEndpointObservation,
 ) -> PageData<surface_snapshot::SettingsPageSnapshot> {
     let settings = match settings {
         Some(Ok(settings)) => settings,
@@ -229,7 +231,8 @@ pub(super) fn build_settings_page(
         tun_stack: observed.tun_stack.clone(),
         tun_auto_route: observed.tun_auto_route,
         tun_strict_route: observed.tun_strict_route,
-        controller_port: None,
+        controller_port: controller.port(),
+        controller_revision: controller.revision,
         log_level: observed.log_level.clone(),
         core_channel: settings.core_channel.clone(),
         mini_hud: settings.mini_hud,
@@ -243,6 +246,16 @@ pub(super) fn build_settings_page(
         sidebar_expansion: settings.sidebar_expansion,
         connection_view: settings.connection_view.clone(),
     })
+}
+
+#[cfg(test)]
+pub(super) fn build_settings_page(
+    settings: Option<&Result<AppSettings, Failure>>,
+    observed: &RuntimeControlSnapshot,
+    system_proxy: &SystemProxySnapshot,
+    pac: PacSnapshot,
+) -> PageData<surface_snapshot::SettingsPageSnapshot> {
+    build_settings_page_with_controller(settings, observed, system_proxy, pac, &Default::default())
 }
 
 /// The profiles page, assembled from the profile application's own answers.

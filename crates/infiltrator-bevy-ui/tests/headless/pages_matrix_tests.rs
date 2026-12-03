@@ -33,20 +33,22 @@ use infiltrator_bevy_ui::pages::profiles::{
 use infiltrator_bevy_ui::pages::proxies::{
     LatencyText, NodeNameText, ProxiesProjection, ProxiesProjectionUpdated, ProxyGroup, ProxyNode,
 };
-use infiltrator_bevy_ui::pages::rules::{
-    RuleItem, RuleProviderItem, RulesProjection, RulesProjectionUpdated,
-};
+use infiltrator_bevy_ui::pages::rules::{RuleItem, RulesProjection, RulesProjectionUpdated};
 use infiltrator_bevy_ui::pages::rules_projection::{RuleHitText, RuleProxyText};
 use infiltrator_bevy_ui::pages::settings::SettingsProjectionUpdated;
 use infiltrator_bevy_ui::pages::settings::settings_core::{
     SettingsLine, SettingsLineKind, SettingsProjection,
 };
+use infiltrator_bevy_ui::pages::sync::sync_backup::{BackupCardLine, BackupCardText};
 use infiltrator_bevy_ui::pages::sync::{
     SnapshotItem, SyncLine, SyncLineKind, SyncProjection, SyncProjectionUpdated,
 };
 use infiltrator_bevy_ui::projection::DemoOverviewSource;
 use infiltrator_bevy_ui::route::{PageRoot, PagesPlugin, Route, RouteChanged};
 use infiltrator_bevy_widgets::localization::UiLocale;
+use infiltrator_contract::backup_restore::{
+    BackupDeliveryTarget, BackupOperationReceipt, BackupRestoreSnapshot,
+};
 use infiltrator_contract::connection::{ConnectionRateObservation, ConnectionStreamPhase};
 use infiltrator_contract::controller::{ControllerAuthSnapshot, ControllerAuthStatus};
 use infiltrator_contract::dns::{
@@ -65,6 +67,7 @@ use infiltrator_contract::offline_startup::{LocalAssetStatus, OfflineStartupSnap
 use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
 use infiltrator_contract::proxies::ProxyGroupClassification;
 use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
+use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_contract::runtime_control::RuntimeControlStatus;
 use infiltrator_contract::service_mode::{
     ServiceModePlatform, ServiceModeSnapshot, ServiceModeState,
@@ -78,6 +81,7 @@ use infiltrator_contract::version::{
 };
 use infiltrator_domain::app_routing::{AppRoutingMode, AppRoutingRule};
 use infiltrator_domain::rules::view::RULE_PUBLISH_LIMIT;
+use infiltrator_presentation::resource_manifest_projection::ResourceManifestProjection;
 use infiltrator_test_support::subscription_filter_fixture::{FIXTURE_DOCUMENT, observation};
 use lurker_core_contract::identity::{
     CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, CoreVersion, EngineId,
@@ -287,19 +291,21 @@ fn rules_page_in_place_update() {
     let updated = RulesProjection {
         total_rules: 9999,
         default_action: "REJECT".to_owned(),
-        providers: vec![RuleProviderItem {
-            name: "custom-mrs".to_owned(),
-            provider_type: "mrs".to_owned(),
-            rule_count: 5000,
-            behavior: "domain".to_owned(),
-            vehicle_type: "File".to_owned(),
-            updated_at: "2026-09-02 12:00".to_owned(),
-            source_url: None,
-            refresh_interval_secs: Some(86_400),
-            cache_fingerprint: None,
-            controller: None,
-            failure: None,
-        }],
+        manifest: ResourceManifestProjection {
+            rule_providers: vec![RuleProviderSnapshot {
+                name: "custom-mrs".to_owned(),
+                provider_type: "mrs".to_owned(),
+                rule_count: 5000,
+                behavior: "domain".to_owned(),
+                vehicle_type: "File".to_owned(),
+                updated_at: "2026-09-02 12:00".to_owned(),
+                source_url: None,
+                refresh_interval_secs: Some(86_400),
+                cache_fingerprint: None,
+                controller: None,
+            }],
+            ..Default::default()
+        },
         rules: vec![RuleItem {
             edit_id: None,
             raw: "DOMAIN-SUFFIX,anthropic.com,AI-PROXIES".to_owned(),
@@ -460,6 +466,7 @@ fn settings_page_in_place_update() {
         tun_auto_route: Some(true),
         tun_strict_route: Some(true),
         controller_port: Some(9099),
+        controller_revision: 1,
         log_level: Some("debug".to_owned()),
         core_channel: "alpha".to_owned(),
         core_versions: CoreVersionSnapshot {
@@ -606,6 +613,7 @@ fn sync_page_in_place_update() {
             device: "SteamDeck".to_owned(),
             size_bytes: Some(99_000),
         }],
+        backup_restore: BackupRestoreSnapshot::default(),
     };
 
     app.world_mut()
@@ -622,6 +630,48 @@ fn sync_page_in_place_update() {
         .iter(world)
         .find(|(_, l)| l.0 == SyncLineKind::Summary);
     assert!(summary.unwrap().0.0.contains("正在同步数据中..."));
+}
+
+#[test]
+fn sync_page_restamps_the_encrypted_backup_receipt() {
+    let mut app = create_test_app();
+    app.world_mut()
+        .commands()
+        .trigger(RouteChanged(Route::Sync));
+    app.update();
+
+    let mut updated = SyncProjection {
+        status: SyncStatus::Connected,
+        history_status: PageStatus::Ready,
+        server_url: "https://webdav.example/".to_owned(),
+        username: "user@example.com".to_owned(),
+        last_sync: None,
+        auto_sync: true,
+        conflict: None,
+        snapshots: Vec::new(),
+        backup_restore: BackupRestoreSnapshot::default(),
+    };
+    updated.backup_restore.last_receipt = BackupOperationReceipt::ExportSucceeded {
+        target: BackupDeliveryTarget::LocalFile,
+        destination: "music-frog-backup.encpkg".to_owned(),
+        bundle_version: "2.0.0".to_owned(),
+        sha256_digest: "abcdef0123456789".to_owned(),
+        profile_count: 2,
+        exported_at_unix_ms: 1,
+    };
+
+    app.world_mut()
+        .commands()
+        .trigger(SyncProjectionUpdated(updated));
+    app.update();
+
+    let world = app.world_mut();
+    let mut headlines = world.query::<(&Text, &BackupCardText)>();
+    let headline = headlines
+        .iter(world)
+        .find(|(_, line)| line.0 == BackupCardLine::ReceiptHeadline)
+        .expect("the backup receipt headline is restamped");
+    assert!(headline.0.0.contains("已导出至"));
 }
 
 #[test]
@@ -723,6 +773,7 @@ fn dns_page_in_place_update() {
         stun: StunProbeReport::default(),
         self_heal: DnsSelfHealSnapshot::default(),
         hosts: Vec::new(),
+        history: Default::default(),
     };
 
     app.world_mut()

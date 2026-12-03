@@ -12,7 +12,7 @@ use lurker_core_contract::outbound::{
     identity::{OutboundId, SnapshotRevision},
     inventory::{
         OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-        OutboundProbeSnapshot, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+        OutboundProbeSnapshot,
     },
     preferences::{
         OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
@@ -21,8 +21,7 @@ use lurker_core_contract::outbound::{
     },
     probe::{
         OutboundProbeBatchItem, OutboundProbeBatchOutcome, OutboundProbeBatchScope,
-        OutboundProbeBatchSnapshot, OutboundSelectionRequest, ProbeOutboundBatchRequest,
-        ProbeOutboundRequest,
+        OutboundProbeBatchSnapshot, ProbeOutboundBatchRequest, ProbeOutboundRequest,
     },
 };
 use lurker_core_ports::outbound::{OutboundPort, OutboundProbeRequest, ProbeTarget};
@@ -31,6 +30,8 @@ use std::sync::{Arc, Mutex};
 
 #[path = "outbound_application/preferences.rs"]
 pub mod preferences;
+#[path = "outbound_application/selection.rs"]
+mod selection;
 
 #[derive(Clone)]
 pub struct OutboundApplication {
@@ -111,49 +112,6 @@ impl OutboundApplication {
                 "outbound inventory and details have incompatible states",
             )),
         }
-    }
-
-    /// Select from a surface request carrying only opaque IDs and the revision
-    /// it observed. The application refreshes inventory before dispatch, so a
-    /// stale request or an unavailable collection fails before the write port.
-    pub async fn select_request(
-        &self,
-        scope: &CoreScope,
-        request: &OutboundSelectionRequest,
-    ) -> Result<OutboundInventorySnapshot, Failure> {
-        request
-            .validate_scope(scope)
-            .map_err(|_| invalid_observation("outbound selection belongs to another engine"))?;
-        let observed = self.inventory(scope.clone()).await?;
-        if observed.revision() != request.expected_revision() {
-            return Err(invalid_observation(
-                "outbound selection request uses a stale snapshot revision",
-            ));
-        }
-        let collection =
-            selectable_collection(&observed, request.collection_id(), request.outbound_id())?;
-        if matches!(
-            &collection.selection,
-            OutboundSelectionState::Ready { selected }
-                if selected == request.outbound_id()
-        ) {
-            return Ok(observed);
-        }
-
-        let snapshot = self
-            .port
-            .select(
-                scope.clone(),
-                request.expected_revision(),
-                request.collection_id().clone(),
-                request.outbound_id().clone(),
-            )
-            .await
-            .map_err(Failure::from)?;
-        verify_scope(scope, snapshot.scope())?;
-        verify_newer_revision(request.expected_revision(), snapshot.revision())?;
-        verify_selection(&snapshot, request.collection_id(), request.outbound_id())?;
-        Ok(snapshot)
     }
 
     /// Probe an outbound through a cross-surface request fenced to the
@@ -454,51 +412,6 @@ fn empty_preferences(scope: CoreScope) -> OutboundUiPreferencesSnapshot {
     .expect("empty outbound preferences are valid")
 }
 
-fn selectable_collection<'a>(
-    snapshot: &'a OutboundInventorySnapshot,
-    collection_id: &OutboundId,
-    outbound_id: &OutboundId,
-) -> Result<&'a OutboundSelectionSet, Failure> {
-    let OutboundInventoryState::Ready { collections, .. } = snapshot.inventory() else {
-        return Err(invalid_observation(
-            "outbound inventory is not ready for selection",
-        ));
-    };
-    let collection = collections
-        .iter()
-        .find(|collection| &collection.id == collection_id)
-        .ok_or_else(|| {
-            Failure::new(
-                ErrorCode::InvalidInput,
-                "outbound selection collection was not observed",
-                false,
-            )
-        })?;
-    if !collection.member_ids.contains(outbound_id) {
-        return Err(Failure::new(
-            ErrorCode::InvalidInput,
-            "outbound is not a member of the observed selection collection",
-            false,
-        ));
-    }
-    match collection.availability {
-        SelectionAvailability::Selectable => Ok(collection),
-        SelectionAvailability::Unsupported => Err(Failure::unsupported(
-            "outbound selection is unsupported by the active backend",
-        )),
-        SelectionAvailability::Unknown => Err(Failure::new(
-            ErrorCode::NotReady,
-            "outbound selection availability has not been observed",
-            true,
-        )),
-        SelectionAvailability::ReadOnly | SelectionAvailability::Automatic => Err(Failure::new(
-            ErrorCode::InvalidState,
-            "observed outbound collection does not allow manual selection",
-            false,
-        )),
-    }
-}
-
 fn require_inventory_member(
     snapshot: &OutboundInventorySnapshot,
     outbound_id: &OutboundId,
@@ -710,6 +623,7 @@ fn validate_preference_targets(
         | OutboundUiPreferenceIntent::SetSortOrder(_)
         | OutboundUiPreferenceIntent::SetHealthFilter(_)
         | OutboundUiPreferenceIntent::SetLayout(_)
+        | OutboundUiPreferenceIntent::SetShowHiddenGroups(_)
         | OutboundUiPreferenceIntent::ResetGroupOrder { .. } => Ok(()),
     }
 }
@@ -724,34 +638,6 @@ fn require_probe_supported(availability: OutboundProbeAvailability) -> Result<()
             ErrorCode::NotReady,
             "outbound probe availability has not been observed",
             true,
-        )),
-    }
-}
-
-fn verify_selection(
-    snapshot: &OutboundInventorySnapshot,
-    collection_id: &OutboundId,
-    outbound_id: &OutboundId,
-) -> Result<(), Failure> {
-    let OutboundInventoryState::Ready { collections, .. } = snapshot.inventory() else {
-        return Err(invalid_observation(
-            "selection result did not include a ready inventory",
-        ));
-    };
-    let collection = collections
-        .iter()
-        .find(|collection| &collection.id == collection_id)
-        .ok_or_else(|| invalid_observation("selection result omitted its collection"))?;
-    match &collection.selection {
-        OutboundSelectionState::Ready { selected } if selected == outbound_id => Ok(()),
-        OutboundSelectionState::Failed { failure } => Err(failure.clone()),
-        OutboundSelectionState::Unsupported => Err(Failure::unsupported(
-            "backend reports outbound selection as unsupported",
-        )),
-        OutboundSelectionState::Unknown
-        | OutboundSelectionState::Empty
-        | OutboundSelectionState::Ready { .. } => Err(invalid_observation(
-            "selection readback did not confirm the requested outbound",
         )),
     }
 }

@@ -33,3 +33,27 @@ class CaptureSourceTests(unittest.TestCase):
             self.assertNotEqual(initial, changed)
             matrix.write_text('different scene\n')
             self.assertNotEqual(changed, source_fingerprint(root))
+
+    def test_registry_conclusions_do_not_move_but_registry_inputs_do(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(['git','init','--quiet',str(root)], check=True)
+            evidence = root / 'scripts/parity/feature_evidence.tsv'
+            evidence.parent.mkdir(parents=True)
+            evidence.write_text(
+                'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
+                'rollback\ticed\tscenario\tanchored\tcrate::test\tsuccess\tshort reason\n'
+            )
+            initial = source_fingerprint(root)
+            evidence.write_text(
+                'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
+                'rollback\ticed\tscenario\tanchored\tcrate::test\tsuccess\ta much longer reason\n'
+            )
+            self.assertEqual(initial, source_fingerprint(root),
+                             'a refreshed conclusion must not look like a product edit')
+            evidence.write_text(
+                'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
+                'rollback\ticed\tscenario\tanchored\tcrate::different_test\tsuccess\ta much longer reason\n'
+            )
+            self.assertNotEqual(initial, source_fingerprint(root),
+                                'a changed anchor test must still move the fingerprint')

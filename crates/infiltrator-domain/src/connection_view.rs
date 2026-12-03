@@ -13,8 +13,8 @@
 
 use crate::connection_observation::ConnectionDuration;
 use crate::connection_rate::ConnectionRate;
-use crate::rules::RuleEntry;
 use crate::runtime::Connection;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_override::CreateRuleOverrideIntent;
 use std::collections::HashMap;
 
@@ -715,8 +715,8 @@ pub fn quick_rule_spec<C: ConnectionView>(conn: &C, target: &str) -> ConnectionR
 /// Build a rules-editor entry from a reverse-drafted spec (DUAL-13-09). An
 /// un-draftable spec (no usable destination) yields `None` so an empty pattern
 /// is never reported as an added rule.
-pub fn draft_rule_entry(spec: &ConnectionRuleSpec) -> Option<RuleEntry> {
-    spec.is_draftable().then(|| RuleEntry {
+pub fn draft_rule_entry(spec: &ConnectionRuleSpec) -> Option<RuleDefinition> {
+    spec.is_draftable().then(|| RuleDefinition {
         rule: spec.rule_line(),
         enabled: true,
     })
@@ -726,9 +726,9 @@ pub fn draft_rule_entry(spec: &ConnectionRuleSpec) -> Option<RuleEntry> {
 /// rule line. Returns the appended entry, or `None` when the spec was empty or
 /// the identical rule line already existed. Both surfaces call this one seam.
 pub fn append_draft_rule(
-    rules: &mut Vec<RuleEntry>,
+    rules: &mut Vec<RuleDefinition>,
     spec: &ConnectionRuleSpec,
-) -> Option<RuleEntry> {
+) -> Option<RuleDefinition> {
     let entry = draft_rule_entry(spec)?;
     if rules.iter().any(|existing| existing.rule == entry.rule) {
         return None;

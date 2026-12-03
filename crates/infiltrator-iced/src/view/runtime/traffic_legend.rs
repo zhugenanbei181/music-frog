@@ -1,5 +1,5 @@
 //! Native traffic legend; observed copy and optional peaks come from the shared readout.
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme;
 use crate::view::theme::tokens;
 use iced::advanced::text::Renderer;

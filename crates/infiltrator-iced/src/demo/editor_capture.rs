@@ -5,7 +5,7 @@
 //! renders the owner's bytes and the shared codec's own verdict.
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use iced::widget::text_editor::{Action, Edit, Motion};
 use infiltrator_application::command_application::CommandApplication;

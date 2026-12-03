@@ -6,10 +6,11 @@
 //! of the original message match and forwards unmatched messages to the
 //! next domain in the chain:
 //! lifecycle → settings → monitoring → doctor → proxies → runtime_config →
-//! rules → json_editors → mrs → advanced → dns_config → dns_leak →
-//! stun → tun_config → configuration_save → kernels (fallback).
+//! proxy_group_editor → rules → json_editors → mrs → advanced → dns_config
+//! → dns_leak → stun → tun_config → configuration_save → kernels (fallback).
 mod advanced;
 mod configuration_save;
+mod controller_policy;
 mod dns_cache;
 mod dns_config;
 mod dns_hosts;
@@ -27,6 +28,7 @@ pub(crate) mod profile_apply;
 mod proxies;
 mod proxies_inventory_read;
 mod proxies_locate;
+mod proxy_group_editor;
 mod routing_intent;
 mod rule_list;
 mod rules;
@@ -38,7 +40,7 @@ mod stun;
 mod tun_config;
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 
 impl AppState {

@@ -7,7 +7,7 @@ use crate::test_mounts::command_harness::{
 use crate::test_mounts::execute_at_observed_scope;
 use crate::test_mounts::identified_core_application::identified_core_application;
 use crate::test_mounts::native_widgets;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::profile_filter::filter_pane;
 use crate::view_root::interaction_regions::InteractionRegion;
 use futures_util::StreamExt;

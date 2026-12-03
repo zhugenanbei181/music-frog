@@ -57,13 +57,29 @@ CI 对 macOS 和 iOS 目标暂时不编译、不打包；用户解除暂缓并�
 
 ## 交叉目标检查
 
-产品层 aarch64 交叉检查可在本机复跑（L 级证据；安装包/APK/设备证据仍由 CI 与设备矩阵负责）：
+普通本机构建使用 `cargo build`。桌面发布的两条 Linux 腿用 `cargo zigbuild` 指定 glibc 2.17 链接目标。Zig 也为本机的 Linux ARM64 交叉检查提供目标 C 编译器。
 
-- `aarch64-unknown-linux-gnu`：以 `zig 0.14.1` + `cargo-zigbuild` 作为目标 C 工具链编译 `zstd-sys`/`ring`。复跑示例：`cargo check -p infiltrator-iced -p infiltrator-bevy-desktop-host -p infiltrator-slint --target aarch64-unknown-linux-gnu`；check 阶段 `openssl-sys` 经 `PKG_CONFIG_ALLOW_CROSS=1` 解析宿主头文件，链接与产物仍按 Linux release 腿处理。
-- `aarch64-pc-windows-msvc`：以 `cargo-xwin`（`--cross-compiler clang`）提供 MSVC CRT/SDK。复跑示例：`CARGO_FEATURE_NO_NEON=1 cargo xwin check --cross-compiler clang -p infiltrator-iced -p infiltrator-bevy-desktop-host -p infiltrator-slint --target aarch64-pc-windows-msvc`；`CARGO_FEATURE_NO_NEON=1` 只规避交叉 sysroot 下 `blake3` NEON 头文件不兼容，原生 Windows 构建不关闭 NEON。
-- `aarch64-linux-android`：使用已安装 NDK，先运行 `python3 scripts/android-toolchain.py check`；`bash scripts/android-check.sh` 是 Android host 侧完整门。
+- 桌面交叉检查运行 `bash scripts/cross-check.sh`。Linux ARM64 腿通过 `cargo-zigbuild` 编译 `zstd-sys`、`ring` 等原生依赖，预检阶段允许 `openssl-sys` 解析宿主头文件。Windows ARM64 腿通过 `cargo-xwin` 与 Clang 使用 MSVC CRT/SDK，交叉检查用 `CARGO_FEATURE_NO_NEON=1` 规避 `blake3` 的交叉头文件问题。
+- Android 交叉检查使用 NDK。先运行 `python3 scripts/android-toolchain.py check`，再运行 `bash scripts/android-check.sh`。
 
-这些命令只证明目标代码可编译，不证明安装包、APK、ELF 或设备行为；八问第 1 问按此记录证据等级。
+交叉检查为目标编译提供 L 级证据。Linux 发布验收需要对最终包内的 ELF 核对版本化的 glibc 符号，并在目标发行版运行安装和启动冒烟。APK 和设备行为各取独立回执。
+
+## 最小可入库证据包
+
+acceptance/certification 的小结论与逐帧摘要由 `scripts/parity/evidence_package.py` 打包；原始 PNG 仍留在 git-ignored 的 `.evidence/captures/` 与 `.evidence/corpora/`，**不入库**。一个包只放在 `.evidence/packages/<run-id>/`，由三个纯文本文件组成：
+
+- `package.json`：run/commit/树指纹、捕获工具版本、生成时间与生成命令、被引用输入（registry、锚点表、三表面 corpus manifest）的 SHA-256，以及按表面汇总的 cells/pairs/ready/pending 结论。
+- `frames.tsv`：每个 `(业务, 表面, 视口)` 的状态、帧路径与 SHA-256，**不存 PNG 字节**。
+- `pairs.tsv`：每个 `(业务, 表面)` 的结论，连同 registry 自身引用的双视口摘要。
+
+```bash
+python3 scripts/parity/evidence_package.py --build --run .evidence/runs/<run-id> --out .evidence/packages/<run-id>
+python3 scripts/parity/evidence_package.py --self-test
+python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-root .
+python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-root . --require-registry-coverage
+```
+
+verify 从 `frames.tsv` 重算结论，逐帧用本地像素与 tracked corpus manifest 复核摘要，并检查 registry ready/pending、被提交的输入 blob、时间戳与提交归属；缺帧、摘要不符、结论与表不一致、过期或在别的提交历史上打包都非零退出。日常结构门为证据全缺席保留了统一的 skip 码（既非通过也非失败），`parity.yml` 的发布批次在 acceptance 之后用 `--require-registry-coverage` 把「没有任何包」与「registry 的 ready 格没被任何包覆盖」都判红，因此发布链不会把不可复现的 59/59 写成绿色认证。`package.json` 绑定已提交输入：工作树中未提交的 manifest 编辑只打印 note，一旦提交就会改变摘要并被咬住；新版本发布前须在冻结树上重跑 acceptance，再用本次 run 打包入库。构建时还会拒绝逐帧摘要与已提交 corpus manifest 不一致的 run——当前 `b329-parity-iced-full2-closure` / `b329-parity-bevy-full-reclass` 就是这类旧树 run，必须先由冻结树复跑（`REL-0788`）产生新 run，才能入库。
 
 ## 普通测试隔离
 

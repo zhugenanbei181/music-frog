@@ -23,20 +23,145 @@ REQUIRED_KEYS = {
     "java.bootstrap.version",
     "java.bootstrap.directory",
     "java.bootstrap.url",
-    "android.compile.sdk",
+    "java.bootstrap.sha256",
     "android.sdk.platform",
     "android.min.sdk",
     "android.target.sdk",
     "android.build.tools",
     "android.emulator.api",
     "android.emulator.image",
+    "android.platform.tools.revision",
+    "android.emulator.revision",
+    "android.emulator.image.revision",
     "android.ndk.version",
     "android.cmdline.tools.revision",
     "android.cmdline.tools.version",
 }
-# This is the compatibility guard, not a build input: changing the selected
-# plugin/wrapper versions requires a fresh upstream-matrix review.
-FULLY_SUPPORTED_ANDROID_GRADLE_TUPLE = ("9.3.1", "2.4.21", "9.7.0")
+REVIEWED_ANDROID_GRADLE_TUPLE = ("9.5.3", "2.5.0", "9.9.3")
+
+# REL-0770: the repository-owned Gradle scripts. They are the only build
+# scripts the Gradle compatibility guard reads; `android/settings.gradle.kts`
+# stays outside because it owns repositories and plugin management, not
+# module configuration.
+GRADLE_BUILD_SCRIPTS = (
+    ANDROID_ROOT / "build.gradle.kts",
+    ANDROID_ROOT / "app/build.gradle.kts",
+    ANDROID_ROOT / "bevy-host/build.gradle.kts",
+    ANDROID_ROOT / "core-host-tests/build.gradle.kts",
+)
+
+# REL-0770: Gradle APIs that a later Gradle removes. The labels and the
+# removal versions come from the Gradle 9 upgrade guide ("Deprecations"
+# sections), which is what the pinned Gradle 9.9.3 prints as "scheduled to
+# be removed in Gradle N". A repository-owned Gradle script must not use any
+# of them, because the Gradle 10 migration cannot be completed while it does.
+#
+# The reader is bounded and lexical: it masks comments and string literals
+# first, so prose that mentions an API never trips the guard.
+GRADLE_REMOVED_IDIOMS = (
+    (
+        re.compile(r"\bby\s+[\w.]*\.(?:creating|registering|existing|getting)\b"),
+        "Kotlin DSL container delegate",
+        "10",
+    ),
+    (
+        re.compile(r"\bby\s+(?:project|settings|extra)\b"),
+        "Kotlin DSL property delegate",
+        "10",
+    ),
+    (
+        re.compile(r"\bby\s+[\w.]*\.named\s*(?:<[^>]*>)?\s*\("),
+        "Kotlin DSL value delegate on a Provider",
+        "10",
+    ),
+    (
+        re.compile(r"\breporting\s*\.\s*file\s*\("),
+        "ReportingExtension.file(String)",
+        "10",
+    ),
+    (
+        re.compile(r"\bsetVisible\s*\("),
+        "Configuration.setVisible(boolean)",
+        "11",
+    ),
+    (
+        re.compile(r"\bisVisible\s*="),
+        "Configuration.setVisible(boolean)",
+        "11",
+    ),
+    (
+        re.compile(r"\bgetProperties\s*\(\s*\)"),
+        "Project.getProperties()",
+        "10",
+    ),
+    (
+        re.compile(r"\bgetSignatures\s*\(\s*\)"),
+        "SignOperation.getSignatures()",
+        "10",
+    ),
+    (
+        re.compile(r"\bgetSingleSignature\s*\(\s*\)"),
+        "SignOperation.getSingleSignature()",
+        "10",
+    ),
+    (
+        re.compile(r"\bsigning\s*\.\s*setConfiguration\s*\("),
+        "SigningExtension.setConfiguration(Configuration)",
+        "10",
+    ),
+    (
+        re.compile(r"\bconfigurations\s*\.\s*archives\b"),
+        "the `archives` configuration",
+        "10",
+    ),
+    (
+        re.compile(r"\bruleSource\b"),
+        "RuleSource dependency management",
+        "10",
+    ),
+    (
+        re.compile(r"\bant\s*\."),
+        "the Ant integration",
+        "10",
+    ),
+    (
+        re.compile(r"\buseModule\s*\("),
+        "useModule(Object)",
+        "10",
+    ),
+    (
+        re.compile(r"\bartifactUrls\b"),
+        "MavenArtifactRepository.artifactUrls",
+        "10",
+    ),
+    (
+        re.compile(r"\bsetAllJvmArgs\s*\("),
+        "JavaForkOptions.setAllJvmArgs()",
+        "10",
+    ),
+    (
+        re.compile(r"\bsetExitEnvironmentVar\s*\("),
+        "ExecSpec.setExitEnvironmentVar(String)",
+        "10",
+    ),
+)
+
+# REL-0770: upstream paired pin. Detekt 1.23.8 calls two Gradle APIs from
+# inside the plugin, not from this repository, so the only local "fix" would
+# be to vendor or patch the plugin - both forbidden. The pin is therefore
+# reviewed here and released by upstream: detekt has to publish a release
+# that uses `ReportingExtension.baseDirectory` instead of
+# `ReportingExtension.file(String)` and that guards
+# `Configuration.setVisible` behind a Gradle version check. Both fixes are on
+# detekt's `main` branch, which is published as the unreleased `dev.detekt`
+# 2.0 alpha line - an alpha never enters this release toolchain, so the pin
+# stays on the latest stable release.
+REVIEWED_DETEKT_GRADLE_DEPRECATIONS = {
+    "1.23.8": (
+        "ReportingExtension.file(String)",
+        "Configuration.setVisible(boolean)",
+    ),
+}
 
 
 def read_properties(path: Path = TOOLCHAIN_FILE) -> dict[str, str]:
@@ -65,7 +190,6 @@ def require_properties(values: Mapping[str, str]) -> None:
     for key in (
         "java.major",
         "java.bytecode.target",
-        "android.compile.sdk",
         "android.min.sdk",
         "android.target.sdk",
         "android.emulator.api",
@@ -75,6 +199,9 @@ def require_properties(values: Mapping[str, str]) -> None:
             raise ValueError(f"toolchain property {key!r} must be a positive integer")
         if int(values[key]) <= 0:
             raise ValueError(f"toolchain property {key!r} must be a positive integer")
+
+    if not re.fullmatch(r"[1-9]\d*\.(0|[1-9]\d*)", values["android.sdk.platform"]):
+        raise ValueError("android.sdk.platform must be a stable major.minor SDK version")
 
     ensure_java_pins(values)
 
@@ -104,6 +231,10 @@ def ensure_java_pins(values: Mapping[str, str]) -> None:
     if f"temurin{major}-binaries" not in values["java.bootstrap.url"]:
         raise ValueError(
             f"java.bootstrap.url does not download Temurin {major}: {values['java.bootstrap.url']!r}"
+        )
+    if not re.fullmatch(r"[0-9a-f]{64}", values["java.bootstrap.sha256"]):
+        raise ValueError(
+            f"java.bootstrap.sha256 is not a lowercase SHA-256 digest: {values['java.bootstrap.sha256']!r}"
         )
 
 
@@ -181,6 +312,76 @@ def sdk_root() -> Path:
     raise ValueError("set ANDROID_HOME/ANDROID_SDK_ROOT or sdk.dir in android/local.properties")
 
 
+def installed_sdk_revision(sdk: Path, package: Path, expected: str, label: str) -> None:
+    """Compare one installed package's own `source.properties` with its pin.
+
+    `sdkmanager` resolves a bare package name to whatever Google currently
+    publishes. Reading the installed metadata is the only way to prove CI and
+    a local run did not silently drift from the reviewed stable revision.
+    """
+    properties = read_properties(sdk / package / "source.properties")
+    actual = properties.get("Pkg.Revision")
+    if actual != expected:
+        raise ValueError(
+            f"installed {label} revision {actual!r} differs from "
+            f"android/toolchain.properties {expected!r}"
+        )
+
+
+def emulator_image_package(values: Mapping[str, str]) -> Path:
+    """The SDK-relative directory the system image installs into."""
+    return Path("system-images") / f"android-{values['android.emulator.api']}" / Path(
+        values["android.emulator.image"].replace(";", "/")
+    )
+
+
+def verify_sdk_addon_revisions(
+    values: Mapping[str, str], sdk: Path, require_emulator: bool = False
+) -> list[str]:
+    """Verify platform-tools always, and emulator/image only when requested.
+
+    Release and local non-device paths do not install an emulator or a system
+    image, so they must stay green without them. A device-test path opts in and
+    gets both the presence and revision checks.
+    """
+    installed_sdk_revision(
+        sdk, Path("platform-tools"), values["android.platform.tools.revision"], "platform-tools"
+    )
+    checks = [f"SDK Platform-Tools {values['android.platform.tools.revision']}"]
+    if not require_emulator:
+        return checks
+    emulator_properties = sdk / "emulator" / "source.properties"
+    image_properties = sdk / emulator_image_package(values) / "source.properties"
+    for path in (emulator_properties, image_properties):
+        if not path.is_file():
+            raise ValueError(
+                "device tests require the pinned emulator and system image; "
+                f"missing {path}"
+            )
+    installed_sdk_revision(
+        sdk, Path("emulator"), values["android.emulator.revision"], "emulator"
+    )
+    image = read_properties(image_properties)
+    expected_image = {
+        "Pkg.Revision": values["android.emulator.image.revision"],
+        "AndroidVersion.ApiLevel": values["android.emulator.api"],
+        "SystemImage.TagId": values["android.emulator.image"].split(";")[0],
+        "SystemImage.Abi": values["android.emulator.image"].split(";")[1],
+    }
+    for key, expected in expected_image.items():
+        if image.get(key) != expected:
+            raise ValueError(
+                f"installed system image {key}={image.get(key)!r} differs from "
+                f"android/toolchain.properties {expected!r}"
+            )
+    checks.append(
+        f"Android Emulator {values['android.emulator.revision']}, "
+        f"system-image API {values['android.emulator.api']} "
+        f"{values['android.emulator.image']} r{values['android.emulator.image.revision']}"
+    )
+    return checks
+
+
 def java_version(java: Path) -> int:
     result = subprocess.run(
         [str(java), "-version"],
@@ -196,14 +397,16 @@ def java_version(java: Path) -> int:
 def ensure_source_links(values: Mapping[str, str]) -> None:
     requirements = {
         ANDROID_ROOT / "app/build.gradle.kts": (
-            'toolchainInt("android.compile.sdk")',
+            'toolchainValue("android.sdk.platform")',
+            'toolchainValue("android.build.tools")',
             'toolchainValue("android.ndk.version")',
             'toolchainInt("android.min.sdk")',
             'toolchainInt("android.target.sdk")',
             'toolchainValue("java.bytecode.target")',
         ),
         ANDROID_ROOT / "bevy-host/build.gradle.kts": (
-            'toolchainInt("android.compile.sdk")',
+            'toolchainValue("android.sdk.platform")',
+            'toolchainValue("android.build.tools")',
             'toolchainValue("android.ndk.version")',
             'toolchainInt("android.min.sdk")',
         ),
@@ -219,6 +422,8 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
             "steps.android-toolchain.outputs.android_emulator_image",
             "steps.android-toolchain.outputs.android_ndk_version",
             "steps.android-toolchain.outputs.android_cmdline_tools_revision",
+            '--channel=0 --install "${PACKAGES[@]}"',
+            "scripts/android-toolchain.py check",
         ),
         ROOT / ".github/workflows/release.yml": (
             "steps.android-toolchain.outputs.java_major",
@@ -226,15 +431,18 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
             "steps.android-toolchain.outputs.android_build_tools",
             "steps.android-toolchain.outputs.android_ndk_version",
             "steps.android-toolchain.outputs.android_cmdline_tools_revision",
+            '"platform-tools"',
         ),
         ROOT / "scripts/android-emulator-tests.sh": (
             "scripts/android-toolchain.py",
             'scripts/android-toolchain.py" check',
+            '--channel=0 --install "${INSTALL_PACKAGES[@]}"',
         ),
         ROOT / "scripts/build-bevy-apk.sh": (
             "scripts/android-toolchain.py",
             'scripts/android-toolchain.py" check',
             "toolchain_value java.bootstrap.url",
+            "toolchain_value java.bootstrap.sha256",
             "toolchain_value android.sdk.platform",
             "__ANDROID_MIN_SDK__",
             "__ANDROID_TARGET_SDK__",
@@ -266,7 +474,8 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
         f"JavaVersion.VERSION_{values['java.bytecode.target']}",
         f"JvmTarget.JVM_{values['java.bytecode.target']}",
         f"java-version: '{values['java.major']}'",
-        f"compileSdk = {values['android.compile.sdk']}",
+        f"compileSdk = {values['android.sdk.platform'].split('.')[0]}",
+        f'buildToolsVersion = "{values["android.build.tools"]}"',
         f"minSdk = {values['android.min.sdk']}",
         f"targetSdk = {values['android.target.sdk']}",
     }
@@ -307,7 +516,196 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
             raise ValueError(f"{workflow.relative_to(ROOT)} Rust version differs from rust-toolchain.toml")
 
 
-def check(values: Mapping[str, str]) -> list[str]:
+def mask_gradle_source(source: str) -> str:
+    """Blank out comments and string literals, keeping every offset and line.
+
+    The Gradle compatibility reader is lexical, so it has to ignore prose:
+    a comment that names a removed API is documentation, not a call site.
+    """
+    masked: list[str] = []
+    index = 0
+    length = len(source)
+    while index < length:
+        character = source[index]
+        pair = source[index : index + 2]
+        if pair == "//":
+            end = source.find("\n", index)
+            end = length if end == -1 else end
+            masked.append(" " * (end - index))
+            index = end
+            continue
+        if pair == "/*":
+            end = source.find("*/", index + 2)
+            end = length if end == -1 else end + 2
+            masked.append(_blank_source(source[index:end]))
+            index = end
+            continue
+        if source[index : index + 3] == '"""':
+            end = source.find('"""', index + 3)
+            end = length if end == -1 else end + 3
+            masked.append(_blank_source(source[index:end]))
+            index = end
+            continue
+        if character in ('"', "'"):
+            cursor = index + 1
+            while cursor < length:
+                if source[cursor] == "\\":
+                    cursor += 2
+                    continue
+                if source[cursor] == character:
+                    cursor += 1
+                    break
+                cursor += 1
+            masked.append(_blank_source(source[index:cursor]))
+            index = cursor
+            continue
+        masked.append(character)
+        index += 1
+    return "".join(masked)
+
+
+def _blank_source(text: str) -> str:
+    return "".join("\n" if character == "\n" else " " for character in text)
+
+
+def gradle_removed_idiom_hits(source: str) -> list[tuple[int, str, str]]:
+    """Return (line, label, removal version) for every removed idiom."""
+    masked = mask_gradle_source(source)
+    hits: list[tuple[int, str, str]] = []
+    for line_number, line in enumerate(masked.splitlines(), start=1):
+        for pattern, label, gradle_version in GRADLE_REMOVED_IDIOMS:
+            if pattern.search(line):
+                hits.append((line_number, label, gradle_version))
+    return hits
+
+
+def ensure_gradle_compatible_scripts() -> list[str]:
+    """Fail when a repository-owned Gradle script uses an API Gradle removes."""
+    findings: list[str] = []
+    for path in GRADLE_BUILD_SCRIPTS:
+        source = path.read_text(encoding="utf-8")
+        for line_number, label, gradle_version in gradle_removed_idiom_hits(source):
+            findings.append(
+                f"{path.relative_to(ROOT)}:{line_number} uses {label}, "
+                f"removed in Gradle {gradle_version}"
+            )
+    if findings:
+        raise ValueError(
+            "Gradle compatibility debt in repository-owned Gradle scripts: "
+            + "; ".join(findings)
+        )
+    return [
+        f"{path.relative_to(ROOT)} uses no API that Gradle 10 or 11 removes"
+        for path in GRADLE_BUILD_SCRIPTS
+    ]
+
+
+def detekt_plugin_version(build_script: str) -> str:
+    match = re.search(
+        r'id\("io\.gitlab\.arturbosch\.detekt"\)\s+version\s+"([0-9.]+)"',
+        build_script,
+    )
+    if match is None:
+        raise ValueError("Detekt plugin must have an explicit version pin")
+    return match.group(1)
+
+
+def ensure_reviewed_detekt_pin() -> str:
+    """The Detekt pin has to name a reviewed Gradle deprecation surface."""
+    version = detekt_plugin_version((ANDROID_ROOT / "build.gradle.kts").read_text(encoding="utf-8"))
+    if version not in REVIEWED_DETEKT_GRADLE_DEPRECATIONS:
+        raise ValueError(
+            f"Detekt {version} has not been reviewed for Gradle deprecations; "
+            "re-run `./gradlew :app:tasks --warning-mode all` and update "
+            "REVIEWED_DETEKT_GRADLE_DEPRECATIONS"
+        )
+    return version
+
+
+def parse_gradle_deprecations(output: str) -> list[tuple[str, tuple[str, ...]]]:
+    """Return (message, stack frames) for every deprecation Gradle reported."""
+    entries: list[tuple[str, list[str]]] = []
+    for line in output.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("at "):
+            if entries:
+                entries[-1][1].append(stripped[3:].strip())
+            continue
+        if re.search(r"\b(?:has been|is|are) deprecated\b", stripped):
+            entries.append((stripped, []))
+    return [(message, tuple(frames)) for message, frames in entries]
+
+
+def classify_gradle_deprecation(frames: tuple[str, ...]) -> str:
+    """Attribute a deprecation to this repository, to Detekt, or to nobody.
+
+    A repository-owned call site shows up as a `build.gradle.kts` stack
+    frame. Detekt's call sites show up as `io.gitlab.arturbosch.detekt`
+    frames. Anything else is unattributed and therefore not accepted.
+    """
+    if any(".kts:" in frame for frame in frames):
+        return "repository"
+    if any(frame.startswith("io.gitlab.arturbosch.detekt.") for frame in frames):
+        return "detekt"
+    return "unknown"
+
+
+def gradle_deprecation_report(values: Mapping[str, str]) -> list[str]:
+    """Run the Android Gradle build and classify every deprecation it reports."""
+    java_home = resolve_java(values)
+    environment = os.environ.copy()
+    environment["JAVA_HOME"] = str(java_home)
+    environment["PATH"] = f"{java_home / 'bin'}{os.pathsep}{environment.get('PATH', '')}"
+    result = subprocess.run(
+        [
+            str(ANDROID_ROOT / "gradlew"),
+            "--console=plain",
+            "--no-configuration-cache",
+            "--warning-mode=all",
+            "--stacktrace",
+            ":app:tasks",
+            ":bevy-host:tasks",
+            ":core-host-tests:tasks",
+        ],
+        cwd=ANDROID_ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+    )
+    output = result.stdout + result.stderr
+    if result.returncode != 0:
+        detail = result.stderr.strip().splitlines()
+        reason = detail[-1] if detail else "no diagnostic output"
+        raise ValueError(f"Gradle could not report its deprecations: {reason}")
+    reviewed = REVIEWED_DETEKT_GRADLE_DEPRECATIONS[ensure_reviewed_detekt_pin()]
+    report: list[str] = []
+    unattributed: list[str] = []
+    for message, frames in parse_gradle_deprecations(output):
+        origin = classify_gradle_deprecation(frames)
+        if origin == "repository":
+            raise ValueError(
+                "a repository-owned Gradle script uses an API Gradle removes: " + message
+            )
+        if origin == "detekt":
+            if not any(entry in message for entry in reviewed):
+                raise ValueError(
+                    "Detekt reports a Gradle deprecation that has not been reviewed: "
+                    + message
+                )
+            report.append(f"upstream paired pin (Detekt): {message}")
+            continue
+        unattributed.append(message)
+    if unattributed:
+        raise ValueError(
+            "Gradle reported deprecations this guard cannot attribute: "
+            + "; ".join(unattributed)
+        )
+    report.append("no repository-owned Gradle script uses an API Gradle removes")
+    return report
+
+
+def check(values: Mapping[str, str], require_emulator: bool = False) -> list[str]:
     require_properties(values)
     ensure_source_links(values)
     checks = ["Android toolchain source links are consistent"]
@@ -352,7 +750,7 @@ def check(values: Mapping[str, str]) -> list[str]:
         (ANDROID_ROOT / "build.gradle.kts").read_text(encoding="utf-8")
     )
     current_tuple = (agp_version, kotlin_plugin_version, expected_gradle)
-    if current_tuple != FULLY_SUPPORTED_ANDROID_GRADLE_TUPLE:
+    if current_tuple != REVIEWED_ANDROID_GRADLE_TUPLE:
         raise ValueError(
             "Android Gradle compatibility tuple has not been reviewed: "
             f"AGP {agp_version}, KGP {kotlin_plugin_version}, Gradle {expected_gradle}; "
@@ -360,7 +758,7 @@ def check(values: Mapping[str, str]) -> list[str]:
         )
     checks.append(
         f"AGP {agp_version}, Kotlin Gradle Plugin {kotlin_plugin_version}, Gradle {expected_gradle} "
-        "match the reviewed fully-supported tuple"
+        "match the reviewed compatibility tuple"
     )
 
     sdk = sdk_root()
@@ -393,6 +791,7 @@ def check(values: Mapping[str, str]) -> list[str]:
         f"Android platform {sdk_platform}, Build Tools {build_tools}, "
         f"Command-line Tools {command_line_tools_version}, NDK {ndk_version}"
     )
+    checks.extend(verify_sdk_addon_revisions(values, sdk, require_emulator))
 
     rust_channel = re.search(
         r'^channel\s*=\s*"([^"]+)"',
@@ -422,6 +821,11 @@ def check(values: Mapping[str, str]) -> list[str]:
     if len(kotlin_versions) != 2 or len(set(kotlin_versions)) != 1:
         raise ValueError("JVM and Compose Kotlin Gradle plugins must share one explicit version pin")
     checks.append("Android Gradle Plugin and Kotlin plugin are explicitly pinned")
+    checks.extend(ensure_gradle_compatible_scripts())
+    detekt_version = ensure_reviewed_detekt_pin()
+    checks.append(
+        f"Detekt {detekt_version} is a reviewed Gradle deprecation paired pin"
+    )
     return checks
 
 
@@ -430,7 +834,6 @@ def github_outputs(values: Mapping[str, str], destination: Path) -> None:
     output_values = {
         "java_distribution": values["java.distribution"],
         "java_major": values["java.major"],
-        "android_compile_sdk": values["android.compile.sdk"],
         "android_sdk_platform": values["android.sdk.platform"],
         "android_min_sdk": values["android.min.sdk"],
         "android_target_sdk": values["android.target.sdk"],
@@ -460,27 +863,109 @@ def self_test() -> None:
     assert java_major("openjdk 25.0.3 2026-04-21") == 25
     assert java_major('java version "1.8.0_432"') == 8
     assert gradle_wrapper_version(
-        "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.7.0-bin.zip"
-    ) == FULLY_SUPPORTED_ANDROID_GRADLE_TUPLE[2]
+        "distributionUrl=https\\://services.gradle.org/distributions/gradle-9.9.3-bin.zip"
+    ) == REVIEWED_ANDROID_GRADLE_TUPLE[2]
     assert android_gradle_plugin_versions(
-        'id("com.android.application") version "9.3.1"\n'
-        'id("org.jetbrains.kotlin.jvm") version "2.4.21"\n'
-        'id("org.jetbrains.kotlin.plugin.compose") version "2.4.21"'
-    ) == FULLY_SUPPORTED_ANDROID_GRADLE_TUPLE[:2]
+        'id("com.android.application") version "9.5.3"\n'
+        'id("org.jetbrains.kotlin.jvm") version "2.5.0"\n'
+        'id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"'
+    ) == REVIEWED_ANDROID_GRADLE_TUPLE[:2]
     require_properties(read_properties())
+    _self_test_gradle_compatibility()
     print("android-toolchain self-test: passed")
+
+
+def _self_test_gradle_compatibility() -> None:
+    """Prove the Gradle compatibility reader bites and stays quiet otherwise."""
+    # Prose that names a removed API is documentation, not a call site.
+    prose = (
+        "// The `by configurations.creating { }` delegate is gone in Gradle 10.\n"
+        'val note = "reporting.file(\\"detekt\\") is gone in Gradle 10"\n'
+    )
+    assert gradle_removed_idiom_hits(prose) == [], "comments and strings must not trip the reader"
+
+    # Every registered idiom must be detected on a planted call site.
+    planted = {
+        "Kotlin DSL container delegate": 'val x: Configuration by configurations.creating {\n}\n',
+        "Kotlin DSL property delegate": "val x: String by project\n",
+        "Kotlin DSL value delegate on a Provider": 'val x by tasks.named("copy")\n',
+        "ReportingExtension.file(String)": 'reporting.file("detekt")\n',
+        "Configuration.setVisible(boolean)": "configuration.setVisible(false)\n",
+        "Project.getProperties()": "project.getProperties()\n",
+        "SignOperation.getSignatures()": "signatures.getSignatures()\n",
+        "SignOperation.getSingleSignature()": "signature.getSingleSignature()\n",
+        "SigningExtension.setConfiguration(Configuration)": "signing.setConfiguration(value)\n",
+        "the `archives` configuration": "configurations.archives\n",
+        "RuleSource dependency management": "ruleSource { }\n",
+        "the Ant integration": "ant.get(\"target\")\n",
+        "useModule(Object)": "useModule(Object)\n",
+        "MavenArtifactRepository.artifactUrls": "artifactUrls = listOf()\n",
+        "JavaForkOptions.setAllJvmArgs()": "ex.setAllJvmArgs(listOf())\n",
+        "ExecSpec.setExitEnvironmentVar(String)": 'ex.setExitEnvironmentVar("A", "B")\n',
+    }
+    labels = {label for _, label, _ in GRADLE_REMOVED_IDIOMS}
+    assert labels == set(planted), "every registered idiom needs a planted negative case"
+    for label, snippet in planted.items():
+        hits = gradle_removed_idiom_hits(snippet)
+        assert hits, f"the reader missed the {label} idiom"
+        assert any(hit[1] == label for hit in hits), f"the reader mislabelled the {label} idiom"
+
+    # The idiom the guard exists for: the container delegate this repository
+    # used before REL-0770.
+    assert gradle_removed_idiom_hits(
+        'val androidXCoreKtx: Configuration = configurations.create("androidXCoreKtx") {\n}\n'
+    ) == [], "the explicit configuration API must stay clean"
+
+    # The repository's own Gradle scripts must be clean today.
+    ensure_gradle_compatible_scripts()
+
+    # Attribution: a script frame is ours, a Detekt frame is the upstream pin.
+    assert classify_gradle_deprecation(("Build_gradle.<init>(build.gradle.kts:31)",)) == "repository"
+    assert (
+        classify_gradle_deprecation(("io.gitlab.arturbosch.detekt.DetektPlugin.apply(DetektPlugin.kt:28)",))
+        == "detekt"
+    )
+    assert classify_gradle_deprecation(("org.gradle.api.internal.Foo.bar(Foo.java:1)",)) == "unknown"
+
+    # The parser must read the shape Gradle actually prints.
+    parsed = parse_gradle_deprecations(
+        "The ReportingExtension.file(String) method has been deprecated."
+        " This is scheduled to be removed in Gradle 10.\n"
+        "\tat org.gradle.api.reporting.ReportingExtension.file(ReportingExtension.java:102)\n"
+        "\tat io.gitlab.arturbosch.detekt.DetektPlugin.apply(DetektPlugin.kt:28)\n"
+    )
+    assert len(parsed) == 1, "one deprecation must parse into one entry"
+    assert classify_gradle_deprecation(parsed[0][1]) == "detekt"
+
+    # The Detekt pin must stay on a reviewed release, and the reviewed
+    # surface must name the two deprecations Gradle reports for it.
+    version = ensure_reviewed_detekt_pin()
+    assert version in REVIEWED_DETEKT_GRADLE_DEPRECATIONS
+    assert "ReportingExtension.file(String)" in REVIEWED_DETEKT_GRADLE_DEPRECATIONS[version]
+    assert "Configuration.setVisible(boolean)" in REVIEWED_DETEKT_GRADLE_DEPRECATIONS[version]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("check", help="verify local and source-pinned Android toolchains")
+    check_parser = commands.add_parser(
+        "check", help="verify local and source-pinned Android toolchains"
+    )
+    check_parser.add_argument(
+        "--emulator",
+        action="store_true",
+        help="also require the pinned emulator and system image (device tests only)",
+    )
     get_parser = commands.add_parser("get", help="print one property for local scripts")
     get_parser.add_argument("key")
     output_parser = commands.add_parser("github-output", help="write pinned setup values to GITHUB_OUTPUT")
     output_parser.add_argument("path", type=Path)
     commands.add_parser("resolve-java", help="print a locally installed JDK matching the pin")
     commands.add_parser("self-test", help="exercise parser and pin validation")
+    commands.add_parser(
+        "gradle-deprecations",
+        help="classify every deprecation the Android Gradle build reports",
+    )
     args = parser.parse_args()
     try:
         values = read_properties()
@@ -495,8 +980,11 @@ def main() -> int:
             print(resolve_java(values))
         elif args.command == "self-test":
             self_test()
+        elif args.command == "gradle-deprecations":
+            for line in gradle_deprecation_report(values):
+                print(f"[android-toolchain] OK: {line}")
         else:
-            for line in check(values):
+            for line in check(values, require_emulator=args.emulator):
                 print(f"[android-toolchain] OK: {line}")
     except (OSError, ValueError) as error:
         print(f"[android-toolchain] ERROR: {error}", file=sys.stderr)

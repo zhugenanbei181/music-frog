@@ -107,8 +107,8 @@ pub fn bridge_shutdown() -> FfiStatus {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infiltrator_contract::profile_configuration::FallbackFilter;
     use infiltrator_contract::tun::TunStackUpdate;
-    use infiltrator_domain::dns::FallbackFilter;
     use settings::{
         build_dns_settings_patch, core_dns_fallback_filter_to_record,
         record_to_core_dns_fallback_filter,

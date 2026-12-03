@@ -8,6 +8,17 @@
 /// One intent from the proxies page's per-group controls.
 #[derive(Clone, Debug)]
 pub enum ProxyPageIntent {
+    /// Include or exclude groups the profile declares hidden.
+    SetShowHiddenGroups(bool),
+    /// Pin one member of a URLTest/Fallback group as its preferred member.
+    PinPreferred {
+        /// The automatic group that owns the member.
+        group: String,
+        /// The member to pin.
+        member: String,
+    },
+    /// Drop a URLTest/Fallback group's preferred member.
+    ClearPreferred(String),
     /// Open or close the filter one proxy group owns.
     ToggleGroupFilter(String),
     /// Replace the query of the filter one proxy group owns.

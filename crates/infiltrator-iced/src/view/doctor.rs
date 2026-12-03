@@ -1,7 +1,7 @@
 //! Doctor diagnostics card: self-healing check / repair / bootstrap actions.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::components::{BadgeKind, badge};
 use crate::view::crash_watchdog_card::crash_watchdog_card;

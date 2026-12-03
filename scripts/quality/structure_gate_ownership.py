@@ -56,10 +56,16 @@ SPACE_UTILIZATION = "python3 scripts/parity/space_utilization.py --enforce"
 SPACE_UTILIZATION_ICED = (
     "python3 scripts/parity/space_utilization.py --surface iced --enforce"
 )
+SPACE_UTILIZATION_BEVY = (
+    "python3 scripts/parity/space_utilization.py --surface bevy --enforce"
+)
 SPACE_CHECK_EXPORT = "python3 scripts/parity/space_utilization.py --check-export"
 RUSTDOC_DOCS = "python3 scripts/quality/rustdoc-guard.py --mode docs"
 SCREENSHOT_IDENTITY = (
     "python3 scripts/quality/screenshot-identity-guard.py --mode enforce"
+)
+EVIDENCE_PACKAGE = (
+    "python3 scripts/parity/evidence_package.py --verify .evidence/packages"
 )
 
 # command -> the fact it reads that does not exist in both trees. Every leg here
@@ -75,6 +81,8 @@ SELF_SKIPPING_LEGS: dict[str, str] = {
                        ".evidence/captures/",
     SPACE_UTILIZATION_ICED: "the full-matrix batch it measures lives in "
                             ".evidence/captures/",
+    SPACE_UTILIZATION_BEVY: "the full-matrix batch it measures lives in "
+                            ".evidence/captures/",
     SPACE_CHECK_EXPORT: "the page-structure exporter is a build artifact, and a "
                         "no-compilation workflow never builds it",
     RUSTDOC_DOCS: "its cargo doc build half needs compilation, which the "
@@ -83,12 +91,27 @@ SELF_SKIPPING_LEGS: dict[str, str] = {
     SCREENSHOT_IDENTITY: "the published pixels it compares live in the "
                           "git-ignored .evidence/corpora/ trees, so a checkout "
                           "without a capture run has nothing to compare",
+    EVIDENCE_PACKAGE: "the minimal evidence packages are new receipts from a "
+                      "frozen-tree run; a checkout packaged before this leg "
+                      "existed has no package to verify, which is reported as "
+                      "skipped rather than as a green certification",
 }
 
 
 def may_skip(command: str) -> bool:
     """Whether this exact leg is entitled to report itself unjudgeable."""
     return command.strip() in SELF_SKIPPING_LEGS
+
+
+# The legs whose skip is gated on the no-compilation flag alone: they judge no
+# artifact and read no capture tree, so in a tree that declares itself
+# compiled-free they have nothing to judge and *must* skip. This is the one
+# direction of the skip contract that can be proved without a second copy of
+# "does this tree have the facts": the flag is the only input. Every other
+# listed leg keys off a git-ignored tree or a build artifact, so re-deriving
+# its skip here would be exactly the shadow source this module forbids - the
+# leg keeps that decision.
+NO_COMPILE_ONLY_SKIPS: frozenset[str] = frozenset({RUSTDOC_DOCS})
 
 
 def skip_reason(command: str) -> str | None:
@@ -114,7 +137,7 @@ class OwnershipSelfTest(unittest.TestCase):
         self.assertNotEqual(SKIP_EXIT_CODE, 0)
 
     def test_the_capture_and_build_legs_may_skip(self) -> None:
-        self.assertEqual(len(SELF_SKIPPING_LEGS), 7)
+        self.assertEqual(len(SELF_SKIPPING_LEGS), 9)
         for command in SELF_SKIPPING_LEGS:
             self.assertTrue(may_skip(command), command)
 

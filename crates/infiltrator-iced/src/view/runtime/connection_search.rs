@@ -1,6 +1,6 @@
 //! Native Iced text runs replay the shared connection search decisions.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::observation_layout::connection_rows_use_single_line_text;
 use crate::view::theme::tokens;
 use iced::advanced::text::Wrapping;

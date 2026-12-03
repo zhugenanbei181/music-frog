@@ -1,9 +1,9 @@
 //! Shared semantic row fold for an applied list and either UI's full staged list.
 use crate::rule_list_editor::RuleListEditor;
 use crate::rule_row_projection::rule_row;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
 use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::analyzer::{ShadowedRuleWarning, find_shadowed_rules};
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::copy::interpolate;
@@ -11,7 +11,7 @@ use std::collections::HashMap;
 
 pub fn rule_snapshot(
     id: usize,
-    rule: &RuleEntry,
+    rule: &RuleDefinition,
     hit_count: Option<u64>,
     last_hit_secs: Option<u64>,
     shadow: Option<&ShadowedRuleWarning>,

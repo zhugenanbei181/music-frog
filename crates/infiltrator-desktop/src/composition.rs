@@ -18,7 +18,8 @@ use crate::service::ServiceManager;
 use crate::service_mode::DesktopServiceMode;
 use crate::singbox_runtime::SingBoxRuntime;
 use crate::storage::{
-    DesktopEngineProfileStores, engine_profile_stores, home_dir, port_conflict, version_factory,
+    DesktopEngineProfileStores, engine_profile_stores, home_dir, port_conflict, public_ip_probe,
+    version_factory,
 };
 use crate::subscription_import_port::DesktopSubscriptionImportPort;
 use crate::subscription_notification_port::DesktopSubscriptionNotificationPort;
@@ -38,12 +39,14 @@ use infiltrator_application::outbound_application::OutboundApplication;
 use infiltrator_application::pac_application::PacApplication;
 use infiltrator_application::port_conflict_application::PortConflictApplication;
 use infiltrator_application::profile_application::ProfileApplication;
+use infiltrator_application::public_ip_probe_application::PublicIpProbeApplication;
 use infiltrator_application::rule_provider_runtime_application::RuleProviderRuntimeApplication;
 use infiltrator_application::runtime_query_application::RuntimeQueryApplication;
 use infiltrator_application::service_mode_application::ServiceModeApplication;
 use infiltrator_application::speedtest_application::SpeedtestApplication;
 use infiltrator_application::surface_application::SurfacePump;
 use infiltrator_application::system_proxy_application::SystemProxyApplication;
+use infiltrator_application::traffic_history_application::TrafficHistoryApplication;
 use infiltrator_application::traffic_waveform_application::TrafficWaveformApplication;
 use infiltrator_application::uwp_loopback_application::UwpLoopbackApplication;
 use infiltrator_application::version_application::VersionApplication;
@@ -78,6 +81,7 @@ use infiltrator_ports::engine_version_backend_factory::EngineVersionBackendFacto
 use infiltrator_ports::host_runtime::HostRuntime;
 use infiltrator_ports::profile_configuration_transaction::ProfileConfigurationTransactionScope;
 use infiltrator_ports::profile_store::ProfileStore;
+use infiltrator_ports::public_ip_probe::RoutedPublicIpProbePort;
 use infiltrator_ports::subscription_source::SubscriptionSource;
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceState;
 use lurker_core_contract::capability::Capability;
@@ -394,7 +398,6 @@ impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
                 config_path,
                 preflight,
             } => {
-                let profiles = ProfileApplication::new(Arc::clone(&profile_store));
                 let runtime = Arc::new(
                     SingBoxRuntime::prepare(
                         selection,
@@ -406,6 +409,7 @@ impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
                     .await?,
                 );
                 let application = runtime.application();
+                let profiles = runtime.profiles();
                 let product_setup = runtime
                     .surface_pump(surface, Duration::from_millis(700))
                     .await;
@@ -518,6 +522,27 @@ pub(crate) async fn core_application(
         runtime.clone(),
     );
     let setup: anyhow::Result<()> = async {
+        let public_ip_probe = PublicIpProbeApplication::new(Some(Arc::new(
+            RoutedPublicIpProbePort::new(Arc::new(public_ip_probe()), None),
+        )));
+        application
+            .install_public_ip_probe_application(public_ip_probe.clone())
+            .map_err(|failure| anyhow::anyhow!(failure.message))?;
+        let traffic_history = TrafficHistoryApplication::new();
+        application
+            .install_traffic_history_application(traffic_history.clone())
+            .map_err(|failure| anyhow::anyhow!(failure.message))?;
+        // The operator-declared geo source is the one production producer for
+        // the globe. A host without the file publishes typed `Unsupported`;
+        // no coordinate is fabricated.
+        let geo_observation = infiltrator_composition::build_geo_observation_application(Arc::new(
+            infiltrator_core::geo_io::ConfiguredGeoObservationPort::new(
+                home_dir()?.join("geo-observations.json"),
+            ),
+        ));
+        application
+            .install_geo_observation_application(geo_observation)
+            .map_err(|failure| anyhow::anyhow!(failure.message))?;
         match ports.bind_owner_core_scope(Arc::new(application.clone()))? {
             EngineBackendOwnerScopeBindingResult::NotRequired => {}
             EngineBackendOwnerScopeBindingResult::Bound => {}
@@ -576,6 +601,8 @@ pub(crate) async fn core_application(
             core_scope_source: Arc::new(application.clone()),
             traffic_waveform: application.traffic_waveform_application(),
             closed_connections: application.closed_connections_application(),
+            public_ip_probe: Some(public_ip_probe.clone()),
+            traffic_history: Some(traffic_history.clone()),
         })?;
         application
             .install_core_capability_application(commands.core_capability_application())
@@ -623,6 +650,10 @@ pub struct DesktopCommandServices {
     pub traffic_waveform: TrafficWaveformApplication,
     /// The Core owner's shared closed-connection history.
     pub closed_connections: ClosedConnectionsApplication,
+    /// The Core owner's shared public-IP observation application.
+    pub public_ip_probe: Option<PublicIpProbeApplication>,
+    /// The Core owner's shared rolling traffic-history application.
+    pub traffic_history: Option<TrafficHistoryApplication>,
 }
 
 /// Typed declaration of log-stream ownership at the command composition
@@ -648,9 +679,12 @@ pub fn desktop_command_application(
         core_scope_source,
         traffic_waveform,
         closed_connections,
+        public_ip_probe,
+        traffic_history,
     } = services;
     let SurfaceEngines {
         profiles,
+        controller_endpoint,
         configuration: _,
         snapshots,
         scripts,
@@ -664,6 +698,8 @@ pub fn desktop_command_application(
         dns_leak,
         stun_probe,
         palette_preference,
+        backup_restore,
+        ip_quality,
     } = engines;
     let profiles = profiles.with_document_codec(backend_ports.configuration());
     let configuration = ConfigurationApplication::from_profile_application(profiles.clone());
@@ -714,7 +750,7 @@ pub fn desktop_command_application(
         )),
     )
     .with_core_log_level_port(core_log_level_port);
-    Ok(CommandApplication::new()
+    let mut command = CommandApplication::new()
         .with_core_capabilities(core_capabilities)
         .with_traffic_waveform(traffic_waveform)
         .with_rule_provider_runtime(rule_provider_runtime)
@@ -726,9 +762,11 @@ pub fn desktop_command_application(
         .with_scripts(scripts, script_exports)
         .with_doctor(doctor)
         .with_palette_preference(palette_preference)
+        .with_ip_quality(ip_quality)
         .with_runtime_configuration_ports(runtime_configuration_ports)
         .with_application_runtime(runtime)
         .with_profile(profiles)
+        .with_controller_endpoint(controller_endpoint)
         .with_configuration(configuration)
         .with_subscription_source(subscription_source)
         .with_import_source(Arc::new(DesktopSubscriptionImportPort))
@@ -754,7 +792,15 @@ pub fn desktop_command_application(
         .with_dns_latency(dns_latency)
         .with_dns_leak(dns_leak)
         .with_stun_probe(stun_probe)
-        .with_rule_provider_cache(rule_provider_cache))
+        .with_backup_restore(backup_restore)
+        .with_rule_provider_cache(rule_provider_cache);
+    if let Some(public_ip_probe) = public_ip_probe {
+        command = command.with_public_ip_probe(public_ip_probe);
+    }
+    if let Some(traffic_history) = traffic_history {
+        command = command.with_traffic_history(traffic_history);
+    }
+    Ok(command)
 }
 
 pub(crate) fn desktop_core_capability_provider(
@@ -805,6 +851,12 @@ pub(crate) fn desktop_core_capability_provider(
         [
             CoreOperation::Lifecycle(CoreLifecycleOperation::Start),
             CoreOperation::Lifecycle(CoreLifecycleOperation::Stop),
+            CoreOperation::Outbound(OutboundOperation::List),
+            CoreOperation::Outbound(OutboundOperation::Select),
+            CoreOperation::Outbound(OutboundOperation::Probe),
+            CoreOperation::Connection(ConnectionOperation::List),
+            CoreOperation::Connection(ConnectionOperation::Close),
+            CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent),
         ],
     ));
     let registry = EngineCoreCapabilityProviderRegistry::new([

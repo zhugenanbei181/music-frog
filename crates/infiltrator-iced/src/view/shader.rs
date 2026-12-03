@@ -9,7 +9,7 @@
 //! when the wgpu compositor cannot start, iced falls back to tiny-skia at
 //! runtime and the vector twin keeps the surface alive.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme;
 use iced::widget::canvas;
 use iced::widget::shader::{Pipeline, Primitive, Program, Shader, Viewport};

@@ -6,7 +6,7 @@ use crate::test_mounts::command_harness::{
     RecordingHandler, install_test_core_capabilities, recording_application,
 };
 use crate::test_mounts::outbound_fixtures::terminal;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -27,8 +27,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues},
     probe::{
@@ -82,13 +83,17 @@ impl BatchFixture {
                     OutboundSelectionSet {
                         id: collection_id.clone(),
                         member_ids: vec![nested_collection.clone(), leaf_a.clone()],
+                        hidden: OutboundGroupVisibility::Visible,
                         availability: SelectionAvailability::Selectable,
+                        preferred: OutboundPreferredSelectionState::Unsupported,
                         selection: OutboundSelectionState::Unknown,
                     },
                     OutboundSelectionSet {
                         id: nested_collection.clone(),
                         member_ids: vec![leaf_b.clone(), leaf_c.clone()],
+                        hidden: OutboundGroupVisibility::Visible,
                         availability: SelectionAvailability::ReadOnly,
+                        preferred: OutboundPreferredSelectionState::Unsupported,
                         selection: OutboundSelectionState::Unknown,
                     },
                 ],

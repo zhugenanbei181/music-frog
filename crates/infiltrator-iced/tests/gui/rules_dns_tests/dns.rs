@@ -2,7 +2,7 @@
 //! test-intent: behavior
 
 use super::*;
-use infiltrator_domain::dns::DnsConfigPatch;
+use infiltrator_contract::profile_configuration::DnsPatch;
 
 #[test]
 fn test_dns_form_dirty_and_json_sync() {
@@ -11,7 +11,7 @@ fn test_dns_form_dirty_and_json_sync() {
         "1.1.1.1, 8.8.8.8".to_string(),
     ));
     assert!(state.editor.dns_form_dirty);
-    let patch: DnsConfigPatch =
+    let patch: DnsPatch =
         serde_json::from_str(&state.editor.dns_json_cache).expect("dns patch json");
     assert_eq!(
         patch.nameserver,

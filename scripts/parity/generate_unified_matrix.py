@@ -45,6 +45,12 @@ ROOT = Path(__file__).resolve().parents[2]
 PARITY_RS = ROOT / "crates/infiltrator-contract/src/parity.rs"
 PAGE_STRUCTURE = ROOT / "crates/infiltrator-contract/assets/page-structure.json"
 
+# These businesses are shared window-shell behaviour, not rendered product
+# pages. They stay in the parity catalogue (with pending surface cells where
+# no surface owns an independent carrier) but never get a business capture
+# row that would pretend a page change is the business.
+NON_RENDERED_SHARED_FEATURES = frozenset({"shell-keyboard-focus"})
+
 def parse_features():
     content = PARITY_RS.read_text(encoding="utf-8")
     pattern = re.compile(
@@ -53,7 +59,7 @@ def parse_features():
     matches = pattern.findall(content)
     features = []
     for var, fid, iced, bevy, slint in matches:
-        if fid == "shell-keyboard-focus":
+        if fid in NON_RENDERED_SHARED_FEATURES:
             continue
         features.append((fid, iced, bevy, slint))
     return features

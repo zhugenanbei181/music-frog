@@ -108,3 +108,6 @@ mod dns_query_action_tests;
 
 #[path = "headless/connection_grouping_tests.rs"]
 mod connection_grouping_tests;
+
+#[path = "headless/closed_connection_delete_tests.rs"]
+mod closed_connection_delete_tests;

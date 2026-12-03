@@ -51,6 +51,9 @@ impl UiCommand {
             }
             Self::ProbeTunMtu => Some(CommandIntent::ProbeTunMtu),
             Self::RefreshPublicIpProbe => Some(CommandIntent::RefreshPublicIpProbe),
+            Self::RefreshIpQuality { ip } => {
+                Some(CommandIntent::RefreshIpQuality { ip: ip.clone() })
+            }
             Self::ReorderOverviewCards { order } => Some(CommandIntent::ReorderOverviewCards {
                 order: order.clone(),
             }),
@@ -120,10 +123,12 @@ impl UiCommand {
                 profile_id,
                 channel,
                 source,
+                network_policy,
             } => Some(CommandIntent::ImportSubscription {
                 profile_id: profile_id.clone(),
                 channel: *channel,
                 source: source.clone(),
+                network_policy: network_policy.clone(),
             }),
             Self::DeleteProfile { id } => Some(CommandIntent::DeleteProfile {
                 profile_id: id.clone(),
@@ -346,6 +351,14 @@ impl UiCommand {
             Self::CreateBackupSnapshot => {
                 Some(CommandIntent::CreateBackupSnapshot { profile: None })
             }
+            Self::ExportBackup { intent, passphrase } => Some(CommandIntent::ExportBackup {
+                intent: intent.clone(),
+                passphrase: passphrase.clone(),
+            }),
+            Self::RestoreBackup { intent, passphrase } => Some(CommandIntent::RestoreBackup {
+                intent: intent.clone(),
+                passphrase: passphrase.clone(),
+            }),
             Self::ResolveConflictKeepLocal => Some(CommandIntent::ResolveConflictKeepLocal),
             Self::ResolveConflictTakeRemote => Some(CommandIntent::ResolveConflictTakeRemote),
             Self::SnapshotRestore { intent } => matches!(
@@ -392,6 +405,9 @@ impl UiCommand {
             Self::SetLanguage { preference } => Some(CommandIntent::SetLanguage {
                 preference: *preference,
             }),
+            Self::ApplySidebarExpansion { intent } => {
+                Some(CommandIntent::ApplySidebarExpansion { intent: *intent })
+            }
             Self::UpdateSetting { key, value } => Some(CommandIntent::UpdateSetting {
                 key: key.clone(),
                 value: value.clone(),

@@ -115,3 +115,37 @@ fn clear_returns_an_empty_readback_and_keeps_the_baseline() {
 
     assert_eq!(owner.readback().total_closed, 1);
 }
+
+#[test]
+fn delete_returns_the_owner_revision_and_readback() {
+    let owner = ClosedConnectionsApplication::new();
+    owner.observe_at(&observation(1, vec![connection("c-1")]), observed_at());
+    owner.observe_at(&observation(2, vec![]), observed_at());
+    let id = ClosedConnectionId::new("c-1").expect("typed ID");
+
+    let ClosedConnectionDeletion::Deleted(receipt) = owner.delete(&id) else {
+        panic!("retained row must be deleted");
+    };
+
+    assert_eq!(receipt.id, id);
+    assert_eq!(receipt.removed, 1);
+    assert_eq!(receipt.revision.get(), 1);
+    assert_eq!(receipt.readback, ClosedConnectionsSnapshot::default());
+    assert_eq!(owner.readback(), receipt.readback);
+}
+
+#[test]
+fn deleting_a_missing_row_is_a_typed_miss() {
+    let owner = ClosedConnectionsApplication::new();
+    let id = ClosedConnectionId::new("missing").expect("typed ID");
+
+    let ClosedConnectionDeletion::NotFound {
+        id: missing,
+        revision,
+    } = owner.delete(&id)
+    else {
+        panic!("missing row must not fabricate a deletion");
+    };
+    assert_eq!(missing, id);
+    assert_eq!(revision.get(), 0);
+}

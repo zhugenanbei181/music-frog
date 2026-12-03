@@ -3,7 +3,7 @@
 //! Split out of the single `Debug` impl along the message-family seam; the
 //! parent `debug` module dispatches to these sections in turn.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::script::ScriptAction;
 use std::fmt;
 

@@ -13,6 +13,7 @@ use infiltrator_contract::aggregator::AggregationDraft;
 use infiltrator_contract::app_routing::{
     AppRoutingMode, AppRoutingPackageSelection, AppRoutingRule,
 };
+use infiltrator_contract::backup_restore::{BackupExportIntent, BackupRestoreIntent};
 use infiltrator_contract::command::{CommandIntent, CoreLogLevel, RequestId};
 #[cfg(any(feature = "capture-tools", test))]
 use infiltrator_contract::command_output::CommandOutput;
@@ -25,6 +26,7 @@ use infiltrator_contract::log_export::LogExportIdentity;
 use infiltrator_contract::overview_layout::OverviewCardKind;
 use infiltrator_contract::profile_configuration::ProfileConfigurationRequest;
 use infiltrator_contract::profile_document::DocumentInspection;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 #[cfg(any(test, feature = "capture-tools"))]
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinCascade, ProfileMixinCascadeStage, ProfileMixinCascadeStageId, ProfileMixinColumn,
@@ -44,12 +46,16 @@ use infiltrator_contract::rule_tracer::TracerRuleOverride;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
 use infiltrator_contract::script_export_review::{ScriptExportDraft, ScriptExportIdentity};
 use infiltrator_contract::script_run::{ScriptOperationId, ScriptRunRequest};
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent;
 use infiltrator_contract::speedtest::SpeedtestRunId;
 use infiltrator_contract::speedtest::{SpeedtestConcurrency, SpeedtestTarget};
 use infiltrator_contract::subscription_import::{
     SubscriptionFilterDraft, SubscriptionImportChannel, SubscriptionScheduleDraft,
 };
 use infiltrator_contract::tun::TunStack;
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::outbound::{
     preferences::OutboundUiPreferenceRequest,
@@ -97,6 +103,8 @@ pub enum UiCommand {
     /// Probe the physical link and negotiate the virtual TUN MTU.
     ProbeTunMtu,
     RefreshPublicIpProbe,
+    /// Ask the shared IP quality owner to probe the observed public address.
+    RefreshIpQuality { ip: Option<String> },
     ReorderOverviewCards { order: Vec<OverviewCardKind> },
     MoveOverviewCardUp(OverviewCardKind),
     MoveOverviewCardDown(OverviewCardKind),
@@ -153,6 +161,7 @@ pub enum UiCommand {
         profile_id: String,
         channel: SubscriptionImportChannel,
         source: String,
+        network_policy: ProfileImportNetworkPolicy,
     },
     /// Delete a subscription profile.
     DeleteProfile { id: String },
@@ -330,6 +339,20 @@ pub enum UiCommand {
     SyncNow,
     /// Create backup snapshot.
     CreateBackupSnapshot,
+    /// Export an encrypted backup through the shared backup owner.
+    ///
+    /// The intent carries only the controlled destination and restore scope;
+    /// the passphrase is the user's typed input. The surface never builds the
+    /// archive or writes a path.
+    ExportBackup {
+        intent: BackupExportIntent,
+        passphrase: String,
+    },
+    /// Restore from a controlled backup destination through the shared owner.
+    RestoreBackup {
+        intent: BackupRestoreIntent,
+        passphrase: String,
+    },
     /// Resolve conflict by keeping local.
     ResolveConflictKeepLocal,
     /// Resolve conflict by taking remote.
@@ -359,6 +382,8 @@ pub enum UiCommand {
     RollbackCore,
     /// Update a core or UI setting.
     SetLanguage { preference: LanguagePreference },
+    /// Persist the user-owned desktop sidebar expansion preference.
+    ApplySidebarExpansion { intent: SidebarExpansionIntent },
     UpdateSetting { key: String, value: String },
     /// Check for a new core release.
     CheckUpdates,
@@ -387,6 +412,16 @@ pub trait UiCommandSink: Send + Sync {
     ) -> Result<DocumentInspection, Failure> {
         Err(Failure::unsupported(
             "profile document inspection is not composed",
+        ))
+    }
+    fn format_profile_buffer(
+        &self,
+        _identity: &ProfileDocumentIdentity,
+        _content: &str,
+        _request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        Err(Failure::unsupported(
+            "profile document formatting is not composed",
         ))
     }
     fn insert_profile_snippet(
@@ -461,6 +496,14 @@ impl CommandSinkHandle {
     ) -> Result<DocumentInspection, Failure> {
         self.0.inspect_profile_buffer(identity, content)
     }
+    pub fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.0.format_profile_buffer(identity, content, request)
+    }
     pub fn insert_profile_snippet(
         &self,
         identity: &ProfileDocumentIdentity,
@@ -519,6 +562,7 @@ pub struct DemoCommandSink {
     history: Arc<Mutex<Vec<UiCommand>>>,
     results: Arc<Mutex<Vec<CommandExecutedEvent>>>,
     editor_inspections: Arc<Mutex<VecDeque<Result<DocumentInspection, Failure>>>>,
+    editor_formats: Arc<Mutex<VecDeque<Result<ProfileDocumentFormatReport, Failure>>>>,
     editor_snippets: Arc<Mutex<VecDeque<Result<ProfileDocumentSnippetOutcome, Failure>>>>,
     mixin_preflights: Arc<Mutex<VecDeque<Result<(), Failure>>>>,
     mixin_studios: Arc<Mutex<VecDeque<Result<ProfileMixinStudioObservation, Failure>>>>,
@@ -535,6 +579,7 @@ impl DemoCommandSink {
             next_request: Arc::new(AtomicU64::new(0)),
             results: Arc::new(Mutex::new(Vec::new())),
             editor_inspections: Arc::new(Mutex::new(VecDeque::new())),
+            editor_formats: Arc::new(Mutex::new(VecDeque::new())),
             editor_snippets: Arc::new(Mutex::new(VecDeque::new())),
             mixin_preflights: Arc::new(Mutex::new(VecDeque::new())),
             mixin_studios: Arc::new(Mutex::new(VecDeque::new())),
@@ -548,6 +593,14 @@ impl DemoCommandSink {
         self.editor_inspections
             .lock()
             .expect("demo editor inspection queue")
+            .push_back(result);
+    }
+
+    /// Queue a deterministic codec result for the next formatting request.
+    pub fn queue_profile_format(&self, result: Result<ProfileDocumentFormatReport, Failure>) {
+        self.editor_formats
+            .lock()
+            .expect("demo editor format queue")
             .push_back(result);
     }
 
@@ -636,6 +689,18 @@ impl UiCommandSink for DemoCommandSink {
             .expect("demo editor inspection queue")
             .pop_front()
             .unwrap_or(Ok(DocumentInspection::Inspected(DocumentValidation::Valid)))
+    }
+    fn format_profile_buffer(
+        &self,
+        _identity: &ProfileDocumentIdentity,
+        _content: &str,
+        _request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.editor_formats
+            .lock()
+            .expect("demo editor format queue")
+            .pop_front()
+            .unwrap_or_else(|| Err(Failure::unsupported("profile format fixture is not queued")))
     }
     fn insert_profile_snippet(
         &self,

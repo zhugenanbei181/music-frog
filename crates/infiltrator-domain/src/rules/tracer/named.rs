@@ -1,7 +1,7 @@
 //! Ordered named-table execution; a table name is never an outbound policy.
 use super::evaluation::{evaluate_ast, evaluate_rule};
 use super::{RuleTraceMatch, TrafficContext, format_matched_rule_desc};
-use crate::rules::RuleEntry;
+use crate::rules::RuleDefinition;
 use crate::rules::types::{RuleType, parse_rule_str};
 use crate::sub_rules::LogicalRuleAst;
 use infiltrator_contract::rule_condition::{ConditionIssue, ConditionOutcome, RuleTraceIssue};
@@ -9,15 +9,15 @@ use infiltrator_contract::rule_location::{RuleLocation, RulePathEntry};
 use std::collections::BTreeMap;
 
 pub fn trace_named_rules(
-    rules: &[RuleEntry],
-    tables: &BTreeMap<String, Vec<RuleEntry>>,
+    rules: &[RuleDefinition],
+    tables: &BTreeMap<String, Vec<RuleDefinition>>,
     context: &TrafficContext,
 ) -> Result<Option<RuleTraceMatch>, RuleTraceIssue> {
     trace_in_tables(rules, Some(tables), context)
 }
 pub(super) fn trace_in_tables(
-    rules: &[RuleEntry],
-    tables: Option<&BTreeMap<String, Vec<RuleEntry>>>,
+    rules: &[RuleDefinition],
+    tables: Option<&BTreeMap<String, Vec<RuleDefinition>>>,
     context: &TrafficContext,
 ) -> Result<Option<RuleTraceMatch>, RuleTraceIssue> {
     let mut trace = TableTrace {
@@ -28,14 +28,14 @@ pub(super) fn trace_in_tables(
     trace.run(rules, None, &[])
 }
 struct TableTrace<'a> {
-    tables: Option<&'a BTreeMap<String, Vec<RuleEntry>>>,
+    tables: Option<&'a BTreeMap<String, Vec<RuleDefinition>>>,
     context: &'a TrafficContext,
     active: Vec<String>,
 }
 impl TableTrace<'_> {
     fn run(
         &mut self,
-        rules: &[RuleEntry],
+        rules: &[RuleDefinition],
         table: Option<&str>,
         path: &[RulePathEntry],
     ) -> Result<Option<RuleTraceMatch>, RuleTraceIssue> {
@@ -127,7 +127,12 @@ impl TableTrace<'_> {
         Ok(None)
     }
 }
-fn issue(table: Option<&str>, index: usize, entry: &RuleEntry, reason: String) -> RuleTraceIssue {
+fn issue(
+    table: Option<&str>,
+    index: usize,
+    entry: &RuleDefinition,
+    reason: String,
+) -> RuleTraceIssue {
     RuleTraceIssue {
         index,
         location: Some(RuleLocation {

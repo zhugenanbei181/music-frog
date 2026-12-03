@@ -1,8 +1,8 @@
 //! Ordered named-table descent, fallthrough and uncertainty preserve qualified source identity.
 use super::*;
-fn entries(raw: &[&str]) -> Vec<RuleEntry> {
+fn entries(raw: &[&str]) -> Vec<RuleDefinition> {
     raw.iter()
-        .map(|rule| RuleEntry {
+        .map(|rule| RuleDefinition {
             rule: (*rule).into(),
             enabled: true,
         })

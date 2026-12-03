@@ -38,6 +38,8 @@ pub(super) struct Panel {
     pub summary: String,
     /// The facts the business's own review shows.
     pub facts: Vec<String>,
+    /// The controls the panel itself carries, outside the generic phase bar.
+    pub controls: Vec<PanelControl>,
     /// The typed failure the owner's read model reports.
     ///
     /// A host that cannot carry the business publishes the reason, and the
@@ -47,6 +49,16 @@ pub(super) struct Panel {
     pub empty: bool,
     /// The guide the owner publishes for this business.
     pub guide: Option<String>,
+}
+
+/// One control owned by a business panel.
+pub(super) struct PanelControl {
+    /// The action identity that reaches the panel's typed resolver.
+    pub id: &'static str,
+    /// The localized control label.
+    pub label: String,
+    /// Whether the owner's current snapshot allows the action.
+    pub enabled: bool,
 }
 
 impl Panel {
@@ -62,6 +74,7 @@ impl Panel {
             title: title.into(),
             summary: summary.into(),
             facts,
+            controls: Vec::new(),
             failure: None,
             empty: false,
             guide: None,
@@ -141,6 +154,14 @@ pub(super) fn render(
             BusinessPhase::Idle => {}
         }
         if !matches!(phase, BusinessPhase::Reviewing) {
+            for control in &panel.controls {
+                items.push(button(
+                    control.id,
+                    &control.label,
+                    control.id,
+                    control.enabled,
+                ));
+            }
             items.push(button(
                 &format!("{id}/open"),
                 &catalog.text("common_details"),

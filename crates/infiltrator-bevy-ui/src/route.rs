@@ -95,6 +95,7 @@ use crate::pages::proxy_inspection::ProxyInspectionPlugin;
 use crate::pages::proxy_probe_settings::{
     ProbeSettingsState, activate, finish, sync_editor, sync_fields, sync_surface,
 };
+use crate::pages::requests::RequestsProjectionUpdated;
 use crate::pages::rules::RulesProjectionUpdated;
 use crate::pages::rules_builder_input;
 use crate::pages::rules_draft;
@@ -121,11 +122,12 @@ use crate::route::mount::sync_route;
 #[cfg(feature = "capture-tools")]
 use crate::surface::{DemoSurfaceSource, LegacyOverviewSurfaceSource};
 use crate::surface::{
-    LatestCoreLifecycle, LatestSurfaceSnapshot, SurfaceOverviewAdapter, SurfaceSnapshotUpdated,
-    SurfaceSource, SurfaceStatusBanner, UnavailableSurfaceSource, app_routing_projection,
-    connections_projection, core_lifecycle_projection, dns_projection, doctor_projection,
-    logs_projection, overview_projection, profiles_projection, proxies_projection,
-    rules_projection, settings_projection, status_banner_scene, sync_projection,
+    LatestCoreLifecycle, LatestSurfaceSnapshot, NavigationCapabilityMirror, SurfaceOverviewAdapter,
+    SurfaceSnapshotUpdated, SurfaceSource, SurfaceStatusBanner, UnavailableSurfaceSource,
+    app_routing_projection, connections_projection, core_lifecycle_projection, dns_projection,
+    doctor_projection, logs_projection, overview_projection, profiles_projection,
+    proxies_projection, rules_projection, settings_projection, status_banner_scene,
+    sync_projection,
 };
 use bevy::app::{App, Plugin, Startup, Update};
 use bevy::ecs::component::Component;
@@ -682,6 +684,7 @@ impl Plugin for PagesPlugin {
             &initial_snapshot,
         )));
         app.insert_resource(LatestSurfaceSnapshot(initial_snapshot.clone()));
+        app.insert_resource(NavigationCapabilityMirror::from_snapshot(&initial_snapshot));
         app.insert_resource(SystemToggleMirror(system_toggle_projection::from_surface(
             &initial_snapshot,
         )));
@@ -731,6 +734,7 @@ impl Plugin for PagesPlugin {
         app.add_systems(Update, (sync_search_input, sync_search_status).chain());
         app.add_observer(surface_projection::reconcile_surface_status);
         app.add_observer(on_page_root_added);
+        app.add_observer(crate::pages::about::on_tool_entry_activated);
         app.add_observer(on_navigate_back);
         app.add_observer(on_navigate_forward);
         app.add_observer(on_host_back);
@@ -898,6 +902,7 @@ fn trigger_page_projection_events(snapshot: &SurfaceSnapshot, commands: &mut Com
     commands.trigger(ProxiesProjectionUpdated(proxies_projection(snapshot)));
     commands.trigger(ProfilesProjectionUpdated(profiles_projection(snapshot)));
     commands.trigger(RulesProjectionUpdated(rules_projection(snapshot)));
+    commands.trigger(RequestsProjectionUpdated(snapshot.requests.clone()));
     commands.trigger(ConnectionsProjectionUpdated(connections_projection(
         snapshot,
     )));

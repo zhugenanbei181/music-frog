@@ -16,8 +16,10 @@ use crate::surface::focus_ime::SlintKeyboardDispatcher;
 use crate::surface::workbenches::Workbenches;
 use crate::widget_vocabulary;
 use crate::{
-    AppWindow, ObservationRow, SlintAction, SurfaceSnapshot, WorkbenchItem, WorkerRequest,
+    AppWindow, ObservationRow, PageChromeBand, PageFilterBand, SlintAction, SurfaceSnapshot,
+    WorkbenchItem, WorkerRequest, page_chrome_driver,
 };
+use infiltrator_contract::ProductVersion;
 use infiltrator_contract::cadence::RenderCadence;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::ime::ImeCompositionAction;
@@ -26,8 +28,10 @@ use infiltrator_contract::ime::ImeCursorRect;
 use infiltrator_contract::ime::ImeFocusPlan;
 use infiltrator_contract::ime::ImePhase;
 use infiltrator_contract::ime::ImeViewport;
+use infiltrator_contract::responsive_viewport::ViewportTier;
 use infiltrator_contract::shortcuts::KeyModifiers;
 use lurker_core_contract::error::{ErrorCode, Failure};
+use slint::ComponentHandle;
 use slint::Model;
 use slint::platform;
 use slint::platform::software_renderer;
@@ -89,6 +93,13 @@ impl SurfaceHarness {
     pub fn new(snapshot: Option<SurfaceSnapshot>) -> Result<Self, PlatformError> {
         install_headless_platform();
         let window = AppWindow::new()?;
+        // The product entry point publishes the version through
+        // `project_initial`; a harness that constructed its window directly
+        // would otherwise show the empty non-authoritative default that
+        // REL-0752 deliberately left in `ProductIdentity.version`. The one
+        // version owner is injected here so a driven surface reads the same
+        // identity fact the running product reads.
+        window.set_product_version(ProductVersion::SEMVER.into());
         let (requests, receiver) = channel::<WorkerRequest>();
         let latest = Arc::new(Mutex::new(snapshot));
         let workbenches = Arc::new(Workbenches::default());
@@ -638,11 +649,24 @@ impl SurfaceHarness {
     /// already observes.
     pub fn open_page(&self, page: &str) {
         self.window.set_page(page.into());
+        // The band placement belongs to the page that was just opened, so the
+        // driven surface publishes it exactly as the product does.
+        page_chrome_driver::project(&self.window);
         let snapshot = self.latest.lock().ok().and_then(|guard| guard.clone());
         if let Some(snapshot) = snapshot {
             lumen_projection::project_snapshot(&self.window, &snapshot, None);
             lumen_projection::project_workbench(&self.window, &snapshot, &self.workbenches);
         }
+    }
+
+    /// The filter-band placement the host published for the current page.
+    pub fn page_filter_band(&self) -> PageFilterBand {
+        self.window.global::<PageChromeBand>().get_filter_band()
+    }
+
+    /// The viewport tier the host resolved for this window.
+    pub fn viewport_tier(&self) -> ViewportTier {
+        page_chrome_driver::tier_of(&self.window)
     }
 
     /// Drives one workbench panel action, exactly as the panel button does.
@@ -697,6 +721,7 @@ impl SurfaceHarness {
             "Dns" => "dns-query-name",
             "Editor" => "script-code",
             "Filters" => "filter-include",
+            "Sync" => "backup-passphrase",
             _ => "",
         }
     }

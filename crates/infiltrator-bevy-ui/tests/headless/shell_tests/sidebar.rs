@@ -17,8 +17,13 @@
 use super::*;
 use crate::support::subtree_in_tree_order;
 use bevy::color::Color;
+use bevy::ecs::query::With;
 use bevy::ui::prelude::Val;
 use bevy::ui_widgets::ScrollArea;
+use infiltrator_bevy_ui::app::{
+    SidebarExpansionToggle, SidebarExpansionToggleCollapsedGlyph,
+    SidebarExpansionToggleExpandedGlyph,
+};
 use infiltrator_bevy_ui::shell_scene::nav::{
     NAV_INDICATOR_HEIGHT_PX, NAV_INDICATOR_WIDTH_PX, NAV_ROW_HEIGHT_PX, NAV_ROW_ICON_PX,
 };
@@ -27,6 +32,7 @@ use infiltrator_contract::responsive_viewport::SidebarForm;
 use infiltrator_contract::shell_navigation::{
     NavigationTarget, SURFACE_LOCAL_REQUESTS, desktop_items,
 };
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::shell_sidebar_presentation::separator_for_form;
 use infiltrator_contract::surface::SurfaceKind;
 
@@ -100,6 +106,43 @@ fn rail_children(app: &mut App) -> Vec<Entity> {
 }
 
 #[test]
+fn the_toggle_is_mounted_only_where_the_exported_variant_offers_it() {
+    let mut app = mounted_shell();
+    {
+        let world = app.world_mut();
+        let mut toggles = world.query_filtered::<&Node, With<SidebarExpansionToggle>>();
+        assert_eq!(
+            toggles.single(world).expect("desktop toggle").display,
+            Display::Flex
+        );
+    }
+
+    app.world_mut()
+        .resource_mut::<ShellLayoutState>()
+        .observe_sidebar_expansion(SidebarExpansionPreference::Collapsed);
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut expanded =
+            world.query_filtered::<&Node, With<SidebarExpansionToggleExpandedGlyph>>();
+        assert_eq!(expanded.single(world).unwrap().display, Display::None);
+        let mut collapsed =
+            world.query_filtered::<&Node, With<SidebarExpansionToggleCollapsedGlyph>>();
+        assert_eq!(collapsed.single(world).unwrap().display, Display::Flex);
+    }
+
+    app.world_mut()
+        .resource_mut::<ShellLayoutState>()
+        .set_width(720.0);
+    app.update();
+    {
+        let world = app.world_mut();
+        let mut toggles = world.query_filtered::<&Node, With<SidebarExpansionToggle>>();
+        assert_eq!(toggles.single(world).unwrap().display, Display::None);
+    }
+}
+
+#[test]
 fn the_rail_mounts_the_registry_rows_and_the_group_headings_only() {
     let mut app = mounted_shell();
 
@@ -122,7 +165,7 @@ fn the_rail_mounts_the_registry_rows_and_the_group_headings_only() {
         .into_iter()
         .map(|row| row.route)
         .collect();
-    let mut wanted: Vec<Route> = expected
+    let wanted: Vec<Route> = expected
         .iter()
         .map(|item| match item.target {
             NavigationTarget::Shared(page) => Route::from_shell_page(page),

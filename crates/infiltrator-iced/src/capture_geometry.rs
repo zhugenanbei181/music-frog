@@ -5,7 +5,7 @@ use crate::sidebar_chrome::{
 };
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::app_routing::APP_ROUTING_SCROLL_ID;
 use crate::view::doctor::DOCTOR_SCROLL_ID;
 use crate::view::editor::EDITOR_SCROLL_ID;

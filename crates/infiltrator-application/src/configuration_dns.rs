@@ -4,7 +4,7 @@ use super::ConfigurationApplication;
 use crate::profile_application::ProfileRuntimeAccess;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_hosts::{DnsHostsProfile, validate_hosts};
-use infiltrator_domain::dns::DnsConfig;
+use infiltrator_contract::profile_configuration::DnsConfiguration;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationQuery, ProfileConfigurationReadout, ProfileConfigurationUpdate,
@@ -38,7 +38,10 @@ impl ConfigurationApplication {
         })
     }
 
-    pub async fn apply_dns_settings(&self, patch: DnsSettingsPatch) -> Result<DnsConfig, Failure> {
+    pub async fn apply_dns_settings(
+        &self,
+        patch: DnsSettingsPatch,
+    ) -> Result<DnsConfiguration, Failure> {
         self.apply_dns_settings_with_access::<dyn ActiveProfileReferenceApplier>(
             ProfileRuntimeAccess::Offline,
             patch,
@@ -50,7 +53,7 @@ impl ConfigurationApplication {
         &self,
         runtime: ProfileRuntimeAccess<R>,
         patch: DnsSettingsPatch,
-    ) -> Result<DnsConfig, Failure> {
+    ) -> Result<DnsConfiguration, Failure> {
         if patch.clear_hosts && patch.hosts.is_some()
             || patch.remove_legacy_hosts && patch.hosts.is_none() && !patch.clear_hosts
         {

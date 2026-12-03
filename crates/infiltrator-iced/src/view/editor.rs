@@ -5,7 +5,7 @@ use super::editor_history::{apply_banner, history_panel};
 use super::editor_viewport::viewport_label;
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::script::ScriptAction;
 use crate::view::component_forms::{style_accent, style_ghost};

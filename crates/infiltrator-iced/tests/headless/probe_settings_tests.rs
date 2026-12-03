@@ -17,7 +17,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::state::runtime::ProbeSettingsDialogState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_presentation::runtime_probe_settings::project_settings;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use std::sync::Arc;

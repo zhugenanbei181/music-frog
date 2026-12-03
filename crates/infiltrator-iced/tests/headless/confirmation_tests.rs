@@ -14,7 +14,7 @@ use infiltrator_iced::capture_section::CaptureSection;
 use infiltrator_iced::demo::DemoEnv;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::{ConfirmAction, Route};
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_iced::types::options::EditorPane;
 use tokio::runtime::Builder;
 

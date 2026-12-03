@@ -1,12 +1,12 @@
 //! Shared rule-list edit reductions (DUAL-11-09/10/11/12).
 //!
-//! The Iced editor holds a `Vec<RuleEntry>` it mutates locally before saving
+//! The Iced editor holds a `Vec<RuleDefinition>` it mutates locally before saving
 //! the whole profile; the Bevy surface submits an intent the application
 //! applies to the persisted profile. Both must agree on the exact list
 //! arithmetic and on the wizard's rule string, so every mutation lives here as
-//! a pure function over [`RuleEntry`].
+//! a pure function over [`RuleDefinition`].
 
-use super::RuleEntry;
+use super::RuleDefinition;
 use crate::sub_rules::validate_logical_rule_syntax;
 use infiltrator_contract::rule_edit::{RuleDraft, RuleMoveDirection};
 use infiltrator_contract::rule_override::{CreateRuleOverrideIntent, CreateRuleOverrideResult};
@@ -42,7 +42,7 @@ pub fn is_logical_rule_type(rule_type: &str) -> bool {
 /// Build a rule entry from the wizard's structured draft. Rejects an empty
 /// payload and, for logical types, runs the same
 /// [`crate::sub_rules::validate_logical_rule_syntax`] check both surfaces use.
-pub fn build_custom_rule(draft: &RuleDraft) -> Result<RuleEntry, String> {
+pub fn build_custom_rule(draft: &RuleDraft) -> Result<RuleDefinition, String> {
     let payload = draft.payload.trim();
     if payload.is_empty() {
         return Err("Payload cannot be empty".to_owned());
@@ -59,7 +59,7 @@ pub fn build_custom_rule(draft: &RuleDraft) -> Result<RuleEntry, String> {
     if is_logical_rule_type(rule_type) {
         validate_logical_rule_syntax(&rule).map_err(|error| error.to_string())?;
     }
-    Ok(RuleEntry {
+    Ok(RuleDefinition {
         rule,
         enabled: true,
     })
@@ -67,7 +67,7 @@ pub fn build_custom_rule(draft: &RuleDraft) -> Result<RuleEntry, String> {
 
 /// Flip `enabled` on `rules[index]`. Returns `false` when the index is out of
 /// range, so a stale UI click is a typed no-op rather than a panic.
-pub fn toggle_rule_enabled(rules: &mut [RuleEntry], index: usize) -> bool {
+pub fn toggle_rule_enabled(rules: &mut [RuleDefinition], index: usize) -> bool {
     match rules.get_mut(index) {
         Some(entry) => {
             entry.enabled = !entry.enabled;
@@ -79,7 +79,7 @@ pub fn toggle_rule_enabled(rules: &mut [RuleEntry], index: usize) -> bool {
 
 /// Swap `rules[index]` one step in `direction`. Returns `false` when the move
 /// is blocked by the list boundary or the index is out of range.
-pub fn move_rule(rules: &mut [RuleEntry], index: usize, direction: RuleMoveDirection) -> bool {
+pub fn move_rule(rules: &mut [RuleDefinition], index: usize, direction: RuleMoveDirection) -> bool {
     match direction {
         RuleMoveDirection::Up => {
             if index == 0 || index >= rules.len() {
@@ -102,10 +102,10 @@ pub fn move_rule(rules: &mut [RuleEntry], index: usize, direction: RuleMoveDirec
 /// New rules and injected presets both take highest priority. Returns the
 /// number of entries inserted.
 pub fn prepend_rules(
-    rules: &mut Vec<RuleEntry>,
-    incoming: impl IntoIterator<Item = RuleEntry>,
+    rules: &mut Vec<RuleDefinition>,
+    incoming: impl IntoIterator<Item = RuleDefinition>,
 ) -> usize {
-    let batch: Vec<RuleEntry> = incoming.into_iter().collect();
+    let batch: Vec<RuleDefinition> = incoming.into_iter().collect();
     let count = batch.len();
     for entry in batch.into_iter().rev() {
         rules.insert(0, entry);
@@ -114,14 +114,14 @@ pub fn prepend_rules(
 }
 
 /// Prepend the built-in game-routing presets for `target` (DUAL-11-12).
-pub fn inject_game_presets(rules: &mut Vec<RuleEntry>, target: &str) -> usize {
+pub fn inject_game_presets(rules: &mut Vec<RuleDefinition>, target: &str) -> usize {
     prepend_rules(rules, super::game_routing_presets(target))
 }
 
 /// Prepend or append a rule override intent into `rules` with de-duplication (FLPARITY-028).
 /// Returns `Ok(CreateRuleOverrideResult)` with `Applied` or `AlreadyExists`.
 pub fn prepend_rule_override(
-    rules: &mut Vec<RuleEntry>,
+    rules: &mut Vec<RuleDefinition>,
     intent: &CreateRuleOverrideIntent,
 ) -> Result<CreateRuleOverrideResult, String> {
     intent.validate().map_err(|e| e.to_string())?;
@@ -132,7 +132,7 @@ pub fn prepend_rule_override(
     {
         return Ok(CreateRuleOverrideResult::already_exists(rule_line));
     }
-    let entry = RuleEntry {
+    let entry = RuleDefinition {
         rule: rule_line.clone(),
         enabled: true,
     };
@@ -150,8 +150,8 @@ mod tests {
     use super::super::game_routing_presets;
     use super::*;
 
-    fn entry(rule: &str, enabled: bool) -> RuleEntry {
-        RuleEntry {
+    fn entry(rule: &str, enabled: bool) -> RuleDefinition {
+        RuleDefinition {
             rule: rule.to_owned(),
             enabled,
         }

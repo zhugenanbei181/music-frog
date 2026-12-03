@@ -57,6 +57,7 @@ pub mod localized_widgets;
 pub mod mini_hud;
 pub mod mini_hud_refresh;
 pub mod mini_hud_shell;
+pub mod page_chrome;
 pub mod pages;
 pub mod pipeline;
 pub mod post_process;

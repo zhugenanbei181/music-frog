@@ -1,14 +1,21 @@
 //! Typed configuration use-cases over an engine-scoped profile codec.
 
-use crate::profile_application::{ProfileApplication, ProfileRuntimeAccess};
+use crate::profile_application::workspace::{ProfileWorkspaceEffect, ProfileWorkspaceStoreReason};
+use crate::profile_application::{
+    ProfileApplication, ProfileRuntimeAccess, ProfileRuntimeAccessRef,
+};
+use crate::proxy_group_application::ProxyGroupApplication;
 use infiltrator_contract::dns_hosts::DnsHostEntry;
 use infiltrator_contract::profile_configuration;
 use infiltrator_contract::profile_configuration::{
-    ProfileConfigurationRequest, SnifferConfiguration,
+    DnsConfiguration, DnsPatch, FakeIpConfiguration, FakeIpPatch, ProfileConfigurationRequest,
+    ProxyProviderSection, RuleProviderSection, SnifferConfiguration, TunProfileConfiguration,
+    TunProfilePatch,
 };
 use infiltrator_contract::provider_cache::KernelEtagSupportSnapshot;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rules_workspace::{RulesJsonDocumentSnapshot, RulesJsonSection};
-use infiltrator_domain::{dns, fake_ip, proxy_providers, rules, sniffer, tun};
+use infiltrator_domain::apply::ApplyStrategy;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationQuery, ProfileConfigurationReadout, ProfileConfigurationUpdate,
@@ -20,6 +27,8 @@ use infiltrator_ports::rule_tracer::RuleWorkspace;
 #[cfg(test)]
 use infiltrator_test_support::profile_document_codec_test_support::TestProfileDocumentCodec;
 use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::lifecycle::CoreLifecycle;
+use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 #[cfg(test)]
 use std::sync::Arc;
 
@@ -29,6 +38,25 @@ mod dns_commands;
 #[derive(Clone)]
 pub struct ConfigurationApplication {
     profiles: ProfileApplication,
+}
+
+/// One typed profile configuration value together with the exact document
+/// revision that supplied it. Surfaces bind editor buffers to this identity
+/// and submit it back through [`ProfileConfigurationRequest`].
+#[derive(Clone, Debug)]
+pub struct ObservedConfiguration<T> {
+    pub identity: ProfileDocumentIdentity,
+    pub config: T,
+}
+
+/// The three advanced-config sections read from one coherent active
+/// workspace observation.
+#[derive(Clone, Debug)]
+pub struct ObservedAdvancedConfigs {
+    pub identity: ProfileDocumentIdentity,
+    pub dns: DnsConfiguration,
+    pub fake_ip: FakeIpConfiguration,
+    pub tun: TunProfileConfiguration,
 }
 
 impl ConfigurationApplication {
@@ -41,6 +69,14 @@ impl ConfigurationApplication {
 
     pub fn from_profile_application(profiles: ProfileApplication) -> Self {
         Self { profiles }
+    }
+
+    /// The proxy-group editor use case over the same profile owner.
+    ///
+    /// The editor shares the profile workspace with every other
+    /// configuration editor, so both observe and commit the same document.
+    pub fn proxy_group_application(&self) -> ProxyGroupApplication {
+        ProxyGroupApplication::from_profile_application(self.profiles.clone())
     }
 
     async fn read_configuration(
@@ -183,6 +219,25 @@ impl ConfigurationApplication {
         &self,
         request: ProfileConfigurationRequest,
     ) -> Result<ProfileConfigurationReadout, Failure> {
+        self.apply_profile_configuration_request_with_runtime(
+            request,
+            ProfileRuntimeAccess::<dyn ActiveProfileReferenceApplier>::Offline,
+            ApplyStrategy::PreferReload,
+        )
+        .await
+    }
+
+    /// Apply a typed profile section against the exact source revision. When
+    /// a Core owner is supplied, the resulting workspace is committed through
+    /// its native apply transaction; otherwise it is stored for the next start.
+    pub async fn apply_profile_configuration_request_with_runtime<
+        R: ActiveProfileReferenceApplier + ?Sized,
+    >(
+        &self,
+        request: ProfileConfigurationRequest,
+        runtime: ProfileRuntimeAccess<R>,
+        strategy: ApplyStrategy,
+    ) -> Result<ProfileConfigurationReadout, Failure> {
         let workspace = self.profiles.load_active_workspace().await?;
         if workspace.document.identity != request.identity {
             return Err(Failure::new(
@@ -192,6 +247,12 @@ impl ConfigurationApplication {
             ));
         }
         let update = match request.update {
+            profile_configuration::ProfileConfigurationUpdate::FakeIp(value) => {
+                ProfileConfigurationUpdate::FakeIp(value)
+            }
+            profile_configuration::ProfileConfigurationUpdate::Tun(value) => {
+                ProfileConfigurationUpdate::Tun(value)
+            }
             profile_configuration::ProfileConfigurationUpdate::RuleProviders(value) => {
                 ProfileConfigurationUpdate::RuleProviders(value)
             }
@@ -199,7 +260,7 @@ impl ConfigurationApplication {
                 ProfileConfigurationUpdate::ProxyProviders(value)
             }
             profile_configuration::ProfileConfigurationUpdate::Sniffer(value) => {
-                ProfileConfigurationUpdate::Sniffer(sniffer_config_from_contract(value))
+                ProfileConfigurationUpdate::Sniffer(value)
             }
         };
         let expected_workspace = workspace.identity();
@@ -213,30 +274,65 @@ impl ConfigurationApplication {
             document_bytes: mutation.document_bytes,
             sidecar_bytes: workspace.sidecar_bytes,
         };
+        let effect = match runtime.as_ref() {
+            ProfileRuntimeAccessRef::Offline => {
+                ProfileWorkspaceEffect::StoreForNextStart(ProfileWorkspaceStoreReason::Offline)
+            }
+            ProfileRuntimeAccessRef::CoreOwner(runtime) => match runtime.core_lifecycle() {
+                CoreLifecycle::Ready | CoreLifecycle::Running => {
+                    ProfileWorkspaceEffect::Apply(strategy)
+                }
+                CoreLifecycle::Stopped => ProfileWorkspaceEffect::StoreForNextStart(
+                    ProfileWorkspaceStoreReason::CoreStopped,
+                ),
+                CoreLifecycle::Failed => ProfileWorkspaceEffect::StoreForNextStart(
+                    ProfileWorkspaceStoreReason::CoreFailed,
+                ),
+                CoreLifecycle::Starting | CoreLifecycle::Stopping => {
+                    return Err(Failure::new(
+                        ErrorCode::InvalidState,
+                        "Core lifecycle is transitioning; profile configuration was not changed",
+                        true,
+                    ));
+                }
+            },
+        };
         self.profiles
-            .commit_workspace::<dyn ActiveProfileReferenceApplier>(
-                ProfileRuntimeAccess::Offline,
+            .commit_workspace_at_reference_with_effect(
+                runtime,
+                self.profiles.active_profile_reference().await?,
                 &expected_workspace,
                 &update,
+                effect,
             )
             .await?;
         Ok(mutation.readback)
     }
 
-    pub async fn load_dns_config(&self) -> Result<dns::DnsConfig, Failure> {
-        match self
-            .read_configuration(ProfileConfigurationQuery::Dns)
-            .await?
-        {
-            ProfileConfigurationReadout::Dns(config) => Ok(config),
-            _ => Err(unexpected_readout("DNS")),
-        }
+    pub async fn load_dns_config(&self) -> Result<DnsConfiguration, Failure> {
+        Ok(self.load_dns_config_observed().await?.config)
     }
 
-    pub async fn save_dns_config(
+    /// Read DNS with the exact source revision in one coherent observation.
+    pub async fn load_dns_config_observed(
         &self,
-        patch: dns::DnsConfigPatch,
-    ) -> Result<dns::DnsConfig, Failure> {
+    ) -> Result<ObservedConfiguration<DnsConfiguration>, Failure> {
+        let workspace = self.profiles.load_active_workspace().await?;
+        let config = match self.profiles.read_profile_configuration(
+            &workspace.document.identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::Dns,
+        )? {
+            ProfileConfigurationReadout::Dns(config) => config,
+            _ => return Err(unexpected_readout("DNS")),
+        };
+        Ok(ObservedConfiguration {
+            identity: workspace.document.identity,
+            config,
+        })
+    }
+
+    pub async fn save_dns_config(&self, patch: DnsPatch) -> Result<DnsConfiguration, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -251,20 +347,33 @@ impl ConfigurationApplication {
         }
     }
 
-    pub async fn load_fake_ip_config(&self) -> Result<fake_ip::FakeIpConfig, Failure> {
-        match self
-            .read_configuration(ProfileConfigurationQuery::FakeIp)
-            .await?
-        {
-            ProfileConfigurationReadout::FakeIp(config) => Ok(config),
-            _ => Err(unexpected_readout("Fake-IP")),
-        }
+    pub async fn load_fake_ip_config(&self) -> Result<FakeIpConfiguration, Failure> {
+        Ok(self.load_fake_ip_config_observed().await?.config)
+    }
+
+    /// Read Fake-IP with the exact source revision in one coherent observation.
+    pub async fn load_fake_ip_config_observed(
+        &self,
+    ) -> Result<ObservedConfiguration<FakeIpConfiguration>, Failure> {
+        let workspace = self.profiles.load_active_workspace().await?;
+        let config = match self.profiles.read_profile_configuration(
+            &workspace.document.identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::FakeIp,
+        )? {
+            ProfileConfigurationReadout::FakeIp(config) => config,
+            _ => return Err(unexpected_readout("Fake-IP")),
+        };
+        Ok(ObservedConfiguration {
+            identity: workspace.document.identity,
+            config,
+        })
     }
 
     pub async fn save_fake_ip_config(
         &self,
-        patch: fake_ip::FakeIpConfigPatch,
-    ) -> Result<fake_ip::FakeIpConfig, Failure> {
+        patch: FakeIpPatch,
+    ) -> Result<FakeIpConfiguration, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -279,20 +388,70 @@ impl ConfigurationApplication {
         }
     }
 
-    pub async fn load_tun_config(&self) -> Result<tun::TunConfig, Failure> {
-        match self
-            .read_configuration(ProfileConfigurationQuery::Tun)
-            .await?
-        {
-            ProfileConfigurationReadout::Tun(config) => Ok(config),
-            _ => Err(unexpected_readout("TUN")),
-        }
+    pub async fn load_tun_config(&self) -> Result<TunProfileConfiguration, Failure> {
+        Ok(self.load_tun_config_observed().await?.config)
+    }
+
+    /// Read TUN with the exact source revision in one coherent observation.
+    pub async fn load_tun_config_observed(
+        &self,
+    ) -> Result<ObservedConfiguration<TunProfileConfiguration>, Failure> {
+        let workspace = self.profiles.load_active_workspace().await?;
+        let config = match self.profiles.read_profile_configuration(
+            &workspace.document.identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::Tun,
+        )? {
+            ProfileConfigurationReadout::Tun(config) => config,
+            _ => return Err(unexpected_readout("TUN")),
+        };
+        Ok(ObservedConfiguration {
+            identity: workspace.document.identity,
+            config,
+        })
+    }
+
+    /// Read all advanced-config sections and one shared source revision from
+    /// a single active-workspace observation.
+    pub async fn load_advanced_configs_observed(&self) -> Result<ObservedAdvancedConfigs, Failure> {
+        let workspace = self.profiles.load_active_workspace().await?;
+        let identity = workspace.document.identity.clone();
+        let dns = match self.profiles.read_profile_configuration(
+            &identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::Dns,
+        )? {
+            ProfileConfigurationReadout::Dns(config) => config,
+            _ => return Err(unexpected_readout("DNS")),
+        };
+        let fake_ip = match self.profiles.read_profile_configuration(
+            &identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::FakeIp,
+        )? {
+            ProfileConfigurationReadout::FakeIp(config) => config,
+            _ => return Err(unexpected_readout("Fake-IP")),
+        };
+        let tun = match self.profiles.read_profile_configuration(
+            &identity,
+            &workspace.document.raw_bytes,
+            ProfileConfigurationQuery::Tun,
+        )? {
+            ProfileConfigurationReadout::Tun(config) => config,
+            _ => return Err(unexpected_readout("TUN")),
+        };
+        Ok(ObservedAdvancedConfigs {
+            identity,
+            dns,
+            fake_ip,
+            tun,
+        })
     }
 
     pub async fn save_tun_config(
         &self,
-        patch: tun::TunConfigPatch,
-    ) -> Result<tun::TunConfig, Failure> {
+        patch: TunProfilePatch,
+    ) -> Result<TunProfileConfiguration, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -307,7 +466,7 @@ impl ConfigurationApplication {
         }
     }
 
-    pub async fn load_rules(&self) -> Result<Vec<rules::RuleEntry>, Failure> {
+    pub async fn load_rules(&self) -> Result<Vec<RuleDefinition>, Failure> {
         match self
             .read_configuration(ProfileConfigurationQuery::Rules)
             .await?
@@ -319,8 +478,8 @@ impl ConfigurationApplication {
 
     pub async fn save_rules(
         &self,
-        entries: Vec<rules::RuleEntry>,
-    ) -> Result<Vec<rules::RuleEntry>, Failure> {
+        entries: Vec<RuleDefinition>,
+    ) -> Result<Vec<RuleDefinition>, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -335,7 +494,7 @@ impl ConfigurationApplication {
         }
     }
 
-    pub async fn load_rule_providers(&self) -> Result<rules::RuleProviders, Failure> {
+    pub async fn load_rule_providers(&self) -> Result<RuleProviderSection, Failure> {
         match self
             .read_configuration(ProfileConfigurationQuery::RuleProviders)
             .await?
@@ -359,8 +518,8 @@ impl ConfigurationApplication {
 
     pub async fn save_rule_providers(
         &self,
-        providers: rules::RuleProviders,
-    ) -> Result<rules::RuleProviders, Failure> {
+        providers: RuleProviderSection,
+    ) -> Result<RuleProviderSection, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -375,7 +534,7 @@ impl ConfigurationApplication {
         }
     }
 
-    pub async fn load_proxy_providers(&self) -> Result<proxy_providers::ProxyProviders, Failure> {
+    pub async fn load_proxy_providers(&self) -> Result<ProxyProviderSection, Failure> {
         match self
             .read_configuration(ProfileConfigurationQuery::ProxyProviders)
             .await?
@@ -387,8 +546,8 @@ impl ConfigurationApplication {
 
     pub async fn save_proxy_providers(
         &self,
-        providers: proxy_providers::ProxyProviders,
-    ) -> Result<proxy_providers::ProxyProviders, Failure> {
+        providers: ProxyProviderSection,
+    ) -> Result<ProxyProviderSection, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -411,7 +570,7 @@ impl ConfigurationApplication {
             .map_err(|error| Failure::new(ErrorCode::Configuration, error.to_string(), false))
     }
 
-    pub async fn load_typed_sniffer_config(&self) -> Result<sniffer::SnifferConfig, Failure> {
+    pub async fn load_typed_sniffer_config(&self) -> Result<SnifferConfiguration, Failure> {
         match self
             .read_configuration(ProfileConfigurationQuery::Sniffer)
             .await?
@@ -436,8 +595,8 @@ impl ConfigurationApplication {
 
     pub async fn save_typed_sniffer_config(
         &self,
-        config: sniffer::SnifferConfig,
-    ) -> Result<sniffer::SnifferConfig, Failure> {
+        config: SnifferConfiguration,
+    ) -> Result<SnifferConfiguration, Failure> {
         match self
             .apply_configuration::<dyn ActiveProfileReferenceApplier>(
                 ProfileRuntimeAccess::Offline,
@@ -450,19 +609,6 @@ impl ConfigurationApplication {
             ProfileConfigurationReadout::Sniffer(config) => Ok(config),
             _ => Err(unexpected_readout("sniffer")),
         }
-    }
-}
-
-fn sniffer_config_from_contract(value: SnifferConfiguration) -> sniffer::SnifferConfig {
-    sniffer::SnifferConfig {
-        enable: value.enable,
-        sniff: value.sniff,
-        skip_domain: value.skip_domain,
-        force_domain: value.force_domain,
-        port_whitelist: value.port_whitelist,
-        sniffing: value.sniffing,
-        force_dns_mapping: value.force_dns_mapping,
-        parse_pure_ip: value.parse_pure_ip,
     }
 }
 

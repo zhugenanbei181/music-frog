@@ -1,7 +1,7 @@
 //! Iced adapter for the shared active-subscription quota dashboard.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_presentation::subscription_quota_projection::{QuotaGrade, project_quota};
 
 use crate::view::component_card::card;

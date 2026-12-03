@@ -6,26 +6,50 @@
 
 use super::identity::{OutboundContractError, OutboundId, SnapshotRevision};
 use super::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot,
-    OutboundSelectionState,
+    OutboundInventorySnapshot, OutboundInventoryState, OutboundPreferredSelectionState,
+    OutboundProbeSnapshot, OutboundSelectionState, SelectionAvailability,
 };
 use crate::error::Failure;
 use crate::identity::CoreScope;
 use serde::de::Error as _;
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::ser::SerializeStruct;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::HashSet;
 
 /// The largest number of outbounds one probe batch may probe in parallel.
 pub const MAX_OUTBOUND_PROBE_BATCH_CONCURRENCY: u8 = 30;
 
-/// A user request to select one member from an observed selection collection.
+/// The typed operation requested for one observed selection collection.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "operation", content = "outbound_id", rename_all = "snake_case")]
+pub enum OutboundSelectionIntent {
+    /// Select one member of a manually selectable collection.
+    Select(OutboundId),
+    /// Pin one member of a URLTest/Fallback collection as its preferred member.
+    PinPreferred(OutboundId),
+    /// Drop the preferred member and resume the automatic health selection.
+    ClearPreferred,
+}
+
+impl OutboundSelectionIntent {
+    fn target_outbound(&self) -> Option<&OutboundId> {
+        match self {
+            Self::Select(outbound_id) | Self::PinPreferred(outbound_id) => Some(outbound_id),
+            Self::ClearPreferred => None,
+        }
+    }
+}
+
+/// A user request to change one observed selection collection.
 ///
 /// The expected revision is required so the application and adapter can reject
-/// a request made against an older inventory observation.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+/// a request made against an older inventory observation. `Select` remains a
+/// distinct intent from `PinPreferred` and `ClearPreferred`: a Selector and an
+/// automatic URLTest/Fallback group have different write semantics.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutboundSelectionRequest {
     collection_id: OutboundId,
-    outbound_id: OutboundId,
+    intent: OutboundSelectionIntent,
     expected_revision: SnapshotRevision,
 }
 
@@ -44,9 +68,38 @@ impl OutboundSelectionRequest {
         }
         Ok(Self {
             collection_id,
-            outbound_id,
+            intent: OutboundSelectionIntent::Select(outbound_id),
             expected_revision,
         })
+    }
+
+    /// Builds a request to pin a preferred member of a URLTest/Fallback group.
+    ///
+    /// Fails with [`OutboundContractError::EngineScopeMismatch`] when the
+    /// collection and the member belong to different engines.
+    pub fn pin_preferred(
+        collection_id: OutboundId,
+        outbound_id: OutboundId,
+        expected_revision: SnapshotRevision,
+    ) -> Result<Self, OutboundContractError> {
+        if collection_id.engine_id() != outbound_id.engine_id() {
+            return Err(OutboundContractError::EngineScopeMismatch);
+        }
+        Ok(Self {
+            collection_id,
+            intent: OutboundSelectionIntent::PinPreferred(outbound_id),
+            expected_revision,
+        })
+    }
+
+    /// Builds a request to clear the preferred member of a URLTest/Fallback
+    /// group and resume its automatic selection.
+    pub fn clear_preferred(collection_id: OutboundId, expected_revision: SnapshotRevision) -> Self {
+        Self {
+            collection_id,
+            intent: OutboundSelectionIntent::ClearPreferred,
+            expected_revision,
+        }
     }
 
     /// Returns the collection the request selects inside.
@@ -54,9 +107,14 @@ impl OutboundSelectionRequest {
         &self.collection_id
     }
 
-    /// Returns the member the request selects.
-    pub fn outbound_id(&self) -> &OutboundId {
-        &self.outbound_id
+    /// Returns the typed operation the request carries.
+    pub fn intent(&self) -> &OutboundSelectionIntent {
+        &self.intent
+    }
+
+    /// Returns the member the request selects or pins, if it has one.
+    pub fn target_outbound(&self) -> Option<&OutboundId> {
+        self.intent.target_outbound()
     }
 
     /// Returns the inventory revision the request was based on.
@@ -67,11 +125,50 @@ impl OutboundSelectionRequest {
     /// Checks that the request belongs to the engine of `scope`.
     pub fn validate_scope(&self, scope: &CoreScope) -> Result<(), OutboundContractError> {
         if self.collection_id.engine_id() == &scope.identity.engine
-            && self.outbound_id.engine_id() == &scope.identity.engine
+            && self
+                .target_outbound()
+                .is_none_or(|id| id.engine_id() == &scope.identity.engine)
         {
             Ok(())
         } else {
             Err(OutboundContractError::EngineScopeMismatch)
+        }
+    }
+
+    /// Whether the observed collection currently admits this intent.
+    ///
+    /// The caller must still compare the expected revision before writing.
+    pub fn is_supported_by(&self, snapshot: &OutboundInventorySnapshot) -> bool {
+        if snapshot.scope().identity.engine != *self.collection_id.engine_id() {
+            return false;
+        }
+        let OutboundInventoryState::Ready { collections, .. } = snapshot.inventory() else {
+            return false;
+        };
+        let Some(collection) = collections
+            .iter()
+            .find(|collection| collection.id == self.collection_id)
+        else {
+            return false;
+        };
+        match &self.intent {
+            OutboundSelectionIntent::Select(outbound_id) => {
+                collection.availability == SelectionAvailability::Selectable
+                    && collection.member_ids.contains(outbound_id)
+            }
+            OutboundSelectionIntent::PinPreferred(outbound_id) => {
+                collection.member_ids.contains(outbound_id)
+                    && matches!(
+                        &collection.preferred,
+                        OutboundPreferredSelectionState::Automatic
+                            | OutboundPreferredSelectionState::Pinned { .. }
+                    )
+            }
+            OutboundSelectionIntent::ClearPreferred => matches!(
+                &collection.preferred,
+                OutboundPreferredSelectionState::Automatic
+                    | OutboundPreferredSelectionState::Pinned { .. }
+            ),
         }
     }
 
@@ -85,15 +182,53 @@ impl OutboundSelectionRequest {
         let OutboundInventoryState::Ready { collections, .. } = snapshot.inventory() else {
             return false;
         };
-        collections.iter().any(|collection| {
-            collection.id == self.collection_id
-                && collection.member_ids.contains(&self.outbound_id)
-                && matches!(
-                    &collection.selection,
-                    OutboundSelectionState::Ready { selected }
-                        if selected == &self.outbound_id
-                )
-        })
+        let Some(collection) = collections
+            .iter()
+            .find(|collection| collection.id == self.collection_id)
+        else {
+            return false;
+        };
+        match &self.intent {
+            OutboundSelectionIntent::Select(outbound_id) => {
+                collection.member_ids.contains(outbound_id)
+                    && matches!(
+                        &collection.selection,
+                        OutboundSelectionState::Ready { selected }
+                            if selected == outbound_id
+                    )
+            }
+            OutboundSelectionIntent::PinPreferred(outbound_id) => matches!(
+                &collection.preferred,
+                OutboundPreferredSelectionState::Pinned { selected }
+                    if selected == outbound_id
+            ),
+            OutboundSelectionIntent::ClearPreferred => {
+                collection.preferred == OutboundPreferredSelectionState::Automatic
+            }
+        }
+    }
+}
+
+impl Serialize for OutboundSelectionRequest {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        // `Select` keeps the established wire shape used by every existing
+        // Android and desktop consumer. The two preferred operations carry a
+        // typed `operation` field because they have no legacy representation.
+        let mut state = serializer.serialize_struct("OutboundSelectionRequest", 3)?;
+        state.serialize_field("collection_id", &self.collection_id)?;
+        match &self.intent {
+            OutboundSelectionIntent::Select(outbound_id) => {
+                state.serialize_field("outbound_id", outbound_id)?;
+            }
+            OutboundSelectionIntent::PinPreferred(_) | OutboundSelectionIntent::ClearPreferred => {
+                state.serialize_field("intent", &self.intent)?;
+            }
+        }
+        state.serialize_field("expected_revision", &self.expected_revision)?;
+        state.end()
     }
 }
 
@@ -541,10 +676,18 @@ impl<'de> Deserialize<'de> for ProbeOutboundRequest {
 }
 
 #[derive(Deserialize)]
-struct OutboundSelectionRequestFields {
-    collection_id: OutboundId,
-    outbound_id: OutboundId,
-    expected_revision: SnapshotRevision,
+#[serde(untagged)]
+enum OutboundSelectionRequestWire {
+    LegacySelect {
+        collection_id: OutboundId,
+        outbound_id: OutboundId,
+        expected_revision: SnapshotRevision,
+    },
+    Typed {
+        collection_id: OutboundId,
+        intent: OutboundSelectionIntent,
+        expected_revision: SnapshotRevision,
+    },
 }
 
 impl<'de> Deserialize<'de> for OutboundSelectionRequest {
@@ -552,12 +695,28 @@ impl<'de> Deserialize<'de> for OutboundSelectionRequest {
     where
         D: Deserializer<'de>,
     {
-        let fields = OutboundSelectionRequestFields::deserialize(deserializer)?;
-        Self::new(
-            fields.collection_id,
-            fields.outbound_id,
-            fields.expected_revision,
-        )
-        .map_err(D::Error::custom)
+        match OutboundSelectionRequestWire::deserialize(deserializer)? {
+            OutboundSelectionRequestWire::LegacySelect {
+                collection_id,
+                outbound_id,
+                expected_revision,
+            } => Self::new(collection_id, outbound_id, expected_revision).map_err(D::Error::custom),
+            OutboundSelectionRequestWire::Typed {
+                collection_id,
+                intent,
+                expected_revision,
+            } => {
+                if let Some(outbound_id) = intent.target_outbound()
+                    && collection_id.engine_id() != outbound_id.engine_id()
+                {
+                    return Err(D::Error::custom(OutboundContractError::EngineScopeMismatch));
+                }
+                Ok(Self {
+                    collection_id,
+                    intent,
+                    expected_revision,
+                })
+            }
+        }
     }
 }

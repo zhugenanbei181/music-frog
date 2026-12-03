@@ -1,7 +1,7 @@
 //! The speedtest surface performs its own progress cancellation and history
 //! comparison gestures.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::parity::FeatureId;
 use infiltrator_contract::speedtest::{

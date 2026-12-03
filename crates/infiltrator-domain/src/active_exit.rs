@@ -147,8 +147,9 @@ mod tests {
         OutboundId, OutboundProtocolId, SnapshotRevision,
     };
     use lurker_core_contract::outbound::inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-        OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundSelectionSet,
+        OutboundSelectionState, SelectionAvailability,
     };
 
     fn observation() -> OutboundObservationSnapshot {
@@ -175,7 +176,9 @@ mod tests {
                 collections: vec![OutboundSelectionSet {
                     id: group_id,
                     member_ids: vec![outbound_id.clone()],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: outbound_id.clone(),
                     },

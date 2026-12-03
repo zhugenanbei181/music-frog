@@ -15,6 +15,8 @@ pub enum SingBoxClashMethod {
     Get,
     /// The HTTP PUT method.
     Put,
+    /// The HTTP DELETE method.
+    Delete,
 }
 
 /// One Clash API response.
@@ -87,6 +89,7 @@ impl SingBoxClashHttpPort for ReqwestSingBoxClashHttpPort {
         let request = match method {
             SingBoxClashMethod::Get => client.get(url.clone()),
             SingBoxClashMethod::Put => client.put(url.clone()),
+            SingBoxClashMethod::Delete => client.delete(url.clone()),
         };
         let request = match authorization {
             SingBoxControllerAuthorization::NoSecret => request,

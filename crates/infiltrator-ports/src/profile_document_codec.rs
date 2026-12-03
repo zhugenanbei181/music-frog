@@ -5,19 +5,25 @@
 //! workspace, mixin and subscription-filter operations that depend on
 //! product-owned contract types.
 
+use super::aggregation_renderer::AggregationRendererPort;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_hosts::DnsHostEntry;
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, DnsPatch, FakeIpConfiguration, FakeIpPatch, ProxyProviderSection,
+    RuleProviderSection, SnifferConfiguration, TunProfileConfiguration, TunProfilePatch,
+};
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
 use infiltrator_contract::protocol_fidelity::{CodecAudit, ProtocolDraft};
 use infiltrator_contract::protocol_trust::TlsTrustParams;
 use infiltrator_contract::provider_cache::KernelEtagSupportSnapshot;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::subscription_filter_result::FilterReport;
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
-use infiltrator_domain::{dns, fake_ip, proxy_providers, rules, sniffer, tun};
+use infiltrator_domain::yaml_edit::format::{FormatReport, FormatSkipReason};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileWorkspaceIdentity,
@@ -28,6 +34,40 @@ use lurker_core_ports::profile_document_codec::{
     ProfileDocumentCodecPort, ProfileDocumentCodecScope,
 };
 use std::collections::BTreeMap;
+use std::sync::Arc;
+
+/// Typed request for one format-neutral profile-document formatting pass.
+///
+/// The request selects the layout contract, not a boolean flag: the adapter
+/// maps it to the exact policy owned by its document format.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileDocumentFormatRequest {
+    /// Keep the document's current top-level key order.
+    PreserveTopLevelOrder,
+    /// Apply the adapter-owned canonical order for the document format.
+    EngineCanonical,
+}
+
+/// Result of one adapter-authored formatting pass.
+///
+/// The report stays format-neutral: it contains the exact bytes to publish and
+/// the pure skip facts already used by the shared editor presentation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileDocumentFormatReport {
+    pub content: String,
+    pub reordered_top_level_keys: bool,
+    pub notes: Vec<FormatSkipReason>,
+}
+
+impl ProfileDocumentFormatReport {
+    pub fn changed(&self, original: &str) -> bool {
+        self.content != original
+    }
+
+    pub fn skip_reason(&self) -> Option<FormatSkipReason> {
+        self.notes.first().copied()
+    }
+}
 
 /// Sidecar schema owned by the same engine/format adapter as its profile
 /// document codec.
@@ -88,13 +128,13 @@ pub enum ProfileConfigurationQuery {
 /// accepts or patches an untyped configuration document.
 #[derive(Clone, Debug)]
 pub enum ProfileConfigurationReadout {
-    Dns(dns::DnsConfig),
-    FakeIp(fake_ip::FakeIpConfig),
-    Tun(tun::TunConfig),
-    Rules(Vec<rules::RuleEntry>),
-    RuleProviders(rules::RuleProviders),
-    ProxyProviders(proxy_providers::ProxyProviders),
-    Sniffer(sniffer::SnifferConfig),
+    Dns(DnsConfiguration),
+    FakeIp(FakeIpConfiguration),
+    Tun(TunProfileConfiguration),
+    Rules(Vec<RuleDefinition>),
+    RuleProviders(RuleProviderSection),
+    ProxyProviders(ProxyProviderSection),
+    Sniffer(SnifferConfiguration),
     ProxyEndpoint(Option<String>),
     EtagSupport(KernelEtagSupportSnapshot),
     Hosts {
@@ -122,14 +162,14 @@ pub struct ProfileProtocolNodeMutationReadback {
 /// Typed update accepted by an engine/format/schema-specific profile codec.
 #[derive(Clone, Debug)]
 pub enum ProfileConfigurationUpdate {
-    Dns(dns::DnsConfigPatch),
+    Dns(DnsPatch),
     DnsSettings(DnsSettingsPatch),
-    FakeIp(fake_ip::FakeIpConfigPatch),
-    Tun(tun::TunConfigPatch),
-    Rules(Vec<rules::RuleEntry>),
-    RuleProviders(rules::RuleProviders),
-    ProxyProviders(proxy_providers::ProxyProviders),
-    Sniffer(sniffer::SnifferConfig),
+    FakeIp(FakeIpPatch),
+    Tun(TunProfilePatch),
+    Rules(Vec<RuleDefinition>),
+    RuleProviders(RuleProviderSection),
+    ProxyProviders(ProxyProviderSection),
+    Sniffer(SnifferConfiguration),
     UpsertProtocolNode(ProtocolDraft),
     /// Update the profile-level path carrier only. Non-empty `ca_str` or
     /// `fingerprint` is rejected by adapters because they belong to a node
@@ -150,14 +190,14 @@ pub struct ProfileConfigurationMutation {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileRuleWorkspaceProjection {
     pub source: RuleSourceIdentity,
-    pub rules: Vec<rules::RuleEntry>,
+    pub rules: Vec<RuleDefinition>,
     pub targets: Vec<String>,
-    pub sub_rules: BTreeMap<String, Vec<rules::RuleEntry>>,
+    pub sub_rules: BTreeMap<String, Vec<RuleDefinition>>,
 }
 
 #[derive(Clone, Debug)]
 pub enum ProfileRuleWorkspaceUpdate {
-    ReplaceRules(Vec<rules::RuleEntry>),
+    ReplaceRules(Vec<RuleDefinition>),
     ReplaceNamedRule {
         location: RuleLocation,
         expected_rule: String,
@@ -176,6 +216,28 @@ pub struct ProfileRuleWorkspaceMutation {
 /// Implementations must not read or write the profile store or contact a
 /// running core: they transform bytes and return adapter-authored readback.
 pub trait ProfileConfigurationCodecPort: ProfileDocumentCodecPort {
+    /// Shape a profile document through the adapter-owned layout policy.
+    ///
+    /// The implementation must remain pure: it may transform the supplied
+    /// bytes but must not read/write the profile store or contact a runtime.
+    fn format_document(
+        &self,
+        _content: &str,
+        _request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, PortError> {
+        Err(PortError::unsupported(
+            Capability::Profiles,
+            "engine-scoped profile document formatting",
+        ))
+    }
+
+    /// The engine-owned aggregation renderer for this codec, when the adapter
+    /// supports the aggregation topology. The default is a typed absence so a
+    /// codec never acquires a renderer by accident.
+    fn aggregation_renderer(&self) -> Option<Arc<dyn AggregationRendererPort>> {
+        None
+    }
+
     /// Decode one typed configuration view from opaque document bytes.
     fn read_configuration(
         &self,
@@ -317,5 +379,15 @@ pub trait ProfileConfigurationCodecPort: ProfileDocumentCodecPort {
             Capability::Profiles,
             "Mihomo filter schema operation",
         ))
+    }
+}
+
+impl From<FormatReport> for ProfileDocumentFormatReport {
+    fn from(report: FormatReport) -> Self {
+        Self {
+            content: report.content,
+            reordered_top_level_keys: report.reordered_top_level_keys,
+            notes: report.notes,
+        }
     }
 }

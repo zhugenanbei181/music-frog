@@ -6,6 +6,13 @@
 use serde::{Deserialize, Serialize};
 use std::fmt::{self, Display, Formatter};
 
+pub mod facets;
+
+use self::facets::{
+    RequestAppId, RequestFacetOptions, RequestFacetSelection, RequestMitmFacet,
+    RequestMitmObservation, RequestRuleKind,
+};
+
 /// Default maximum number of historic requests retained in memory.
 pub const DEFAULT_REQUEST_HISTORY_CAPACITY: usize = 1000;
 
@@ -150,6 +157,9 @@ pub struct RequestRecord {
     pub process: Option<String>,
     /// Absolute process path if available.
     pub process_path: Option<String>,
+    /// TLS interception observation, typed at the contract boundary.
+    #[serde(default)]
+    pub mitm: RequestMitmObservation,
     /// Outcome status.
     pub status: RequestStatus,
 }
@@ -180,6 +190,7 @@ impl RequestRecord {
             duration_ms: 0,
             process: None,
             process_path: None,
+            mitm: RequestMitmObservation::Unsupported,
             status: RequestStatus::Active,
         }
     }
@@ -223,9 +234,31 @@ impl RequestRecord {
         self
     }
 
+    pub fn with_mitm(mut self, mitm: RequestMitmObservation) -> Self {
+        self.mitm = mitm;
+        self
+    }
+
     pub fn with_status(mut self, status: RequestStatus) -> Self {
         self.status = status;
         self
+    }
+
+    /// The typed `rule` facet identity for this request.
+    pub fn rule_kind(&self) -> RequestRuleKind {
+        RequestRuleKind::from_wire(&self.rule)
+    }
+
+    /// The typed `app` facet identity for this request.
+    pub fn app_id(&self) -> Option<RequestAppId> {
+        self.process
+            .as_deref()
+            .and_then(RequestAppId::from_process_name)
+    }
+
+    /// The typed `MITM` facet identity for this request.
+    pub const fn mitm_facet(&self) -> Option<RequestMitmFacet> {
+        self.mitm.facet()
     }
 }
 
@@ -264,11 +297,27 @@ pub struct RequestHistoryFilter {
     pub network: Option<RequestNetwork>,
     /// Optional exact outbound node / group name match.
     pub outbound: Option<String>,
+    /// Optional exact rule-family match (upstream `rule` facet).
+    pub rule: Option<RequestRuleKind>,
+    /// Optional TLS-interception match (upstream `MITM` facet).
+    pub mitm: Option<RequestMitmFacet>,
+    /// Optional exact client application match (upstream `app` facet).
+    pub app: Option<RequestAppId>,
     /// Status filter category.
     pub status_filter: RequestStatusFilter,
 }
 
 impl RequestHistoryFilter {
+    /// Fold the five upstream facet selections into one contract filter.
+    pub fn with_facets(mut self, facets: RequestFacetSelection) -> Self {
+        self.network = facets.network;
+        self.rule = facets.rule;
+        self.mitm = facets.mitm;
+        self.app = facets.app;
+        self.outbound = facets.outbound;
+        self
+    }
+
     pub fn matches(&self, record: &RequestRecord) -> bool {
         if let Some(kw) = &self.keyword {
             let kw_lower = kw.trim().to_ascii_lowercase();
@@ -292,6 +341,24 @@ impl RequestHistoryFilter {
             if !ob_lower.is_empty() && !record.outbound.to_ascii_lowercase().contains(&ob_lower) {
                 return false;
             }
+        }
+        if self
+            .rule
+            .as_ref()
+            .is_some_and(|rule| &record.rule_kind() != rule)
+        {
+            return false;
+        }
+        if self
+            .mitm
+            .is_some_and(|mitm| record.mitm_facet() != Some(mitm))
+        {
+            return false;
+        }
+        if let Some(app) = &self.app
+            && record.app_id().as_ref() != Some(app)
+        {
+            return false;
         }
         self.status_filter.matches(record.status)
     }
@@ -380,6 +447,16 @@ impl RequestTrackerSnapshot {
     pub fn filter<'a>(&'a self, filter: &RequestHistoryFilter) -> Vec<&'a RequestRecord> {
         self.records.iter().filter(|r| filter.matches(r)).collect()
     }
+
+    /// All five facet option lists present in this readback.
+    pub fn facet_options(&self) -> RequestFacetOptions {
+        let mut options = RequestFacetOptions::default();
+        for record in &self.records {
+            options.observe(record);
+        }
+        options.sort_and_dedup();
+        options
+    }
 }
 
 #[cfg(test)]
@@ -439,5 +516,131 @@ mod tests {
         assert_eq!(snap.total_requests_observed, 3);
         assert_eq!(snap.active_count, 1);
         assert!(!snap.is_tracking_paused());
+    }
+
+    #[test]
+    fn typed_rule_and_app_facets_read_the_wire_facts_once() {
+        let record = RequestRecord::new(
+            "req-facet",
+            1741300000000,
+            "api.github.com:443",
+            RequestNetwork::Tcp,
+            "DIRECT",
+        )
+        .with_rule("DOMAIN-SUFFIX", "github.com")
+        .with_process("git", Some("/usr/bin/git".to_owned()));
+
+        assert_eq!(record.rule_kind(), RequestRuleKind::DomainSuffix);
+        assert_eq!(
+            record.app_id().as_ref().map(RequestAppId::as_str),
+            Some("git")
+        );
+        assert_eq!(record.mitm, RequestMitmObservation::Unsupported);
+        assert_eq!(record.mitm_facet(), None);
+    }
+
+    #[test]
+    fn unknown_rule_names_keep_an_explicit_typed_variant() {
+        let record = RequestRecord::new(
+            "req-unknown-rule",
+            1741300000000,
+            "example.com:443",
+            RequestNetwork::Tcp,
+            "DIRECT",
+        )
+        .with_rule("FutureDomainMatcher", "example.com");
+
+        assert_eq!(
+            record.rule_kind(),
+            RequestRuleKind::Other("FutureDomainMatcher".to_owned())
+        );
+        assert_eq!(record.rule_kind().wire_name(), "FutureDomainMatcher");
+    }
+
+    #[test]
+    fn the_three_new_facets_filter_through_the_contract() {
+        let intercepted = RequestRecord::new(
+            "req-mitm",
+            1741300000000,
+            "api.github.com:443",
+            RequestNetwork::Tcp,
+            "HongKong-01",
+        )
+        .with_rule("DomainSuffix", "github.com")
+        .with_process("git", Some("/usr/bin/git".to_owned()))
+        .with_mitm(RequestMitmObservation::Intercepted);
+        let other = RequestRecord::new(
+            "req-other",
+            1741300001000,
+            "chatgpt.com:443",
+            RequestNetwork::Tcp,
+            "US-Node",
+        )
+        .with_rule("RuleSet", "openai")
+        .with_process("chrome", None);
+        let snapshot = RequestTrackerSnapshot {
+            generation: 1,
+            revision: 2,
+            records: vec![intercepted, other],
+            capacity: DEFAULT_REQUEST_HISTORY_CAPACITY,
+            total_requests_observed: 2,
+            active_count: 2,
+            tracking_state: RequestTrackingState::Active,
+        };
+
+        let rule_filter = RequestHistoryFilter {
+            rule: Some(RequestRuleKind::DomainSuffix),
+            ..Default::default()
+        };
+        let rule_matches = snapshot.filter(&rule_filter);
+        assert_eq!(rule_matches.len(), 1);
+        assert_eq!(rule_matches[0].id, "req-mitm");
+
+        let mitm_filter = RequestHistoryFilter {
+            mitm: Some(RequestMitmFacet::Intercepted),
+            ..Default::default()
+        };
+        let mitm_matches = snapshot.filter(&mitm_filter);
+        assert_eq!(mitm_matches.len(), 1);
+        assert_eq!(mitm_matches[0].id, "req-mitm");
+
+        let app_filter = RequestHistoryFilter {
+            app: RequestAppId::from_process_name("chrome"),
+            ..Default::default()
+        };
+        let app_matches = snapshot.filter(&app_filter);
+        assert_eq!(app_matches.len(), 1);
+        assert_eq!(app_matches[0].id, "req-other");
+
+        let facets = snapshot.facet_options();
+        assert_eq!(
+            facets.rules,
+            vec![RequestRuleKind::DomainSuffix, RequestRuleKind::RuleSet]
+        );
+        assert_eq!(facets.mitm, vec![RequestMitmFacet::Intercepted]);
+        assert_eq!(
+            facets
+                .apps
+                .iter()
+                .map(RequestAppId::as_str)
+                .collect::<Vec<_>>(),
+            vec!["chrome", "git"]
+        );
+    }
+
+    #[test]
+    fn facet_selection_folds_into_the_public_filter() {
+        let filter = RequestHistoryFilter::default().with_facets(RequestFacetSelection {
+            network: Some(RequestNetwork::Udp),
+            rule: Some(RequestRuleKind::GeoIp),
+            mitm: None,
+            app: RequestAppId::from_process_name("curl"),
+            outbound: Some("DIRECT".to_owned()),
+        });
+
+        assert_eq!(filter.network, Some(RequestNetwork::Udp));
+        assert_eq!(filter.rule, Some(RequestRuleKind::GeoIp));
+        assert_eq!(filter.app.as_ref().map(RequestAppId::as_str), Some("curl"));
+        assert_eq!(filter.outbound.as_deref(), Some("DIRECT"));
     }
 }

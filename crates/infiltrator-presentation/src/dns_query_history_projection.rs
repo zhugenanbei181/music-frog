@@ -95,6 +95,15 @@ impl DnsQueryHistoryPageProjection {
     }
 }
 
+impl Default for DnsQueryHistoryPageProjection {
+    fn default() -> Self {
+        project_dns_history_page(
+            &DnsQueryHistorySnapshot::default(),
+            &DnsQueryHistoryFilter::default(),
+        )
+    }
+}
+
 /// Project the DNS query history page model given a snapshot and active filters.
 pub fn project_dns_history_page(
     snapshot: &DnsQueryHistorySnapshot,

@@ -1,6 +1,6 @@
 //! Native events submit the same session-owned command service as other peers.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::script::ScriptAction;
 use iced::Task;
 use iced::widget::text_editor;

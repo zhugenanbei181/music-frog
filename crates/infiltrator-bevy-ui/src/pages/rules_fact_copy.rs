@@ -58,7 +58,7 @@ pub fn sync(
             Some(match line.0 {
                 RulesLineKind::Summary => rules_summary(
                     projection.total_rules,
-                    projection.providers.len(),
+                    projection.manifest.rule_provider_count(),
                     &Lang(locale.code()),
                 ),
                 RulesLineKind::DefaultAction => {
@@ -72,32 +72,40 @@ pub fn sync(
                 RulesLineKind::EtagSupport => etag_support_line(&projection.etag_support, &lang),
             })
         } else if let Some(count) = target.count {
-            projection.providers.get(count.0).map(|provider| {
-                provider_count(
-                    provider.rule_count,
-                    &provider.behavior,
-                    &Lang(locale.code()),
-                )
-            })
+            projection
+                .manifest
+                .rule_providers
+                .get(count.0)
+                .map(|provider| {
+                    provider_count(
+                        provider.rule_count,
+                        &provider.behavior,
+                        &Lang(locale.code()),
+                    )
+                })
         } else if let Some(updated) = target.updated {
-            projection.providers.get(updated.0).map(|provider| {
-                let lifecycle = provider_lifecycle_line(
-                    &provider.updated_at,
-                    provider.source_url.as_deref(),
-                    provider.refresh_interval_secs,
-                    &lang,
-                );
-                provider
-                    .cache_fingerprint
-                    .as_ref()
-                    .map(|observation| {
-                        format!(
-                            "{lifecycle} · {}",
-                            provider_fingerprint_line(observation, &lang)
-                        )
-                    })
-                    .unwrap_or(lifecycle)
-            })
+            projection
+                .manifest
+                .rule_providers
+                .get(updated.0)
+                .map(|provider| {
+                    let lifecycle = provider_lifecycle_line(
+                        &provider.updated_at,
+                        provider.source_url.as_deref(),
+                        provider.refresh_interval_secs,
+                        &lang,
+                    );
+                    provider
+                        .cache_fingerprint
+                        .as_ref()
+                        .map(|observation| {
+                            format!(
+                                "{lifecycle} · {}",
+                                provider_fingerprint_line(observation, &lang)
+                            )
+                        })
+                        .unwrap_or(lifecycle)
+                })
         } else if target.status.is_some() {
             Some(mrs_acceleration_status_line(
                 &lang,

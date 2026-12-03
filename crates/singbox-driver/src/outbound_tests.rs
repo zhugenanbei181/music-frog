@@ -11,7 +11,8 @@ use lurker_core_contract::identity::{CoreGeneration, EngineId};
 use lurker_core_contract::outbound::details::OutboundDetailsState;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventoryState, OutboundProbeState, OutboundSelectionState, SelectionAvailability,
+    OutboundInventoryState, OutboundPreferredSelectionState, OutboundProbeState,
+    OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_ports::error::PortError;
 use lurker_core_ports::outbound::{OutboundPort, OutboundProbeRequest, ProbeTarget};
@@ -101,6 +102,10 @@ async fn urltest_is_automatic_and_unknown_group_never_becomes_selectable() {
         .find(|collection| collection.id.value() == "automatic")
         .unwrap();
     assert_eq!(automatic.availability, SelectionAvailability::Automatic);
+    assert_eq!(
+        automatic.preferred,
+        OutboundPreferredSelectionState::Automatic
+    );
     let unknown = collections
         .iter()
         .find(|collection| collection.id.value() == "future-group")
@@ -131,6 +136,153 @@ async fn urltest_is_automatic_and_unknown_group_never_becomes_selectable() {
             .iter()
             .all(|request| request.method != SingBoxClashMethod::Put)
     );
+}
+
+#[test]
+fn urltest_without_a_fixed_field_never_advertises_a_verifiable_preference() {
+    let response = serde_json::from_value::<super::ClashProxiesResponse>(serde_json::json!({
+        "proxies": {
+            "automatic": {
+                "type":"URLTest", "name":"automatic", "now":"proxy-a",
+                "all":["proxy-a"], "history":[]
+            },
+            "proxy-a":{"type":"Direct", "name":"proxy-a", "history":[]}
+        }
+    }))
+    .expect("valid no-fixed URLTest response");
+    let inventory = super::map_inventory(response).expect("map URLTest without fixed");
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        panic!("URLTest inventory is ready");
+    };
+    assert_eq!(
+        collections[0].preferred,
+        OutboundPreferredSelectionState::Unsupported
+    );
+}
+
+fn automatic_proxy_response(fixed: Option<&str>) -> serde_json::Value {
+    let selected = fixed.unwrap_or("proxy-a");
+    serde_json::json!({
+        "proxies": {
+            "automatic": {
+                "type":"URLTest", "name":"automatic", "now":selected,
+                "fixed":fixed.unwrap_or(""), "all":["proxy-a", "proxy-b"], "history":[]
+            },
+            "proxy-a":{"type":"Direct", "name":"proxy-a", "history":[]},
+            "proxy-b":{"type":"Direct", "name":"proxy-b", "history":[]}
+        }
+    })
+}
+
+#[tokio::test]
+async fn urltest_preferred_pin_and_clear_require_exact_put_delete_and_readback() {
+    let http = Arc::new(ScriptedHttpPort::default());
+    let scope = scope(10);
+    let adapter = SingBoxOutboundAdapter::new(
+        client(http.clone()),
+        Arc::new(FixedScope::new(scope.clone())),
+    );
+    http.push_json(200, version_response());
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    let inventory = adapter.inventory(scope.clone()).await.unwrap();
+
+    http.push_json(200, version_response());
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    http.push_empty(204);
+    http.push_json(200, automatic_proxy_response(Some("proxy-b")));
+    http.push_json(200, version_response());
+    let pinned = adapter
+        .pin_preferred(
+            scope.clone(),
+            inventory.revision(),
+            outbound_id("automatic"),
+            outbound_id("proxy-b"),
+        )
+        .await
+        .unwrap();
+    let OutboundInventoryState::Ready { collections, .. } = pinned.inventory() else {
+        panic!("preferred readback is ready");
+    };
+    assert_eq!(
+        collections[0].preferred,
+        OutboundPreferredSelectionState::Pinned {
+            selected: outbound_id("proxy-b")
+        }
+    );
+
+    http.push_json(200, version_response());
+    http.push_json(200, automatic_proxy_response(Some("proxy-b")));
+    http.push_json(200, version_response());
+    http.push_empty(204);
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    let cleared = adapter
+        .clear_preferred(scope, pinned.revision(), outbound_id("automatic"))
+        .await
+        .unwrap();
+    let OutboundInventoryState::Ready { collections, .. } = cleared.inventory() else {
+        panic!("clear readback is ready");
+    };
+    assert_eq!(
+        collections[0].preferred,
+        OutboundPreferredSelectionState::Automatic
+    );
+    let requests = http.requests();
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.method == SingBoxClashMethod::Put)
+            .count(),
+        1
+    );
+    assert_eq!(
+        requests
+            .iter()
+            .filter(|request| request.method == SingBoxClashMethod::Delete)
+            .count(),
+        1
+    );
+    assert_eq!(http.remaining_responses(), 0);
+}
+
+#[tokio::test]
+async fn a_version_without_automatic_preferred_writes_returns_typed_unsupported() {
+    let http = Arc::new(ScriptedHttpPort::default());
+    let scope = scope(11);
+    let adapter = SingBoxOutboundAdapter::new(
+        client(http.clone()),
+        Arc::new(FixedScope::new(scope.clone())),
+    );
+    http.push_json(200, version_response());
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    let inventory = adapter.inventory(scope.clone()).await.unwrap();
+
+    http.push_json(200, version_response());
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    http.push_empty(400);
+    http.push_json(200, automatic_proxy_response(None));
+    http.push_json(200, version_response());
+    let error = adapter
+        .pin_preferred(
+            scope,
+            inventory.revision(),
+            outbound_id("automatic"),
+            outbound_id("proxy-b"),
+        )
+        .await
+        .expect_err("engine rejection is a typed unsupported capability");
+    assert!(matches!(
+        error,
+        PortError::Rejected(Failure {
+            code: ErrorCode::Unsupported,
+            ..
+        })
+    ));
+    assert_eq!(http.remaining_responses(), 0);
 }
 
 #[tokio::test]

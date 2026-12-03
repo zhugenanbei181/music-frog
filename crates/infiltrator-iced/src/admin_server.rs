@@ -23,7 +23,7 @@ use crate::notify::NotifyUrgency;
 use crate::state::AppState;
 use crate::state::runtime::TunServiceInstallState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::version_application::application;
 use anyhow::anyhow;
 use iced::advanced::subscription::{EventStream, Hasher, Recipe, from_recipe};
@@ -39,7 +39,6 @@ use infiltrator_application::configuration_application::ConfigurationApplication
 use infiltrator_application::connection_application::ConnectionApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::doctor_application::DoctorApplication;
-use infiltrator_application::network_application::NetworkApplication;
 use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::profile_reset_application::ProfileResetApplication;
 use infiltrator_application::resource_application::ResourceApplication;
@@ -52,10 +51,12 @@ use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::core_identity::CoreCommandRequest;
 use infiltrator_desktop::editor::open_profile_in_editor;
-use infiltrator_desktop::product::{DesktopProductSessionAction, DesktopProductSessionHandle};
+use infiltrator_desktop::product::{
+    DesktopProductSessionAction, DesktopProductSessionHandle, ProfileBinding,
+};
 use infiltrator_desktop::storage::{
-    doctor, fake_ip_cache, profile_controller_url, profile_reset, profile_store, public_ip_probe,
-    save_webdav_password, settings_store, subscription_source, sync, webdav_password,
+    doctor, fake_ip_cache, profile_controller_url, profile_reset, save_webdav_password,
+    settings_store, subscription_source, sync, webdav_password,
 };
 use infiltrator_domain::settings::{AdminServerConfig, AppSettings};
 use infiltrator_ports::host_runtime::HostRuntime;
@@ -239,6 +240,14 @@ impl AdminSharedRuntime {
             .binding()
             .ok()
             .map(|binding| binding.application.as_ref().clone())
+    }
+
+    pub fn profiles(&self) -> ProfileBinding {
+        self.product_session()
+            .map(|session| session.profiles())
+            .unwrap_or_else(|| {
+                ProfileBinding::unavailable("Desktop product session is unavailable")
+            })
     }
 
     pub fn runtime(&self) -> Option<Arc<dyn HostRuntime>> {

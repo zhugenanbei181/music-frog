@@ -1,24 +1,25 @@
 //! Profile import handlers: subscription-URL import and local YAML file
 //! import (file picker, metadata fields, activation).
 
-use crate::configs_dir::config_manager;
 use crate::host::storage::{subscription_import_port, subscription_source};
 use crate::state::AppState;
+use crate::state::profiles::ProfileImportNetworkChoice;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
-use crate::update::core::profile_apply::activate_profile;
+use crate::types::message::bus::Message;
+use crate::update::core::profile_apply::activate_profile_with;
 use crate::update::core::profile_apply::runtime_access;
 use iced::Task;
 use infiltrator_application::profile_application::ProfileContentSaveOutcome;
 use infiltrator_application::profile_application::{
     ProfileActivationOutcome, ProfileRuntimeAccess,
 };
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::apply::ApplyStrategy;
 use infiltrator_domain::config::validate_yaml;
 use infiltrator_domain::profile_converter::ProfileConverter;
 use infiltrator_domain::profiles::sanitize_profile_name;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
+use infiltrator_ports::runtime_http_proxy_endpoint::RuntimeHttpProxyEndpoint;
 use infiltrator_presentation::profiles_page_model::ProfilesOperation;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceState;
@@ -48,12 +49,17 @@ impl AppState {
                 self.profile.import_activate = enabled;
                 Task::none()
             }
+            Message::UpdateImportNetworkChoice(choice) => {
+                self.profile.import_network_choice = choice;
+                Task::none()
+            }
             Message::ImportProfile => {
                 let url = self.profile.import_url.trim().to_string();
                 let name = self.profile.import_name.trim().to_string();
                 let activate = self.profile.import_activate;
-                let runtime = self.runtime.runtime.clone();
-                let runtime = runtime_access(runtime);
+                let runtime_handle = self.runtime.runtime.clone();
+                let runtime = runtime_access(runtime_handle.clone());
+                let network_choice = self.profile.import_network_choice;
                 if name.is_empty() || url.is_empty() {
                     return Task::done(Message::ShowToast(
                         "Name and subscription URL are required".to_string(),
@@ -62,12 +68,46 @@ impl AppState {
                 }
 
                 self.profile.begin_operation(ProfilesOperation::Import);
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
                         let profile_name = sanitize_profile_name(&name)
                             .map_err(|e| InfiltratorError::Config(e.to_string()))?;
-                        let cm = config_manager().await?;
-                        let profiles = profiles_for_mihomo(cm.clone());
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
+                        let network_policy = match network_choice {
+                            ProfileImportNetworkChoice::Direct => {
+                                ProfileImportNetworkPolicy::Direct
+                            }
+                            ProfileImportNetworkChoice::RuntimeProxy => {
+                                let runtime = runtime_handle.ok_or_else(|| {
+                                    InfiltratorError::Config(
+                                        Lang(&copy_locale)
+                                            .tr("profile_import_proxy_requires_runtime")
+                                            .into_owned(),
+                                    )
+                                })?;
+                                match runtime.observe_http_proxy_endpoint().await {
+                                    Ok(RuntimeHttpProxyEndpoint::Configured { endpoint }) => {
+                                        ProfileImportNetworkPolicy::runtime_proxy(endpoint)
+                                            .map_err(|error| {
+                                                InfiltratorError::Config(error.to_string())
+                                            })?
+                                    }
+                                    Ok(RuntimeHttpProxyEndpoint::NotConfigured) => {
+                                        return Err(InfiltratorError::Config(
+                                            Lang(&copy_locale)
+                                                .tr("profile_import_proxy_not_configured")
+                                                .into_owned(),
+                                        ));
+                                    }
+                                    Err(error) => {
+                                        return Err(InfiltratorError::Config(error.to_string()));
+                                    }
+                                }
+                            }
+                        };
                         let active_reference = profiles
                             .active_profile_reference()
                             .await
@@ -111,12 +151,15 @@ impl AppState {
                         }
                         let source = subscription_source();
                         profiles
-                            .import_subscription(&source, &profile_name, &url)
+                            .import_subscription(&source, &profile_name, &url, &network_policy)
                             .await
                             .map_err(|failure| InfiltratorError::Config(failure.message))?;
 
                         let activation = match activate {
-                            true => Some(activate_profile(runtime, &profile_name).await?),
+                            true => Some(
+                                activate_profile_with(profiles.clone(), runtime, &profile_name)
+                                    .await?,
+                            ),
                             false => None,
                         };
                         Ok(activation)
@@ -251,6 +294,7 @@ impl AppState {
                 }
 
                 self.profile.begin_operation(ProfilesOperation::Import);
+                let profiles = self.profiles();
                 Task::perform(
                     async move {
                         let profile_name = sanitize_profile_name(&name)
@@ -267,8 +311,9 @@ impl AppState {
                         validate_yaml(&content)
                             .map_err(|e| InfiltratorError::Config(e.to_string()))?;
 
-                        let cm = config_manager().await?;
-                        let profiles = profiles_for_mihomo(cm.clone());
+                        let profiles = profiles
+                            .into_result()
+                            .map_err(|failure| InfiltratorError::Config(failure.message))?;
                         let expected = profiles
                             .active_profile_reference()
                             .await
@@ -341,7 +386,14 @@ impl AppState {
                                         InfiltratorError::Config(failure.message)
                                     })?;
                                 match activate {
-                                    true => Some(activate_profile(runtime, &profile_name).await?),
+                                    true => Some(
+                                        activate_profile_with(
+                                            profiles.clone(),
+                                            runtime,
+                                            &profile_name,
+                                        )
+                                        .await?,
+                                    ),
                                     false => None,
                                 }
                             }

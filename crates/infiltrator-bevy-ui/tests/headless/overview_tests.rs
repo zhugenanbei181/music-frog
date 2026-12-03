@@ -32,7 +32,8 @@ use infiltrator_bevy_ui::pages::overview::{
     topology_chain_scene,
 };
 use infiltrator_bevy_ui::pages::overview_cards::{
-    ActiveExitNodeCard, OverviewRoutingIntentSegmentPill, SystemProxyMasterCard, TunMasterCard,
+    ActiveExitNodeCard, OverviewRoutingIntentSegmentPill, OverviewSubscriptionTable,
+    SystemProxyMasterCard, TunMasterCard,
 };
 use infiltrator_bevy_ui::pages::overview_lifecycle::CoreControlButton;
 use infiltrator_bevy_ui::pages::overview_policy_groups::OverviewPolicyGroupCard;
@@ -53,6 +54,7 @@ use infiltrator_bevy_ui::projection::{
     DemoOverviewSource, OverviewOrigin, OverviewProjection, OverviewSource, SourceKind,
 };
 use infiltrator_bevy_ui::route::{PageRoot, PagesPlugin, Route, RouteChanged};
+use infiltrator_bevy_ui::surface::SurfaceSnapshotUpdated;
 use infiltrator_bevy_widgets::button::ControlVisual;
 use infiltrator_bevy_widgets::chart::interaction::compute_instant_rates;
 use infiltrator_bevy_widgets::chart::topology::TopologyPlate;
@@ -102,6 +104,7 @@ impl OverviewSource for StubSource {
             traffic_topology: Default::default(),
             active_exit: Default::default(),
             public_ip: Default::default(),
+            ip_quality: Default::default(),
             layout: Default::default(),
             reconnect_mask: Default::default(),
             viewport: Default::default(),
@@ -308,6 +311,7 @@ fn live_projection(upload_bps: f64, download_bps: f64) -> OverviewProjection {
         traffic_topology: Default::default(),
         active_exit: Default::default(),
         public_ip: Default::default(),
+        ip_quality: Default::default(),
         layout: Default::default(),
         reconnect_mask: Default::default(),
         viewport: Default::default(),
@@ -385,6 +389,7 @@ impl OverviewSource for LiveFootStub {
             traffic_topology: Default::default(),
             active_exit: Default::default(),
             public_ip: Default::default(),
+            ip_quality: Default::default(),
             layout: Default::default(),
             reconnect_mask: Default::default(),
             viewport: Default::default(),
@@ -607,4 +612,64 @@ fn reactive_overview_summary_recomputes_only_on_metric_change() {
     let stats = app.world().resource::<ReactiveEvaluationStats>();
     assert_eq!(stats.total_recomputed, after_change);
     assert!(stats.last_recomputed.is_empty());
+}
+
+#[test]
+fn subscription_table_rows_follow_the_owner_profile_readback() {
+    let mut app = mounted_default();
+    let mut snapshot = app
+        .world()
+        .resource::<infiltrator_bevy_ui::surface::LatestSurfaceSnapshot>()
+        .0
+        .clone();
+    let profiles = snapshot
+        .pages
+        .profiles
+        .data
+        .as_mut()
+        .expect("demo profiles page is ready");
+    profiles.profiles[0].name = "Quota table owner row".to_owned();
+    profiles.profiles[0].upload_bytes = Some(1_000);
+    profiles.profiles[0].download_bytes = Some(2_000);
+    profiles.profiles[0].total_bytes = Some(10_000);
+    snapshot.revision += 1;
+    snapshot.core.revision += 1;
+    app.world_mut()
+        .commands()
+        .trigger(SurfaceSnapshotUpdated(snapshot));
+    app.update();
+    app.update();
+
+    let table = app
+        .world_mut()
+        .query::<(Entity, &OverviewSubscriptionTable)>()
+        .single(app.world())
+        .expect("the quota card mounts the owner-backed subscription table")
+        .0;
+    assert!(
+        table_text(app.world(), table, "Quota table owner row"),
+        "the table displays the profile fact the owner published"
+    );
+    assert!(
+        table_text(
+            app.world(),
+            table,
+            &infiltrator_shared::byte_units::format_bytes(2_000),
+        ),
+        "the table uses the shared byte formatter for observed traffic"
+    );
+}
+
+fn table_text(world: &bevy::ecs::world::World, entity: Entity, needle: &str) -> bool {
+    if world
+        .get::<Text>(entity)
+        .is_some_and(|text| text.0.contains(needle))
+    {
+        return true;
+    }
+    world.get::<Children>(entity).is_some_and(|children| {
+        children
+            .iter()
+            .any(|child| table_text(world, *child, needle))
+    })
 }

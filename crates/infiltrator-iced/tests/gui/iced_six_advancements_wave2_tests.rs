@@ -5,7 +5,8 @@
 //! exact string/integer values, and mathematical invariants.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
 use infiltrator_composition::capture_fixtures::list_document;
 use infiltrator_contract::aggregator::{
     AggregationCustomGroup, AggregationDraft, AggregationRenameRule, AggregationTemplate,
@@ -180,13 +181,13 @@ fn test_advancement_w2_3_multi_profile_aggregator_workflow() {
     state.profile.profiles = vec![p1, p2];
 
     // Open aggregator modal
-    let _ = state.update(Message::OpenAggregatorModal);
+    let _ = state.update(Message::Aggregator(AggregatorAction::Open));
     assert!(state.profile.aggregator_modal_open);
     assert_eq!(state.profile.aggregator_selected_profiles.len(), 2);
 
     // Deselect Airport-US
-    let _ = state.update(Message::ToggleAggregatorProfileSelection(
-        "Airport-US".to_string(),
+    let _ = state.update(Message::Aggregator(
+        AggregatorAction::ToggleProfileSelection("Airport-US".to_string()),
     ));
     assert_eq!(
         state.profile.aggregator_selected_profiles,
@@ -194,18 +195,20 @@ fn test_advancement_w2_3_multi_profile_aggregator_workflow() {
     );
 
     // Set merged profile name
-    let _ = state.update(Message::UpdateAggregatorName("HK-Only-Merged".to_string()));
+    let _ = state.update(Message::Aggregator(AggregatorAction::UpdateName(
+        "HK-Only-Merged".to_string(),
+    )));
     assert_eq!(state.profile.aggregator_name_input, "HK-Only-Merged");
 
     // DUAL-08: changing a cleaning switch drops the previous shared preview;
     // the surface never keeps a stale report.
     state.profile.aggregator_report = Some(Default::default());
-    let _ = state.update(Message::ToggleAggregatorDeduplicate);
+    let _ = state.update(Message::Aggregator(AggregatorAction::ToggleDeduplicate));
     assert!(state.profile.aggregator_report.is_none());
     assert!(!state.profile.aggregator_deduplicate);
 
     // Close modal
-    let _ = state.update(Message::CloseAggregatorModal);
+    let _ = state.update(Message::Aggregator(AggregatorAction::Close));
     assert!(!state.profile.aggregator_modal_open);
 }
 
@@ -214,7 +217,8 @@ fn test_advancement_w2_3_multi_profile_aggregator_workflow() {
 #[test]
 fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
     use infiltrator_contract::aggregator::{
-        AggregationReport, GeneratedGroupSnapshot, RegionalClusterSnapshot,
+        AggregationDocument, AggregationGroupKind, AggregationReport, GeneratedGroupSnapshot,
+        RegionalClusterSnapshot,
     };
 
     let (mut state, _) = AppState::new();
@@ -233,7 +237,7 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
             }],
             custom_groups: vec![AggregationCustomGroup {
                 name: "流媒体专用".to_string(),
-                group_type: "select".to_string(),
+                group_type: AggregationGroupKind::Select,
                 member_keywords: vec!["HK".to_string()],
             }],
             availability_precheck: true,
@@ -256,17 +260,19 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
         }],
         groups: vec![GeneratedGroupSnapshot {
             name: "🚀 节点选择".to_string(),
-            group_type: "select".to_string(),
+            group_type: AggregationGroupKind::Select,
             is_master: true,
             is_custom: false,
             members: vec!["香港自动测速".to_string()],
         }],
-        yaml: "proxies: []\n".to_string(),
+        yaml: AggregationDocument::mihomo_yaml("proxies: []\n"),
         generated_at: "2026-09-22T10:00:00+00:00".to_string(),
     };
 
     // A real shared report lands in the surface state verbatim.
-    let _ = state.update(Message::AggregationPreviewFinished(Ok(report.clone())));
+    let _ = state.update(Message::Aggregator(AggregatorAction::PreviewFinished(Ok(
+        report.clone(),
+    ))));
     assert_eq!(state.profile.aggregator_report.as_ref(), Some(&report));
     assert!(
         !state
@@ -295,13 +301,13 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
 
     // DUAL-08-10: appending a custom group invalidates the stale preview and
     // keeps the typed keywords.
-    let _ = state.update(Message::UpdateAggregatorCustomGroupName(
-        "流媒体专用".to_string(),
+    let _ = state.update(Message::Aggregator(
+        AggregatorAction::UpdateCustomGroupName("流媒体专用".to_string()),
     ));
-    let _ = state.update(Message::UpdateAggregatorCustomGroupKeywords(
-        "Netflix, 4K".to_string(),
+    let _ = state.update(Message::Aggregator(
+        AggregatorAction::UpdateCustomGroupKeywords("Netflix, 4K".to_string()),
     ));
-    let _ = state.update(Message::AddAggregatorCustomGroup);
+    let _ = state.update(Message::Aggregator(AggregatorAction::AddCustomGroup));
     assert_eq!(state.profile.aggregator_custom_groups.len(), 1);
     assert_eq!(
         state.profile.aggregator_custom_groups[0].member_keywords,
@@ -309,9 +315,11 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
     );
     let draft = state.aggregator_draft().expect("valid rename text");
     assert_eq!(draft.custom_groups, state.profile.aggregator_custom_groups);
-    let _ = state.update(Message::RemoveAggregatorCustomGroup(0));
+    let _ = state.update(Message::Aggregator(AggregatorAction::RemoveCustomGroup(0)));
     assert!(state.profile.aggregator_custom_groups.is_empty());
-    let _ = state.update(Message::UpdateAggregatorCustomGroupName(String::new()));
+    let _ = state.update(Message::Aggregator(
+        AggregatorAction::UpdateCustomGroupName(String::new()),
+    ));
 
     // DUAL-08-13: applying a saved template prefills the wizard fields.
     state.profile.aggregator_templates = vec![AggregationTemplate {
@@ -334,7 +342,9 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
         },
         updated_at: "2026-09-22T11:00:00+00:00".to_string(),
     }];
-    let _ = state.update(Message::ApplyAggregatorTemplate("My-Template".to_string()));
+    let _ = state.update(Message::Aggregator(AggregatorAction::ApplyTemplate(
+        "My-Template".to_string(),
+    )));
     assert_eq!(state.profile.aggregator_name_input, "From-Template");
     assert!(!state.profile.aggregator_deduplicate);
     assert!(!state.profile.aggregator_geo_cluster);
@@ -349,7 +359,7 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
 
     // No source selected: the surface refuses to start an aggregation.
     state.profile.aggregator_selected_profiles.clear();
-    let _ = state.update(Message::PreviewProfileAggregation);
+    let _ = state.update(Message::Aggregator(AggregatorAction::Preview));
     assert!(
         !state
             .profile
@@ -367,9 +377,9 @@ fn test_advancement_w2_3b_aggregator_preview_lifecycle_is_shared() {
 
     // A typed failure clears the in-flight flag without faking a report.
     state.profile.aggregator_report = None;
-    let _ = state.update(Message::AggregationPreviewFinished(Err(
+    let _ = state.update(Message::Aggregator(AggregatorAction::PreviewFinished(Err(
         InfiltratorError::Internal("boom".to_string()),
-    )));
+    ))));
     assert!(state.profile.aggregator_report.is_none());
 }
 

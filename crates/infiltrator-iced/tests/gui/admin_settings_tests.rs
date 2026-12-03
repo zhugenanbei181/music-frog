@@ -5,7 +5,7 @@
 
 use crate::admin_server::ADMIN_DEFAULT_PORT;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_contract::runtime_settings::{RuntimeDelaySortOrder, RuntimeProbeSettings};
 use infiltrator_domain::connection_view::ConnectionSortKey;
 use infiltrator_domain::settings::{AdminServerConfig, AppSettings, RuntimePanelConfig};

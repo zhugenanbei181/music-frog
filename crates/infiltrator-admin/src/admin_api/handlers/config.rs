@@ -11,12 +11,16 @@ use crate::admin_api::events::{
 use crate::admin_api::models::*;
 use crate::admin_api::state::{AdminApiContext, AdminApiState, CoreOwnerAction};
 use axum::{Json, extract};
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, DnsPatch, FakeIpConfiguration, FakeIpPatch, SnifferConfiguration,
+    TunProfileConfiguration, TunProfilePatch,
+};
+use infiltrator_domain::proxy_providers;
 use infiltrator_domain::rules::{RuleProvidersPayload, RulesPayload};
-use infiltrator_domain::{dns, fake_ip, proxy_providers, sniffer, tun};
 
 pub async fn get_dns_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-) -> Result<Json<dns::DnsConfig>, ApiError> {
+) -> Result<Json<DnsConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -30,8 +34,8 @@ pub async fn get_dns_config_http<C: AdminApiContext>(
 
 pub async fn save_dns_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-    Json(payload): Json<dns::DnsConfigPatch>,
-) -> Result<Json<dns::DnsConfig>, ApiError> {
+    Json(payload): Json<DnsPatch>,
+) -> Result<Json<DnsConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -52,7 +56,7 @@ pub async fn save_dns_config_http<C: AdminApiContext>(
 
 pub async fn get_fake_ip_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-) -> Result<Json<fake_ip::FakeIpConfig>, ApiError> {
+) -> Result<Json<FakeIpConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -66,8 +70,8 @@ pub async fn get_fake_ip_config_http<C: AdminApiContext>(
 
 pub async fn save_fake_ip_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-    Json(payload): Json<fake_ip::FakeIpConfigPatch>,
-) -> Result<Json<fake_ip::FakeIpConfig>, ApiError> {
+    Json(payload): Json<FakeIpPatch>,
+) -> Result<Json<FakeIpConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -192,8 +196,8 @@ pub async fn get_sniffer_config_http<C: AdminApiContext>(
 
 pub async fn save_sniffer_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-    Json(payload): Json<sniffer::SnifferConfig>,
-) -> Result<Json<sniffer::SnifferConfig>, ApiError> {
+    Json(payload): Json<SnifferConfiguration>,
+) -> Result<Json<SnifferConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -250,7 +254,7 @@ pub async fn save_rules_http<C: AdminApiContext>(
 
 pub async fn get_tun_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-) -> Result<Json<tun::TunConfig>, ApiError> {
+) -> Result<Json<TunProfileConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()
@@ -264,8 +268,8 @@ pub async fn get_tun_config_http<C: AdminApiContext>(
 
 pub async fn save_tun_config_http<C: AdminApiContext>(
     extract::State(state): extract::State<AdminApiState<C>>,
-    Json(payload): Json<tun::TunConfigPatch>,
-) -> Result<Json<tun::TunConfig>, ApiError> {
+    Json(payload): Json<TunProfilePatch>,
+) -> Result<Json<TunProfileConfiguration>, ApiError> {
     let config = state
         .ctx
         .configuration_application()

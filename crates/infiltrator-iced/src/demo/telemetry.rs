@@ -2,7 +2,7 @@
 use crate::demo::capabilities::install_demo_log_lifecycle_capability;
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_composition::surface_reader::ProductSurfaceReader;

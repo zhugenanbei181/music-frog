@@ -4,9 +4,12 @@
 use super::{apply, read, read_rule_workspace};
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_hosts::DnsHostEntry;
+use infiltrator_contract::profile_configuration::{
+    DnsPatch, SnifferConfiguration, TunProfileConfiguration, TunProfilePatch,
+};
 use infiltrator_contract::provider_cache::{KernelEtagSupportSnapshot, KernelEtagSupportState};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
-use infiltrator_domain::{dns, rules, sniffer, tun};
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationQuery, ProfileConfigurationReadout, ProfileConfigurationUpdate,
     ProfileRuleWorkspaceUpdate,
@@ -64,7 +67,7 @@ fn typed_read_distinguishes_absent_declaration_and_reads_yaml_owned_by_adapter()
     .expect("read TUN config");
     assert!(matches!(
         tun,
-        ProfileConfigurationReadout::Tun(tun::TunConfig {
+        ProfileConfigurationReadout::Tun(TunProfileConfiguration {
             enable: Some(true),
             mtu: Some(9000),
             ..
@@ -178,7 +181,7 @@ fn typed_rules_sections_round_trip_through_the_mihomo_codec_without_persistence(
     let sniffer_update = apply(
         &identity,
         &proxy_update.document_bytes,
-        ProfileConfigurationUpdate::Sniffer(sniffer::SnifferConfig {
+        ProfileConfigurationUpdate::Sniffer(SnifferConfiguration {
             enable: Some(true),
             ..Default::default()
         }),
@@ -215,7 +218,7 @@ fn invalid_document_or_typed_update_has_no_mutation_result() {
     let invalid_document = apply(
         &identity,
         b"tun: [\n",
-        ProfileConfigurationUpdate::Tun(tun::TunConfigPatch {
+        ProfileConfigurationUpdate::Tun(TunProfilePatch {
             mtu: Some(9000),
             ..Default::default()
         }),
@@ -226,7 +229,7 @@ fn invalid_document_or_typed_update_has_no_mutation_result() {
     let invalid_update = apply(
         &identity,
         b"tun:\n  enable: true\n",
-        ProfileConfigurationUpdate::Tun(tun::TunConfigPatch {
+        ProfileConfigurationUpdate::Tun(TunProfilePatch {
             mtu: Some(0),
             ..Default::default()
         }),
@@ -240,7 +243,7 @@ fn configuration_codec_does_not_erase_unknown_dns_options() {
     let result = apply(
         &mihomo(),
         b"dns:\n  future-setting: preserve-me\n  enable: false\n",
-        ProfileConfigurationUpdate::Dns(dns::DnsConfigPatch {
+        ProfileConfigurationUpdate::Dns(DnsPatch {
             enable: Some(true),
             ..Default::default()
         }),
@@ -284,7 +287,7 @@ fn typed_rule_workspace_mutations_return_adapter_readback_for_exact_candidate_by
     let workspace = ProfileWorkspaceIdentity::new(mihomo(), ProfileSidecarRevision::Absent);
     let source =
         b"rules:\n  - MATCH,DIRECT\nsub-rules:\n  regional:\n    - DOMAIN,example.com,DIRECT\n";
-    let replacement_rules = vec![rules::RuleEntry {
+    let replacement_rules = vec![RuleDefinition {
         rule: "MATCH,REJECT".to_owned(),
         enabled: true,
     }];
@@ -357,7 +360,7 @@ fn rule_workspace_mutation_rejects_foreign_identity_invalid_yaml_and_invalid_rul
     let invalid_rules = super::apply_rule_workspace(
         &workspace,
         b"rules:\n  - MATCH,DIRECT\n",
-        ProfileRuleWorkspaceUpdate::ReplaceRules(vec![rules::RuleEntry {
+        ProfileRuleWorkspaceUpdate::ReplaceRules(vec![RuleDefinition {
             rule: "  ".to_owned(),
             enabled: true,
         }]),

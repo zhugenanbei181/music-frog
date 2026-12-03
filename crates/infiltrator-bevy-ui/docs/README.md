@@ -32,8 +32,10 @@ Bevy UI 表面严格作为纯被动消费端：仅消费宿主注入的 `Surface
   的静态反查，不是能力读回。上游 Tools 是 `moreToolsSelectorState` 驱动的索引
   加设置/其他分区（`lib/views/tools.dart:69`、`lib/providers/state/navigation.dart:84`）。
   **判定：归档条目按「当批 15 页路由 + 四端接线」范围成立；若把「Tools IA
-  四端闭环」读成 v0.9.3 动态能力索引，则与当前 Bevy 代码矛盾。**剩余 Bevy
-  UI 缺口是能力驱动的 Tools 条目/设置控件消费，见下表第 1、4 行。
+  四端闭环」读成 v0.9.3 动态能力索引，则当时的静态挂载与它矛盾。**b325 起
+  Tools 页改为渲染 `SurfaceSnapshot.navigation_capability.tool_entries`，
+  每行是官方 `Button` + `ToolEntryButton`，`Activate` 只发 `RouteChanged`；
+  剩余差异只在设置控件分区，见下表第 4 行。
 - **`FLPARITY-003` / `FLPARITY-004`（实时请求历史 / DNS 查询历史 parity）**：
   Core 与 presentation 切片确实交付并归档——
   `SurfaceSnapshot.requests` / `dns_query_history`
@@ -42,13 +44,14 @@ Bevy UI 表面严格作为纯被动消费端：仅消费宿主注入的 `Surface
   （`crates/infiltrator-presentation/src/request_tracker_projection.rs:126`）
   与 `project_dns_history_page`
   （`crates/infiltrator-presentation/src/dns_query_history_projection.rs:99`）。
-  但 Bevy `src/route.rs:165` 无 Requests / DNS-history / Resources 路由，
-  `src/route/mount.rs:129`–`:155` 无对应场景；`rg RequestTrackerSnapshot|
-  request_tracker crates/infiltrator-bevy-ui/src` 零命中，
-  `DnsQueryHistorySnapshot` 在 Bevy 只以 `Default::default()` 出现在
-  `src/surface_demo.rs:152`、`:290`。因此这是 **Core / presentation 范围归档**，
-  不是四表面 UI parity；按四表面读则与当前代码矛盾。剩余 Bevy UI 缺口见下表
-  第 2、3 行。本节不重开归档条目、不新建看板任务。
+  这仍是 **Core / presentation 范围归档**，本节不重开归档条目。当前 Bevy
+  消费状态已由后续切片更新：Requests 有 `Route::Requests` 与
+  `src/pages/requests.rs`，DNS 查询历史由 `src/pages/dns_history.rs` 消费
+  `project_dns_history_page` 的读回。上游独立的 Resources destination 仍未
+  进入本仓 IA；外部资源按产品边界折叠到 Rules 的 Providers 分区，由
+  `crates/infiltrator-presentation/src/resource_manifest_projection.rs` 发布
+  唯一 provider 清单与批量刷新范围。Geo 数据库的逐资产清单、远程 icon sets、
+  remote scripts 与 MITM modules 在该 manifest 中是 typed unavailable，不伪造行。
 - **`SPACEUTIL-018` / b218 的 Bevy 12px 记录**：归档身份保留；那是**过期事实**
   而非新任务。HEAD 与工作树 `crates/infiltrator-bevy-ui/src/shell_scene.rs:116`
   的内容列均为 `padding: UiRect::all(rem(space::S16))`，`9c7bb6e` 之前已是
@@ -66,15 +69,48 @@ typed owner / readback / 身份，`presentation gap` 指 Core 已发布而 Bevy 
 
 | # | 缺口 | 类型 | 上游证据（pinned FlClash） | 当前 Bevy 证据 |
 | --- | --- | --- | --- | --- |
-| 1 | `NavigationCapabilitySnapshot` 消费：隐藏 `logs`/`proxies`、active fallback 与 Tools 行仍由静态注册表绘制 | presentation gap（读回已存在；若需新 `requests`/`resources` 身份则先补 Core） | `lib/views/navigation.dart:11`、`:25`、`:56`；`lib/providers/state/navigation.dart:24`、`:38`；`lib/models/config.dart:249`；`lib/views/tools.dart:69` | `src/shell_nav.rs:348` 用 `desktop_items(...)`（b268 起本表面的行集与 Requests 行的词都由该注册表给，私有 `requests_nav_item_scene` 已退役）、`:359` 硬判 `route == Route::Overview`；`src/pages/settings_index.rs:48` 用 `pages_folded_under`；`src/surface_demo.rs:190` 把读回发布为 `PageData::unavailable`；Bevy 生产代码无 `NavigationCapabilitySnapshot` / `visible_rows` / `active_destination` 消费者。Core owner：`crates/infiltrator-contract/src/surface_snapshot.rs:735` |
+| 1 | `NavigationCapabilitySnapshot` 消费：隐藏 `logs`/`proxies`、active fallback 与 Tools 行 | **已消费（b325）** | `lib/views/navigation.dart:11`、`:25`、`:56`；`lib/providers/state/navigation.dart:24`、`:38`；`lib/models/config.dart:249`；`lib/views/tools.dart:69` | `src/surface.rs` 的 `NavigationCapabilityMirror` 读 `SurfaceSnapshot.navigation_capability`；`src/shell_rail.rs` 的 `sync_sidebar_nav_active` / `sync_sidebar_nav_visibility` / `sync_bottom_nav_visuals` 只按 typed `active_destination` 与 `desktop_rows`/`mobile_rows` 设置 `NavActive` 与行显隐；未观测或失败时诚实回退静态注册表，不伪造能力事实。行集与词仍由 `desktop_items` 发布 |
 | 2 | Requests / live-recent feed：**路由、导航行与 typed `RequestFeed` 已交付（b268）**，仍缺上游的 5 个 facet 过滤与 dashboard feed | presentation gap（Core 读回原已在 `surface_snapshot.rs`；缺的是 `RequestHistoryFilter` 的 facet 身份与持久化） | `lib/views/navigation.dart:34`；`lib/views/connection/requests.dart:32`、`:38`、`:89`、`:118`、`:145`、`:161`；`lib/models/config.dart:251`；`lib/views/dashboard/widgets/connections_table.dart:49`、`:61` | **已交付**：`src/route.rs` 的 `Route::Requests`、`src/pages/requests.rs:51` 的 typed `RequestFeed::{Recent,Live}`（两成员枚举，非两个 bool）、导航行由契约注册表 `desktop_items(SurfaceKind::BevyDesktop)` 发布（`SURFACE_LOCAL_REQUESTS`，表面不再自挂私有行）。**仍缺**：上游的 5 条 facet 过滤与「关闭实时」需要契约先给 `RequestHistoryFilter` 的 facet 身份，本表面不自行比对字符串猜测 |
-| 3 | Resources + DNS-query-history：无资源清单/更新全部 IA，DNS 页只做配置与动作 | mixed（DNS 读回与投影已在 Core/presentation；资源清单 owner 缺失） | `lib/views/navigation.dart:40`、`:46`；`lib/views/dns_queries.dart:137`；`lib/views/resources.dart:170`、`:183`；`lib/enum/enum.dart:525`；`lib/views/tools.dart:76` | `src/route.rs:165` 只有 `Dns`；`src/route/mount.rs:146` 映射到 `dns_page`；`src/pages/dns.rs:284` 是配置/动作页；`DnsQueryHistorySnapshot` 仅在 `src/surface_demo.rs:152`、`:290` 默认值；`surface_snapshot.rs:694` 有字段但无资源清单对照物 |
-| 4 | 静态 Tools hub：六条不可点的说明行，缺设置控件与能力驱动条目 | presentation gap（Tools 行与折叠页 owner 已存在） | `lib/views/tools.dart:28`、`:49`、`:64`、`:103`、`:117`、`:132`、`:145`、`:158`、`:171`、`:184`、`:197`、`:210`、`:223`、`:236`；`lib/providers/state/navigation.dart:84` | `src/pages/about.rs:283` 的 `tools_page(&UiPalette)`；`:330`–`:340` 六条写死行；`:349`–`:376` 无交互组件；`src/route/mount.rs:151` 只传 `&UiPalette` |
-| 5 | 11-widget dashboard registry：只有六卡固定顺序 + 固定细节块，缺 typed 身份/编辑期/平台门/持久化 | Core gap | `lib/enum/enum.dart:450`；`lib/views/dashboard/widget_registry.dart:7`、`:22`、`:53`、`:63`；`lib/models/config.dart:167`、`:239`；`lib/views/dashboard/edit.dart:32`、`:98`、`:405`；`lib/views/dashboard/dashboard.dart:54`、`:77`、`:116`、`:215`、`:294` | `crates/infiltrator-contract/src/overview_layout.rs:32`、`:53` 只有 8 变体 / 6 卡 `DEFAULT_ORDER`；`src/pages/overview_card_order.rs:101`、`:102`、`:119` 硬建六卡；`src/pages/overview.rs:636` 追加固定细节块；无 `DashboardWidget` 等价 owner |
+| 3 | Resources + DNS-query-history：DNS 查询历史已消费；外部资源折叠到 Rules Providers，没有上游独立 Resources destination | presentation gap 已裁决（provider 清单 owner 在 presentation；其余资源家族 typed unavailable） | `lib/views/navigation.dart:40`、`:46`；`lib/views/dns_queries.dart:137`；`lib/views/resources.dart:170`、`:183`；`lib/enum/enum.dart:525`；`lib/views/tools.dart:76` | **已交付**：`src/pages/dns_history.rs` 消费 `DnsQueryHistorySnapshot`；`src/pages/rules_providers.rs` 从 `ResourceManifestProjection.rule_providers` 渲染 provider 行；`src/pages/rules.rs` 的 summary 与全部刷新也读同一 manifest。**边界**：本仓无 `Resources` 路由；Geo 逐资产清单、icon sets、remote scripts、MITM modules 为 manifest 的 typed unavailable，不由 Bevy 本地补行 |
+| 4 | Tools hub：能力驱动条目已接入；设置控件分区仍小于上游 | **presentation gap（仅设置控件）** | `lib/views/tools.dart:28`、`:49`、`:64`、`:103`、`:117`、`:132`、`:145`、`:158`、`:171`、`:184`、`:197`、`:210`、`:223`、`:236`；`lib/providers/state/navigation.dart:84` | `src/pages/about.rs` 的 `tools_page(&UiPalette, &tool_entries)` 从 owner 发布的 `tool_entries` 生成行；`ToolEntryButton` + `Activate` 经 `RouteChanged` 进入既有 Route；`src/route/mount.rs` 在挂载时从 `NavigationCapabilityMirror::tool_entries_or_default()` 取条目。剩余差异是设置控件分区，不是不可点行 |
+| 5 | 11-widget dashboard registry：8 个 typed `OverviewCardKind` 与上游 11 widget 的身份粒度不同 | 存异裁决（`FLCLASH-002` 已归档，不重开） | `lib/enum/enum.dart:450`；`lib/views/dashboard/widget_registry.dart:7`、`:22`、`:53`、`:63`；`lib/models/config.dart:167`、`:239`；`lib/views/dashboard/edit.dart:32`、`:98`、`:405`；`lib/views/dashboard/dashboard.dart:54`、`:77`、`:116`、`:215`、`:294` | `crates/infiltrator-contract/src/overview_layout.rs:32` 有 8 变体、`:53` 有 6 卡 `DEFAULT_ORDER`、`:64` 有 2 个固定控件；Bevy 另有 hero、service health、resource gauges、policy groups 等页身细节块。逐项映射与不补 3 个 widget 的理由见下节 |
 | 6 | Shared page-chrome model：控制条散在页身卡片，没有统一的 typed AppBar/控制带投影 | presentation gap（现有逐页 intent/投影足够，无引擎能力缺失） | `lib/views/proxies/proxies.dart:38`、`:116`、`:153`、`:159`；`lib/views/connection/requests.dart:132`–`:138`；`lib/views/profiles/profiles.dart:104`、`:107`；`lib/views/logs.dart:126`–`:128`；`lib/views/dns_queries.dart:137`、`:139`、`:142`；`lib/views/resources.dart:183`、`:185` | `src/shell_scene.rs:293`、`:309`–`:328` 单一全局标题行；`src/chrome.rs:296`、`:329`–`:340` 全局 chrome；控制落在 `src/pages/proxies/scene.rs:61`、`:67`、`:113`、`:115`、`src/pages/profiles.rs:523`–`:539`、`src/pages/logs.rs:229`、`:231`、`src/pages/connections.rs:433`、`:506`；`src/route/mount.rs:151` 的 `tools_page` 收不到快照。可对照 `crates/infiltrator-presentation/src/connection_page_chrome.rs` |
 
 边界：本表不替代 `TODO.md` / `todos/` 台账，不生成任务 ID，不声明
-standard/compact 双视口像素回执或真实交互取证；Bevy 截图 corpus 的已知缺口
+standard/compact 双视口像素回执或真实交互取证；b325 把第 1/4 行的消费端补齐，
+但 Bevy 190 帧像素重采仍归 `REL-0711`，本条目不据此宣称完整。Bevy 截图 corpus 的已知缺口
 仍按 `GAP-7.7` / `SPACEUTIL-022` 归档记录处理。b268 起 Bevy 随每一帧发布 `CAPTURE_CHROME`
 外壳几何回执，并新增 `SPACEUTIL-024`（四项已量到的外壳几何缺陷）与 `SPACEUTIL-025`
 （节点网格形态在三个表面各写一遍）两条实测缺口，见 `todos/CODE_TODO.md` §0.2。
+
+### 8 变体 vs 上游 11 widget 差量裁决
+
+上游 pinned v0.9.3 的 11 个 `DashboardWidget`
+（`docs/reference/flclash-dashboard-widgets.tsv`，词表 SHA-256
+`711a25072bf9086cdee57c25212182a1eed23deb16a779333b314c2f660f2162`）
+不是本仓 8 个 `OverviewCardKind` 的一一对应表。上游把“事实块”和“卡片身份”
+混在同一个枚举里；本仓把可重排卡片、固定控件和页身细节分别交给
+`OverviewCardKind`、`DASHBOARD_FIXED_ORDER` 与页面细节块。差量如下：
+
+| 上游 widget | 本仓落点 | 是否新增 `OverviewCardKind` |
+| --- | --- | --- |
+| `currentOutbound` | hero（`DashboardHeroProjection`）+ `ActiveExit` 卡 | 否，已由两处组合 |
+| `networkSpeed` | `Traffic` 卡 + trend detail band | 否 |
+| `outboundMode` | `RoutingIntentSegment` 固定控件 | 否，`DashboardFixed` |
+| `vpnButton`（Android-only） | `VpnSurfaceObservation` + Android VPNService | 否，桌面无此 widget；平台边界 |
+| `networkTakeover`（desktop） | `MasterSwitches` 固定控件 | 否，`DashboardFixed` |
+| `serviceStatus` | `OverviewServiceHealthCard` 页身细节 | 否，不是可重排卡 |
+| `profiles` | Profiles destination + `ProfileQuickCardProjection`（Slint） | 否，Bevy 不把 profile 事实再做成概览卡 |
+| `proxyGroups` | `OverviewPolicyGroupCard` 页身细节 + picker | 否，不是可重排卡 |
+| `connectionStats` | `Metrics` 的 Connections chip | 否，合并在 Metrics |
+| `intranetIp` | LAN share projection（目标页/destination 事实） | 否，Bevy 概览不复制 LAN 事实 |
+| `memoryInfo` | `Metrics` 的 Memory/CPU chips + resource gauges | 否，合并在 Metrics |
+
+本仓另有 3 个上游没有独立 widget 的卡片身份：`PublicIp`（公网 IP 隐私/ISP）、
+`Topology`（路由拓扑链）与 `Quota`（订阅配额）。因此 11 → 8 **不是覆盖缺失**，
+而是“事实组合 + 平台边界 + destination 归属”后的身份收敛；反过来补 3 个
+`DashboardWidget` 式卡片会重复 `serviceStatus` / `profiles` / `connectionStats`
+的事实，造出第二个注册表。**裁决：不补这 3 个 `OverviewCardKind`，不新增页面布局
+或视觉；`FLCLASH-002` 的“存异、本仓更强”结论保持不变。** Bevy 与 Slint 在
+`profiles` / `intranetIp` 的承载位置不同属可接受差异，本条不把 destination
+事实迁回概览。

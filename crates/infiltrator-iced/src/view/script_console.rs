@@ -5,7 +5,7 @@
 //! There is no bundled JavaScript engine; the panel says so.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::script::ScriptAction;
 use crate::view::component_card::card;
 use crate::view::component_forms::style_accent;

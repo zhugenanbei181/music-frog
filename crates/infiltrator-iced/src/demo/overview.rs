@@ -4,7 +4,7 @@ use crate::demo::owner::attach_capture_owner;
 use crate::demo::watchdog::attach_watchdog_capture_owner;
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::overview_topology::topology_route_for_stage;
 use iced::Task;
 use infiltrator_application::command_application::CommandApplication;

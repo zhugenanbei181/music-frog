@@ -116,6 +116,19 @@ class RepositoryCoverage(unittest.TestCase):
         self.assertIn("pending", rendered)
         self.assertIn("missing", rendered)
 
+    def test_shared_keyboard_focus_is_pending_on_slint(self):
+        report = GUARD.check(REPO)
+        self.assertEqual(
+            report.catalogue["shell-keyboard-focus"]["slint_page"],
+            "",
+        )
+        manifest = report.manifest[("shell-keyboard-focus", "slint")]
+        self.assertEqual(manifest["status"], "pending")
+        self.assertIn("window shell", manifest["reason"])
+        scenario = report.cells[("shell-keyboard-focus", "slint", "scenario")]
+        self.assertEqual(scenario["status"], "pending")
+        self.assertEqual(scenario["test_id"], "-")
+
 
 class SyntheticCoverage(unittest.TestCase):
     def audit(self, **kwargs) -> list[str]:

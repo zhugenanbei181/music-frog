@@ -4,7 +4,7 @@ use super::card::{modal_backdrop, modal_card};
 use super::rule_statistics::statistics_confirmation;
 use crate::state::AppState;
 use crate::types::app::ConfirmAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_trace::RuleTraceAction;
 use crate::view::component_forms::{style_danger, style_ghost};
 use crate::view::svg_icons::{Icon, icon_themed};
@@ -185,6 +185,19 @@ fn confirmation_copy(action: &ConfirmAction, lang: &Lang<'_>) -> (String, String
             lang.tr("modal_confirm_disconnect_all_title").to_string(),
             lang.tr("modal_confirm_disconnect_all_desc").to_string(),
             lang.tr("modal_confirm_disconnect_all_btn").to_string(),
+        ),
+        ConfirmAction::ClearTrafficHistory => (
+            lang.tr("traffic_clear_history_title").to_string(),
+            lang.tr("traffic_clear_history_desc").to_string(),
+            lang.tr("traffic_clear_history_btn").to_string(),
+        ),
+        ConfirmAction::DeleteClosedConnection(id) => (
+            lang.tr("modal_confirm_del_closed_conn_title").to_string(),
+            interpolate(
+                &lang.tr("modal_confirm_del_closed_conn_desc"),
+                &[("id", id.as_str())],
+            ),
+            lang.tr("modal_confirm_del_closed_conn_btn").to_string(),
         ),
     }
 }

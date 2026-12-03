@@ -7,10 +7,9 @@
 //! single domain into a scalar keeps the written profile identical to the
 //! common case, and grouping into a list preserves multi-address domains.
 
-use crate::error::{DomainContext, DomainError};
+use crate::error::DomainError;
 use infiltrator_contract::dns_hosts::{DnsHostEntry, validate_hosts};
 use serde_json::value;
-use serde_yaml_ng::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Group flat rows into the profile's `hosts` map.
@@ -104,50 +103,6 @@ pub fn hosts_entries_from_map(
         )));
     }
     Ok(entries)
-}
-
-/// Read either the active root map or the preserved historical nested map.
-pub fn entries_from_document(doc: &Value, legacy: bool) -> Result<Vec<DnsHostEntry>, DomainError> {
-    if !doc.is_mapping() {
-        return Err(DomainError::invalid("profile config is not a mapping"));
-    }
-    let container = if legacy { doc.get("dns") } else { Some(doc) };
-    let Some(raw) = container.and_then(|container| container.get("hosts")) else {
-        return Ok(Vec::new());
-    };
-    let map: BTreeMap<String, value::Value> =
-        serde_yaml_ng::from_value(raw.clone()).domain_context("decode Hosts mapping")?;
-    hosts_entries_from_map(&map)
-}
-
-/// Write the key the locked kernel actually reads; migration removal is explicit.
-pub fn apply_hosts_patch_to_yaml(
-    content: &str,
-    entries: &[DnsHostEntry],
-    remove_legacy: bool,
-) -> Result<String, DomainError> {
-    let map = hosts_map_from_entries(entries)?;
-    let mut doc: Value = serde_yaml_ng::from_str(content).domain_context("parse profile yaml")?;
-    let root = doc
-        .as_mapping_mut()
-        .ok_or_else(|| DomainError::invalid("profile config is not a mapping"))?;
-    let key = Value::String("hosts".into());
-    if map.is_empty() {
-        root.remove(&key);
-    } else {
-        root.insert(
-            key,
-            serde_yaml_ng::to_value(map).domain_context("encode Hosts mapping")?,
-        );
-    }
-    if remove_legacy
-        && let Some(dns) = root
-            .get_mut(Value::String("dns".into()))
-            .and_then(Value::as_mapping_mut)
-    {
-        dns.remove(Value::String("hosts".into()));
-    }
-    serde_yaml_ng::to_string(&doc).domain_context("serialize profile yaml")
 }
 
 #[cfg(test)]

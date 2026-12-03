@@ -32,7 +32,10 @@ use boa_engine::{Context, JsValue, NativeFunction, Source, js_string};
 use infiltrator_contract::script_sandbox::{ScriptEngineCapabilities, ScriptEngineKind};
 use infiltrator_domain::script_engine::{HookStage, ScriptError, ScriptExecutionResult};
 use infiltrator_ports::script_engine::ScriptEnginePort;
+use infiltrator_ports::structured_document_codec::StructuredDocumentCodecPort;
+use infiltrator_shared::structured_document_codec::YamlJsonCodec;
 use std::cell::RefCell;
+use std::sync::Arc;
 use std::time::Instant;
 
 /// Loop iterations allowed per millisecond of the negotiated timeout. Boa has
@@ -47,10 +50,11 @@ thread_local! {
 }
 
 /// A real ECMAScript engine behind the shared [`ScriptEnginePort`].
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct BoaScriptEngine {
     timeout_ms: u64,
     max_memory_bytes: usize,
+    codec: Arc<dyn StructuredDocumentCodecPort>,
 }
 
 impl Default for BoaScriptEngine {
@@ -64,9 +68,19 @@ impl Default for BoaScriptEngine {
 
 impl BoaScriptEngine {
     pub fn new(timeout_ms: u64, max_memory_bytes: usize) -> Self {
+        Self::with_codec(timeout_ms, max_memory_bytes, Arc::new(YamlJsonCodec))
+    }
+
+    /// Build the engine over an explicit document codec.
+    pub fn with_codec(
+        timeout_ms: u64,
+        max_memory_bytes: usize,
+        codec: Arc<dyn StructuredDocumentCodecPort>,
+    ) -> Self {
         Self {
             timeout_ms,
             max_memory_bytes,
+            codec,
         }
     }
 
@@ -126,7 +140,7 @@ impl ScriptEnginePort for BoaScriptEngine {
     ) -> Result<ScriptExecutionResult, ScriptError> {
         let start = Instant::now();
 
-        let json: serde_json::Value = serde_yaml_ng::from_str(input_yaml).map_err(|error| {
+        let json = self.codec.decode(input_yaml.as_bytes()).map_err(|error| {
             ScriptError::Runtime(format!("input config is not JSON-compatible: {error}"))
         })?;
 
@@ -165,8 +179,14 @@ impl ScriptEnginePort for BoaScriptEngine {
         // 4. Serialize the returned config back to YAML. `undefined` means the
         //    script mutated the argument in place and returned nothing.
         let transformed_yaml = match returned.to_json(&mut context) {
-            Ok(Some(value)) => serde_yaml_ng::to_string(&value)
-                .map_err(|error| ScriptError::Runtime(format!("cannot render config: {error}")))?,
+            Ok(Some(value)) => {
+                String::from_utf8(self.codec.encode(&value).map_err(|error| {
+                    ScriptError::Runtime(format!("cannot render config: {error}"))
+                })?)
+                .map_err(|error| {
+                    ScriptError::Runtime(format!("cannot render config as UTF-8: {error}"))
+                })?
+            }
             Ok(None) => input_yaml.to_string(),
             Err(error) => return Err(self.map_error(&error, false)),
         };

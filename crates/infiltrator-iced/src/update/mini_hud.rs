@@ -13,7 +13,7 @@ use crate::mini_hud_window::{
 use crate::state::AppState;
 use crate::state::shell::MiniHudDragAnchor;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use iced::window::monitor_size;
 use infiltrator_contract::mini_hud::{MiniHudDisplay, MiniHudPlacement};

@@ -2,7 +2,7 @@
 //! own recovery state, separate from the diagnostic command phase.
 use crate::demo::watchdog::attach_watchdog_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::parity::FeatureId;
 

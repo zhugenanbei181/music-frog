@@ -1,7 +1,8 @@
 //! Native proxy filters, all sort options and editable probe settings.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::{icon_button, toggle_switch};
+use crate::view::page_chrome::{FilterBandMount, filter_band_mount};
 use crate::view::svg_icons;
 use crate::view::svg_icons::Icon;
 use crate::view::theme;
@@ -10,6 +11,7 @@ use iced::advanced::widget::Id;
 use iced::widget::{Space, button, column, container, row, text, text_input};
 use iced::{Alignment, Border, Color, Element, Length, Theme, border};
 use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::surface_snapshot::PageId;
 use infiltrator_presentation::proxies_page_model::PROXY_SORT_OPTIONS;
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
@@ -17,15 +19,23 @@ use lurker_core_contract::outbound::inventory::OutboundInventoryState;
 use lurker_core_contract::outbound::preferences::OutboundSortOrder;
 
 /// Product outbound sorting uses the shared typed preference vocabulary.
-pub(super) const SORT_ORDERS: [OutboundSortOrder; 4] = PROXY_SORT_OPTIONS;
-pub(super) const SORT_LABEL_KEYS: [&str; 4] = [
+pub(super) const SORT_ORDERS: [OutboundSortOrder; 5] = PROXY_SORT_OPTIONS;
+pub(super) const SORT_LABEL_KEYS: [&str; 5] = [
+    "outbound_sort_default",
     "outbound_sort_latency_ascending",
     "outbound_sort_latency_descending",
     "outbound_sort_name_ascending",
     "outbound_sort_name_descending",
 ];
 
-pub fn controls<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a, Message> {
+/// The proxies page's filter band: the search field, the alive toggle and the
+/// sort segments.
+///
+/// The band's arrangement comes from the shared page chrome, so the page states
+/// no tier rule of its own. A filter the chrome folds into the title band keeps
+/// its sort on the row under the search field; a filter that owns a row carries
+/// the sort beside it.
+pub(crate) fn filter_band<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a, Message> {
     let search_box = row![
         svg_icons::icon_themed(Icon::Search, 14.0, |t: &Theme| tokens(t).text_tertiary),
         text_input(
@@ -123,27 +133,34 @@ pub fn controls<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a, Message
             ..Default::default()
         });
 
-    let filters: Element<'a, Message> = if state.shell.viewport.tier.is_narrow() {
-        column![
-            row![search_box, Space::new().width(Length::Fill), alive_toggle]
-                .spacing(theme::SP_SM)
-                .align_y(Alignment::Center),
-            sort_segment,
-        ]
-        .spacing(theme::SP_SM)
-        .into()
-    } else {
-        row![
-            search_box,
-            alive_toggle,
-            Space::new().width(Length::Fill),
-            sort_segment
-        ]
-        .spacing(theme::SP_SM)
-        .align_y(Alignment::Center)
-        .width(Length::Fill)
-        .into()
-    };
+    let filters: Element<'a, Message> =
+        match filter_band_mount(PageId::Proxies, state.shell.viewport.tier) {
+            FilterBandMount::TitleBand => column![
+                row![search_box, Space::new().width(Length::Fill), alive_toggle]
+                    .spacing(theme::SP_SM)
+                    .align_y(Alignment::Center),
+                sort_segment,
+            ]
+            .spacing(theme::SP_SM)
+            .into(),
+            FilterBandMount::OwnRow => row![
+                search_box,
+                alive_toggle,
+                Space::new().width(Length::Fill),
+                sort_segment
+            ]
+            .spacing(theme::SP_SM)
+            .align_y(Alignment::Center)
+            .width(Length::Fill)
+            .into(),
+        };
+    filters
+}
+
+/// The page's controls: the filter band, the search status and the delay-test
+/// group.
+pub fn controls<'a>(state: &'a AppState, lang: &Lang<'a>) -> Element<'a, Message> {
+    let filters = filter_band(state, lang);
     let typed_inventory_ready = state.is_product_command_ingress()
         && state
             .runtime

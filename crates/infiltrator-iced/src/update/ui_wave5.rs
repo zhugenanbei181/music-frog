@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::message::mtu_probe::MtuProbeCompletion;
 use iced::Task;
 use infiltrator_application::mtu_application::MtuApplication;

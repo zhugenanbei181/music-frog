@@ -1,5 +1,8 @@
 use super::*;
+use infiltrator_application::geo_observation_application::GeoObservationApplication;
+use infiltrator_application::ip_quality_application::IpQualityApplication;
 use infiltrator_application::public_ip_probe_application::PublicIpProbeApplication;
+use infiltrator_application::traffic_history_application::TrafficHistoryApplication;
 
 impl ProductSurfaceReader {
     pub fn new(core: Arc<CoreApplication>, surface: SurfaceKind, host: HostKind) -> Self {
@@ -23,6 +26,7 @@ impl ProductSurfaceReader {
             snapshots: None,
             versions: None,
             endpoint_source: None,
+            controller_endpoint: None,
             service_mode: None,
             port_conflicts: None,
             overview_layout: None,
@@ -36,7 +40,11 @@ impl ProductSurfaceReader {
             vpn: None,
             privileged_network: None,
             public_ip_probe: None,
+            ip_quality: None,
+            geo_observation: None,
             traffic_waveform,
+            traffic_history: None,
+            traffic_history_revision: Arc::new(AtomicU64::new(0)),
             traffic_scale: TrafficScaleApplication,
             traffic_topology: TrafficTopologyApplication,
             active_exit: ActiveExitApplication,
@@ -170,6 +178,11 @@ impl ProductSurfaceReader {
         self
     }
 
+    pub fn with_controller_endpoint(mut self, application: ControllerEndpointApplication) -> Self {
+        self.controller_endpoint = Some(application);
+        self
+    }
+
     pub fn with_service_mode(mut self, service_mode: ServiceModeApplication) -> Self {
         self.service_mode = Some(service_mode);
         self
@@ -229,6 +242,26 @@ impl ProductSurfaceReader {
     /// publishes the real typed refresh result instead of a fabricated readback.
     pub fn with_public_ip_probe(mut self, application: PublicIpProbeApplication) -> Self {
         self.public_ip_probe = Some(application);
+        self
+    }
+
+    /// Share the IP quality owner whose typed snapshot the surfaces render.
+    pub fn with_ip_quality(mut self, application: IpQualityApplication) -> Self {
+        self.ip_quality = Some(application);
+        self
+    }
+
+    /// Share the geo observation owner whose scope-bound readback the globe
+    /// page renders. No coordinate is invented when it is absent.
+    pub fn with_geo_observation(mut self, application: GeoObservationApplication) -> Self {
+        self.geo_observation = Some(application);
+        self
+    }
+
+    /// Share the rolling traffic-history owner. The reader records into the
+    /// same instance the command handler clears.
+    pub fn with_traffic_history(mut self, application: TrafficHistoryApplication) -> Self {
+        self.traffic_history = Some(application);
         self
     }
 

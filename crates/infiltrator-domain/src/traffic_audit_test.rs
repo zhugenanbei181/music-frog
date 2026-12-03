@@ -1,3 +1,4 @@
+use super::traffic_metrics::LatencyDistributionTracker;
 use super::*;
 
 #[test]
@@ -520,4 +521,74 @@ fn clear_drops_every_tier_a_window_reads() {
                 .is_empty()
         );
     }
+}
+
+#[test]
+fn sessions_are_unique_connection_ids_not_observation_counts() {
+    let mut auditor = TrafficAuditAccumulator::new();
+    let now = 86_400 * 20_000;
+    let record = |auditor: &mut TrafficAuditAccumulator, id: &str, at: u64| {
+        auditor.record_flow(
+            &FlowEvent::new(AuditRouteType::Proxied, 100, 200)
+                .with_connection_id(id)
+                .with_process("chrome")
+                .with_domain("a.example")
+                .with_device("192.168.1.2")
+                .with_node("HK-01")
+                .with_timestamp(at),
+        );
+    };
+
+    record(&mut auditor, "c1", now - 600);
+    record(&mut auditor, "c1", now - 120);
+    record(&mut auditor, "c1", now - 60);
+    record(&mut auditor, "c2", now - 30);
+
+    let totals = auditor.window_totals(TrafficWindow::LastHour, now);
+    assert_eq!(totals.flow_count, 4);
+    assert_eq!(totals.session_count, 2);
+
+    let rankings =
+        auditor.window_rankings(TrafficDimension::Process, TrafficWindow::LastHour, now, 8);
+    assert_eq!(rankings[0].0, "chrome");
+    assert_eq!(rankings[0].1.flow_count, 4);
+    assert_eq!(rankings[0].1.session_count, 2);
+}
+
+#[test]
+fn pruned_sessions_no_longer_count_in_retained_windows() {
+    let mut auditor = TrafficAuditAccumulator::new();
+    let now = 86_400 * 20_000;
+    for (id, at) in [
+        ("recent-a", now - 60),
+        ("recent-b", now - 30),
+        ("expired", now - 7_200),
+    ] {
+        auditor.record_flow(
+            &FlowEvent::new(AuditRouteType::Proxied, 10, 20)
+                .with_connection_id(id)
+                .with_process("chrome")
+                .with_timestamp(at),
+        );
+    }
+    assert_eq!(
+        auditor
+            .window_totals(TrafficWindow::LastDay, now)
+            .session_count,
+        3
+    );
+
+    auditor.prune_older_than(now - 3_600);
+    assert_eq!(
+        auditor
+            .window_totals(TrafficWindow::LastDay, now)
+            .session_count,
+        2
+    );
+    assert_eq!(
+        auditor.window_rankings(TrafficDimension::Process, TrafficWindow::LastDay, now, 8,)[0]
+            .1
+            .session_count,
+        2
+    );
 }

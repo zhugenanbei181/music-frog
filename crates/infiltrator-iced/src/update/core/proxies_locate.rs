@@ -7,7 +7,7 @@
 
 use crate::state::AppState;
 use crate::state::proxy_locator::ProxyLocator;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::message::proxy_page_intent::ProxyPageIntent;
 use crate::view::proxies::locate;
 use iced::Task;
@@ -20,6 +20,25 @@ impl AppState {
     /// as three loose variants on the application message bus.
     pub(crate) fn update_proxy_page_intent(&mut self, intent: ProxyPageIntent) -> Task<Message> {
         match intent {
+            ProxyPageIntent::SetShowHiddenGroups(show) => {
+                let intent = OutboundUiPreferenceIntent::SetShowHiddenGroups(show);
+                if self.is_product_command_ingress() {
+                    self.submit_current_outbound_ui_preference(intent)
+                } else if self.shell.demo {
+                    self.apply_demo_outbound_ui_preference(intent);
+                    Task::none()
+                } else {
+                    Task::none()
+                }
+            }
+            ProxyPageIntent::PinPreferred { group, member } => self
+                .outbound_preferred_selection_message(&group, Some(&member))
+                .map(Task::done)
+                .unwrap_or_else(Task::none),
+            ProxyPageIntent::ClearPreferred(group) => self
+                .outbound_preferred_selection_message(&group, None)
+                .map(Task::done)
+                .unwrap_or_else(Task::none),
             ProxyPageIntent::ToggleGroupFilter(group) => {
                 self.toggle_outbound_group_filter(&group);
                 Task::none()

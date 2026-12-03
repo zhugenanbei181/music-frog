@@ -4,10 +4,10 @@
 //! is owned by `singbox_driver::codec::SingBoxProfileDocumentCodec`. This
 //! newtype only exists because the product `ProfileConfigurationCodecPort`
 //! extension is a foreign trait: the orphan rule requires a product-local type.
-//! It delegates every neutral operation to the single driver implementation and
-//! leaves every typed operation on the trait's fail-closed default, because
-//! sing-box has no product-level typed configuration extension.
+//! The driver handles inspection and editor snippets. The proxy-group codec
+//! handles selector and urltest declarations in the same profile.
 
+use crate::proxy_group_configuration::SingBoxProxyGroupConfiguration;
 use infiltrator_ports::profile_document_codec::ProfileConfigurationCodecPort;
 use lurker_core_contract::profile_document::DocumentValidation;
 use lurker_core_ports::error::PortError;
@@ -15,6 +15,7 @@ use lurker_core_ports::profile_document_codec::{
     ProfileDocumentCaret, ProfileDocumentCodecPort, ProfileDocumentCodecScope,
     ProfileDocumentSnippetOutcome,
 };
+use lurker_core_ports::proxy_group::ProxyGroupConfigurationPort;
 use singbox_driver::codec::profile_document_codec::SingBoxProfileDocumentCodec;
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -43,10 +44,12 @@ impl ProfileDocumentCodecPort for SingBoxProfileConfigurationCodec {
     ) -> Result<ProfileDocumentSnippetOutcome, PortError> {
         self.0.insert_snippet(content, snippet_id, caret)
     }
+
+    fn proxy_group_configuration(&self) -> Option<&dyn ProxyGroupConfigurationPort> {
+        Some(&SingBoxProxyGroupConfiguration)
+    }
 }
 
-/// sing-box does not implement any typed configuration extension; every
-/// product-level operation fails closed through the trait defaults.
 impl ProfileConfigurationCodecPort for SingBoxProfileConfigurationCodec {}
 
 #[cfg(test)]

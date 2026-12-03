@@ -3,11 +3,14 @@
 //! One headless test per shared fact the two surfaces depend on. The surface
 //! suites (`infiltrator-bevy-ui` headless, `infiltrator-iced` GUI) ride on top
 //! of these reductions, so this matrix is the common denominator both must
-//! keep green. 11-06/11-07 now assert the real provider-source resolution,
-//! payload deconstruction and purge arithmetic; no fabricated sample source
-//! is reachable from this matrix.
+//! keep green. 11-06/11-07 assert payload deconstruction and purge arithmetic;
+//! no fabricated sample source is reachable from this matrix.
 
 use infiltrator_contract::command::{CommandIntent, CommandKind};
+use infiltrator_contract::profile_configuration::{
+    ProviderBehavior, ProviderFormat, RuleProviderDeclaration, RuleProviderSection,
+};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_edit::{LogicalDraft, RuleDraft, RuleMoveDirection};
 use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
@@ -17,19 +20,14 @@ use infiltrator_domain::mrs::{
 };
 use infiltrator_domain::rules::matrix::{RULE_TYPE_MATRIX, RuleTypeFamily, matrix_label};
 use infiltrator_domain::rules::provider_store::{
-    PROVIDER_CACHE_DIR_NAME, ProviderBehavior, ProviderFormat, ProviderSourceKind,
-    RuleProviderDeclaration, deconstruct_provider_payload, parse_rule_provider_declarations,
-    provider_cache_file_name, provider_source_candidates, unpack_provider_rules_with_behavior,
+    deconstruct_provider_payload, parse_rule_provider_declarations,
+    unpack_provider_rules_with_behavior,
 };
 use infiltrator_domain::rules::types::parse_rule_str;
-use infiltrator_domain::rules::{
-    RuleEntry, RuleProviders, edit, game_routing_presets, logical, view,
-};
+use infiltrator_domain::rules::{edit, game_routing_presets, logical, view};
 use infiltrator_domain::sub_rules::validate_logical_rule_syntax;
-use std::path;
-
-fn entry(rule: &str) -> RuleEntry {
-    RuleEntry {
+fn entry(rule: &str) -> RuleDefinition {
+    RuleDefinition {
         rule: rule.to_owned(),
         enabled: true,
     }
@@ -262,7 +260,7 @@ fn matrix_11_05_provider_refresh_intent_and_declared_interval() {
         refresh_interval_secs: Some(3600),
         cache_fingerprint: Some(ProviderCacheFingerprint {
             provider: "ads".to_owned(),
-            path: "/home/u/.config/mihomo-rs/rules/8f14e45fceea167a5a36dedd4bea2543".to_owned(),
+            path: "/kernel/provider-cache/ads".to_owned(),
             change: ProviderFingerprintChange::Changed,
             current,
             previous: Some(previous),
@@ -386,13 +384,12 @@ fn matrix_11_09_to_12_rule_edit_reductions() {
     assert!(rules[0].rule.contains("Game"));
 }
 
-/// DUAL-11-06: a provider's real rules are resolved from its declaration —
-/// inline payload, kernel cache path (`rules/<md5(url)>`) or declared file —
+/// DUAL-11-06: a provider's real rules are deconstructed from its declaration
 /// and mapped to routing rules for the declaration's behavior. No sample rule
 /// is ever produced.
 #[test]
 fn matrix_11_06_provider_declaration_and_payload_deconstruct() {
-    let mut providers = RuleProviders::new();
+    let mut providers = RuleProviderSection::new();
     providers.insert(
         "cn".to_owned(),
         serde_json::json!({
@@ -420,35 +417,6 @@ fn matrix_11_06_provider_declaration_and_payload_deconstruct() {
     assert_eq!(cn.behavior, ProviderBehavior::Domain);
     assert_eq!(cn.format, ProviderFormat::Text);
     assert!(cn.is_remote());
-
-    // mihomo's `GetPathByHash("rules", url)` naming is part of the shared fact.
-    let home = path::Path::new("/kernel");
-    let candidates = provider_source_candidates(cn, home);
-    assert_eq!(candidates.len(), 1);
-    assert_eq!(candidates[0].kind, ProviderSourceKind::KernelCacheFile);
-    assert_eq!(
-        candidates[0].path,
-        home.join("rules").join(provider_cache_file_name(
-            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.yaml"
-        ))
-    );
-    assert_eq!(
-        provider_cache_file_name(
-            "https://raw.githubusercontent.com/MetaCubeX/meta-rules-dat/meta/geo/geosite/cn.yaml"
-        ),
-        "07225f3cebe3fe2955706742c6cbe5b0"
-    );
-
-    // The declared file wins, then the kernel cache; an inline provider has no
-    // file at all.
-    let ads = declarations
-        .iter()
-        .find(|declaration| declaration.name == "ads")
-        .expect("ads declaration");
-    let ads_candidates = provider_source_candidates(ads, home);
-    assert_eq!(ads_candidates.len(), 1);
-    assert_eq!(ads_candidates[0].kind, ProviderSourceKind::DeclaredFile);
-    assert_eq!(ads_candidates[0].path, home.join("assets/ads.yaml"));
 
     // Real payload -> real rules, with the rejected line counted honestly.
     let payload = b"# comment\nexample.cn\nhupu.com\n";
@@ -504,8 +472,6 @@ fn matrix_11_07_provider_cache_purge_fact() {
         ProviderCachePurge, ProviderContentOrigin, RuleProviderCacheSnapshot,
         RuleProviderCacheState,
     };
-
-    assert_eq!(PROVIDER_CACHE_DIR_NAME, "rules");
 
     let empty = RuleProviderCacheSnapshot::ready("/kernel/rules", 0, 0);
     assert_eq!(empty.state, RuleProviderCacheState::Empty);

@@ -149,7 +149,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box proxy-provider operations: the v1.14.7 Clash API provider surface is a stub whose list is empty and whose per-name lookup returns 404."
       }
     },
     {
@@ -159,7 +159,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box proxy-provider operations: the v1.14.7 Clash API provider surface is a stub whose list is empty and whose per-name lookup returns 404."
       }
     },
     {
@@ -169,7 +169,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box proxy-provider operations: the v1.14.7 Clash API provider surface is a stub whose list is empty and whose per-name lookup returns 404."
       }
     },
     {
@@ -179,7 +179,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box rule-provider operations: the v1.14.7 Clash API provider surface is a stub whose list is empty, whose per-name lookup returns 404, and whose PUT only returns 204 without an observable provider transaction."
       }
     },
     {
@@ -189,7 +189,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box rule-provider operations: the v1.14.7 Clash API provider surface is a stub whose list is empty, whose per-name lookup returns 404, and whose PUT only returns 204 without an observable provider transaction."
       }
     },
     {
@@ -198,8 +198,8 @@
         "operation": "list"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box typed Clash adapter is implemented, but no product composition binds and advertises inventory with verified target evidence; this Core operation remains unavailable."
+        "status": "supported",
+        "evidence_id": "outbound.list"
       }
     },
     {
@@ -208,8 +208,8 @@
         "operation": "select"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box typed selector adapter is implemented, but no product composition binds and advertises selection with verified target evidence; this Core operation remains unavailable."
+        "status": "supported",
+        "evidence_id": "outbound.select"
       }
     },
     {
@@ -218,8 +218,8 @@
         "operation": "probe"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box adapter returns typed Unsupported for delay probing because its controller endpoint side effects are not proven safe."
+        "status": "supported",
+        "evidence_id": "outbound.probe"
       }
     },
     {
@@ -228,8 +228,8 @@
         "operation": "list"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "status": "supported",
+        "evidence_id": "connection.list"
       }
     },
     {
@@ -238,8 +238,8 @@
         "operation": "close"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "status": "supported",
+        "evidence_id": "connection.close"
       }
     },
     {
@@ -279,7 +279,7 @@
       },
       "support": {
         "status": "unsupported",
-        "reason": "The sing-box adapter has no implementation for this CoreOperation."
+        "reason": "0.70 does not include sing-box Geo database updates: the v1.14.7 Clash API route table has no Geo update endpoint and the product has no alternate typed owner for this operation."
       }
     },
     {
@@ -378,8 +378,8 @@
         "operation": "get_routing_intent"
       },
       "support": {
-        "status": "unsupported",
-        "reason": "The sing-box mode observer is implemented, but no product composition binds and advertises routing observation with verified target evidence; this Core operation remains unavailable."
+        "status": "supported",
+        "evidence_id": "routing.get_intent"
       }
     },
     {

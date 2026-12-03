@@ -1,10 +1,9 @@
 //! test-intent: behavior
 //! Real isolated profile bytes and full documents, never a truncated display save.
 use super::*;
-use infiltrator_contract::rule_document::RuleListCommit;
+use infiltrator_contract::rule_document::{RuleDefinition, RuleListCommit};
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::document::definitions_from_entries;
 use infiltrator_presentation::rule_form_binding::RuleFormBinding;
 use infiltrator_presentation::rule_list_editor::{RuleListEditor, RuleListReadback};
@@ -202,7 +201,7 @@ fn row_identity_survives_reorder_and_prepend_but_rejects_removed_discarded_and_r
     assert!(editor.toggle(first));
     assert!(editor.draft[0].enabled);
     assert!(!editor.draft[1].enabled);
-    assert!(editor.prepend([RuleEntry {
+    assert!(editor.prepend([RuleDefinition {
         rule: "DOMAIN,new.test,DIRECT".into(),
         enabled: true
     }]));

@@ -2,7 +2,7 @@
 
 use super::{CorporateSubnetDetector, SubnetCategory, matches_cidr, parse_cidr};
 use crate::error::DomainError;
-use crate::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 impl Default for CorporateSubnetDetector {
@@ -135,7 +135,7 @@ impl CorporateSubnetDetector {
         None
     }
 
-    pub fn generate_direct_bypass_rules(&self) -> Vec<RuleEntry> {
+    pub fn generate_direct_bypass_rules(&self) -> Vec<RuleDefinition> {
         let mut rules = Vec::with_capacity(Self::DEFAULT_SUBNETS.len() + self.custom_subnets.len());
 
         for cidr in Self::DEFAULT_SUBNETS {
@@ -144,7 +144,7 @@ impl CorporateSubnetDetector {
             } else {
                 "IP-CIDR"
             };
-            rules.push(RuleEntry {
+            rules.push(RuleDefinition {
                 rule: format!("{},{},DIRECT,no-resolve", rule_type, cidr),
                 enabled: true,
             });
@@ -156,7 +156,7 @@ impl CorporateSubnetDetector {
             } else {
                 "IP-CIDR"
             };
-            rules.push(RuleEntry {
+            rules.push(RuleDefinition {
                 rule: format!("{},{},DIRECT,no-resolve", rule_type, custom),
                 enabled: true,
             });

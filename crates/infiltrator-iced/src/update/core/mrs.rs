@@ -8,7 +8,7 @@
 use crate::configs_dir::{config_manager, configs_dir};
 use crate::state::AppState;
 use crate::state::editor::MrsScanPhase;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::MrsProviderDetail;
 use iced::Task;
 use infiltrator_domain::mrs::parse_mrs_header;

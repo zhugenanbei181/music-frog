@@ -25,19 +25,12 @@
 //! 子模块），因此 [`apply_window_material`] 目前恒为 `None`：窗口诚实地保持
 //! 纯色背景，而不是假装已经有系统材质。
 
-use infiltrator_contract::window_chrome::{
-    CHROME_DRAG_STRIP_HEIGHT_PX, NativeShadow, WindowChrome, WindowChromeStyle,
-};
+use infiltrator_contract::window_chrome::{DesktopPlatformKind, WindowChrome, WindowChromeStyle};
 use std::env;
 
 pub mod macos;
 pub mod wayland;
 pub mod windows;
-
-/// 无边框一体化时，窗口自绘标题栏预留的高度（逻辑像素）。
-///
-/// 数值取自契约层共享的拖拽条高度，避免同一事实出现第二份。
-pub const TITLE_BAR_HEIGHT_PX: u16 = CHROME_DRAG_STRIP_HEIGHT_PX as u16;
 
 /// 窗口背景材质。
 ///
@@ -92,6 +85,20 @@ pub enum HostPlatform {
     Other,
 }
 
+impl HostPlatform {
+    /// 该宿主在共享契约里的桌面平台分支。
+    ///
+    /// Wayland 与 X11 共用 Linux 的条带高度；会话差异只决定装饰形态与材质。
+    pub const fn desktop_platform_kind(self) -> DesktopPlatformKind {
+        match self {
+            Self::Windows => DesktopPlatformKind::Windows,
+            Self::MacOs => DesktopPlatformKind::MacOs,
+            Self::LinuxWayland | Self::LinuxX11 => DesktopPlatformKind::Linux,
+            Self::Other => DesktopPlatformKind::Other,
+        }
+    }
+}
+
 /// 宿主平台的两项独立能力。
 ///
 /// 这两个字段是两个**独立二值事实**（能力在不在），不是流程阶段：窗口处于
@@ -137,6 +144,8 @@ impl DisplaySessionEnv {
 /// 窗口装饰与材质计划：各表面直接消费的唯一结果。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct WindowChromePlan {
+    /// 本次规划使用的共享契约桌面平台分支。
+    pub platform: DesktopPlatformKind,
     /// 窗口装饰形态（系统标题栏 / 无边框一体化）。
     pub chrome: WindowChromeStyle,
     /// 窗口背景材质。
@@ -157,20 +166,17 @@ impl WindowChromePlan {
     /// 各自再判断一次平台。
     pub fn contract_chrome(self) -> WindowChrome {
         match self.chrome {
-            WindowChromeStyle::Frameless => WindowChrome {
-                style: WindowChromeStyle::Frameless,
-                drag_strip_height_px: u32::from(self.title_bar_height),
-                double_click_maximizes: true,
-                native_shadow: NativeShadow::Absent,
-            },
-            WindowChromeStyle::SystemDecorated => WindowChrome {
-                style: WindowChromeStyle::SystemDecorated,
-                drag_strip_height_px: 0,
-                double_click_maximizes: true,
-                native_shadow: NativeShadow::PlatformDefault,
-            },
+            WindowChromeStyle::Frameless => WindowChrome::frameless(self.platform),
+            WindowChromeStyle::SystemDecorated => WindowChrome::SYSTEM,
         }
     }
+}
+
+/// 无边框一体化时，该宿主自绘标题栏预留的契约高度（逻辑像素）。
+///
+/// 数值只来自契约层的桌面平台分支；系统标题栏由系统绘制，计划里为 `0`。
+pub const fn title_bar_height_px(host: HostPlatform) -> u16 {
+    host.desktop_platform_kind().chrome_drag_strip_height_px() as u16
 }
 
 /// 纯函数：按宿主平台与平台能力选出最终的窗口装饰与材质。
@@ -194,13 +200,15 @@ pub fn plan_window_chrome(host: HostPlatform, caps: PlatformCapabilities) -> Win
         HostPlatform::LinuxX11 => (WindowChromeStyle::SystemDecorated, BlurMaterial::None),
         HostPlatform::Other => (WindowChromeStyle::SystemDecorated, BlurMaterial::None),
     };
+    let title_bar_height = match chrome {
+        WindowChromeStyle::Frameless => title_bar_height_px(host),
+        WindowChromeStyle::SystemDecorated => 0,
+    };
     WindowChromePlan {
+        platform: host.desktop_platform_kind(),
         chrome,
         material,
-        title_bar_height: match chrome {
-            WindowChromeStyle::Frameless => TITLE_BAR_HEIGHT_PX,
-            WindowChromeStyle::SystemDecorated => 0,
-        },
+        title_bar_height,
     }
 }
 
@@ -414,7 +422,10 @@ mod tests {
         let degraded = plan_window_chrome(HostPlatform::LinuxWayland, capabilities(false, false));
         assert_eq!(degraded.material, BlurMaterial::None);
         assert_eq!(degraded.chrome, WindowChromeStyle::Frameless);
-        assert_eq!(degraded.title_bar_height, TITLE_BAR_HEIGHT_PX);
+        assert_eq!(
+            degraded.title_bar_height,
+            title_bar_height_px(HostPlatform::LinuxWayland)
+        );
     }
 
     #[test]
@@ -450,10 +461,42 @@ mod tests {
     fn the_frameless_plan_reserves_the_shared_title_bar_height() {
         let plan = plan_window_chrome(HostPlatform::Windows, capabilities(false, false));
         assert!(plan.needs_custom_controls());
-        assert_eq!(plan.title_bar_height, TITLE_BAR_HEIGHT_PX);
+        assert_eq!(plan.platform, DesktopPlatformKind::Windows);
+        assert_eq!(plan.title_bar_height, 32);
         // 标题栏高度必须与契约层共享的拖拽条高度同源。
         let strip_height = u32::from(plan.title_bar_height);
-        assert_eq!(strip_height, CHROME_DRAG_STRIP_HEIGHT_PX);
+        assert_eq!(
+            strip_height,
+            DesktopPlatformKind::Windows.chrome_drag_strip_height_px()
+        );
+    }
+
+    #[test]
+    fn every_frameless_host_takes_its_contract_platform_branch() {
+        for (host, platform, expected) in [
+            (HostPlatform::Windows, DesktopPlatformKind::Windows, 32),
+            (HostPlatform::MacOs, DesktopPlatformKind::MacOs, 28),
+            (HostPlatform::LinuxWayland, DesktopPlatformKind::Linux, 32),
+            (HostPlatform::LinuxX11, DesktopPlatformKind::Linux, 0),
+            (HostPlatform::Other, DesktopPlatformKind::Other, 0),
+        ] {
+            let plan = plan_window_chrome(host, capabilities(false, false));
+            let chrome = plan.contract_chrome();
+            assert_eq!(plan.title_bar_height, expected, "{host:?}");
+            assert_eq!(
+                chrome.chrome_height_px(),
+                u32::from(plan.title_bar_height),
+                "{host:?}"
+            );
+            assert_eq!(host.desktop_platform_kind(), platform, "{host:?}");
+            if plan.needs_custom_controls() {
+                assert_eq!(
+                    u32::from(plan.title_bar_height),
+                    platform.chrome_drag_strip_height_px(),
+                    "{host:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -470,12 +513,17 @@ mod tests {
         let strip_height = u32::from(plan.title_bar_height);
         assert_eq!(projected.style, plan.chrome);
         assert_eq!(projected.drag_strip_height_px, strip_height);
+        assert_eq!(
+            projected,
+            WindowChrome::frameless(DesktopPlatformKind::Windows)
+        );
         assert!(projected.needs_custom_controls());
 
         let system = plan_window_chrome(HostPlatform::LinuxX11, capabilities(false, false));
         let projected = system.contract_chrome();
         assert_eq!(projected.style, system.chrome);
         assert_eq!(projected.drag_strip_height_px, 0);
+        assert_eq!(projected, WindowChrome::SYSTEM);
         assert!(projected.os_decorations());
     }
 

@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use crate::surface::{SurfaceBridge, SurfaceModel};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use async_trait::async_trait;
 use infiltrator_application::surface_application::SurfacePump;

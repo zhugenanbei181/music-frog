@@ -19,7 +19,7 @@ use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_presentation::language_choice::project_language;
 use infiltrator_presentation::language_choice::{LanguageChoicePhase, LanguageReadPhase};
 use lurker_core_contract::error::{ErrorCode, Failure};

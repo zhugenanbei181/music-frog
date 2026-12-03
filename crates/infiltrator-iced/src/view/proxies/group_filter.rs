@@ -7,7 +7,7 @@
 //! reference's, and the box takes the room only while it is in use.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::message::proxy_page_intent::ProxyPageIntent;
 use crate::view::components::icon_button;
 use crate::view::proxies_controls::proxies_input_style;

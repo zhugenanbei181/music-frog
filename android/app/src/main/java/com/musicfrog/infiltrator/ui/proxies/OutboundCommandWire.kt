@@ -510,6 +510,7 @@ private fun String.isHttpUrlWithoutCredentials(): Boolean = try {
 }
 
 private fun OutboundSortOrder.toWire(): String = when (this) {
+    OutboundSortOrder.Default -> "default"
     OutboundSortOrder.LatencyAscending -> "latency_ascending"
     OutboundSortOrder.LatencyDescending -> "latency_descending"
     OutboundSortOrder.NameAscending -> "name_ascending"

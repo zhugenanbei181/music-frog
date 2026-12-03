@@ -13,6 +13,8 @@ import { MascotMotionState, MascotMotionSpec, MascotPhase, HeroGlyph, MusicFrogH
 export { MascotMotionState, MascotMotionSpec, MascotPhase, HeroGlyph }
 import { MobileDockBandState, MobileDockBandProjection } from "components/mobile_dock_state.slint";
 export { MobileDockBandState, MobileDockBandProjection }
+import { PageChromeBand, PageFilterBand } from "components/page_chrome.slint";
+export { PageChromeBand, PageFilterBand }
 
 import { LumenUiScale } from "lumen-ui-scale.slint";
 import { ProfileCard, OverrideCard, ProfileOverrideChoice, ObservationRow, ConnectionRow, ProxyGroup, TrafficBar, HomeTrafficPoint, LicenseRow, WorkbenchItem, OverviewCardSlot, NavigationSlot, DockSlot, DashboardFacts, DashboardFactsDefaults, ReceiptChrome } from "components/models.slint";
@@ -70,7 +72,11 @@ export component AppWindow inherits MaterialWindow {
         in-out property <int> page-scale-percent: 100;
         // The host projects the shared contract into this one typed state.
         // Every geometry consumer reads it; no surface computes a dock state.
-        in property <MobileDockBandState> mobile-dock-band-state: MobileDockBandState.reserved; in-out property <bool> predictive-back-enabled: false; in-out property <bool> predictive-back-supported: false;
+        in property <MobileDockBandState> mobile-dock-band-state: MobileDockBandState.reserved;
+        // The window's own width in logical pixels: the one number the tree
+        // resolves its viewport tier from, published so the host can ask the
+        // same question about the same window.
+        out property <length> viewport-width: root.width; in-out property <bool> predictive-back-enabled: false; in-out property <bool> predictive-back-supported: false;
         in-out property <bool> hide-background-card: false; in-out property <bool> show-traffic-notification: false; in-out property <bool> release-ui-when-background: false;
         in-out property <bool> ignore-battery-optimizations: false; in-out property <int> app-settings-preview-section: -1; in-out property <string> app-settings-message: "";
         in-out property <bool> theme-color-dialog-open: false;
@@ -190,8 +196,11 @@ export component AppWindow inherits MaterialWindow {
         callback cache-back-preview(); callback commit-back-preview(); callback confirm-delete-profile(string); callback export-profile(string); callback scan-profile-qr(); callback clear-traffic-history();
         callback search-licenses(string); callback open-license(string); callback retry-license-catalog();
         callback workbench-action(string, string); callback workbench-draft-edited(string, string); callback mobile-dock-band-state-changed();
+        // The host re-reads the published band placement whenever the page,
+        // the window size or the zoom moved. Nothing in the tree decides it.
+        callback page-chrome-band-changed();
 
-        changed page => { if root.page != "Proxy" && root.selected-group != "" { root.selected-group = ""; } app-body.scroll-to-top(); root.mobile-dock-band-state-changed(); root.update-color-scheme(); }
+        changed page => { if root.page != "Proxy" && root.selected-group != "" { root.selected-group = ""; } app-body.scroll-to-top(); root.mobile-dock-band-state-changed(); root.page-chrome-band-changed(); root.update-color-scheme(); }
         changed selected-group => { root.proxy-active-node-position = 0 * LumenUiScale.unit; root.proxy-current-node-available = false; root.update-color-scheme(); root.select-proxy-group(root.selected-group); }
         changed proxy-nodes => { root.proxy-active-node-position = 0 * LumenUiScale.unit; }
         changed profile-add-open => { root.update-color-scheme(); profile-add-type-menu.close(); if root.profile-add-open { profile-overlays.show-add(); } else { profile-overlays.close-add(); } }
@@ -205,11 +214,11 @@ export component AppWindow inherits MaterialWindow {
         changed application-dark-mode => { root.update-color-scheme(); }
         changed platform-dark-mode => { if root.theme-mode == ThemeMode.system { root.application-dark-mode = root.platform-dark-mode; } }
         changed theme-mode => { LumenTheme.forest-mode = root.theme-mode == ThemeMode.forest; LumenTheme.amoled-mode = root.theme-mode == ThemeMode.amoled; if root.theme-mode == ThemeMode.system { root.application-dark-mode = root.platform-dark-mode; } else if root.theme-mode == ThemeMode.dark || root.theme-mode == ThemeMode.amoled { root.application-dark-mode = true; } else { root.application-dark-mode = false; } root.update-color-scheme(); }
-        changed page-scale-percent => { LumenUiScale.unit = 1px * (root.page-scale-percent / 100.0); }
+        changed page-scale-percent => { LumenUiScale.unit = 1px * (root.page-scale-percent / 100.0); root.page-chrome-band-changed(); }
         changed sidebar-expansion => { LumenTheme.sidebar-expansion = root.sidebar-expansion; }
         changed android-platform => { LumenTheme.touch-surface = root.android-platform; }
         changed compact-layout => { LumenTheme.compact-layout = root.compact-layout; root.mobile-dock-band-state-changed(); } changed navigation-form => { root.mobile-dock-band-state-changed(); }
-        changed width => { LumenTheme.viewport-width = root.width; root.mobile-dock-band-state-changed(); }
+        changed width => { LumenTheme.viewport-width = root.width; root.mobile-dock-band-state-changed(); root.page-chrome-band-changed(); }
         changed theme-color => { LumenTheme.user-accent = root.theme-color; MaterialPalette.schemes = LumenTheme.material-schemes; }
         changed theme-color-code => { if root.theme-color-dialog-open && !root.theme-color-code-edited { root.theme-color-code-draft = root.theme-color-input-code; root.theme-color-draft = root.theme-color-input-code; } }
         changed theme-color-input-code => { if root.theme-color-dialog-open && !root.theme-color-code-edited { root.theme-color-code-draft = root.theme-color-input-code; root.theme-color-draft = root.theme-color-input-code; } }

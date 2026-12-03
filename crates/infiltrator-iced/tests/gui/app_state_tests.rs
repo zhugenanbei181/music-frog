@@ -10,17 +10,17 @@ use crate::state::runtime::{
 };
 use crate::test_mounts::profile_edit_fixture;
 use crate::types::app::{ConfirmAction, CoreDownloadProgress, Route, SyncProgress, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::profile_edit::ProfileEditReply;
 use crate::types::runtime::{
-    ConfigurationSaveState, IpProbeResult, RuntimePatchSnapshot, RuntimeStreamKind,
-    RuntimeStreamState,
+    ConfigurationSaveState, RuntimePatchSnapshot, RuntimeStreamKind, RuntimeStreamState,
 };
 use iced::widget::text_editor;
 use infiltrator_application::runtime_configuration_application::RuntimeConfigurationReadout;
 use infiltrator_composition::capture_fixtures::list_document;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::core_control::CoreControlLabel;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rules_workspace::{RulesJsonSection, RulesTab};
 use infiltrator_contract::runtime_control::RuntimeControlStatus;
 use infiltrator_contract::system_toggle::SystemToggleSnapshot;
@@ -29,7 +29,6 @@ use infiltrator_contract::tray_menu::TRAY_ACTION_QUIT;
 use infiltrator_contract::tray_status::{TrayEvent, TrayIntent};
 use infiltrator_domain::connection_rate::pulse_intensity;
 use infiltrator_domain::profiles::ProfileInfo;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::runtime::TrafficData;
 use infiltrator_ports::runtime_configuration::{
     ConfigurationObservation, ConfigurationRevision, DnsRuntimeConfiguration, Ipv6Configuration,
@@ -483,10 +482,12 @@ fn test_profiles_and_rules_loading() {
     assert!(!state.profile.operation_running(ProfilesOperation::LoadList));
 
     // Rules loaded
-    let _ = state.update(Message::RulesLoaded(Ok(list_document(vec![RuleEntry {
-        rule: "DOMAIN,example.com,DIRECT".into(),
-        enabled: true,
-    }]))));
+    let _ = state.update(Message::RulesLoaded(Ok(list_document(vec![
+        RuleDefinition {
+            rule: "DOMAIN,example.com,DIRECT".into(),
+            enabled: true,
+        },
+    ]))));
     assert_eq!(state.editor.rule_list.draft.len(), 1);
 }
 
@@ -508,7 +509,7 @@ fn core_lifecycle_controls_require_an_attached_owner() {
 #[test]
 fn test_configuration_save_state_transitions() {
     let (mut state, _) = AppState::new();
-    state.editor.rule_list.draft = vec![RuleEntry {
+    state.editor.rule_list.draft = vec![RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     }];

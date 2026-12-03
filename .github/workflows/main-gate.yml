@@ -19,17 +19,17 @@ jobs:
     name: format + guards (no compilation)
     runs-on: ubuntu-26.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # 守卫脚本需要 Python 3.11+ 的 tomllib；显式钉版本，不赌 runner 镜像默认值。
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
       - name: Install Python dependencies for parity guards
         shell: bash
         run: python3 -m pip install -r scripts/ci-python-requirements.txt
       - name: Rust toolchain (rustfmt only)
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt
       - name: Formatting

@@ -11,6 +11,7 @@ lurker-core-ports = { path = "../lurker-core-ports" }
 async-trait = { workspace = true }
 infiltrator-contract = { path = "../infiltrator-contract" }
 infiltrator-ports = { path = "../infiltrator-ports" }
+serde_json = { workspace = true }
 singbox-driver = { path = "../singbox-driver", default-features = false, features = ["codec"] }
 tokio = { workspace = true }
 

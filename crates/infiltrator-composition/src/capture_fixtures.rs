@@ -8,9 +8,9 @@ use infiltrator_application::rule_list_application::document_snapshot;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_identity::CoreCommandRequest;
 use infiltrator_contract::logs::LogSession;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_document::RuleDocumentSnapshot;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::runtime_stream::RuntimeStreamEvent;
 use infiltrator_presentation::shell_readout_fold::ShellReadoutProjection;
 use infiltrator_test_support::connection_grouping_fixtures::grouping_snapshot;
@@ -38,7 +38,7 @@ pub fn grouping_surface(mut surface: SurfaceSnapshot) -> SurfaceSnapshot {
     surface
 }
 
-pub fn list_document(rules: Vec<RuleEntry>) -> RuleDocumentSnapshot {
+pub fn list_document(rules: Vec<RuleDefinition>) -> RuleDocumentSnapshot {
     let workspace = list_workspace(rules);
     document_snapshot(&workspace)
 }

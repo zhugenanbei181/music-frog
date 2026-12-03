@@ -397,7 +397,7 @@ mod tests {
             identity: CoreIdentity::new(
                 EngineId::mihomo(),
                 CoreInstanceId::new(instance).unwrap(),
-                Some(CoreVersion::new("v1.19.33").unwrap()),
+                Some(CoreVersion::new("v1.19.34").unwrap()),
             ),
             generation: CoreGeneration::new(1),
             session_token: None,

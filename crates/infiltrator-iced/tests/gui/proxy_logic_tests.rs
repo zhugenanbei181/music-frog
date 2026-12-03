@@ -11,7 +11,8 @@ use crate::test_mounts::command_harness::{
 use crate::test_mounts::outbound_fixtures::{
     OutboundFixture, OutboundFixtureInput, standard_members, terminal,
 };
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::proxy_page_intent::ProxyPageIntent;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -22,6 +23,7 @@ use lurker_core_contract::outbound::preferences::OutboundLayout;
 use lurker_core_contract::outbound::preferences::{
     OutboundHealthFilter, OutboundSortOrder, OutboundUiPreferenceIntent,
 };
+use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
 use std::sync::Arc;
 
 fn product_state() -> (
@@ -94,6 +96,113 @@ fn test_proxy_filtering_and_sorting() {
     let members = &state.runtime.filtered_groups[0].1;
     assert_eq!(members, &["proxy-b".to_owned(), "proxy-a".to_owned()]);
     assert_eq!(visible_member_names(&state), ["Proxy-B", "Proxy-A"]);
+}
+
+#[test]
+fn hidden_groups_follow_the_typed_preference_readback() {
+    let (application, handler) = recording_application();
+    install_test_core_capabilities(
+        &application,
+        [
+            CoreOperation::Outbound(OutboundOperation::List),
+            CoreOperation::Outbound(OutboundOperation::Select),
+        ],
+    );
+    let scope = application
+        .snapshot()
+        .scope()
+        .expect("identified test owner");
+    let fixture = OutboundFixture::new(OutboundFixtureInput {
+        scope: &scope,
+        revision: 61,
+        members: &standard_members(),
+        selected: Some("proxy-a"),
+        favorites: &[],
+        health_filter: OutboundHealthFilter::All,
+        sort_order: OutboundSortOrder::LatencyAscending,
+        layout: OutboundLayout::Grid,
+    })
+    .with_group_hidden();
+    let mut state = AppState::empty();
+    fixture.attach_to(&mut state, &application);
+    assert!(state.runtime.proxy_groups.is_empty());
+
+    handler
+        .2
+        .lock()
+        .unwrap()
+        .push_back(CommandOutput::OutboundUiPreferencesApplied(
+            fixture.preference_readback_with_hidden_groups(true),
+        ));
+    let task = state.update(Message::ProxyPageIntent(
+        ProxyPageIntent::SetShowHiddenGroups(true),
+    ));
+    let _ = state.update(terminal(task));
+
+    assert!(!state.runtime.proxy_groups.is_empty());
+    assert!(handler.0.lock().unwrap().iter().any(|intent| {
+        matches!(
+            intent,
+            CommandIntent::ApplyOutboundUiPreference { request }
+                if request.intent()
+                    == &OutboundUiPreferenceIntent::SetShowHiddenGroups(true)
+        )
+    }));
+}
+
+#[test]
+fn preferred_node_action_emits_a_typed_pin_or_restore_request() {
+    let (application, handler) = recording_application();
+    install_test_core_capabilities(
+        &application,
+        [
+            CoreOperation::Outbound(OutboundOperation::List),
+            CoreOperation::Outbound(OutboundOperation::Select),
+        ],
+    );
+    let scope = application
+        .snapshot()
+        .scope()
+        .expect("identified test owner");
+    let automatic = OutboundFixture::new(OutboundFixtureInput {
+        scope: &scope,
+        revision: 71,
+        members: &standard_members(),
+        selected: Some("proxy-a"),
+        favorites: &[],
+        health_filter: OutboundHealthFilter::All,
+        sort_order: OutboundSortOrder::LatencyAscending,
+        layout: OutboundLayout::Grid,
+    })
+    .with_automatic_group();
+    let mut state = AppState::empty();
+    automatic.attach_to(&mut state, &application);
+
+    let pin = terminal(
+        state.update(Message::ProxyPageIntent(ProxyPageIntent::PinPreferred {
+            group: "GLOBAL".to_owned(),
+            member: "proxy-b".to_owned(),
+        })),
+    );
+    let Message::SelectOutbound { request, .. } = pin else {
+        panic!("pin action must produce the shared typed selection message")
+    };
+    assert_eq!(
+        request.intent(),
+        &OutboundSelectionIntent::PinPreferred(automatic.ids["proxy-b"].clone())
+    );
+
+    let pinned = automatic.clone().with_preferred_member("proxy-b");
+    let mut pinned_state = AppState::empty();
+    pinned.attach_to(&mut pinned_state, &application);
+    let restore = terminal(pinned_state.update(Message::ProxyPageIntent(
+        ProxyPageIntent::ClearPreferred("GLOBAL".to_owned()),
+    )));
+    let Message::SelectOutbound { request, .. } = restore else {
+        panic!("restore action must produce the shared typed selection message")
+    };
+    assert_eq!(request.intent(), &OutboundSelectionIntent::ClearPreferred);
+    assert_eq!(handler.0.lock().unwrap().len(), 0);
 }
 
 #[test]
@@ -249,7 +358,7 @@ fn test_runtime_proxy_selector_sync_and_apply() {
     assert!(matches!(
         handler.0.lock().unwrap().as_slice(),
         [CommandIntent::SelectOutbound { request }]
-            if request.outbound_id() == &fixture.ids["proxy-b"]
+            if request.target_outbound() == Some(&fixture.ids["proxy-b"])
                 && request.collection_id() == &fixture.group_id
                 && request.expected_revision().value() == 41
     ));

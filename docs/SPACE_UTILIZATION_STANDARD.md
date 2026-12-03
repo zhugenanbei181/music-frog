@@ -66,13 +66,17 @@ Bevy 的矩阵自 b268 起携带 `shape` 列（与 Iced 同规则：`page` 是�
    `window.height - AppBody.y - AppBody.height + page-content-padding-bottom` 发布。
    自绘标题栏的挂载由 frameless desktop shell 决定，页面 `compact-layout` 只决定
    内容密度；两者混用会让窄桌面 rail 丢掉窗口控制，同时把标题栏像素误算进页身。
-   条带高度本身同样是**一个契约事实**：`WindowChrome::FRAMELESS.chrome_height_px()`
-   = 38，由桌面宿主 `desktop_window_chrome::install` 一次规划并同时设置窗口装饰与挂载
-   带。Slint 此前自持 40px；b207 删除这份表面副本，让 Slint 与 Iced / Bevy 重新共享
-   契约值，因此标准帧顶距 8 → **46**、rail 帧 0 → **38**，§3.4 的折叠钮带 106 → **104**。
-   复核 pinned FlClash v0.9.3 `lib/common/layout.dart::getWindowHeaderHeight` 又发现
-   Windows/Linux 为 32、macOS 为 28；本仓当前桌面契约 38 与上游仍有差异，须在
-   `FLPARITY-050` 中先修 shared chrome plan，再由 Iced / Bevy / Slint 一次更新双视口回执。
+   条带高度本身同样是**一个契约事实，但按桌面平台分支发布**：
+   `DesktopPlatformKind::chrome_drag_strip_height_px()` 是唯一真源，Windows / Linux /
+   Other 为 **32**、macOS 为 **28**（对齐 pinned FlClash v0.9.3
+   `lib/common/layout.dart::getWindowHeaderHeight`）；`WindowChrome::frameless(platform)`
+   与 `TitleBarInsets::for_platform` 都读这一个函数。桌面宿主
+   `desktop_window_chrome::install` 一次规划并同时设置窗口装饰与挂载带；Iced / Bevy /
+   Slint 三表面只消费契约的宿主分支，不得各自写 38/32/28 字面量。Slint 此前自持
+   40px，b207 已删除该表面副本。本仓 capture 宿主是 Linux，因此标准帧顶距为
+   8 + **32** = **40**、rail 帧为 **32**，§3.4 的折叠钮带随之为 **98**；Linux
+   capture 的判定器 fixture 与像素回执必须整体按 32 重采（`REL-0710/0711/0712`），
+   不得沿用旧 38 帧。
    **b173 追加**：回执行从 9 键扩到 12 键，新增 typed `sidebar_expansion`、
    `touch_surface` 与 `sidebar_toggle_px`。它们不是画面里猜出来的阶段，而是外壳
    从设置 owner 与表面身份读到的决议输入；判定器用前两个从导出表选择唯一合法
@@ -256,8 +260,9 @@ Slint 对同一个窗口不再各自重算可用房间。Iced 的 Profiles 与�
 局部 toast、抽屉和模态 scrim 算成导航，进而把 Slint 的 `void` 从真实 4.0%
 虚增到 16.0%。按颜色删除这些带同样错误：dark / amoled 皮肤的全宽 selected
 row 与页身同色，删掉后会把真实导航空隙放大到 16.0% 甚至 74.6%。现判定器只在
-`CHROME_DRAG_STRIP_HEIGHT_PX .. nav_stack_bottom_px` 这一条 typed destination
-interval 内取最大连续地面行；区间两端分别由共享契约与每帧回执发布，不增加
+`DesktopPlatformKind::chrome_drag_strip_height_px() .. nav_stack_bottom_px` 这一条
+typed destination interval 内取最大连续地面行；区间两端分别由共享契约的宿主平台分支
+与每帧回执发布，不增加
 上限、不登记欠账、不改任何像素。planted 负例覆盖「标题栏横越侧栏」与
 「栈内 overlay + 栈后状态卡」：前者不改变 `void`，后者仍由 `chrome_band`
 判违规。Slint 211 帧与 Iced 192 帧复判后 `chrome_band` 0.0%、`void` 最差
@@ -275,7 +280,7 @@ interval 内取最大连续地面行；区间两端分别由共享契约与每�
 **94.0%**（Slint） / **80.2%**（Iced），证明标准开始真正约束短窗口。
 
 **b235 判据收口（destination interval 两端空地同样是 `void`）**：b231 把测量
-限制在 `CHROME_DRAG_STRIP_HEIGHT_PX .. nav_stack_bottom_px` 后，实现却把贴着
+限制在契约宿主平台条带 .. `nav_stack_bottom_px` 后，实现却把贴着
 区间两端的连续地面带排除在最大 `void` 之外。planted 实测：只在区间末端画一行
 字形，起点前留出 392px 地面，`void` 仍报 0%；把最后一行提前、让地面延伸到
 receipt 的栈底，也会被同一条件抹掉。这两类都是「声明的导航区间占着地面却不画
@@ -334,9 +339,10 @@ FlClash 桌面参考图：侧栏 5 个目的地行的最大行间死带为 **51p
 
 `sidebar_toggle_px` 不是记下来的行高：b173 起它由绘制按钮的侧栏自己测量
 `absolute-position.y + height + rail-item-gap`，沿 `AppBody` 上传，b174 起再由独立
-组件 `ShellReceipt` 投影进回执，实测 1180×780 为 **106px**。接线初版在侧栏局部坐标
+组件 `ShellReceipt` 投影进回执；Linux capture 按契约换算 1180×780 为 **100px**
+（32px 契约条带 + 66px 按钮带，本批未采像素，待统一重采认证）。接线初版在侧栏局部坐标
 里按 token 算出 `18 + 44 + 4 = 66`，漏掉了外壳把侧栏挂在标题栏带之下这一偏移（当时是
-Slint 自持的 40px，b207 起是契约规划的 38px，实测随之为 **104px**），
+Slint 自持的 40px，b207 起是契约规划的宿主平台条带，Linux capture 下为 **32px**），
 于是按钮字形那一行被当成第一行导航——那是虚假的确定性。判定器只用这个键确定导航
 测量的起点，
 `chrome_band` 的 0% 上限不变，因此按钮带既不会被误算进导航 leading，
@@ -718,8 +724,9 @@ b189 给 Iced 留下 19 帧真实密度缺口（`SPACEUTIL-013`）。b190 一次
 2. **回执的上空气是「窗顶到页身」，不是零**：`sidebar_chrome` 曾把
    `shell_top_air_px` / `shell_bottom_air_px` 写死 0，判定器于是把外壳自己留的那条
    带当成页尾空地，于是「卡已画到页身最后一像素」的帧仍报 5% 浪费。现在两者都从
-   画出这些像素的外壳发布：**顶 = 标题条（`WindowChrome::FRAMELESS.chrome_height_px`
-   = 38，由桌面 chrome plan 给出，未挂载即 0）+ 页边距**，
+   画出这些像素的外壳发布：**顶 = 标题条（
+   `DesktopPlatformKind::chrome_drag_strip_height_px()` 的宿主分支，由桌面 chrome
+   plan 给出，未挂载即 0）+ 页边距**，
    **底 = 页边距**。b207 复核推翻了此处旧注：Slint 的标题条同样是真实行，不是覆盖层；
    它此前只发布 8/72 是把页身局部 padding 冒充了窗边距离。现在两表面都按同一口径
    发布「页身到窗边的距离」，条带与页身内部空气全部计入顶距。

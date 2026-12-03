@@ -1,6 +1,6 @@
 [package]
 name = "lurker-core-contract"
-version.workspace = true
+version = "1.0.0-rc.1"
 edition.workspace = true
 rust-version.workspace = true
 description = "Engine-neutral proxy core contract: identity, lifecycle, outbound, routing intent and typed failure."

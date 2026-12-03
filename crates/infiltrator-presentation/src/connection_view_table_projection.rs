@@ -19,6 +19,7 @@
 
 use crate::connection_view_projection::ConnectionViewColumnProjection;
 use chrono::DateTime;
+use infiltrator_contract::app_traffic::ProcessIconToken;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::connection_view_preference::{ConnectionColumn, ConnectionColumnSupport};
 use infiltrator_domain::connection_observation::ConnectionObservationInstant;
@@ -134,6 +135,8 @@ pub struct ConnectionTableHeader {
     pub semantic_id: &'static str,
     /// How much room the column wants.
     pub width: ConnectionColumnWidth,
+    /// The reader's persisted width, already bounded by the contract owner.
+    pub width_px: u16,
     /// How the column's cells read.
     pub tone: ConnectionTableTone,
     /// Whether the kernel publishes this column's fact at all.
@@ -155,6 +158,8 @@ pub struct ConnectionTableHeader {
 pub struct ConnectionTableRow {
     /// The connection identity, so a surface can key the row.
     pub id: String,
+    /// The process's canonical icon token, when the owner reported a process.
+    pub process_icon: Option<ProcessIconToken>,
     /// The cells, in the header's order.
     pub cells: Vec<ConnectionTableCell>,
 }
@@ -186,6 +191,7 @@ pub fn project_connection_view_table<C: ConnectionView>(
             column: column.column,
             semantic_id: column.semantic_id,
             width: connection_column_width(column.column),
+            width_px: column.width_px,
             tone: connection_column_tone(column.column),
             support: column.column.support(),
             sort: connection_column_sort(column.column),
@@ -196,6 +202,10 @@ pub fn project_connection_view_table<C: ConnectionView>(
         .iter()
         .map(|row| ConnectionTableRow {
             id: row.row.view_id().to_owned(),
+            process_icon: {
+                let name = row.row.view_process_name();
+                (!name.is_empty()).then(|| ProcessIconToken::from_process_name(&name))
+            },
             cells: headers
                 .iter()
                 .map(|header| cell_for(header.column, row, status, instant))

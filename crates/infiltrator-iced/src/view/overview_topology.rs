@@ -3,7 +3,7 @@
 
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::row_card_surface;
 use crate::view::components::{BadgeKind, badge, card_surface};
 use crate::view::svg_icons::{Icon, icon_themed};

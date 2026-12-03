@@ -1,7 +1,7 @@
 //! Iced adapter for live LAN CIDR ACL and HTTP Basic Authentication settings.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{form_input_style, style_ghost, text_btn};
 use crate::view::components::{BadgeKind, badge, toggle_switch_with_actions};

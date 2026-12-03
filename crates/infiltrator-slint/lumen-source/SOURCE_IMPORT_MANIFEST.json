@@ -2,7 +2,7 @@
   "source_archive": "re-Lumen (1).zip",
   "archive_sha256": "4a5195d205b8e23e00694764e8c5d105a6ba4d43085d6b5533de42d4cfa295e4",
   "imported_files": 718,
-  "imported_bytes": 8726178,
+  "imported_bytes": 8756796,
   "files": {
     "assets/flags/ac.svg": {
       "path": "assets/flags/ac.svg",
@@ -3470,13 +3470,21 @@
     },
     "tools/flag-renderer/Cargo.lock": {
       "path": "tools/flag-renderer/Cargo.lock",
-      "bytes": 16040,
-      "sha256": "c91d74067ed19b50d608a5ddcda0acc96f3dcb899fd0d96aec0db2fcd4540eb5"
+      "bytes": 17789,
+      "sha256": "4e06e1f1e3ecc665b39c5c6928953d01468040fb6c09201d28a8aef16cc685ac",
+      "original_bytes": 16040,
+      "original_sha256": "c91d74067ed19b50d608a5ddcda0acc96f3dcb899fd0d96aec0db2fcd4540eb5",
+      "patched": true,
+      "patch_source": "REL-0763 resvg 0.50 dependency refresh"
     },
     "tools/flag-renderer/Cargo.toml": {
       "path": "tools/flag-renderer/Cargo.toml",
-      "bytes": 212,
-      "sha256": "ac542c840799857bc41edf38bffed19877585b09c2adb4eafe948f2c011a64bd"
+      "bytes": 225,
+      "sha256": "cf4673d717758dc910784854f83c7e98122661431d811f79ad4b17f59d9f1177",
+      "original_bytes": 212,
+      "original_sha256": "ac542c840799857bc41edf38bffed19877585b09c2adb4eafe948f2c011a64bd",
+      "patched": true,
+      "patch_source": "REL-0763 resvg 0.50 dependency refresh"
     },
     "tools/flag-renderer/src/main.rs": {
       "path": "tools/flag-renderer/src/main.rs",
@@ -3499,22 +3507,30 @@
     },
     "tools/ui-preview/Cargo.lock": {
       "path": "tools/ui-preview/Cargo.lock",
-      "bytes": 194035,
-      "sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211"
+      "bytes": 221962,
+      "sha256": "9fdc1596d7577876404e05ecfb780d4996c35755acb573c99487eeeebcfd2cc9",
+      "original_bytes": 194035,
+      "original_sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211",
+      "patched": true,
+      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh"
     },
     "tools/ui-preview/Cargo.toml": {
       "path": "tools/ui-preview/Cargo.toml",
-      "bytes": 362,
-      "sha256": "6d1853066ec069ca6c70c0f75b24526fda001c14b9354f4ef84b722e5794762d"
+      "bytes": 412,
+      "sha256": "7b1f68d8678d557a65be054808ee273f13f2c33025fd7c8671b1283f65e47b1a",
+      "original_bytes": 362,
+      "original_sha256": "6d1853066ec069ca6c70c0f75b24526fda001c14b9354f4ef84b722e5794762d",
+      "patched": true,
+      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh"
     },
     "tools/ui-preview/src/main.rs": {
       "path": "tools/ui-preview/src/main.rs",
-      "bytes": 14194,
-      "sha256": "bc2422fa0f3ef27b0a1e4f030ba9aed21a0f66397608918b724db7a42df4fd3d",
+      "bytes": 15073,
+      "sha256": "514a3b281371fc2782a7c9b520bf127103a08bae91b37c95665ec7ea7422be37",
       "original_bytes": 14238,
       "original_sha256": "cdf586180d9f629240adc8e931fa690c6d1de7ff4a1c8d71929ead63cff1a2d7",
       "patched": true,
-      "patch_source": "tools/ui-preview (import hygiene and harness)"
+      "patch_source": "tools/ui-preview (import hygiene and harness; REL-0763 Slint 1.19.1 interface refresh)"
     },
     "tools/ui-preview.ps1": {
       "path": "reference-tools/tools/ui-preview.ps1",

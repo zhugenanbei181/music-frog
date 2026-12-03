@@ -5,8 +5,9 @@
 
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::active_exit::active_exit_card;
+use crate::view::component_forms::{style_ghost, text_btn};
 use crate::view::components::{icon_button, modern_scrollable, section_header};
 use crate::view::overview_hero::{hero_card, overview_speedtest_button};
 use crate::view::overview_ip::current_ip_card;
@@ -145,7 +146,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     }
     content = content.push(hero).spacing(theme::SP_LG);
     let mut ordered: Vec<(_, Element<'_, Message>)> = Vec::new();
-    for kind in &state.diag.overview_card_order {
+    for kind in &state.diag.overview_card_layout.order {
         if let Some(pos) = reorderable.iter().position(|(k, _)| k == kind) {
             let (_, element) = reorderable.remove(pos);
             ordered.push((*kind, element));
@@ -158,22 +159,7 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
         content = content.push(card_reorder_row(state, &lang, kind, element));
     }
     content = content.push(lower_row);
-    // Reset only appears once the order diverges from the canonical default.
-    if state.diag.overview_card_order != OverviewCardKind::DEFAULT_ORDER.to_vec() {
-        content = content.push(
-            row![
-                Space::new().width(Length::Fill),
-                icon_button(Icon::RefreshCw, 13.0, Message::ResetOverviewCardOrder),
-                Space::new().width(theme::SP_XS),
-                theme::role_body_text(lang.tr("overview_reset_card_order").to_string()).style(
-                    |t: &Theme| text::Style {
-                        color: Some(tokens(t).text_secondary)
-                    }
-                ),
-            ]
-            .align_y(Alignment::Center),
-        );
-    }
+    content = content.push(overview_layout_controls(state, &lang));
     let content = content.spacing(theme::SP_LG).max_width(1100);
 
     modern_scrollable(content)
@@ -196,10 +182,11 @@ fn card_reorder_row<'a>(
     kind: OverviewCardKind,
     card: Element<'a, Message>,
 ) -> Element<'a, Message> {
-    let order = &state.diag.overview_card_order;
+    let layout = &state.diag.overview_card_layout;
+    let order = &layout.order;
     let position = order.iter().position(|k| *k == kind);
-    let can_up = position.is_some_and(|p| p > 0);
-    let can_down = position.is_some_and(|p| p + 1 < order.len());
+    let can_up = !layout.locked && position.is_some_and(|p| p > 0);
+    let can_down = !layout.locked && position.is_some_and(|p| p + 1 < order.len());
 
     let up: Element<'a, Message> = if can_up {
         icon_button(Icon::ArrowUp, 12.0, Message::MoveOverviewCardUp(kind))
@@ -226,6 +213,42 @@ fn card_reorder_row<'a>(
     .spacing(theme::SP_XS)
     .width(Length::Fill)
     .into()
+}
+
+/// The shared owner's reorder lock plus the conditional reset action.
+fn overview_layout_controls<'a>(state: &AppState, lang: &Lang<'a>) -> Element<'a, Message> {
+    let layout = &state.diag.overview_card_layout;
+    let lock_key = if layout.locked {
+        "overview_unlock_card_layout"
+    } else {
+        "overview_lock_card_layout"
+    };
+    let mut controls = row![
+        Space::new().width(Length::Fill),
+        text_btn(
+            lang.tr(lock_key).to_string(),
+            style_ghost,
+            Some(Message::SetOverviewCardLayoutLock(!layout.locked)),
+        ),
+    ]
+    .align_y(Alignment::Center);
+    if !layout.locked && layout.order != OverviewCardKind::DEFAULT_ORDER.to_vec() {
+        controls = controls.push(Space::new().width(theme::SP_SM));
+        controls = controls.push(icon_button(
+            Icon::RefreshCw,
+            13.0,
+            Message::ResetOverviewCardOrder,
+        ));
+        controls = controls.push(Space::new().width(theme::SP_XS));
+        controls = controls.push(
+            theme::role_body_text(lang.tr("overview_reset_card_order").to_string()).style(
+                |t: &Theme| text::Style {
+                    color: Some(tokens(t).text_secondary),
+                },
+            ),
+        );
+    }
+    controls.into()
 }
 
 #[cfg(test)]

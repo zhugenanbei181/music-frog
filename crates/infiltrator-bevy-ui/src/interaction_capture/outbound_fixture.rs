@@ -10,8 +10,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
 };
 use lurker_core_contract::page::PageData;
@@ -62,7 +63,9 @@ pub(super) fn set_capture_inventory(
             id: OutboundId::new(engine.clone(), *collection)
                 .expect("capture collection ID is valid"),
             member_ids,
+            hidden: OutboundGroupVisibility::Visible,
             availability: *availability,
+            preferred: OutboundPreferredSelectionState::Unsupported,
             selection,
         });
     }

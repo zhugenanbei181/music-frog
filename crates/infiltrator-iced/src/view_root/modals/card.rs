@@ -1,6 +1,6 @@
 //! Shared modal chrome: the scrim backdrop and the floating card surface.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme::{HAIRLINE, R_MODAL, tokens};
 use iced::advanced::Renderer;
 use iced::widget::{container, mouse_area};

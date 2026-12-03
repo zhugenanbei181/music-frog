@@ -11,7 +11,7 @@ use infiltrator_contract::core_capabilities::{CoreOperation, DnsOperation};
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_ports::surface::SurfaceReader;
 use infiltrator_test_support::dns_hosts_fixtures::{HostsCaptureStore, ORIGINAL_HOSTS};
 use lurker_core_contract::error::ErrorCode;

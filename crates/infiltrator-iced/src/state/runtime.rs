@@ -1,6 +1,8 @@
 //! Runtime owner.
+use crate::state::controller_policy::ControllerEndpointEditor;
 use crate::state::core_operations::{CoreDownloadState, CoreUpdateCheckState};
 use crate::state::outbound_inventory::OutboundGroupView;
+use crate::state::proxy_group_editor::ProxyGroupEditor;
 use crate::state::proxy_group_filters::ProxyGroupFilterState;
 use crate::state::proxy_locator::ProxyLocator;
 use crate::state::proxy_preferences::ProxyPreferenceState;
@@ -414,6 +416,10 @@ pub struct RuntimeState {
     pub core_versions: CoreVersionSnapshot,
     pub core_integrity: CoreArtifactVerification,
     pub controller_auth: ControllerAuthSnapshot,
+    /// The transient controller port draft and one write phase. The
+    /// authoritative endpoint, secret presence and revision stay in the
+    /// shared `ControllerEndpointApplication`.
+    pub controller_endpoint_editor: ControllerEndpointEditor,
     pub service_mode: ServiceModeSnapshot,
     pub port_conflicts: PortConflictSnapshot,
     pub core_resources: CoreResourceSnapshot,
@@ -423,6 +429,12 @@ pub struct RuntimeState {
     pub configuration_save_state: ConfigurationSaveState,
     pub group_order_editor: ProxyGroupOrderEditor,
     pub group_order_dialog: ProxyGroupOrderDialogState,
+    /// The proxy-group editor over the active profile document.
+    ///
+    /// The phase is one typed enum: it holds the owner's readback, the text
+    /// the user has typed and the token of the request in flight, so the
+    /// editor never keeps a second copy of the declared groups.
+    pub proxy_group_editor: ProxyGroupEditor,
     pub custom_node_modal_open: bool,
     pub custom_node_uri_input: String,
     /// DUAL-05: the shared protocol studio snapshot (typed draft, derived

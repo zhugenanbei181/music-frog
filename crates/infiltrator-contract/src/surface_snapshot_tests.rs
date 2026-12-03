@@ -676,6 +676,7 @@ fn the_settings_page_publishes_the_lan_sharing_readback_and_the_pac_request_fact
         tun_auto_route: None,
         tun_strict_route: None,
         controller_port: None,
+        controller_revision: 0,
         log_level: None,
         core_channel: "stable".to_owned(),
         mini_hud: MiniHudPlacement::default(),

@@ -2,7 +2,7 @@
 
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::style_ghost;
 use crate::view::components::{card_surface, chip, icon_button};
 use crate::view::svg_icons::{Icon, icon_themed};
@@ -10,6 +10,7 @@ use crate::view::theme;
 use crate::view::theme::tokens;
 use iced::widget::{Space, button, column, container, row, text};
 use iced::{Alignment, Element, Length, Theme};
+use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_shared::i18n_interpolator::interpolate;
 use infiltrator_shared::locales::{Lang, Localizer};
 
@@ -65,6 +66,17 @@ pub fn current_ip_card<'a>(
         chip(provider_name),
         Space::new().width(theme::SP_SM),
         icon_button(Icon::RefreshCw, 14.0, Message::FetchIpInfo),
+        Space::new().width(theme::SP_XS),
+        button(theme::role_body_text(match state.diag.ip_quality.status {
+            IpQualityStatus::Probing => "probing...".to_string(),
+            _ => "quality".to_string(),
+        }))
+        .padding([4, 10])
+        .style(style_ghost)
+        .on_press_maybe(
+            (!matches!(state.diag.ip_quality.status, IpQualityStatus::Probing))
+                .then_some(Message::RefreshIpQuality),
+        ),
     ]
     .align_y(Alignment::Center)
     .width(Length::Fill);

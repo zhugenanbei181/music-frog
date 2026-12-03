@@ -11,7 +11,8 @@ use infiltrator_composition::tokio_application_runtime;
 use infiltrator_contract::core_control::{CoreControlAction, CoreControlLabel};
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::state::runtime::{CoreLifecycleRefusal, CoreLifecycleStage};
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
+use infiltrator_iced::types::message::core_control_outcome::CoreControlOutcome;
 use infiltrator_iced::types::runtime::RuntimeStatus;
 use lurker_core_contract::core_process::CoreProcessStartContext;
 use lurker_core_contract::error::Failure;
@@ -168,14 +169,14 @@ fn composed_permission_failure_retains_its_code_and_retry_runs_the_same_owner() 
     assert!(!state.runtime.lifecycle.is_running());
     assert!(state.runtime.lifecycle.failure().is_none());
     let snapshot = state.commands.as_ref().unwrap().snapshot();
-    let _ = state.update(Message::CoreControlFinished {
+    let _ = state.update(Message::CoreControlFinished(CoreControlOutcome {
         action: CoreControlAction::Stop,
         token: state.runtime.lifecycle_token.wrapping_sub(1),
         result: Ok(()),
         requested_scope: None,
         terminal_scope: None,
         snapshot: Box::new(snapshot),
-    });
+    }));
     assert_eq!(state.runtime.status, RuntimeStatus::Running);
 }
 

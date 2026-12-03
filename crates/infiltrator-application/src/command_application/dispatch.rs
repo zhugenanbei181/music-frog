@@ -4,13 +4,13 @@
 //! the application facade or host port that implements it. Split out of the
 //! application module so the composition/accessor surface stays readable.
 
+use super::dispatch_runtime_configuration::RuntimeToggle;
 use super::vpn_start_result::confirmed;
 use super::*;
 use crate::command_application::observed_values::reported_port;
 use crate::profile_aggregation_application::ProfileAggregationApplication;
 use crate::profile_application::ProfileRuntimeAccess;
 use crate::protocol_codec_application::ProtocolCodecApplication;
-use crate::runtime_configuration_application::RuntimeConfigurationApplication;
 use crate::subscription_import_application::SubscriptionImportApplication;
 use infiltrator_contract::android_control::VpnAuthorizationState;
 use infiltrator_contract::named_override::NamedOverrideId;
@@ -20,14 +20,15 @@ use infiltrator_contract::privileged_network::PrivilegedNetworkRequest;
 use infiltrator_contract::profile_catalog_order::{
     ProfileCatalogOrderMutation, ProfileCatalogOrderRequest,
 };
+use infiltrator_contract::profile_configuration::ProfileConfigurationUpdate;
 use infiltrator_contract::profile_display_name::{ProfileDisplayName, ProfileDisplayNameTarget};
 use infiltrator_contract::profile_selection_clear::{
     ClearActiveProfileSelectionOutcome, ClearActiveProfileSelectionRequest,
 };
 use infiltrator_contract::rule_edit::RuleDraft;
 use infiltrator_contract::system_proxy::SystemProxyRecoveryStatus;
+use infiltrator_domain::apply::ApplyStrategy;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
-use infiltrator_ports::runtime_configuration::LanAuthenticationUpdate;
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceWriteAuthorization;
 use lurker_core_contract::error::ErrorCode;
 use lurker_core_contract::identity::CoreScope;
@@ -41,23 +42,6 @@ impl CommandApplication {
             Some(runtime) => ProfileRuntimeAccess::CoreOwner(Arc::clone(runtime)),
             None => ProfileRuntimeAccess::Offline,
         }
-    }
-
-    fn configuration_for_scope(
-        &self,
-        scope: Option<&CoreScope>,
-    ) -> Result<RuntimeConfigurationApplication, Failure> {
-        let scope = scope.ok_or_else(|| {
-            Failure::new(
-                ErrorCode::NotReady,
-                "Core configuration command has no validated scope",
-                false,
-            )
-        })?;
-        Ok(RuntimeConfigurationApplication::new(
-            scope.clone(),
-            self.runtime_configuration_ports()?,
-        ))
     }
 
     /// Route one inbound command. Lifecycle and routing-intent commands are
@@ -128,6 +112,7 @@ impl CommandApplication {
                 profile_id,
                 channel,
                 source,
+                network_policy,
             } => {
                 let port = self.import_source.clone().ok_or_else(|| {
                     Failure::unsupported(
@@ -137,7 +122,13 @@ impl CommandApplication {
                 let application = SubscriptionImportApplication::new(self.profile()?, port);
                 let subscription_source = self.subscription_source()?;
                 application
-                    .import(subscription_source.as_ref(), &profile_id, channel, &source)
+                    .import(
+                        subscription_source.as_ref(),
+                        &profile_id,
+                        channel,
+                        &source,
+                        &network_policy,
+                    )
                     .await
                     .map(|_| ())
             }
@@ -146,6 +137,12 @@ impl CommandApplication {
                 .restore_inactive_profile_backup(&profile_id)
                 .await
                 .map(|_| ()),
+            CommandIntent::ExportBackup { intent, passphrase } => {
+                self.execute_backup_export(intent, passphrase).await
+            }
+            CommandIntent::RestoreBackup { intent, passphrase } => {
+                self.execute_backup_restore(intent, passphrase).await
+            }
             CommandIntent::UpdateSubscriptionFetchSettings {
                 profile_id,
                 user_agent,
@@ -432,12 +429,11 @@ impl CommandApplication {
                 self.connections()?.close_all_for_scope(scope).await
             }
             CommandIntent::ClearClosedConnections => self.clear_closed_connections(),
-            CommandIntent::ClearTrafficHistory => self.clear_traffic_history(),
-            CommandIntent::ApplyDnsSettings { patch } => self
-                .configuration()?
-                .apply_dns_settings_with_access(self.profile_access(), patch)
-                .await
-                .map(|_| ()),
+            CommandIntent::DeleteClosedConnection { id } => self.delete_closed_connection(&id),
+            CommandIntent::ClearTrafficHistory => self.clear_traffic_history().map(|_| ()),
+            CommandIntent::ApplyDnsSettings { patch } => {
+                self.execute_apply_dns_settings(patch).await
+            }
             CommandIntent::RunDoctorDiagnostics => self.doctor()?.run(None).await.map(|_| ()),
             CommandIntent::BootstrapDoctor => self.doctor()?.bootstrap().await.map(|_| ()),
             CommandIntent::RepairDoctorIssue { check_id } => {
@@ -451,13 +447,7 @@ impl CommandApplication {
             CommandIntent::SetAppRule { app_id, rule } => {
                 self.routing()?.set_rule(&app_id, rule.into())
             }
-            CommandIntent::SyncNow => {
-                let settings = self.settings()?.load_hydrated().await?;
-                self.sync()?
-                    .sync(settings.webdav, settings.configs_dir)
-                    .await
-                    .map(|_| ())
-            }
+            CommandIntent::SyncNow => self.execute_sync_now().await,
             intent @ (CommandIntent::CreateBackupSnapshot { .. }
             | CommandIntent::PrepareSnapshotRestore { .. }
             | CommandIntent::ConfirmSnapshotRestore { .. }
@@ -499,52 +489,20 @@ impl CommandApplication {
             CommandIntent::SetCoreLogLevel { level } => {
                 self.runtime_queries()?.set_core_log_level(level).await
             }
-            CommandIntent::SetTunStack { stack } => self
-                .configuration_for_scope(scope)?
-                .set_tun_stack(stack)
-                .await
-                .map(|_| ()),
-            CommandIntent::ToggleTun { enabled } => self
-                .configuration_for_scope(scope)?
-                .set_tun_enabled(enabled)
-                .await
-                .map(|_| ()),
-            CommandIntent::SetTunAutoRoute { enabled } => self
-                .configuration_for_scope(scope)?
-                .set_tun_auto_route(enabled)
-                .await
-                .map(|_| ()),
-            CommandIntent::SetTunStrictRoute { enabled } => self
-                .configuration_for_scope(scope)?
-                .set_tun_strict_route(enabled)
-                .await
-                .map(|_| ()),
-            CommandIntent::ProbeTunMtu => {
-                let configuration_ports = self.runtime_configuration_ports()?;
-                let scope = scope.ok_or_else(|| {
-                    Failure::new(
-                        ErrorCode::NotReady,
-                        "TUN MTU apply has no validated Core scope",
-                        false,
-                    )
-                })?;
-                let snapshot = self
-                    .mtu()?
-                    .probe_and_apply(configuration_ports, scope.clone())
-                    .await;
-                match snapshot.state {
-                    MtuProbeState::Ready => Ok(()),
-                    MtuProbeState::Unsupported => Err(Failure::unsupported(
-                        "current host does not expose physical-link MTU probing",
-                    )),
-                    MtuProbeState::Failed { failure } => Err(failure),
-                    MtuProbeState::Unknown | MtuProbeState::Probing => Err(Failure::new(
-                        ErrorCode::InvalidState,
-                        "MTU probe did not reach a terminal state",
-                        true,
-                    )),
-                }
+            CommandIntent::SetTunStack { stack } => self.execute_set_tun_stack(scope, stack).await,
+            CommandIntent::ToggleTun { enabled } => {
+                self.execute_toggle_tun(scope, RuntimeToggle::from_enabled(enabled))
+                    .await
             }
+            CommandIntent::SetTunAutoRoute { enabled } => {
+                self.execute_set_tun_auto_route(scope, RuntimeToggle::from_enabled(enabled))
+                    .await
+            }
+            CommandIntent::SetTunStrictRoute { enabled } => {
+                self.execute_set_tun_strict_route(scope, RuntimeToggle::from_enabled(enabled))
+                    .await
+            }
+            CommandIntent::ProbeTunMtu => self.execute_probe_tun_mtu(scope).await,
             CommandIntent::SetSystemProxy { enabled } => {
                 let endpoint = if enabled {
                     let config = self.configuration_for_scope(scope)?;
@@ -586,43 +544,36 @@ impl CommandApplication {
                 enabled,
                 mixed_port,
                 bind_address,
-            } => self
-                .configuration_for_scope(scope)?
-                .set_lan_sharing(enabled, mixed_port, &bind_address)
+            } => {
+                self.execute_set_lan_sharing(
+                    scope,
+                    RuntimeToggle::from_enabled(enabled),
+                    mixed_port,
+                    bind_address,
+                )
                 .await
-                .map(|_| ()),
+            }
             CommandIntent::SetLanSecurity {
                 allowed_ips,
                 disallowed_ips,
                 skip_auth_prefixes,
                 authentication_enabled,
                 credentials,
-            } => self
-                .configuration_for_scope(scope)?
-                .set_lan_security(
-                    &allowed_ips,
-                    &disallowed_ips,
-                    &skip_auth_prefixes,
-                    if authentication_enabled {
-                        let credentials = credentials.ok_or_else(|| {
-                            Failure::new(
-                                ErrorCode::InvalidInput,
-                                "LAN authentication requires credentials",
-                                false,
-                            )
-                        })?;
-                        LanAuthenticationUpdate::Enabled(credentials)
-                    } else {
-                        LanAuthenticationUpdate::Disabled
-                    },
+            } => {
+                self.execute_set_lan_security(
+                    scope,
+                    allowed_ips,
+                    disallowed_ips,
+                    skip_auth_prefixes,
+                    RuntimeToggle::from_enabled(authentication_enabled),
+                    credentials,
                 )
                 .await
-                .map(|_| ()),
-            CommandIntent::SetIpv6Routing { enabled } => self
-                .configuration_for_scope(scope)?
-                .set_ipv6_routing(enabled)
-                .await
-                .map(|_| ()),
+            }
+            CommandIntent::SetIpv6Routing { enabled } => {
+                self.execute_set_ipv6_routing(scope, RuntimeToggle::from_enabled(enabled))
+                    .await
+            }
             CommandIntent::ScanUwpApps => {
                 self.uwp_loopback()?.snapshot().await;
                 Ok(())
@@ -756,11 +707,20 @@ impl CommandApplication {
                 })?;
                 self.geo_database()?.trigger(scope).await.map(|_| ())
             }
-            CommandIntent::ApplyProfileConfiguration { request } => self
-                .configuration()?
-                .apply_profile_configuration_request(*request)
-                .await
-                .map(|_| ()),
+            CommandIntent::ApplyProfileConfiguration { request } => {
+                let strategy = match &request.update {
+                    ProfileConfigurationUpdate::Tun(_) => ApplyStrategy::AlwaysRestart,
+                    _ => ApplyStrategy::PreferReload,
+                };
+                self.configuration()?
+                    .apply_profile_configuration_request_with_runtime(
+                        *request,
+                        self.profile_access(),
+                        strategy,
+                    )
+                    .await
+                    .map(|_| ())
+            }
             // DUAL-11-06: import a provider's real rules through the same
             // read/modify/write seam the other rule edits use.
             CommandIntent::UnpackRuleProvider { provider_name } => {
@@ -787,6 +747,10 @@ impl CommandApplication {
                 let owner = self.public_ip_probe()?;
                 owner.refresh(owner.refresh_route()).await;
                 Ok(())
+            }
+            CommandIntent::RefreshIpQuality { ip } => {
+                let owner = self.ip_quality()?;
+                owner.refresh(ip.as_deref()).await.map(|_| ())
             }
             CommandIntent::ClearLogs => {
                 self.logs
@@ -817,8 +781,12 @@ impl CommandApplication {
             | CommandIntent::SetSpeedtestConcurrency { .. } => Err(unsupported()),
             CommandIntent::ReorderOverviewCards { .. }
             | CommandIntent::MoveOverviewCard { .. }
-            | CommandIntent::ResetOverviewCardOrder => {
+            | CommandIntent::ResetOverviewCardOrder
+            | CommandIntent::SetOverviewLayoutLock { .. } => {
                 unreachable!("typed Overview layout output is handled before unit dispatch")
+            }
+            CommandIntent::ApplyControllerEndpoint { .. } => {
+                unreachable!("typed controller output is handled before unit dispatch")
             }
             CommandIntent::ResolveConflictKeepLocal | CommandIntent::ResolveConflictTakeRemote => {
                 unreachable!("typed sync conflict output is handled before unit dispatch")

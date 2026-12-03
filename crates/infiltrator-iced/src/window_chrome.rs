@@ -7,12 +7,18 @@
 //! availability) is owned by `infiltrator_contract::window_chrome`; this
 //! module is the honest host report behind it.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::window;
-use infiltrator_contract::window_chrome::{NativeShadow, WindowChrome, WindowChromeSupport};
+use infiltrator_contract::window_chrome::{
+    DesktopPlatformKind, NativeShadow, WindowChrome, WindowChromeSupport,
+};
 
 /// Both launchers permit the standard 720×480 compact acceptance viewport.
 pub const MIN_WINDOW_SIZE: (f32, f32) = (360.0, 320.0);
+
+/// The product's main window size. Every window the host presents — the
+/// first one and the one a hidden host brings back — uses it.
+pub const MAIN_WINDOW_SIZE: (f32, f32) = (1180.0, 780.0);
 
 /// The host window op a chrome message asks for.
 ///
@@ -51,9 +57,10 @@ impl ChromeRequest {
     }
 }
 
-/// The chrome shape this host runs: the modern frameless desktop shell.
-pub fn chrome() -> WindowChrome {
-    WindowChrome::FRAMELESS
+/// The chrome shape this host runs: the modern frameless desktop shell for
+/// the compiled desktop branch.
+pub const fn chrome() -> WindowChrome {
+    WindowChrome::frameless(DesktopPlatformKind::host())
 }
 
 /// What this host can actually do with the shared chrome shape.
@@ -73,13 +80,31 @@ pub fn support() -> WindowChromeSupport {
 /// The iced window settings for the shared chrome shape. `decorations` comes
 /// from the contract, so the OS title bar and the mounted strip can never
 /// both appear (or both vanish).
-pub fn window_settings(size: (f32, f32), min_size: (f32, f32)) -> window::Settings {
+///
+/// `visible` is the host's startup decision: a silent start creates the
+/// window off screen, so the product never flashes a window the user asked
+/// not to see.
+pub fn window_settings(size: (f32, f32), min_size: (f32, f32), visible: bool) -> window::Settings {
     window::Settings {
         size: size.into(),
         min_size: Some(min_size.into()),
+        visible,
         decorations: chrome().os_decorations(),
         transparent: true,
         exit_on_close_request: false,
         ..Default::default()
     }
 }
+
+/// Present the product's main window.
+///
+/// A host that hid or closed its window (a silent start, or the tray's hide
+/// path) brings the same shell back instead of a bare default window.
+pub(crate) fn present_main_window() -> iced::Task<Message> {
+    let (_, task) = window::open(window_settings(MAIN_WINDOW_SIZE, MIN_WINDOW_SIZE, true));
+    task.map(|id| Message::WindowIdResolved(Some(id)))
+}
+
+#[cfg(test)]
+#[path = "../tests/gui/window_chrome_tests.rs"]
+mod tests;

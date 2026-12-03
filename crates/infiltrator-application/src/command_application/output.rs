@@ -6,6 +6,8 @@ use super::{
 use crate::command_capability::{CommandCapabilityRoute, classify_command};
 use crate::core_capability_application::CoreCapabilityGateFailure;
 use crate::routing_intent_application::RoutingIntentApplication;
+use crate::settings_application::SettingsApplication;
+use crate::traffic_audit_application::TrafficAuditApplication;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::palette_preference::PalettePreferenceMutationReceipt;
@@ -19,6 +21,9 @@ use infiltrator_contract::rule_trace_run::{
 };
 use infiltrator_contract::script_export::ScriptExportKind;
 use infiltrator_contract::sync::SyncConflictResolution;
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
@@ -127,6 +132,11 @@ impl CommandApplication {
                     .apply(scope, &request, &observation)
                     .map(CommandOutput::OutboundUiPreferencesApplied)
             }
+            CommandIntent::ApplyControllerEndpoint { intent } => self
+                .controller_endpoint()?
+                .apply(intent)
+                .await
+                .map(CommandOutput::ControllerEndpointApplied),
             CommandIntent::SimulateRuleTrace { operation, request } => {
                 let scope = required_core_scope(scope)?;
                 let profile_workspace = self.profile()?.load_active_workspace().await?;
@@ -309,6 +319,12 @@ impl CommandApplication {
                     mutation.snapshot().clone(),
                 ))
             }
+            CommandIntent::SetOverviewLayoutLock { locked } => {
+                let mutation = self.overview_layout()?.set_locked(locked);
+                Ok(CommandOutput::OverviewLayoutApplied(
+                    mutation.snapshot().clone(),
+                ))
+            }
             CommandIntent::ResolveConflictKeepLocal => self
                 .resolve_sync_conflict(SyncConflictResolution::KeepLocal)
                 .await
@@ -370,12 +386,30 @@ fn required_routing_scope(scope: Option<&CoreScope>) -> Result<&CoreScope, Failu
 }
 
 impl CommandHandler for CommandApplication {
+    fn settings_application(&self) -> Result<SettingsApplication, Failure> {
+        CommandApplication::settings_application(self)
+    }
+
+    fn traffic_audit_application(&self) -> Result<TrafficAuditApplication, Failure> {
+        Ok(CommandApplication::traffic_audit_application(self))
+    }
+
     fn inspect_profile_buffer(
         &self,
         identity: &ProfileDocumentIdentity,
         content: &str,
     ) -> Result<DocumentInspection, Failure> {
         Ok(self.profile_document()?.inspect_buffer(identity, content))
+    }
+
+    fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.profile_document()?
+            .format_buffer(identity, content, request)
     }
 
     fn insert_profile_snippet(

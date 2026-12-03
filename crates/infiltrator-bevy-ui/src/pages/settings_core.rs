@@ -167,6 +167,7 @@ pub struct SettingsProjection {
     pub tun_auto_route: Option<bool>,
     pub tun_strict_route: Option<bool>,
     pub controller_port: Option<u16>,
+    pub controller_revision: u64,
     pub log_level: Option<String>,
     pub core_channel: String,
     pub core_versions: CoreVersionSnapshot,

@@ -87,13 +87,20 @@ def write_workspace(
 
 
 def workspace_version() -> str:
-    """The version every neutral crate publishes, read from the workspace."""
+    """The version every neutral crate publishes, read from a crate manifest.
+
+    The neutral crates own their release lifecycle (PUB-006.12) and no longer
+    inherit `[workspace.package].version`: that is the product version line, and
+    a product bump must not move the neutral RC. The version this test compares
+    the table against is therefore the one a neutral crate actually declares,
+    read from the same source the guard reads.
+    """
     import tomllib
 
-    manifest = ROOT / "Cargo.toml"
+    manifest = ROOT / "crates" / GUARD.CANONICAL_ORDER[0] / "Cargo.toml"
     with manifest.open("rb") as handle:
         data = tomllib.load(handle)
-    return str(data["workspace"]["package"]["version"])
+    return str(data["package"]["version"])
 
 class NeutralReleaseTopologyTests(unittest.TestCase):
     def test_repository_chain_is_publishable(self) -> None:

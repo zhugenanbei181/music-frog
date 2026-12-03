@@ -2,15 +2,17 @@
 
 use crate::surface::core_surface_pump;
 use async_trait::async_trait;
+use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::core_capability_application::CoreCapabilityApplication;
+use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::surface_application::SurfacePump;
 use infiltrator_composition::spawn_core_watchdog;
 use infiltrator_contract::adapter_operation_declaration::AdapterOperationOwner;
 use infiltrator_contract::capability::{Availability, CapabilitySnapshot, CapabilityStatus};
 use infiltrator_contract::core_capabilities::{
-    CapabilityAccess, CoreCapabilityKey, CoreCapabilityStatus, CoreLifecycleOperation,
-    CoreOperation, EngineCapabilityDecision,
+    CapabilityAccess, ConnectionOperation, CoreCapabilityKey, CoreCapabilityStatus,
+    CoreLifecycleOperation, CoreOperation, EngineCapabilityDecision,
 };
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
@@ -32,6 +34,7 @@ use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_ports::core_scope::CoreScopeSource;
 use lurker_core_ports::error::PortError;
+use lurker_core_ports::routing_intent::RoutingIntentPort;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -40,8 +43,23 @@ pub(crate) struct DesktopCoreOwnerRuntime {
     application: Arc<CoreApplication>,
     binary_path: PathBuf,
     controller_url: String,
+    routing_intent_port: Option<Arc<dyn RoutingIntentPort>>,
+    connection_port: Option<Arc<dyn ConnectionPort>>,
+    controller_endpoint: Option<ControllerEndpointApplication>,
+    profiles: ProfileApplication,
     _configuration_transaction: Arc<dyn ProfileConfigurationTransactionPort>,
     _watchdog: infiltrator_composition::CoreWatchdogHandle,
+}
+
+pub(crate) struct DesktopCoreOwnerRuntimeInputs {
+    pub(crate) application: Arc<CoreApplication>,
+    pub(crate) binary_path: PathBuf,
+    pub(crate) controller_url: String,
+    pub(crate) profiles: ProfileApplication,
+    pub(crate) configuration_transaction: Arc<dyn ProfileConfigurationTransactionPort>,
+    pub(crate) routing_intent_port: Option<Arc<dyn RoutingIntentPort>>,
+    pub(crate) connection_port: Option<Arc<dyn ConnectionPort>>,
+    pub(crate) controller_endpoint: Option<ControllerEndpointApplication>,
 }
 
 impl DesktopCoreOwnerRuntime {
@@ -81,24 +99,58 @@ impl DesktopCoreOwnerRuntime {
         }
     }
 
-    pub(crate) fn from_bound_application(
-        application: Arc<CoreApplication>,
-        binary_path: PathBuf,
-        controller_url: String,
-        configuration_transaction: Arc<dyn ProfileConfigurationTransactionPort>,
-    ) -> Self {
-        let watchdog = spawn_core_watchdog(Arc::clone(&application));
+    pub(crate) fn supports_connections(
+        provider: &Arc<dyn CoreCapabilityProvider>,
+        selection: &CoreBinarySelection,
+        engine_id: &EngineId,
+    ) -> Result<bool, PortError> {
+        let matrix = CoreCapabilityApplication::new(Arc::clone(provider))
+            .matrix_for(engine_id, Some(&selection.version))
+            .map_err(PortError::Rejected)?;
+        Ok([
+            CoreOperation::Connection(ConnectionOperation::List),
+            CoreOperation::Connection(ConnectionOperation::Close),
+        ]
+        .into_iter()
+        .all(|operation| {
+            matches!(
+                matrix
+                    .resolve(CoreCapabilityKey::new(matrix.scope.clone(), operation))
+                    .status,
+                CoreCapabilityStatus::Available {
+                    access: CapabilityAccess::Supported,
+                    ..
+                }
+            )
+        }))
+    }
+
+    pub(crate) fn from_bound_application(inputs: DesktopCoreOwnerRuntimeInputs) -> Self {
+        let watchdog = spawn_core_watchdog(Arc::clone(&inputs.application));
         Self {
-            application,
-            binary_path,
-            controller_url,
-            _configuration_transaction: configuration_transaction,
+            application: inputs.application,
+            binary_path: inputs.binary_path,
+            controller_url: inputs.controller_url,
+            routing_intent_port: inputs.routing_intent_port,
+            connection_port: inputs.connection_port,
+            controller_endpoint: inputs.controller_endpoint,
+            profiles: inputs.profiles,
+            _configuration_transaction: inputs.configuration_transaction,
             _watchdog: watchdog,
         }
     }
 
     pub(crate) fn application(&self) -> Arc<CoreApplication> {
         Arc::clone(&self.application)
+    }
+
+    pub(crate) fn profiles(&self) -> ProfileApplication {
+        self.profiles.clone()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn routing_intent_port(&self) -> Option<Arc<dyn RoutingIntentPort>> {
+        self.routing_intent_port.clone()
     }
 
     pub(crate) async fn surface_pump(
@@ -109,14 +161,19 @@ impl DesktopCoreOwnerRuntime {
         core_surface_pump(
             Arc::clone(&self.application),
             surface,
-            desktop_core_lifecycle_capabilities(),
+            desktop_core_lifecycle_capabilities(self.connection_port.is_some()),
             sample_interval,
+            self.routing_intent_port.clone(),
+            self.connection_port.clone(),
+            self.controller_endpoint.clone(),
         )
         .await
     }
 }
 
-pub(crate) fn desktop_core_lifecycle_capabilities() -> CapabilitySnapshot {
+pub(crate) fn desktop_core_lifecycle_capabilities(
+    connections_supported: bool,
+) -> CapabilitySnapshot {
     let entries = [
         Capability::CoreLifecycle,
         Capability::Profiles,
@@ -143,6 +200,7 @@ pub(crate) fn desktop_core_lifecycle_capabilities() -> CapabilitySnapshot {
         capability,
         availability: match capability {
             Capability::CoreLifecycle => Availability::Supported,
+            Capability::Connections if connections_supported => Availability::Supported,
             _ => Availability::Unsupported {
                 reason: "desktop Core-only handoff has not connected this operation".to_owned(),
             },
@@ -205,7 +263,9 @@ impl HostRuntime for DesktopCoreOwnerRuntime {
     }
 
     fn connection_port(&self) -> Arc<dyn ConnectionPort> {
-        Arc::new(UnsupportedConnectionPort)
+        self.connection_port
+            .clone()
+            .unwrap_or_else(|| Arc::new(UnsupportedConnectionPort))
     }
 
     fn runtime_stream_port(&self) -> Arc<dyn RuntimeStreamPort> {

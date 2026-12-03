@@ -163,7 +163,9 @@ fn snapshot_rejects_wrong_engines_unknown_members_and_nonmembers() {
                 collections: vec![OutboundSelectionSet {
                     id: outbound_id("mihomo", "selector/main"),
                     member_ids: vec![outbound_id("sing-box", "proxy-a")],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Unknown,
                 }],
             },
@@ -413,7 +415,80 @@ fn selection_request_keeps_typed_ids_revision_and_rejects_namespace_mismatch() {
     ));
 
     let serialized = serde_json::to_value(&request).expect("serialize request");
+    assert_eq!(serialized["outbound_id"]["value"], json!("node-b"));
+    assert!(serialized.get("operation").is_none());
     let mut invalid = serialized;
     invalid["outbound_id"]["engine_id"] = json!("sing-box");
     assert!(serde_json::from_value::<OutboundSelectionRequest>(invalid).is_err());
+}
+
+#[test]
+fn preferred_selection_requests_are_typed_and_hidden_collections_migrate_as_visible() {
+    let pin = OutboundSelectionRequest::pin_preferred(
+        outbound_id("mihomo", "auto"),
+        outbound_id("mihomo", "node-a"),
+        SnapshotRevision::new(8),
+    )
+    .expect("same-engine preferred request");
+    let encoded = serde_json::to_value(&pin).expect("serialize preferred request");
+    assert_eq!(encoded["intent"]["operation"], json!("pin_preferred"));
+    assert_eq!(encoded["intent"]["outbound_id"]["value"], json!("node-a"));
+    assert_eq!(
+        serde_json::from_value::<OutboundSelectionRequest>(encoded)
+            .expect("deserialize preferred request"),
+        pin
+    );
+
+    let clear = OutboundSelectionRequest::clear_preferred(
+        outbound_id("mihomo", "auto"),
+        SnapshotRevision::new(8),
+    );
+    let encoded = serde_json::to_value(&clear).expect("serialize clear request");
+    assert_eq!(encoded["intent"]["operation"], json!("clear_preferred"));
+    assert!(encoded["intent"].get("outbound_id").is_none());
+    assert_eq!(
+        serde_json::from_value::<OutboundSelectionRequest>(encoded)
+            .expect("deserialize clear request"),
+        clear
+    );
+
+    let snapshot = OutboundInventorySnapshot::new(
+        scope("mihomo"),
+        SnapshotRevision::new(1),
+        OutboundInventoryState::Ready {
+            entries: vec![outbound("mihomo", "node-a")],
+            collections: vec![selection_set(
+                "mihomo",
+                "auto",
+                &["node-a"],
+                SelectionAvailability::Automatic,
+                OutboundSelectionState::Ready {
+                    selected: outbound_id("mihomo", "node-a"),
+                },
+            )],
+        },
+    )
+    .expect("automatic collection");
+    let mut legacy = serde_json::to_value(snapshot).expect("serialize inventory");
+    let collection = &mut legacy["inventory"]["ready"]["collections"][0];
+    assert_eq!(collection["hidden"], json!("visible"));
+    assert_eq!(collection["preferred"], json!("unsupported"));
+    collection
+        .as_object_mut()
+        .expect("collection object")
+        .remove("hidden");
+    collection
+        .as_object_mut()
+        .expect("collection object")
+        .remove("preferred");
+    let decoded = serde_json::from_value::<OutboundInventorySnapshot>(legacy)
+        .expect("legacy inventory without visibility facts");
+    let OutboundInventoryState::Ready { collections, .. } = decoded.inventory() else {
+        panic!("legacy inventory remains ready");
+    };
+    assert_eq!(collections[0].hidden, OutboundGroupVisibility::Visible);
+    assert_eq!(
+        collections[0].preferred,
+        OutboundPreferredSelectionState::Unknown
+    );
 }

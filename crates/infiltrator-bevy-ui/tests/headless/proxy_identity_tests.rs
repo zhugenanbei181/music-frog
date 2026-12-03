@@ -36,8 +36,9 @@ use lurker_core_contract::outbound::{
     details::OutboundSnapshot,
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{
         OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout, OutboundUiPreferenceIntent,
@@ -487,7 +488,9 @@ fn reordered_changed_and_removed_collections_keep_typed_node_identity_and_reject
         collections.push(OutboundSelectionSet {
             id: added_group.clone(),
             member_ids: vec![added_group_node.clone()],
+            hidden: OutboundGroupVisibility::Visible,
             availability: SelectionAvailability::Selectable,
+            preferred: OutboundPreferredSelectionState::Unsupported,
             selection: OutboundSelectionState::Ready {
                 selected: added_group_node.clone(),
             },

@@ -5,7 +5,7 @@ use crate::host::storage::{clear_webdav_password, save_webdav_password};
 use crate::settings_store::{load, save};
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::version_application::normalized_release_channel;
 use iced::Task;
 use infiltrator_domain::settings::WebDavConfig;

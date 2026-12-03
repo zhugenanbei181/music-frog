@@ -3,8 +3,12 @@
 
 use super::*;
 use bevy::ecs::query::With;
+use infiltrator_bevy_ui::pages::sync::sync_backup::{BackupExportButton, BackupPassphraseField};
+use infiltrator_bevy_widgets::text_input::state::TextFieldState;
+use infiltrator_contract::backup_restore::{BackupDestination, BackupRestoreScope};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
+use infiltrator_presentation::backup_restore_projection::CANONICAL_BACKUP_ARCHIVE;
 
 #[test]
 fn test_sync_page_mounting_and_default_state() {
@@ -75,6 +79,56 @@ fn test_sync_create_backup_button_submits_command() {
     app.update();
 
     assert_eq!(sink.submitted(), vec![UiCommand::CreateBackupSnapshot]);
+}
+
+#[test]
+fn sync_page_export_button_submits_the_typed_backup_command() {
+    let sink = Arc::new(DemoCommandSink::accepting());
+    let mut app = setup_matrix_b_app(Arc::clone(&sink));
+    navigate_to(&mut app, Route::Sync);
+
+    let mut updated = SyncProjection::demo();
+    updated.backup_restore.selected_scope = BackupRestoreScope::ConfigOnly;
+    app.world_mut()
+        .commands()
+        .trigger(SyncProjectionUpdated(updated));
+    app.update();
+
+    let field = app
+        .world_mut()
+        .query_filtered::<Entity, With<BackupPassphraseField>>()
+        .single(app.world())
+        .expect("the backup passphrase field is mounted");
+    app.world_mut().entity_mut(field).insert(TextField(
+        TextFieldState::new("correct-horse").with_masked(true),
+    ));
+
+    let button = app
+        .world_mut()
+        .query_filtered::<Entity, With<BackupExportButton>>()
+        .single(app.world())
+        .expect("the backup export button is mounted");
+    app.world_mut()
+        .commands()
+        .trigger(Activate { entity: button });
+    app.update();
+
+    let submitted = sink.submitted();
+    let command = submitted
+        .iter()
+        .find(|command| matches!(command, UiCommand::ExportBackup { .. }))
+        .expect("the export button submits the typed command");
+    let UiCommand::ExportBackup { intent, passphrase } = command else {
+        unreachable!()
+    };
+    assert_eq!(passphrase, "correct-horse");
+    assert_eq!(
+        intent.destination,
+        BackupDestination::LocalRelative {
+            path: CANONICAL_BACKUP_ARCHIVE.to_string(),
+        }
+    );
+    assert_eq!(intent.scope, BackupRestoreScope::ConfigOnly);
 }
 
 #[test]

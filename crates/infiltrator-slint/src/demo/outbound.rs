@@ -12,8 +12,9 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, OutboundProtocolId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundHealthFilter, OutboundLayout, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -57,11 +58,17 @@ pub(crate) fn demo_outbound_inventory() -> (
         })
         .collect();
 
-    let collection = |name: &str, members: &[&str], avail: SelectionAvailability, sel: &str| {
+    let collection = |name: &str,
+                      members: &[&str],
+                      avail: SelectionAvailability,
+                      preferred: OutboundPreferredSelectionState,
+                      sel: &str| {
         OutboundSelectionSet {
             id: id(name),
             member_ids: members.iter().map(|m| id(m)).collect(),
+            hidden: OutboundGroupVisibility::Visible,
             availability: avail,
+            preferred,
             selection: OutboundSelectionState::Ready { selected: id(sel) },
         }
     };
@@ -76,12 +83,14 @@ pub(crate) fn demo_outbound_inventory() -> (
                     "PROXIES",
                     &["HK-01", "HK-02", "JP-01", "SG-01", "US-01"],
                     SelectionAvailability::Selectable,
+                    OutboundPreferredSelectionState::Unsupported,
                     "HK-01",
                 ),
                 collection(
                     "AUTO",
                     &["HK-01", "HK-02", "JP-01"],
                     SelectionAvailability::Automatic,
+                    OutboundPreferredSelectionState::Automatic,
                     "HK-01",
                 ),
                 // The global group is the one the published exit names, so the
@@ -90,6 +99,7 @@ pub(crate) fn demo_outbound_inventory() -> (
                     "GLOBAL",
                     &["HK-01", "HK-02", "JP-01", "SG-01", "US-01"],
                     SelectionAvailability::Selectable,
+                    OutboundPreferredSelectionState::Unsupported,
                     "HK-01",
                 ),
             ],

@@ -4,7 +4,7 @@
 //! sections, so neither surface owns a second copy of the business view.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use crate::view::components::{modern_scrollable, page_body_card};
 use crate::view::runtime;

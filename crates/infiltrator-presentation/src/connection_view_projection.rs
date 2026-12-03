@@ -19,6 +19,8 @@ pub const CONNECTION_VIEW_TITLE_KEY: &str = "connection.view.title";
 pub struct ConnectionViewColumnProjection {
     pub column: ConnectionColumn,
     pub semantic_id: &'static str,
+    /// The reader's persisted, bounded width for this column.
+    pub width_px: u16,
 }
 
 /// One selectable column in the contract's complete registry order.
@@ -50,6 +52,7 @@ pub fn project_connection_view(
         .map(|column| ConnectionViewColumnProjection {
             column,
             semantic_id: semantic_id(column),
+            width_px: preference.column_widths().get(column).px(),
         })
         .collect();
     ConnectionViewProjection {

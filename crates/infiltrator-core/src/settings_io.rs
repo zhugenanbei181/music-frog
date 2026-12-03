@@ -7,8 +7,12 @@ use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_platform::paths::get_home_dir;
 use infiltrator_ports::secure_store::SecureStore;
 use mihomo_config::manager::ConfigManager;
+use std::io::Error;
 use std::path::{Path, PathBuf};
-use tokio::fs::{create_dir_all, read_to_string, write};
+use std::process::id;
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::fs::{File, create_dir_all, read_to_string, remove_file, rename};
+use tokio::io::AsyncWriteExt;
 use toml::map::Map;
 
 /// WebDAV 凭据在 keyring 中的 service 名：与 mihomo-config 订阅 URL 的
@@ -387,7 +391,27 @@ pub async fn save_settings(path: &Path, settings: &AppSettings) -> Result<(), Co
         create_dir_all(parent).await?;
     }
     let content = toml::to_string_pretty(settings)?;
-    write(path, content).await?;
+    let temporary = path.with_extension(format!(
+        "tmp-{}-{}",
+        id(),
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|duration| duration.as_nanos())
+            .unwrap_or(0)
+    ));
+    let result = async {
+        let mut file = File::create(&temporary).await?;
+        file.write_all(content.as_bytes()).await?;
+        file.sync_all().await?;
+        drop(file);
+        rename(&temporary, path).await?;
+        Ok::<(), Error>(())
+    }
+    .await;
+    if let Err(error) = result {
+        let _ = remove_file(&temporary).await;
+        return Err(error.into());
+    }
     Ok(())
 }
 

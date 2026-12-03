@@ -1,7 +1,7 @@
 //! test-intent: behavior
 use crate::state::AppState;
 use crate::test_mounts::native_widgets::native;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::runtime::connections_controls;
 use crate::view_root::interaction_regions::InteractionRegion;
 use infiltrator_test_support::connection_grouping_fixtures::{

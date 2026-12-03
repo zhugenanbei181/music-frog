@@ -31,6 +31,9 @@ pub(crate) async fn execute_at_observed_scope(
 #[path = "../tests/gui/app_state_tests.rs"]
 mod app_state_tests;
 
+#[path = "../tests/gui/network_owner_tests.rs"]
+mod network_owner_tests;
+
 #[path = "../tests/gui/routing_intent_race_tests.rs"]
 mod routing_intent_race_tests;
 

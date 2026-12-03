@@ -78,17 +78,15 @@ class ManifestDeclarationsTest {
         assertEquals("android.permission.BIND_VPN_SERVICE", vpn.permission)
         assertEquals(true, vpn.exported)
         assertTrue("MihomoVpnService must share the :vpn owner process", vpn.processName.endsWith(":vpn"))
-        // `ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED` was added in API 34
-        // and is 0x40000000.
         assertEquals(
-            0x40000000,
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED,
             vpn.foregroundServiceType,
         )
         assertEquals(
-            false,
+            true,
             requireNotNull(vpn.metaData).getBoolean(
                 VpnService.SERVICE_META_DATA_SUPPORTS_ALWAYS_ON,
-                true,
+                false,
             ),
         )
     }

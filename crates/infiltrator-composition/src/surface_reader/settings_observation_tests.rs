@@ -1,9 +1,14 @@
 //! test-intent: behavior
-use super::{build_settings_page, build_sync_page};
+use super::{build_settings_page, build_settings_page_with_controller, build_sync_page};
 use infiltrator_application::runtime_configuration_application::RuntimeConfigurationReadout;
 use infiltrator_application::runtime_control_projection::RuntimeControlApplication;
 use infiltrator_contract::connection_view_preference::{
     ConnectionViewMode, ConnectionViewPreference,
+};
+use infiltrator_contract::controller::ControllerAuthStatus;
+use infiltrator_contract::controller_policy::{
+    ControllerBinding, ControllerEndpointObservation, ControllerEndpointState, ControllerPolicy,
+    ControllerSecretPolicy,
 };
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::sync::SyncStatus;
@@ -91,6 +96,42 @@ fn known_readout() -> RuntimeConfigurationReadout {
             value: ProxyPortsConfiguration::default(),
         },
     }
+}
+
+#[test]
+fn settings_page_publishes_the_controller_port_from_the_shared_observation() {
+    let settings = Ok(AppSettings::default());
+    let observation = ControllerEndpointObservation {
+        revision: 9,
+        state: ControllerEndpointState::Observed {
+            policy: ControllerPolicy {
+                binding: ControllerBinding::HttpLoopback { port: 9090 },
+                secret: ControllerSecretPolicy::Managed,
+            },
+            auth: ControllerAuthStatus::Secured,
+        },
+    };
+    let page = build_settings_page_with_controller(
+        Some(&settings),
+        &Default::default(),
+        &Default::default(),
+        Default::default(),
+        &observation,
+    );
+    let page = page.data.expect("settings page");
+    assert_eq!(page.controller_port, Some(9090));
+    assert_eq!(page.controller_revision, 9);
+
+    let unobserved = build_settings_page(
+        Some(&settings),
+        &Default::default(),
+        &Default::default(),
+        Default::default(),
+    );
+    assert_eq!(
+        unobserved.data.expect("settings page").controller_port,
+        None
+    );
 }
 
 #[test]

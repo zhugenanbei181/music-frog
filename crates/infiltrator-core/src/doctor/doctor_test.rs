@@ -665,6 +665,7 @@ async fn api_reachable_passes_with_local_mock_controller() {
     let mut server = mockito::Server::new_async().await;
     let _mock = server
         .mock("GET", "/version")
+        .match_header("authorization", "Bearer test-secret")
         .with_status(200)
         .with_body(r#"{"version":"v1.19.2","premium":false}"#)
         .create_async()
@@ -673,7 +674,14 @@ async fn api_reachable_passes_with_local_mock_controller() {
     let child = spawn_named_sleep(_dir.path(), "mihomo-mock");
     write_pid_file(&env, child.id());
     assert!(wait_alive(child.id(), "mihomo").await, "fake core visible");
-    save_profile(&env, &format!("external-controller: {}\n", server.url())).await;
+    save_profile(
+        &env,
+        &format!(
+            "external-controller: {}\nsecret: test-secret\n",
+            server.url()
+        ),
+    )
+    .await;
 
     let report = run_with(&env, Some("controller.api_reachable")).await;
     let check = report

@@ -21,6 +21,10 @@ use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
 #[cfg(feature = "capture-tools")]
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
+#[cfg(feature = "capture-tools")]
 use lurker_core_contract::error::ErrorCode;
 use lurker_core_contract::error::Failure;
 #[cfg(feature = "capture-tools")]
@@ -202,6 +206,16 @@ impl UiCommandSink for ApplicationCommandSink {
         content: &str,
     ) -> Result<DocumentInspection, Failure> {
         self.application.inspect_profile_buffer(identity, content)
+    }
+
+    fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.application
+            .format_profile_buffer(identity, content, request)
     }
 
     fn insert_profile_snippet(

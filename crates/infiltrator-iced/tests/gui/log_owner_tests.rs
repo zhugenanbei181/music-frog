@@ -3,7 +3,7 @@
 use crate::state::AppState;
 use crate::test_mounts::command_harness::test_command_application_for;
 use crate::test_mounts::execute_at_observed_scope;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use futures_util::StreamExt;
 use iced::Task;
 use iced_runtime::Action;

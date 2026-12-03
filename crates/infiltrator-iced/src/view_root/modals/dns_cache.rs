@@ -1,7 +1,7 @@
 //! A native confirmation becomes a persistent results panel after the shared command terminal.
 use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{style_accent, style_danger, style_ghost};
 use crate::view::theme;
 use crate::view::theme::tokens;

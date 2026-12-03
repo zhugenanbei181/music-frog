@@ -48,6 +48,9 @@ pub(super) fn map_inventory(
                 kind,
                 members,
                 selected,
+                fixed,
+                fixed_observed,
+                hidden,
             } = group;
             if members.is_some_and(|members| {
                 members.iter().collect::<BTreeSet<_>>().len() != members.len()
@@ -75,11 +78,21 @@ pub(super) fn map_inventory(
                 availability,
                 &engine,
             );
+            let preferred = preferred_observation(
+                proxy.proxy_type(),
+                fixed,
+                fixed_observed,
+                &member_ids,
+                members.is_some(),
+                &engine,
+            );
             Ok(OutboundSelectionSet {
                 id: OutboundId::new(engine.clone(), proxy.name().to_owned())
                     .map_err(|error| invalid_wire(error.to_string()))?,
                 member_ids,
+                hidden: hidden_observation(hidden),
                 availability,
+                preferred,
                 selection,
             })
         })
@@ -282,6 +295,9 @@ struct GroupObservation<'a> {
     kind: SelectionAvailability,
     members: Option<&'a [String]>,
     selected: Option<&'a str>,
+    fixed: Option<&'a str>,
+    fixed_observed: bool,
+    hidden: Option<bool>,
 }
 
 fn group_observation(proxy: &ProxyObservation) -> Option<GroupObservation<'_>> {
@@ -296,6 +312,9 @@ fn group_observation(proxy: &ProxyObservation) -> Option<GroupObservation<'_>> {
             kind,
             members: Some(members),
             selected: proxy.now(),
+            fixed: proxy.fixed.as_deref(),
+            fixed_observed: proxy.fixed.is_some(),
+            hidden: proxy.hidden_observation(),
         }),
         None if matches!(
             proxy.proxy_type(),
@@ -306,9 +325,44 @@ fn group_observation(proxy: &ProxyObservation) -> Option<GroupObservation<'_>> {
                 kind,
                 members: None,
                 selected: proxy.now(),
+                fixed: proxy.fixed.as_deref(),
+                fixed_observed: proxy.fixed.is_some(),
+                hidden: proxy.hidden_observation(),
             })
         }
         None => None,
+    }
+}
+
+fn hidden_observation(hidden: Option<bool>) -> OutboundGroupVisibility {
+    match hidden {
+        Some(true) => OutboundGroupVisibility::Hidden,
+        Some(false) => OutboundGroupVisibility::Visible,
+        None => OutboundGroupVisibility::Unknown,
+    }
+}
+
+fn preferred_observation(
+    proxy_type: &str,
+    fixed: Option<&str>,
+    fixed_observed: bool,
+    members: &[OutboundId],
+    member_list_observed: bool,
+    engine: &EngineId,
+) -> OutboundPreferredSelectionState {
+    match proxy_type {
+        "URLTest" | "Fallback" if !fixed_observed => OutboundPreferredSelectionState::Unsupported,
+        "URLTest" | "Fallback" => match (fixed, member_list_observed) {
+            (Some(name), true) if !name.is_empty() => match OutboundId::new(engine.clone(), name) {
+                Ok(selected) if members.contains(&selected) => {
+                    OutboundPreferredSelectionState::Pinned { selected }
+                }
+                _ => OutboundPreferredSelectionState::Unknown,
+            },
+            (Some(_), _) => OutboundPreferredSelectionState::Automatic,
+            _ => OutboundPreferredSelectionState::Unknown,
+        },
+        _ => OutboundPreferredSelectionState::Unsupported,
     }
 }
 

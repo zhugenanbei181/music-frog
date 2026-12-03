@@ -112,7 +112,9 @@ impl CpuResourceObserver for DesktopCpuResourceObserver {
                 )));
             }
         };
-        let mut system = System::new();
+        let Ok(mut system) = System::new() else {
+            return ResourceAvailability::Unsupported;
+        };
         system.refresh_processes(ProcessesToUpdate::All, true);
         match system.process(Pid::from_u32(pid)) {
             Some(process) => ResourceAvailability::Available(process.cpu_usage()),

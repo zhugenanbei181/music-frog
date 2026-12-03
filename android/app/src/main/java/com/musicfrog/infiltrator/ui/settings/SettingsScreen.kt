@@ -42,6 +42,7 @@ fun SettingsScreen(
     onNavigateToDns: () -> Unit,
     onNavigateToFakeIp: () -> Unit,
     onNavigateToRules: () -> Unit,
+    onNavigateToCoreVersions: () -> Unit,
     onNavigateToConnections: () -> Unit = {},
     onNavigateToLogs: () -> Unit = {},
     onNavigateToAbout: () -> Unit = {},
@@ -117,6 +118,15 @@ fun SettingsScreen(
                     supporting = stringResource(R.string.setting_rules_desc),
                     leadingIcon = AppIcon.image(AppIconSemantic.ListChecks),
                     onClick = onNavigateToRules,
+                )
+                HorizontalDivider()
+            }
+            item {
+                StandardListItem(
+                    headline = stringResource(R.string.setting_core_versions_title),
+                    supporting = stringResource(R.string.setting_core_versions_desc),
+                    leadingIcon = AppIcon.image(AppIconSemantic.Server),
+                    onClick = onNavigateToCoreVersions,
                 )
                 HorizontalDivider()
             }

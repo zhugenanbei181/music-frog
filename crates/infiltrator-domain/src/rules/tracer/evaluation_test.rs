@@ -1,6 +1,6 @@
 //! Sound uncertainty, logical short-circuiting and ordered first-match behavior.
 use super::*;
-use crate::rules::RuleEntry;
+use crate::rules::RuleDefinition;
 use crate::rules::tracer::trace_rules;
 use crate::rules::types::parse_rule_str;
 use infiltrator_contract::rule_condition::{ConditionIssue, ConditionOutcome, TrafficField};
@@ -27,11 +27,11 @@ fn external_rule_data_is_never_guessed_from_names_or_domains() {
             })
         );
         let rules = vec![
-            RuleEntry {
+            RuleDefinition {
                 rule: raw.clone(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "MATCH,REJECT".into(),
                 enabled: true,
             },
@@ -71,11 +71,11 @@ fn missing_context_does_not_become_false_or_a_negated_match() {
 }
 #[test]
 fn unresolved_earlier_rules_block_later_matches_but_unreachable_ones_do_not() {
-    let first = RuleEntry {
+    let first = RuleDefinition {
         rule: "DOMAIN,example.org,DIRECT".into(),
         enabled: true,
     };
-    let unresolved = RuleEntry {
+    let unresolved = RuleDefinition {
         rule: "SRC-IP-CIDR,10.0.0.0/8,REJECT".into(),
         enabled: true,
     };
@@ -92,11 +92,11 @@ fn unresolved_earlier_rules_block_later_matches_but_unreachable_ones_do_not() {
     );
     let result = trace_rules(
         &[
-            RuleEntry {
+            RuleDefinition {
                 rule: "SRC-IP-CIDR,10.0.0.0/8,REJECT".into(),
                 enabled: true,
             },
-            RuleEntry {
+            RuleDefinition {
                 rule: "DOMAIN,example.org,DIRECT".into(),
                 enabled: true,
             },

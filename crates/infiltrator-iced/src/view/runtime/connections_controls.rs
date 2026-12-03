@@ -1,7 +1,7 @@
 //! Native grouping and query widgets replay the shared selection and copy keys.
 use crate::state::AppState;
 use crate::state::runtime::ConnectionTab;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{form_input_style, style_accent, style_ghost};
 use crate::view::theme;
 use crate::view_root::interaction_regions::InteractionRegion;

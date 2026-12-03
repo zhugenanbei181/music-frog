@@ -179,6 +179,7 @@ pub(super) fn core_rollback_dialog_scene(palette: &UiPalette) -> impl Scene + us
             state
             ThemeContext(SurfaceLevel::Floating)
             FixedNode
+            GlobalZIndex(120)
             Children [
                 Node {
                     width: percent(90),

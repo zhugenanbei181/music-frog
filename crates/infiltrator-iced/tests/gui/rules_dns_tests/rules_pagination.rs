@@ -7,8 +7,8 @@ use infiltrator_composition::capture_fixtures::list_document;
 #[test]
 fn test_rules_pagination_bounds() {
     let (mut state, _) = AppState::new();
-    let rules: Vec<RuleEntry> = (0..450)
-        .map(|i| RuleEntry {
+    let rules: Vec<RuleDefinition> = (0..450)
+        .map(|i| RuleDefinition {
             rule: format!("DOMAIN,host-{i}.example,DIRECT"),
             enabled: true,
         })

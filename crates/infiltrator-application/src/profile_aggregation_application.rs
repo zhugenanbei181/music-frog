@@ -16,16 +16,19 @@ use crate::profile_application::{
 };
 use chrono::Utc;
 use infiltrator_contract::aggregator::{
-    AggregatedProfileOutcome, AggregationActivationOutcome, AggregationDraft, AggregationReport,
-    AggregationTemplate, GeneratedGroupSnapshot, RegionalClusterSnapshot,
+    AggregatedProfileOutcome, AggregationActivationOutcome, AggregationDocument, AggregationDraft,
+    AggregationReport, AggregationTemplate, GeneratedGroupSnapshot, RegionalClusterSnapshot,
 };
 use infiltrator_domain::filter::{ContentDedupStrategy, DeduplicationStrategy, NodeSortOrder};
 use infiltrator_domain::profile_aggregator::{AggregationPlan, ProfileAggregator};
 use infiltrator_domain::profile_converter::{AggregationOptions, SourceSubscription};
 use infiltrator_domain::profiles::sanitize_profile_name;
 use infiltrator_ports::active_profile_reference_applier::ActiveProfileReferenceApplier;
+use infiltrator_ports::aggregation_renderer::{
+    AggregationRendererPort, UnavailableAggregationRenderer,
+};
 use lurker_core_contract::error::{ErrorCode, Failure};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 #[cfg(test)]
 #[path = "profile_aggregation_application_test.rs"]
@@ -89,6 +92,7 @@ pub fn aggregation_options(draft: &AggregationDraft) -> AggregationOptions {
 #[derive(Clone)]
 pub struct ProfileAggregationApplication {
     profile: ProfileApplication,
+    renderer: Arc<dyn AggregationRendererPort>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -129,7 +133,22 @@ fn activation_effect(activation: AggregationActivation) -> AggregationActivation
 
 impl ProfileAggregationApplication {
     pub fn new(profile: ProfileApplication) -> Self {
-        Self { profile }
+        let renderer = profile.aggregation_renderer().unwrap_or_else(|| {
+            Arc::new(UnavailableAggregationRenderer::new(
+                "no aggregation renderer is installed for the active profile codec",
+            ))
+        });
+        Self { profile, renderer }
+    }
+
+    /// Install an explicit renderer. Production compositions normally select
+    /// it through the active profile codec; this constructor is the narrow
+    /// seam for tests and alternate hosts.
+    pub fn with_renderer(
+        profile: ProfileApplication,
+        renderer: Arc<dyn AggregationRendererPort>,
+    ) -> Self {
+        Self { profile, renderer }
     }
 
     /// DUAL-08-01/08-11: read the selected sources, run the shared domain
@@ -162,21 +181,13 @@ impl ProfileAggregationApplication {
             ));
         }
 
-        let mut report = Self::plan_documents(draft, &sources)?;
+        let plan = ProfileAggregator::plan(&sources, &aggregation_options(draft))
+            .map_err(|error| Failure::new(ErrorCode::Configuration, error.to_string(), false))?;
+        let document = self.renderer.render(&plan).map_err(Failure::from)?;
+        let mut report = report_from_plan(draft, plan, document);
         report.missing_sources = missing_sources;
         publish_aggregation_report(report.clone());
         Ok(report)
-    }
-
-    /// Pure plan step: no store access, no cache. Callers that need the
-    /// published preview use [`Self::preview`].
-    pub fn plan_documents(
-        draft: &AggregationDraft,
-        sources: &[SourceSubscription],
-    ) -> Result<AggregationReport, Failure> {
-        let plan = ProfileAggregator::plan(sources, &aggregation_options(draft))
-            .map_err(|error| Failure::new(ErrorCode::Configuration, error.to_string(), false))?;
-        Ok(report_from_plan(draft, plan))
     }
 
     /// DUAL-08-06: materialise the draft into a brand new profile without
@@ -220,7 +231,9 @@ impl ProfileAggregationApplication {
         let report = self.preview(draft).await?;
         // The rendered YAML is validated by the store on save; a rejected save
         // leaves no partial profile behind.
-        self.profile.save_profile(&name, &report.yaml).await?;
+        self.profile
+            .save_profile(&name, report.yaml.as_str())
+            .await?;
 
         let activation = match draft.activate_after_create {
             true => AggregationActivation::Completed(
@@ -338,7 +351,9 @@ impl ProfileAggregationApplication {
         }
 
         let report = self.preview(&template.draft).await?;
-        self.profile.save_profile(&name, &report.yaml).await?;
+        self.profile
+            .save_profile(&name, report.yaml.as_str())
+            .await?;
         let activation = match template.draft.activate_after_create {
             true => AggregationActivation::Completed(
                 self.activate_generated_profile(runtime, &name).await?,
@@ -364,7 +379,11 @@ impl ProfileAggregationApplication {
     }
 }
 
-fn report_from_plan(draft: &AggregationDraft, plan: AggregationPlan) -> AggregationReport {
+fn report_from_plan(
+    draft: &AggregationDraft,
+    plan: AggregationPlan,
+    document: AggregationDocument,
+) -> AggregationReport {
     AggregationReport {
         draft: draft.clone(),
         source_count: plan.source_count,
@@ -400,7 +419,7 @@ fn report_from_plan(draft: &AggregationDraft, plan: AggregationPlan) -> Aggregat
                 members: group.members,
             })
             .collect(),
-        yaml: plan.yaml,
+        yaml: document,
         generated_at: Utc::now().to_rfc3339(),
     }
 }

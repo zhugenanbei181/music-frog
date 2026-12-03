@@ -9,6 +9,7 @@ from accept_surface_interactions import (BASELINE_PREFIX, MARKER_ROUTES, anchor_
                                          anchor_selection, baseline_images, baseline_page,
                                          capture_matrix, classify_cell,
                                          surface_registry_state)
+from generate_unified_matrix import NON_RENDERED_SHARED_FEATURES
 from interaction_delta import changed_pixels, corroborate
 
 try:
@@ -56,6 +57,15 @@ class MatrixTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             baseline_page("alpha-standard")
 
+    def test_a_shared_shell_business_never_gets_a_capture_row(self):
+        # `shell-keyboard-focus` is carried by the window shell, not by a page.
+        # Writing an interaction row would make capture-iced refuse the matrix
+        # and claim pixels the surface never mounts.
+        feature = sorted(NON_RENDERED_SHARED_FEATURES)[0]
+        rows = capture_matrix([feature], {feature: "overview"}, 1, "iced")
+        self.assertFalse([row for row in rows if row["interaction"] == feature])
+        self.assertTrue(all(row["name"].startswith(BASELINE_PREFIX) for row in rows))
+
 
 class AnchorTests(unittest.TestCase):
     def evidence(self):
@@ -76,6 +86,13 @@ class AnchorTests(unittest.TestCase):
                                                         "infiltrator-iced::headless::b"}})
         self.assertEqual(owners, {"infiltrator-iced", "infiltrator-application"})
         self.assertEqual(pending, {("alpha", "bevy"): ["contract: no bevy anchor yet"]})
+
+    def test_a_single_surface_run_does_not_discover_the_other_surfaces(self):
+        wanted, pending, owners = anchor_selection(self.evidence(), {"alpha"}, {"iced"})
+        self.assertEqual(wanted, {"infiltrator-iced": {"infiltrator-iced::headless::a",
+                                                        "infiltrator-iced::headless::b"}})
+        self.assertEqual(owners, {"infiltrator-iced", "infiltrator-application"})
+        self.assertEqual(pending, {})
 
     def test_a_missing_or_failing_anchor_leaves_the_cell_uncertified(self):
         evidence = self.evidence()

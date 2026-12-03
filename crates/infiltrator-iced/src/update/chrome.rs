@@ -7,7 +7,7 @@
 //! is a no-op instead of a fabricated window handle.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::window_chrome::ChromeRequest;
 use iced::Task;
 

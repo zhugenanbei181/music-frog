@@ -10,6 +10,8 @@ use infiltrator_contract::general_override::{
     ToggleGeneralOverrideCommand, UpsertGeneralOverrideCommand,
 };
 use infiltrator_ports::general_override::GeneralOverrideStorePort;
+use infiltrator_ports::structured_document_codec::StructuredDocumentCodecPort;
+use infiltrator_shared::structured_document_codec::YamlJsonCodec;
 use lurker_core_ports::error::PortError;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -22,14 +24,24 @@ struct State {
 #[derive(Clone)]
 pub struct GeneralOverrideApplication {
     store: Option<Arc<dyn GeneralOverrideStorePort>>,
+    codec: Arc<dyn StructuredDocumentCodecPort>,
     state: Arc<Mutex<State>>,
 }
 
 impl GeneralOverrideApplication {
     /// Create a new application instance with optional persistent store.
     pub fn new(store: Option<Arc<dyn GeneralOverrideStorePort>>) -> Self {
+        Self::with_codec(store, Arc::new(YamlJsonCodec))
+    }
+
+    /// Create a new application instance with an explicit document codec.
+    pub fn with_codec(
+        store: Option<Arc<dyn GeneralOverrideStorePort>>,
+        codec: Arc<dyn StructuredDocumentCodecPort>,
+    ) -> Self {
         Self {
             store,
+            codec,
             state: Arc::new(Mutex::new(State {
                 collection: GeneralOverrideCollection::default(),
             })),
@@ -41,8 +53,18 @@ impl GeneralOverrideApplication {
         store: Option<Arc<dyn GeneralOverrideStorePort>>,
         collection: GeneralOverrideCollection,
     ) -> Self {
+        Self::with_initial_collection_and_codec(store, collection, Arc::new(YamlJsonCodec))
+    }
+
+    /// Initialize with an existing collection and an explicit document codec.
+    pub fn with_initial_collection_and_codec(
+        store: Option<Arc<dyn GeneralOverrideStorePort>>,
+        collection: GeneralOverrideCollection,
+        codec: Arc<dyn StructuredDocumentCodecPort>,
+    ) -> Self {
         Self {
             store,
+            codec,
             state: Arc::new(Mutex::new(State { collection })),
         }
     }
@@ -264,10 +286,9 @@ impl GeneralOverrideApplication {
             }
         }
 
-        // Validate YAML/JSON parse for each item content.
+        // Validate the document through the format-scoped codec seam.
         for item in &eligible {
-            let parsed: Result<serde_yaml_ng::Value, _> = serde_yaml_ng::from_str(&item.content);
-            if parsed.is_err() {
+            if self.codec.decode(item.content.as_bytes()).is_err() {
                 return GeneralOverrideApplyReceipt::ParseFailure {
                     id: item.id.clone(),
                     reason: "覆写内容不是合法的 YAML 或 JSON 配置".to_owned(),

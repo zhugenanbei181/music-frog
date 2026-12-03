@@ -3,7 +3,7 @@
 use crate::state::AppState;
 use crate::state::core_operations::{CoreDownloadCompletionAdmission, CoreDownloadStart};
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use futures_util::StreamExt;
 use iced::Task;
 use iced_runtime::{Action, task::into_stream};

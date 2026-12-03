@@ -17,59 +17,9 @@
 //!   a moved node, a broken block scalar — aborts with `Err`, so the formatter
 //!   can never silently rewrite semantics.
 
+use super::layout_policy::YamlLayoutPolicy;
 use super::{Line, SourceDoc, YamlEditError, indent_of, is_blank, split_key};
 use yaml_rust2::{Yaml, YamlLoader};
-
-/// Canonical Clash/Mihomo top-level key order. Keys outside this table keep
-/// their relative order after the known ones; that is the documented layout
-/// rule, not a claim that the table is exhaustive.
-pub const CLASH_TOP_LEVEL_ORDER: &[&str] = &[
-    "port",
-    "socks-port",
-    "redir-port",
-    "tproxy-port",
-    "mixed-port",
-    "allow-lan",
-    "bind-address",
-    "mode",
-    "log-level",
-    "ipv6",
-    "external-controller",
-    "external-controller-tls",
-    "external-controller-cors",
-    "external-ui",
-    "external-ui-name",
-    "external-ui-url",
-    "secret",
-    "interface-name",
-    "routing-mark",
-    "tcp-concurrent",
-    "unified-delay",
-    "find-process-mode",
-    "global-client-fingerprint",
-    "keep-alive-interval",
-    "keep-alive-idle",
-    "geodata-mode",
-    "geodata-loader",
-    "geox-url",
-    "geosite-matcher",
-    "dns",
-    "hosts",
-    "sniffer",
-    "tun",
-    "listeners",
-    "authentication",
-    "skip-auth-prefixes",
-    "profile",
-    "proxies",
-    "proxy-groups",
-    "proxy-providers",
-    "rule-providers",
-    "rules",
-    "sub-rules",
-    "script",
-    "experimental",
-];
 
 /// Why a layout rule was skipped; both surfaces can render the label.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -142,7 +92,10 @@ impl FormatReport {
 /// `Err` means "this document is not format-safe" (unparseable, tab-indented,
 /// multi-document, or a layout rule that would change the tree); the caller
 /// must surface that instead of silently falling back to a lossy writer.
-pub fn format_yaml(content: &str) -> Result<FormatReport, YamlEditError> {
+///
+/// `policy` is injected explicitly. The neutral formatter has no default
+/// engine-specific key order and never invents one.
+pub fn format_yaml(content: &str, policy: YamlLayoutPolicy) -> Result<FormatReport, YamlEditError> {
     if content.trim().is_empty() {
         return Ok(FormatReport {
             content: content.to_owned(),
@@ -154,7 +107,7 @@ pub fn format_yaml(content: &str) -> Result<FormatReport, YamlEditError> {
     let spans = doc.block_scalar_spans();
     let mut work = normalize_layout(&doc, &spans);
     let mut notes = Vec::new();
-    let reordered = reorder_top_level(&mut work, &spans, &mut notes);
+    let reordered = reorder_top_level(&mut work, &spans, policy, &mut notes);
     ensure_trailing_newline(&mut work);
     let rendered = work.render();
     verify_structure_preserved(content, &rendered)?;
@@ -256,12 +209,13 @@ fn ensure_trailing_newline(doc: &mut SourceDoc) {
     }
 }
 
-/// Move top-level key blocks into [`CLASH_TOP_LEVEL_ORDER`].
+/// Move top-level key blocks according to the injected [`YamlLayoutPolicy`].
 ///
 /// Returns whether anything moved; skip reasons are pushed into `notes`.
 fn reorder_top_level(
     doc: &mut SourceDoc,
     spans: &[(usize, usize)],
+    policy: YamlLayoutPolicy,
     notes: &mut Vec<FormatSkipReason>,
 ) -> bool {
     let in_span = |index: usize| {
@@ -326,8 +280,12 @@ fn reorder_top_level(
             .map(|(key, _)| key.trim().to_string())
             .unwrap_or_default()
     };
+    let order = match policy {
+        YamlLayoutPolicy::PreserveTopLevelOrder => return false,
+        YamlLayoutPolicy::ReorderTopLevelKeys(order) => order,
+    };
     let rank_of = |key: &str| -> usize {
-        CLASH_TOP_LEVEL_ORDER
+        order
             .iter()
             .position(|known| *known == key)
             .unwrap_or(usize::MAX)

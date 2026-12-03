@@ -11,7 +11,8 @@ use crate::configs_dir::{config_manager, configs_dir};
 use crate::host::runtime::application_runtime;
 use crate::host::storage::subscription_import_port;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use crate::types::options::EditorPane;
 use crate::update::core::profile_apply::activate_profile;
 use crate::update::profile::subscription::subscription_update_toast;
@@ -24,6 +25,7 @@ use infiltrator_composition::mihomo_configuration::{
     delete_profile_options_fixture, save_profile_options_fixture,
 };
 use infiltrator_contract::core_control::CoreControlLabel;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::{
     SubscriptionBatchReport, SubscriptionContentEffectOutcome, SubscriptionFilterDraft,
     SubscriptionScheduleDraft, SubscriptionUpdateOutcome, SubscriptionUpdateReport,
@@ -127,7 +129,12 @@ fn import_then_activate_then_restart_kernel_chain_round_trips_real_files() {
         let application = profiles_for_mihomo(store);
         let source = HttpSubscriptionSource::with_default_clients();
         application
-            .import_subscription(&source, &name, "http://127.0.0.1:1/sub")
+            .import_subscription(
+                &source,
+                &name,
+                "http://127.0.0.1:1/sub",
+                &ProfileImportNetworkPolicy::Direct,
+            )
             .await
     });
     assert!(remote.is_err(), "closed port must fail fast");
@@ -337,7 +344,10 @@ fn manual_subscription_update_reports_zero_selection_and_outcomes() {
     state.shell.lang = "zh-CN".into();
 
     // 0 订阅 → immediate toast, nothing in flight.
-    let units = feed(&mut state, Message::UpdateSubscriptionNow);
+    let units = feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::RefreshSelectedSubscription),
+    );
     assert_eq!(
         units, 1,
         "guard toast armed (delivered one runtime hop later)"
@@ -362,7 +372,10 @@ fn manual_subscription_update_reports_zero_selection_and_outcomes() {
     );
     assert_eq!(state.profile.subscription_profile_name, "Paid");
 
-    let units = feed(&mut state, Message::UpdateSubscriptionNow);
+    let units = feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::RefreshSelectedSubscription),
+    );
     assert!(
         state
             .profile
@@ -373,7 +386,9 @@ fn manual_subscription_update_reports_zero_selection_and_outcomes() {
     // Worker would fetch → parse → (active profile, no runtime) clear backup.
     let units = feed(
         &mut state,
-        Message::SubscriptionUpdatedNow(Ok(subscription_report("Paid"))),
+        Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionRefreshed(Ok(
+            subscription_report("Paid"),
+        ))),
     );
     assert!(
         !state
@@ -383,10 +398,15 @@ fn manual_subscription_update_reports_zero_selection_and_outcomes() {
     assert_eq!(units, 2, "LoadProfiles + success-toast legs");
 
     // Failure leg: banner + error toast, flag cleared.
-    feed(&mut state, Message::UpdateSubscriptionNow);
+    feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::RefreshSelectedSubscription),
+    );
     let units = feed(
         &mut state,
-        Message::SubscriptionUpdatedNow(Err(InfiltratorError::Config("订阅拉取失败".into()))),
+        Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionRefreshed(Err(
+            InfiltratorError::Config("订阅拉取失败".into()),
+        ))),
     );
     assert!(
         !state
@@ -446,14 +466,30 @@ fn subscription_batch_update_and_backup_restore_are_shared_application_wired() {
     );
 
     // Missing backup is reported honestly (informational), not as a success.
-    let units = feed(&mut state, Message::RestoreSubscriptionBackup);
+    let units = feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::RestoreSelectedSubscriptionBackup),
+    );
     assert!(units >= 1, "restore backup task spawned");
-    let units = feed(&mut state, Message::SubscriptionBackupRestored(Ok(false)));
+    let units = feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionBackupRestored(Ok(
+            false,
+        ))),
+    );
     assert_eq!(units, 2, "LoadProfiles + informational toast legs");
 
     // A real restore reports success.
-    feed(&mut state, Message::RestoreSubscriptionBackup);
-    let units = feed(&mut state, Message::SubscriptionBackupRestored(Ok(true)));
+    feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::RestoreSelectedSubscriptionBackup),
+    );
+    let units = feed(
+        &mut state,
+        Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionBackupRestored(Ok(
+            true,
+        ))),
+    );
     assert_eq!(units, 2, "LoadProfiles + restored toast legs");
 }
 

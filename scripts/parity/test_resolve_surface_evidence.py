@@ -66,6 +66,42 @@ class ClosureTests(unittest.TestCase):
         receipts.remove(("confirm", "bevy", "compact"))
         self.assertEqual(self.report(receipts=receipts)["status"], "fail")
 
+    def test_a_ready_cell_outside_the_acceptance_scope_is_reported_not_judged(self):
+        # A single-surface acceptance never captures the other two surfaces,
+        # so it cannot hold their pixels or run their anchors.  Judging them
+        # here would turn every scoped run red for facts it did not measure.
+        for row in self.manifest:
+            row["status"] = "ready"
+        receipts = {("confirm", "iced", viewport) for viewport in ("standard", "compact")}
+        report = self.report(receipts=receipts, accepted_surfaces=("iced",),
+                             require_surfaces=("iced",), require_features=("confirm",))
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["invalid"], [])
+        self.assertTrue(any("outside acceptance scope" in finding
+                            for finding in report["out_of_scope_findings"]))
+        # The scoped surface is still held to both viewports.
+        receipts.remove(("confirm", "iced", "compact"))
+        scoped = self.report(receipts=receipts, accepted_surfaces=("iced",),
+                             require_surfaces=("iced",), require_features=("confirm",))
+        self.assertEqual(scoped["status"], "fail")
+        self.assertTrue(any("compact pixels" in error for error in scoped["invalid"]))
+
+    def test_out_of_scope_anchors_are_not_reported_as_unverified(self):
+        report = self.report(discovery={"iced::tests::cancel": "infiltrator-iced"},
+                             accepted_surfaces=("iced",))
+        self.assertEqual(report["status"], "pass")
+        self.assertEqual(report["unverified"], [])
+        self.assertEqual(report["dangling"], [])
+
+    def test_mihomo_config_can_own_a_contract_anchor(self):
+        for row in self.evidence:
+            if row["surface"] == "iced" and row["level"] == "contract":
+                row["test_id"] = "mihomo-config::profile_section_parser::tests::cancel"
+        report = self.report(discovery={**self.discovery,
+                                        "mihomo-config::profile_section_parser::tests::cancel": "mihomo-config"},
+                             accepted_surfaces=("iced",))
+        self.assertEqual(report["status"], "pass")
+
     def test_slint_scenario_anchor_requires_a_carrier_page(self):
         self.specs[0]["slint_page"] = ""
         report = self.report()

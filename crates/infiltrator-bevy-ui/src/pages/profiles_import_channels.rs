@@ -14,6 +14,7 @@ use bevy::ecs::query::With;
 use bevy::ecs::system::{Query, Res, ResMut};
 use bevy::ui_widgets::Activate;
 use infiltrator_bevy_widgets::text_input::TextField;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 
 /// DUAL-07-08: node-keyword filter include field parent.
@@ -105,6 +106,7 @@ fn submit_import(
         profile_id: profile_name.trim().to_string(),
         channel,
         source,
+        network_policy: ProfileImportNetworkPolicy::Direct,
     });
 }
 

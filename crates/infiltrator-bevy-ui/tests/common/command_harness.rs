@@ -148,6 +148,7 @@ fn apply_typed_preference(
     let mut sort = current.sort_order;
     let mut health = current.health_filter;
     let mut layout = current.layout;
+    let mut show_hidden_groups = current.show_hidden_groups;
     match request.intent() {
         OutboundUiPreferenceIntent::SetSearchQuery(query) => search_query.clone_from(query),
         OutboundUiPreferenceIntent::SetFavorite { outbound_id, state } => match state {
@@ -161,6 +162,9 @@ fn apply_typed_preference(
         OutboundUiPreferenceIntent::SetSortOrder(value) => sort = *value,
         OutboundUiPreferenceIntent::SetHealthFilter(value) => health = *value,
         OutboundUiPreferenceIntent::SetLayout(value) => layout = *value,
+        OutboundUiPreferenceIntent::SetShowHiddenGroups(value) => {
+            show_hidden_groups = *value;
+        }
         OutboundUiPreferenceIntent::SetGroupExpansion {
             group_id,
             expansion,
@@ -190,7 +194,8 @@ fn apply_typed_preference(
             layout,
         },
     )
-    .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?;
+    .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?
+    .with_show_hidden_groups(show_hidden_groups);
     if !request.is_confirmed_by(&applied) {
         return Err(Failure::new(
             ErrorCode::InvalidState,

@@ -7,11 +7,12 @@ use crate::state::outbound_inventory::{
     OutboundGroupView, OutboundMemberView, OutboundSelectionViewState,
 };
 use crate::state::proxy_probe::OutboundProbeBatchState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
+use crate::types::message::proxy_group_editor_intent::ProxyGroupEditorIntent;
 use crate::types::message::proxy_page_intent::ProxyPageIntent;
 use crate::view::components::{
     BadgeKind, badge, card_surface, chip, empty_state, icon_button, icon_button_maybe,
-    modern_scrollable, section_header,
+    modern_scrollable, section_header, toggle_switch_with_actions,
 };
 use crate::view::proxy_history_card::proxy_history_card;
 use crate::view::proxy_latency::probeable_latency_badge;
@@ -97,12 +98,40 @@ pub fn view(state: &AppState) -> Element<'_, Message> {
     .style(ghost_pill)
     .on_press(Message::OpenAddCustomNodeModal(true));
 
+    let preferences_available = state.runtime.outbound_ui_preferences.data.is_some();
+    let show_hidden_groups = state
+        .runtime
+        .outbound_ui_preferences
+        .data
+        .as_ref()
+        .is_some_and(|preferences| preferences.show_hidden_groups);
+    let hidden_groups_toggle = row![
+        theme::role_body_text(lang.tr("proxies_show_hidden_groups")).style(|t: &Theme| {
+            text::Style {
+                color: Some(tokens(t).text_secondary),
+            }
+        }),
+        toggle_switch_with_actions(show_hidden_groups, move |show| {
+            preferences_available.then_some(Message::ProxyPageIntent(
+                ProxyPageIntent::SetShowHiddenGroups(show),
+            ))
+        }),
+    ]
+    .spacing(theme::SP_XS)
+    .align_y(Alignment::Center);
+
     let header = section_header(
         lang.tr("proxies_title").as_ref(),
         Some(
             row![
                 add_node_btn,
+                icon_button(
+                    Icon::Pencil,
+                    15.0,
+                    Message::ProxyGroupEditor(ProxyGroupEditorIntent::Open),
+                ),
                 test_all_btn,
+                hidden_groups_toggle,
                 icon_button(Icon::RefreshCw, 15.0, Message::RefreshOutboundInventory),
                 Space::new().width(theme::SP_XS),
                 icon_button(view_switch_icon, 15.0, Message::ToggleProxyCompactView),

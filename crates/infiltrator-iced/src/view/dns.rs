@@ -1,7 +1,7 @@
 use crate::state::AppState;
 use crate::types::dns_query::QueryAction;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::ConfigurationSaveState;
 use crate::view::component_card::card;
 use crate::view::component_forms::{

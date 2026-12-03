@@ -15,11 +15,14 @@
 
 use infiltrator_domain::connection_rate::ConnectionRates;
 use infiltrator_domain::connection_view::{ConnectionView, connection_host};
+use infiltrator_domain::traffic_audit::traffic_audit_event::FlowEvent;
 use infiltrator_domain::traffic_audit::{
-    AuditRouteType, FlowEvent, TrafficAuditAccumulator, TrafficDimension, TrafficWindow,
+    AuditRouteType, TrafficAuditAccumulator, TrafficDimension, TrafficStats, TrafficWindow,
+    UNATTRIBUTED_PROCESS_ENTITY,
 };
 use infiltrator_domain::traffic_audit_readback::{
-    TrafficAuditPoint, TrafficAuditReadback, TrafficAuditRow, UNATTRIBUTED_PROCESS_ENTITY,
+    TrafficAuditPoint, TrafficAuditReadback, TrafficAuditRevision, TrafficAuditRow,
+    TrafficDrilldownReadback,
 };
 use std::sync::{Arc, Mutex};
 
@@ -37,6 +40,14 @@ pub const RECENT_RETENTION_SECS: u64 = 3_600;
 struct AuditInner {
     accumulator: TrafficAuditAccumulator,
     newest_observed_secs: Option<u64>,
+    revision: TrafficAuditRevision,
+}
+
+/// Proof that the owner cleared every audit tier.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrafficAuditClearReceipt {
+    pub revision: TrafficAuditRevision,
+    pub totals: TrafficStats,
 }
 
 /// The shared traffic audit: one accumulator behind a lock, cloned by handle.
@@ -71,6 +82,7 @@ impl TrafficAuditApplication {
                 rate.upload_delta_bytes,
                 rate.download_delta_bytes,
             )
+            .with_connection_id(conn.view_id())
             .with_node(outbound)
             .with_process(if process.is_empty() {
                 UNATTRIBUTED_PROCESS_ENTITY
@@ -95,6 +107,7 @@ impl TrafficAuditApplication {
         inner
             .accumulator
             .prune_older_than(newest.saturating_sub(DAILY_RETENTION_SECS));
+        inner.revision = inner.revision.next();
     }
 
     /// Rank one dimension inside one window, with the window's trend and
@@ -118,6 +131,7 @@ impl TrafficAuditApplication {
                 upload_bytes: stats.upload_bytes,
                 download_bytes: stats.download_bytes,
                 total_bytes: stats.total_bytes(),
+                session_count: stats.session_count,
                 share_percent: if grand_total > 0 {
                     stats.total_bytes() as f64 * 100.0 / grand_total as f64
                 } else {
@@ -137,16 +151,42 @@ impl TrafficAuditApplication {
         TrafficAuditReadback {
             dimension,
             window,
+            revision: inner.revision,
             rows,
             trend,
             totals,
         }
     }
 
+    /// Process → domain/device → outbound drilldown for one window.
+    pub fn drilldown(
+        &self,
+        window: TrafficWindow,
+        now_secs: u64,
+        limit: usize,
+    ) -> TrafficDrilldownReadback {
+        let inner = self.inner.lock().expect("traffic audit accumulator lock");
+        inner.accumulator.drilldown(window, now_secs, limit)
+    }
+
+    /// Current mutation token without taking a readback window.
+    pub fn revision(&self) -> TrafficAuditRevision {
+        self.inner
+            .lock()
+            .expect("traffic audit accumulator lock")
+            .revision
+    }
+
     /// Forget every recorded bucket.
-    pub fn clear(&self) {
+    pub fn clear(&self) -> TrafficAuditClearReceipt {
         let mut inner = self.inner.lock().expect("traffic audit accumulator lock");
         inner.accumulator.clear();
+        inner.newest_observed_secs = None;
+        inner.revision = inner.revision.next();
+        TrafficAuditClearReceipt {
+            revision: inner.revision,
+            totals: TrafficStats::default(),
+        }
     }
 }
 

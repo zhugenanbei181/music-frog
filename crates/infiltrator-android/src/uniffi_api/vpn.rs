@@ -29,6 +29,7 @@ use infiltrator_application::vpn_preparation::{
 };
 #[cfg(target_os = "android")]
 use infiltrator_contract::android_control::AndroidHostProcessRole;
+use infiltrator_contract::profile_configuration::TunProfilePatch;
 use infiltrator_contract::tun::{TunStack, TunStackUpdate};
 use infiltrator_contract::vpn::VpnConfigurationActivationLease;
 #[cfg(target_os = "android")]
@@ -38,7 +39,6 @@ use infiltrator_contract::vpn::{
     PreparedVpnConfiguration, VpnConfiguration, VpnGeneration, VpnPreparationId, VpnRoute,
     VpnStartRequest,
 };
-use infiltrator_domain::tun;
 #[cfg(target_os = "android")]
 use infiltrator_platform::android_bridge::get_android_bridge;
 #[cfg(target_os = "android")]
@@ -824,8 +824,8 @@ pub(super) async fn owner_tun_settings_save(patch: VpnTunSettingsPatch) -> VpnTu
     }
 }
 
-pub(super) fn build_tun_patch(patch: &VpnTunSettingsPatch) -> tun::TunConfigPatch {
-    let mut core_patch = tun::TunConfigPatch::default();
+pub(super) fn build_tun_patch(patch: &VpnTunSettingsPatch) -> TunProfilePatch {
+    let mut core_patch = TunProfilePatch::default();
     if let Some(value) = patch.mtu {
         core_patch.mtu = Some(value);
     }

@@ -6,12 +6,14 @@
 //! committing it.
 
 use crate::profile_protocol_codec;
+use crate::profile_section_parser;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::dns_hosts::validate_hosts;
+use infiltrator_contract::profile_configuration::{DnsPatch, FallbackFilterPatch};
 use infiltrator_contract::provider_cache::KernelEtagSupportSnapshot;
+use infiltrator_domain::rules;
 use infiltrator_domain::rules::source_identity::identify_rules_document;
 use infiltrator_domain::yaml_edit::rule_location::replace_rule_at_location;
-use infiltrator_domain::{dns, dns_hosts, fake_ip, proxy_providers, rules, sniffer, tun};
 use infiltrator_ports::profile_document_codec::{
     ProfileConfigurationMutation, ProfileConfigurationQuery, ProfileConfigurationReadout,
     ProfileConfigurationUpdate, ProfileRuleWorkspaceMutation, ProfileRuleWorkspaceProjection,
@@ -38,13 +40,16 @@ pub(crate) fn read(
     let document: Value = serde_yaml_ng::from_str(content).map_err(configuration_error)?;
     let readout = match query {
         ProfileConfigurationQuery::Dns => ProfileConfigurationReadout::Dns(
-            dns::extract_dns_config_from_doc(&document).map_err(configuration_error)?,
+            profile_section_parser::extract_dns_config_from_doc(&document)
+                .map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::FakeIp => ProfileConfigurationReadout::FakeIp(
-            fake_ip::extract_fake_ip_config_from_doc(&document).map_err(configuration_error)?,
+            profile_section_parser::extract_fake_ip_config_from_doc(&document)
+                .map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::Tun => ProfileConfigurationReadout::Tun(
-            tun::extract_tun_config_from_doc(&document).map_err(configuration_error)?,
+            profile_section_parser::extract_tun_config_from_doc(&document)
+                .map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::Rules => ProfileConfigurationReadout::Rules(
             rules::load_rules_from_yaml(content).map_err(configuration_error)?,
@@ -53,11 +58,12 @@ pub(crate) fn read(
             rules::extract_rule_providers_from_doc(&document).map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::ProxyProviders => ProfileConfigurationReadout::ProxyProviders(
-            proxy_providers::extract_proxy_providers_from_doc(&document)
+            profile_section_parser::extract_proxy_providers_from_doc(&document)
                 .map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::Sniffer => ProfileConfigurationReadout::Sniffer(
-            sniffer::extract_sniffer_config(&document).map_err(configuration_error)?,
+            profile_section_parser::extract_sniffer_config(&document)
+                .map_err(configuration_error)?,
         ),
         ProfileConfigurationQuery::ProxyEndpoint => {
             ProfileConfigurationReadout::ProxyEndpoint(proxy_endpoint_from_document(&document))
@@ -68,9 +74,9 @@ pub(crate) fn read(
             ))
         }
         ProfileConfigurationQuery::Hosts => ProfileConfigurationReadout::Hosts {
-            entries: dns_hosts::entries_from_document(&document, false)
+            entries: profile_section_parser::entries_from_document(&document, false)
                 .map_err(configuration_error)?,
-            legacy_entries: dns_hosts::entries_from_document(&document, true)
+            legacy_entries: profile_section_parser::entries_from_document(&document, true)
                 .map_err(configuration_error)?,
         },
         ProfileConfigurationQuery::ProtocolNodes => ProfileConfigurationReadout::ProtocolNodes(
@@ -202,7 +208,8 @@ pub(crate) fn apply(
 
     let (document, query) = match update {
         ProfileConfigurationUpdate::Dns(patch) => (
-            dns::apply_dns_patch_to_yaml(content, patch).map_err(configuration_error)?,
+            profile_section_parser::apply_dns_patch_to_yaml(content, patch)
+                .map_err(configuration_error)?,
             ProfileConfigurationQuery::Dns,
         ),
         ProfileConfigurationUpdate::DnsSettings(patch) => (
@@ -210,11 +217,13 @@ pub(crate) fn apply(
             ProfileConfigurationQuery::Dns,
         ),
         ProfileConfigurationUpdate::FakeIp(patch) => (
-            fake_ip::apply_fake_ip_patch_to_yaml(content, patch).map_err(configuration_error)?,
+            profile_section_parser::apply_fake_ip_patch_to_yaml(content, patch)
+                .map_err(configuration_error)?,
             ProfileConfigurationQuery::FakeIp,
         ),
         ProfileConfigurationUpdate::Tun(patch) => (
-            tun::apply_tun_patch_to_yaml(content, patch).map_err(configuration_error)?,
+            profile_section_parser::apply_tun_patch_to_yaml(content, patch)
+                .map_err(configuration_error)?,
             ProfileConfigurationQuery::Tun,
         ),
         ProfileConfigurationUpdate::Rules(entries) => {
@@ -230,12 +239,13 @@ pub(crate) fn apply(
             ProfileConfigurationQuery::RuleProviders,
         ),
         ProfileConfigurationUpdate::ProxyProviders(providers) => (
-            proxy_providers::apply_proxy_providers_to_yaml(content, &providers)
+            profile_section_parser::apply_proxy_providers_to_yaml(content, &providers)
                 .map_err(configuration_error)?,
             ProfileConfigurationQuery::ProxyProviders,
         ),
         ProfileConfigurationUpdate::Sniffer(config) => (
-            sniffer::apply_typed_sniffer_to_yaml(content, &config).map_err(configuration_error)?,
+            profile_section_parser::apply_typed_sniffer_to_yaml(content, &config)
+                .map_err(configuration_error)?,
             ProfileConfigurationQuery::Sniffer,
         ),
         ProfileConfigurationUpdate::UpsertProtocolNode(draft) => {
@@ -272,20 +282,21 @@ fn apply_dns_settings(content: &str, patch: DnsSettingsPatch) -> Result<String, 
     };
     let remove_legacy = patch.remove_legacy_hosts;
     let dns_patch = dns_patch_from_settings(patch);
-    let mut updated = if dns_patch == dns::DnsConfigPatch::default() {
+    let mut updated = if dns_patch == DnsPatch::default() {
         content.to_owned()
     } else {
-        dns::apply_dns_patch_to_yaml(content, dns_patch).map_err(configuration_error)?
+        profile_section_parser::apply_dns_patch_to_yaml(content, dns_patch)
+            .map_err(configuration_error)?
     };
     if let Some(rows) = hosts {
-        updated = dns_hosts::apply_hosts_patch_to_yaml(&updated, &rows, remove_legacy)
+        updated = profile_section_parser::apply_hosts_patch_to_yaml(&updated, &rows, remove_legacy)
             .map_err(configuration_error)?;
     }
     Ok(updated)
 }
 
-fn dns_patch_from_settings(patch: DnsSettingsPatch) -> dns::DnsConfigPatch {
-    let mut domain_patch = dns::DnsConfigPatch::default();
+fn dns_patch_from_settings(patch: DnsSettingsPatch) -> DnsPatch {
+    let mut domain_patch = DnsPatch::default();
     if let Some(switches) = patch.switches {
         domain_patch.enable = Some(switches.enable);
         domain_patch.ipv6 = Some(switches.ipv6);
@@ -310,7 +321,7 @@ fn dns_patch_from_settings(patch: DnsSettingsPatch) -> dns::DnsConfigPatch {
         domain_patch.fallback = Some(fallback);
     }
     if let Some(policy) = patch.fallback_policy {
-        domain_patch.fallback_filter_partial = Some(dns::FallbackFilterPatch {
+        domain_patch.fallback_filter_partial = Some(FallbackFilterPatch {
             geoip: Some(policy.geoip),
             // Empty geoip-code preserves the current value because the host
             // rejects an empty code; an empty trigger list clears the list.
@@ -336,7 +347,7 @@ fn dns_patch_from_settings(patch: DnsSettingsPatch) -> dns::DnsConfigPatch {
     domain_patch
 }
 
-fn ensure_scope(identity: &ProfileDocumentIdentity) -> Result<(), PortError> {
+pub(crate) fn ensure_scope(identity: &ProfileDocumentIdentity) -> Result<(), PortError> {
     if identity.engine_id != crate::engine_id()
         || identity.format_id.as_str() != PROFILE_FORMAT
         || identity.schema_version.value() != PROFILE_SCHEMA_VERSION

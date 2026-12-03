@@ -350,9 +350,10 @@ export component ProxySortMenu inherits PopupMenu {
     row_height: 48 * LumenUiScale.unit;
     show_layout_bounds: root.layout-debug-bounds;
     divider_before_index: 1;
-    current_index: root.proxy-sort-mode == "name_asc" ? 1 : root.proxy-sort-mode == "name_desc" ? 2 : root.proxy-sort-mode == "latency_asc" ? 3 : root.proxy-sort-mode == "latency_desc" ? 4 : 3;
+    current_index: root.proxy-sort-mode == "default" ? 1 : root.proxy-sort-mode == "name_asc" ? 2 : root.proxy-sort-mode == "name_desc" ? 3 : root.proxy-sort-mode == "latency_asc" ? 4 : root.proxy-sort-mode == "latency_desc" ? 5 : 1;
     items: [
         { text: @tr("定位当前节点"), enabled: root.proxy-current-node-available },
+        { text: @tr("默认顺序"), enabled: true },
         { text: @tr("按名称排序"), enabled: true },
         { text: @tr("按名称降序"), enabled: true },
         { text: @tr("按延迟排序"), enabled: true },
@@ -362,7 +363,7 @@ export component ProxySortMenu inherits PopupMenu {
         self.close();
         if index == 0 { root.locate-current-node(); }
         else {
-            let mode = index == 1 ? "name_asc" : index == 2 ? "name_desc" : index == 3 ? "latency_asc" : "latency_desc";
+            let mode = index == 1 ? "default" : index == 2 ? "name_asc" : index == 3 ? "name_desc" : index == 4 ? "latency_asc" : "latency_desc";
             root.set-sort(mode);
         }
     }

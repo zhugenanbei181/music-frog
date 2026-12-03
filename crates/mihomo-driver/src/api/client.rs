@@ -216,6 +216,15 @@ impl MihomoClient {
         Ok(())
     }
 
+    /// Clears the manually fixed member of an automatic group.
+    pub async fn clear_proxy(&self, group: &str) -> Result<()> {
+        let url = self.build_url_with_segments(&["proxies", group])?;
+        let req = self.client.delete(url);
+        let req = self.add_auth(req);
+        req.send().await?.error_for_status()?;
+        Ok(())
+    }
+
     /// Measures the delay of one outbound against `url`.
     ///
     /// Fails with a `Config` error when the timeout is zero or above

@@ -1,73 +1,21 @@
 use super::*;
 use crate::dns_topology::validate_dns_topology;
+use infiltrator_contract::profile_configuration::{DnsPatch, FallbackFilter};
 use serde_json::json;
-use serde_yaml_ng::{Mapping, Value};
 use std::collections::BTreeMap;
 
 #[test]
-fn test_extract_dns_default() {
-    let doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-    let config = extract_dns_config_from_doc(&doc).expect("dns config");
-    assert!(config.enable.is_none());
-    assert!(config.is_empty());
-}
-
-#[test]
-fn test_apply_patch_and_validate() {
-    let doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-    let mut config = extract_dns_config_from_doc(&doc).expect("dns config");
-    let patch = DnsConfigPatch {
-        nameserver: Some(vec!["https://dns.google/dns-query".to_string()]),
-        enhanced_mode: Some("fake-ip".to_string()),
-        prefer_h3: Some(true),
-        fake_ip_filter_mode: Some("blacklist".to_string()),
-        cache_algorithm: Some("arc".to_string()),
-        min_ttl: Some(60),
-        max_ttl: Some(3600),
-        ..DnsConfigPatch::default()
-    };
-    config.apply_patch(patch);
-    validate_dns_config(&config).expect("valid dns config");
-    assert_eq!(config.prefer_h3, Some(true));
-    assert_eq!(config.fake_ip_filter_mode.as_deref(), Some("blacklist"));
-    assert_eq!(config.cache_algorithm.as_deref(), Some("arc"));
-    assert_eq!(config.min_ttl, Some(60));
-    assert_eq!(config.max_ttl, Some(3600));
-}
-
-#[test]
-fn test_apply_dns_config_removes_when_empty() {
-    let mut doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-    let config = DnsConfig::default();
-    apply_dns_config_to_doc(&mut doc, &config).expect("apply dns");
-    let map = doc.as_mapping().expect("mapping");
-    assert!(map.get(Value::String("dns".to_string())).is_none());
-}
-
-#[test]
-fn test_apply_dns_config_writes_mapping() {
-    let mut doc: Value = serde_yaml_ng::from_str("port: 7890\n").expect("yaml");
-    let config = DnsConfig {
-        nameserver: Some(vec!["1.1.1.1".to_string()]),
-        ..DnsConfig::default()
-    };
-    apply_dns_config_to_doc(&mut doc, &config).expect("apply dns");
-    let map = doc.as_mapping().expect("mapping");
-    assert!(map.get(Value::String("dns".to_string())).is_some());
-}
-
-#[test]
 fn test_validate_rejects_empty_nameserver() {
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver: Some(vec!["".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 }
 
 #[test]
 fn test_apply_patch_full() {
-    let mut config = DnsConfig::default();
+    let mut config = DnsConfiguration::default();
     let mut policy = BTreeMap::new();
     policy.insert(
         "geosite:cn,private".to_string(),
@@ -78,7 +26,7 @@ fn test_apply_patch_full() {
         json!("https://dns.cloudflare.com/dns-query"),
     );
 
-    let patch = DnsConfigPatch {
+    let patch = DnsPatch {
         enable: Some(true),
         ipv6: Some(true),
         listen: Some("0.0.0.0:53".to_string()),
@@ -163,19 +111,19 @@ fn test_apply_patch_full() {
 
 #[test]
 fn test_apply_partial_patch_preserves_existing() {
-    let mut config = DnsConfig {
+    let mut config = DnsConfiguration {
         enable: Some(true),
         nameserver: Some(vec!["8.8.8.8".to_string()]),
         listen: Some("127.0.0.1:53".to_string()),
         prefer_h3: Some(true),
         direct_nameserver: Some(vec!["223.5.5.5".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
 
-    let patch = DnsConfigPatch {
+    let patch = DnsPatch {
         enable: Some(false),
         prefer_h3: Some(false),
-        ..DnsConfigPatch::default()
+        ..DnsPatch::default()
     };
 
     config.apply_patch(patch);
@@ -188,156 +136,6 @@ fn test_apply_partial_patch_preserves_existing() {
         config.direct_nameserver,
         Some(vec!["223.5.5.5".to_string()])
     );
-}
-
-#[test]
-fn test_apply_dns_config_preserves_other_sections() {
-    let mut doc: Value =
-        serde_yaml_ng::from_str("tun:\n  enable: true\nproxies:\n  - name: p1\n").expect("yaml");
-    let config = DnsConfig {
-        enable: Some(true),
-        nameserver: Some(vec!["1.1.1.1".to_string()]),
-        prefer_h3: Some(true),
-        ..DnsConfig::default()
-    };
-    apply_dns_config_to_doc(&mut doc, &config).expect("apply dns");
-
-    let map = doc.as_mapping().expect("mapping");
-    assert!(map.get(Value::String("tun".to_string())).is_some());
-    assert!(map.get(Value::String("proxies".to_string())).is_some());
-    assert!(map.get(Value::String("dns".to_string())).is_some());
-}
-
-#[test]
-fn test_mihomo_anti_leak_topology_roundtrip() {
-    let yaml = r#"
-dns:
-  enable: true
-  ipv6: false
-  listen: 127.0.0.1:1053
-  default-nameserver:
-    - 223.5.5.5
-    - 119.29.29.29
-  proxy-server-nameserver:
-    - https://223.5.5.5/dns-query
-    - tls://1.12.12.12
-  direct-nameserver:
-    - https://223.5.5.5/dns-query
-    - https://119.29.29.29/dns-query
-  nameserver:
-    - https://dns.google/dns-query#DNS
-    - https://1.1.1.1/dns-query#DNS
-  fallback:
-    - https://8.8.8.8/dns-query#DNS
-  fallback-filter:
-    geoip: true
-    geoip-code: CN
-    geosite:
-      - cn
-      - geolocation-cn
-    ipcidr:
-      - 240.0.0.0/4
-    domain:
-      - "+.google.com"
-      - "+.youtube.com"
-    domain-suffix:
-      - google.com
-  nameserver-policy:
-    "geosite:cn,private":
-      - 223.5.5.5
-      - 119.29.29.29
-    "geosite:geolocation-!cn": https://dns.cloudflare.com/dns-query#DNS
-    "rule-set:direct": 223.5.5.5
-  enhanced-mode: fake-ip
-  fake-ip-range: 198.18.0.1/16
-  fake-ip-filter:
-    - "*.lan"
-    - "*.local"
-  fake-ip-filter-mode: blacklist
-  store-fake-ip: true
-  use-hosts: true
-  use-system-hosts: false
-  respect-rules: true
-  cache: true
-  prefer-h3: true
-  edns-client-subnet: 101.0.0.0/24
-  ecs-override-policy: strip
-  cache-algorithm: arc
-  max-ttl: 3600
-  min-ttl: 60
-"#;
-
-    let doc: Value = serde_yaml_ng::from_str(yaml).expect("parse yaml");
-    let config = extract_dns_config_from_doc(&doc).expect("extract dns");
-    validate_dns_config(&config).expect("validate");
-
-    assert_eq!(config.enable, Some(true));
-    assert_eq!(config.ipv6, Some(false));
-    assert_eq!(config.listen.as_deref(), Some("127.0.0.1:1053"));
-    assert_eq!(
-        config.default_nameserver,
-        Some(vec!["223.5.5.5".to_string(), "119.29.29.29".to_string()])
-    );
-    assert_eq!(
-        config.proxy_server_nameserver,
-        Some(vec![
-            "https://223.5.5.5/dns-query".to_string(),
-            "tls://1.12.12.12".to_string(),
-        ])
-    );
-    assert_eq!(
-        config.direct_nameserver,
-        Some(vec![
-            "https://223.5.5.5/dns-query".to_string(),
-            "https://119.29.29.29/dns-query".to_string(),
-        ])
-    );
-    assert_eq!(config.prefer_h3, Some(true));
-    assert_eq!(config.fake_ip_filter_mode.as_deref(), Some("blacklist"));
-    assert_eq!(config.store_fake_ip, Some(true));
-    assert_eq!(config.cache_algorithm.as_deref(), Some("arc"));
-    assert_eq!(config.edns_client_subnet.as_deref(), Some("101.0.0.0/24"));
-    assert_eq!(config.ecs_override_policy.as_deref(), Some("strip"));
-    assert_eq!(config.max_ttl, Some(3600));
-    assert_eq!(config.min_ttl, Some(60));
-
-    let filter = config.fallback_filter.as_ref().unwrap();
-    assert_eq!(filter.geoip, Some(true));
-    assert_eq!(filter.geoip_code.as_deref(), Some("CN"));
-    assert_eq!(
-        filter.geosite,
-        Some(vec!["cn".to_string(), "geolocation-cn".to_string()])
-    );
-
-    let policy = config.nameserver_policy.as_ref().unwrap();
-    assert_eq!(
-        policy.get("geosite:cn,private"),
-        Some(&json!(["223.5.5.5", "119.29.29.29"]))
-    );
-    assert_eq!(
-        policy.get("geosite:geolocation-!cn"),
-        Some(&json!("https://dns.cloudflare.com/dns-query#DNS"))
-    );
-    assert_eq!(policy.get("rule-set:direct"), Some(&json!("223.5.5.5")));
-
-    // Re-apply to doc and check serialization
-    let mut new_doc = Value::Mapping(Mapping::new());
-    apply_dns_config_to_doc(&mut new_doc, &config).expect("apply to doc");
-    let serialized = serde_yaml_ng::to_string(&new_doc).expect("serialize");
-
-    assert!(serialized.contains("default-nameserver:"));
-    assert!(serialized.contains("proxy-server-nameserver:"));
-    assert!(serialized.contains("direct-nameserver:"));
-    assert!(serialized.contains("nameserver-policy:"));
-    assert!(serialized.contains("fake-ip-filter-mode: blacklist"));
-    assert!(serialized.contains("prefer-h3: true"));
-    assert!(serialized.contains("cache-algorithm: arc"));
-    assert!(serialized.contains("max-ttl: 3600"));
-    assert!(serialized.contains("min-ttl: 60"));
-    assert!(serialized.contains("edns-client-subnet: 101.0.0.0/24"));
-    assert!(serialized.contains("ecs-override-policy: strip"));
-    assert!(serialized.contains("store-fake-ip: true"));
-    assert!(serialized.contains("geosite:"));
 }
 
 #[test]
@@ -355,9 +153,9 @@ fn test_pure_ip_bootstrap_nameserver_enforcement() {
     assert!(!is_pure_ip_server("tls://1dot1dot1dot1.cloudflare-dns.com"));
 
     // Validation fails if default-nameserver contains domain
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         default_nameserver: Some(vec!["https://dns.google/dns-query".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 }
@@ -436,7 +234,7 @@ fn test_sanitize_ecs_subnet() {
 #[test]
 fn test_topology_diagnostics() {
     // Config with missing bootstrap
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         enable: Some(true),
         nameserver: Some(vec!["https://dns.google/dns-query".to_string()]),
         enhanced_mode: Some("fake-ip".to_string()),
@@ -445,7 +243,7 @@ fn test_topology_diagnostics() {
             ..FallbackFilter::default()
         }),
         edns_client_subnet: Some("101.0.0.0/24".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
 
     let diags = validate_dns_topology(&config);
@@ -460,315 +258,180 @@ fn test_topology_diagnostics() {
 #[test]
 fn test_validate_dns_config_all_errors() {
     // Empty listen
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         listen: Some(" ".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid enhanced_mode
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         enhanced_mode: Some("vpn".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty fake_ip_range
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fake_ip_range: Some("".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid fake_ip_filter_mode
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fake_ip_filter_mode: Some("grey".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid cache_algorithm
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         cache_algorithm: Some("lfu".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty edns_client_subnet
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         edns_client_subnet: Some("   ".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // min_ttl > max_ttl
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         min_ttl: Some(300),
         max_ttl: Some(60),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty entry in default_nameserver
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         default_nameserver: Some(vec!["1.1.1.1".to_string(), " ".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty entry in proxy_server_nameserver
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         proxy_server_nameserver: Some(vec!["".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty entry in direct_nameserver
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         direct_nameserver: Some(vec![" ".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Empty entry in fake_ip_filter
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fake_ip_filter: Some(vec!["".to_string()]),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy empty key
     let mut policy = BTreeMap::new();
     policy.insert("".to_string(), json!("8.8.8.8"));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy empty string target
     let mut policy = BTreeMap::new();
     policy.insert("geosite:cn".to_string(), json!("  "));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy empty array target
     let mut policy = BTreeMap::new();
     policy.insert("geosite:cn".to_string(), json!([]));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy array with empty entry
     let mut policy = BTreeMap::new();
     policy.insert("geosite:cn".to_string(), json!(["223.5.5.5", ""]));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy null target
     let mut policy = BTreeMap::new();
     policy.insert("geosite:cn".to_string(), json!(null));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Invalid nameserver-policy numeric target
     let mut policy = BTreeMap::new();
     policy.insert("geosite:cn".to_string(), json!(1234));
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         nameserver_policy: Some(policy),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Fallback filter empty geoip-code
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fallback_filter: Some(FallbackFilter {
             geoip_code: Some("  ".to_string()),
             ..FallbackFilter::default()
         }),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 
     // Fallback filter empty geosite entry
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fallback_filter: Some(FallbackFilter {
             geosite: Some(vec!["".to_string()]),
             ..FallbackFilter::default()
         }),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     assert!(validate_dns_config(&config).is_err());
 }
 
 #[test]
-fn test_apply_dns_patch_to_yaml() {
-    let yaml = "port: 7890\ndns:\n  enable: true\n  nameserver:\n    - 8.8.8.8\n";
-    let patch = DnsConfigPatch {
-        prefer_h3: Some(true),
-        cache_algorithm: Some("lru".to_string()),
-        min_ttl: Some(30),
-        max_ttl: Some(300),
-        ..DnsConfigPatch::default()
-    };
-
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply patch");
-    let doc: Value = serde_yaml_ng::from_str(&updated).expect("parse updated");
-    let config = extract_dns_config_from_doc(&doc).expect("extract config");
-
-    assert_eq!(config.enable, Some(true));
-    assert_eq!(config.nameserver, Some(vec!["8.8.8.8".to_string()]));
-    assert!(doc["dns"].get("default-nameserver").is_none());
-    assert!(doc["dns"].get("fallback-filter").is_none());
-    assert_eq!(config.prefer_h3, Some(true));
-    assert_eq!(config.cache_algorithm, Some("lru".to_string()));
-    assert_eq!(config.min_ttl, Some(30));
-    assert_eq!(config.max_ttl, Some(300));
-}
-
-#[test]
-fn test_apply_dns_config_to_yaml() {
-    let yaml = "port: 7890\n";
-    let patch = DnsConfigPatch {
-        enable: Some(true),
-        nameserver: Some(vec!["1.1.1.1".to_string()]),
-        direct_nameserver: Some(vec!["223.5.5.5".to_string()]),
-        ..DnsConfigPatch::default()
-    };
-
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply config");
-    assert!(updated.contains("direct-nameserver:"));
-    assert!(updated.contains("223.5.5.5"));
-}
-
-#[test]
 fn test_payload_config_conversions() {
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         enable: Some(true),
         prefer_h3: Some(true),
         cache_algorithm: Some("arc".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
-    let payload: DnsConfigPatch = config.clone().into();
+    let payload: DnsPatch = config.clone().into();
     assert_eq!(payload.enable, Some(true));
     assert_eq!(payload.prefer_h3, Some(true));
     assert_eq!(payload.cache_algorithm, Some("arc".to_string()));
 
-    let converted_back: DnsConfig = payload.into();
+    let converted_back: DnsConfiguration = payload.into();
     assert_eq!(converted_back, config);
 }
 
 #[test]
 fn test_filter_mode_accepts_rule_host_value() {
-    let config = DnsConfig {
+    let config = DnsConfiguration {
         fake_ip_filter_mode: Some("rule".to_string()),
-        ..DnsConfig::default()
+        ..DnsConfiguration::default()
     };
     validate_dns_config(&config).expect("rule filter mode is a supported host value");
-}
-
-#[test]
-fn test_clear_enhanced_mode_removes_the_key() {
-    let yaml = "dns:\n  enable: true\n  enhanced-mode: fake-ip\n";
-    let patch = DnsConfigPatch {
-        clear_enhanced_mode: true,
-        ..DnsConfigPatch::default()
-    };
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply clear patch");
-    let doc: Value = serde_yaml_ng::from_str(&updated).expect("parse updated");
-    let config = extract_dns_config_from_doc(&doc).expect("extract config");
-    assert!(config.enhanced_mode.is_none());
-    assert_eq!(config.enable, Some(true));
-}
-
-#[test]
-fn test_clear_fake_ip_range_removes_the_key() {
-    let yaml = "dns:\n  enable: true\n  fake-ip-range: 198.18.0.1/16\n";
-    let patch = DnsConfigPatch {
-        clear_fake_ip_range: true,
-        ..DnsConfigPatch::default()
-    };
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply clear patch");
-    let doc: Value = serde_yaml_ng::from_str(&updated).expect("parse updated");
-    let config = extract_dns_config_from_doc(&doc).expect("extract config");
-    assert!(config.fake_ip_range.is_none());
-    assert_eq!(config.enable, Some(true));
-}
-
-#[test]
-fn test_partial_fallback_filter_preserves_unedited_subfields() {
-    let yaml = "dns:\n  enable: true\n  fallback-filter:\n    geoip: true\n    geoip-code: CN\n    ipcidr:\n      - 240.0.0.0/4\n    geosite:\n      - cn\n    domain-suffix:\n      - example.com\n";
-    let patch = DnsConfigPatch {
-        fallback_filter_partial: Some(FallbackFilterPatch {
-            geoip: Some(false),
-            geoip_code: None,
-            ipcidr: Some(vec!["192.168.0.0/16".to_string()]),
-        }),
-        ..DnsConfigPatch::default()
-    };
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply partial patch");
-    let doc: Value = serde_yaml_ng::from_str(&updated).expect("parse updated");
-    let config = extract_dns_config_from_doc(&doc).expect("extract config");
-    let filter = config.fallback_filter.expect("fallback filter survives");
-    assert_eq!(filter.geoip, Some(false));
-    assert_eq!(filter.geoip_code, Some("CN".to_string()));
-    assert_eq!(filter.ipcidr, Some(vec!["192.168.0.0/16".to_string()]));
-    assert_eq!(filter.geosite, Some(vec!["cn".to_string()]));
-    assert_eq!(filter.domain_suffix, Some(vec!["example.com".to_string()]));
-    assert!(doc["dns"]["fallback-filter"].get("domain").is_none());
-}
-
-#[test]
-fn test_partial_fallback_filter_clears_an_emptied_trigger_list() {
-    let yaml = "dns:\n  fallback-filter:\n    ipcidr:\n      - 240.0.0.0/4\n";
-    let patch = DnsConfigPatch {
-        fallback_filter_partial: Some(FallbackFilterPatch {
-            geoip: Some(true),
-            geoip_code: Some("CN".to_string()),
-            ipcidr: Some(Vec::new()),
-        }),
-        ..DnsConfigPatch::default()
-    };
-    let updated = apply_dns_patch_to_yaml(yaml, patch).expect("apply partial patch");
-    let doc: Value = serde_yaml_ng::from_str(&updated).expect("parse updated");
-    let config = extract_dns_config_from_doc(&doc).expect("extract config");
-    let filter = config.fallback_filter.expect("fallback filter survives");
-    assert_eq!(filter.ipcidr, Some(Vec::new()));
-}
-
-#[test]
-fn dns_save_preserves_root_hosts_legacy_hosts_and_unknown_options_without_writing_a_nested_mapping()
-{
-    let yaml = "hosts:\n  live.test: 9.9.9.9\ndns:\n  enable: true\n  hosts:\n    legacy.test: 1.1.1.1\n  future-setting: keep\n";
-    let before: Value = serde_yaml_ng::from_str(yaml).unwrap();
-    let updated = apply_dns_patch_to_yaml(
-        yaml,
-        DnsConfigPatch {
-            nameserver: Some(vec!["223.5.5.5".into()]),
-            ..Default::default()
-        },
-    )
-    .unwrap();
-    let after: Value = serde_yaml_ng::from_str(&updated).unwrap();
-    assert_eq!(after["hosts"], before["hosts"]);
-    assert_eq!(after["dns"]["hosts"], before["dns"]["hosts"]);
-    assert_eq!(after["dns"]["future-setting"], "keep");
-    assert_eq!(after["dns"]["nameserver"][0], "223.5.5.5");
-    let cleared = apply_dns_config_to_yaml(&updated, &DnsConfig::default()).unwrap();
-    let cleared: Value = serde_yaml_ng::from_str(&cleared).unwrap();
-    assert_eq!(cleared["hosts"], before["hosts"]);
-    assert_eq!(cleared["dns"]["hosts"], before["dns"]["hosts"]);
-    assert_eq!(cleared["dns"]["future-setting"], "keep");
-    assert!(cleared["dns"].get("nameserver").is_none());
 }

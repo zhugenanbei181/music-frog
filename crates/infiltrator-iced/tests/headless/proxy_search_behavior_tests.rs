@@ -13,7 +13,7 @@ use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::state::proxy_search::ProxySearchPhase;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;

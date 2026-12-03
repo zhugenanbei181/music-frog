@@ -246,6 +246,7 @@ internal sealed interface OutboundDetailsPageState {
 }
 
 internal enum class OutboundSortOrder {
+    Default,
     LatencyAscending,
     LatencyDescending,
     NameAscending,

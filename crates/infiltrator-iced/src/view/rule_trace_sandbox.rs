@@ -1,6 +1,6 @@
 //! Native TEA sandbox inspector preserves unknown inputs until the user supplies them.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_trace::RuleTraceAction;
 use crate::view::component_forms::{form_input_style, style_ghost};
 use crate::view::scrollbar::auto_hide_scrollable;

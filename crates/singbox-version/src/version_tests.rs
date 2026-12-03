@@ -437,14 +437,14 @@ fn unknown_target_missing_digest_and_foreign_factory_requests_fail_closed() {
 #[test]
 fn embedded_release_lock_is_target_and_adapter_revision_bound() {
     let release = LockedSingBoxRelease::embedded().unwrap();
-    assert_eq!(release.version, "v1.14.3");
+    assert_eq!(release.version, "v1.14.7");
     for target in [
         SingBoxBinaryTarget::LinuxX86_64Gnu,
         SingBoxBinaryTarget::LinuxAarch64Gnu,
         SingBoxBinaryTarget::AndroidAarch64,
         SingBoxBinaryTarget::AndroidX86_64,
     ] {
-        let asset = release.asset(target, "v1.14.3").unwrap();
+        let asset = release.asset(target, "v1.14.7").unwrap();
         assert_eq!(asset.target, target.as_triple());
         assert_eq!(asset.adapter_revision, 1);
         assert_eq!(asset.archive_sha256.len(), 64);

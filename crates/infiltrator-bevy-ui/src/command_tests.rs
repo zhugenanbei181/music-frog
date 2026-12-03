@@ -101,6 +101,19 @@ fn business_commands_map_to_the_shared_contract() {
         Some(CommandIntent::RefreshPublicIpProbe)
     );
     assert_eq!(
+        UiCommand::RefreshIpQuality { ip: None }.to_intent(),
+        Some(CommandIntent::RefreshIpQuality { ip: None })
+    );
+    assert_eq!(
+        UiCommand::RefreshIpQuality {
+            ip: Some("198.51.100.7".to_owned()),
+        }
+        .to_intent(),
+        Some(CommandIntent::RefreshIpQuality {
+            ip: Some("198.51.100.7".to_owned()),
+        })
+    );
+    assert_eq!(
         UiCommand::ResetOverviewCardOrder.to_intent(),
         Some(CommandIntent::ResetOverviewCardOrder)
     );
@@ -111,6 +124,15 @@ fn business_commands_map_to_the_shared_contract() {
     assert_eq!(
         UiCommand::SetTunStrictRoute(true).to_intent(),
         Some(CommandIntent::SetTunStrictRoute { enabled: true })
+    );
+    assert_eq!(
+        UiCommand::ApplySidebarExpansion {
+            intent: infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent::Toggle,
+        }
+        .to_intent(),
+        Some(CommandIntent::ApplySidebarExpansion {
+            intent: infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent::Toggle,
+        })
     );
     assert_eq!(
         UiCommand::SetSystemProxy { enabled: true }.to_intent(),

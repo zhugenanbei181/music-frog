@@ -30,6 +30,34 @@ pub fn build_raw_http_client(default_client: &HttpClient) -> HttpClient {
         })
 }
 
+/// Build an HTTP client that sends every request through one explicit proxy.
+pub fn build_http_client_with_proxy(proxy_url: &str) -> Result<HttpClient, String> {
+    let proxy = reqwest::Proxy::all(proxy_url)
+        .map_err(|error| format!("invalid HTTP proxy {proxy_url}: {error}"))?;
+    HttpClient::builder()
+        .user_agent("MusicFrog-Infiltrator")
+        .timeout(Duration::from_secs(30))
+        .proxy(proxy)
+        .build()
+        .map_err(|error| format!("failed to build proxied http client: {error}"))
+}
+
+/// Build the raw variant of a proxied HTTP client.
+pub fn build_raw_http_client_with_proxy(proxy_url: &str) -> Result<HttpClient, String> {
+    let proxy = reqwest::Proxy::all(proxy_url)
+        .map_err(|error| format!("invalid HTTP proxy {proxy_url}: {error}"))?;
+    HttpClient::builder()
+        .user_agent("MusicFrog-Infiltrator")
+        .timeout(Duration::from_secs(30))
+        .no_gzip()
+        .no_brotli()
+        .no_deflate()
+        .no_zstd()
+        .proxy(proxy)
+        .build()
+        .map_err(|error| format!("failed to build raw proxied http client: {error}"))
+}
+
 /// Build a client that skips TLS certificate verification for one profile's
 /// subscription. This is an explicit, per-request opt-in used only when the
 /// user has enabled "insecure skip verify" for that subscription; it is never
@@ -78,5 +106,11 @@ mod tests {
         assert_eq!(resp.status(), 200);
         assert_eq!(resp.text().await.unwrap(), "pong");
         mock.assert_async().await;
+    }
+
+    #[test]
+    fn a_proxy_client_rejects_an_invalid_endpoint() {
+        assert!(build_http_client_with_proxy("not a proxy").is_err());
+        assert!(build_raw_http_client_with_proxy("not a proxy").is_err());
     }
 }

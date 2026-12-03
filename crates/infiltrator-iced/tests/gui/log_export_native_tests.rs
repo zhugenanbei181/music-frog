@@ -7,7 +7,7 @@ use crate::test_mounts::command_harness::{
 };
 use crate::test_mounts::execute_at_observed_scope;
 use crate::test_mounts::native_widgets::native;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::runtime::logs_controls::export;
 use crate::view_root::interaction_regions::InteractionRegion;
 use async_trait::async_trait;

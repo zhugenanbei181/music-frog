@@ -3,6 +3,7 @@
 use async_trait::async_trait;
 use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::rule_tracer_application::RuleTracerApplication;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_trace_run::{
     RuleTraceOperation, RuleTraceOperationId, RuleTraceOutboundFacts, RuleTraceOwnerBinding,
     RuleTraceOwnerObservation, RuleTraceRequest, ScopedRuleTraceRequest,
@@ -10,7 +11,6 @@ use infiltrator_contract::rule_trace_run::{
 use infiltrator_contract::rule_tracer::{
     RuleTraceOutboundResolution, RuleTraceRuntimeMode, RuleTracerStatus, TrafficContextSnapshot,
 };
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::profile_store::ProfileStore;
 use infiltrator_ports::rule_tracer::{RuleOverridePort, RuleWorkspace};
 use infiltrator_ports::secure_store::SecureStore;
@@ -95,7 +95,7 @@ impl RuleOverridePort for ProfileRuleSource {
     async fn compare_and_apply_rules(
         &self,
         _expected: &RuleWorkspace,
-        _entries: &[RuleEntry],
+        _entries: &[RuleDefinition],
     ) -> Result<(), PortError> {
         Err(PortError::Rejected(Failure::unsupported(
             "the read-only rule-trace smoke does not compose rule override",

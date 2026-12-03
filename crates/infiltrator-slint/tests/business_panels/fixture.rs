@@ -29,8 +29,9 @@ use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::details::OutboundSnapshot;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundHealthFilter, OutboundLayout, OutboundSortOrder, OutboundUiPreferencesSnapshot,
@@ -164,7 +165,9 @@ fn publish_outbound_inventory(snapshot: &mut SurfaceSnapshot) {
             collections: vec![OutboundSelectionSet {
                 id: id("PROXIES"),
                 member_ids: vec![id("HK-01"), id("JP-01")],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: id("HK-01"),
                 },
@@ -209,7 +212,9 @@ pub fn inventory_snapshot(groups: &[&str]) -> SurfaceSnapshot {
                 .map(|group| OutboundSelectionSet {
                     id: id(group),
                     member_ids: vec![id("HK-01")],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: id("HK-01"),
                     },
@@ -250,7 +255,9 @@ pub fn inventory_nodes_snapshot(nodes: &[(&str, &str)]) -> SurfaceSnapshot {
             collections: vec![OutboundSelectionSet {
                 id: id("PROXIES"),
                 member_ids: nodes.iter().map(|(node_id, _)| id(node_id)).collect(),
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: id(selected),
                 },

@@ -1,5 +1,6 @@
 package com.musicfrog.infiltrator
 
+import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.ResultsReporter
@@ -20,17 +21,24 @@ class LauncherUiAutomatorTest {
 
         startApp(packageName)
         waitForAppToBeVisible(packageName)
-        activeWindow().waitForStable()
+        waitForStableInActiveWindow()
 
-        val screenshot = activeWindow().takeScreenshot()
+        val screenshot = requireNotNull(device.takeScreenshot()) {
+            "launcher screenshot could not be captured"
+        }
         assertTrue("launcher screenshot must have a visible surface", screenshot.width > 0)
         assertTrue("launcher screenshot must have a visible surface", screenshot.height > 0)
 
         val reporter = ResultsReporter("${BuildConfig.FLAVOR}-launcher")
-        reporter.addNewFile(
+        val screenshotFile = reporter.addNewFile(
             filename = "${BuildConfig.FLAVOR}-launcher.png",
             title = "${BuildConfig.FLAVOR} Android Emulator launcher",
-        ).also(screenshot::saveToFile)
+        )
+        screenshotFile.outputStream().use { output ->
+            check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                "launcher screenshot could not be encoded"
+            }
+        }
         reporter.reportToInstrumentation()
     }
 }

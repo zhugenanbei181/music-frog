@@ -35,7 +35,9 @@ MENU_IFACE = "com.canonical.dbusmenu"
 MENU_PATH = "/MenuBar"
 
 # (kind, label) with kind in {item, sub, chk, sep}: the fresh-state en-US
-# top-level menu from crates/infiltrator-iced/src/tray/menu.rs build_tray_spec.
+# top-level menu from the shared presentation tray projection. The icon color
+# mode is part of the full Iced capability set, so it must stay adjacent to the
+# theme action rather than being treated as an optional host extra.
 EXPECTED_TOP = [
     ("item", "Show Main Window"),
     ("sep", ""),
@@ -45,6 +47,7 @@ EXPECTED_TOP = [
     ("chk", "System Proxy"),
     ("chk", "TUN Mode"),
     ("item", "Toggle Light/Dark"),
+    ("chk", "Monochrome Tray Icon"),
     ("sep", ""),
     ("sub", "Profiles"),
     ("sub", "Kernel"),
@@ -233,12 +236,19 @@ def main() -> int:
     )
 
     profiles = Checker.find(root, "Profiles")
-    placeholder = ((profiles or {}).get("children") or [{}])[0]
-    profiles_ok = (profiles is not None and profiles["kind"] == "sub"
-                   and placeholder.get("label") == "No profiles"
-                   and placeholder.get("enabled") is False)
-    check.record(profiles_ok, "profiles_placeholder",
-                 f"fresh HOME reflected in tray: {placeholder}")
+    profile_rows = (profiles or {}).get("children") or []
+    # A new installation seeds the Mihomo `default` profile. The tray must show
+    # that observed profile (and its active mark), not the old empty-state
+    # placeholder that was correct before the store bootstrap existed.
+    profiles_ok = (
+        profiles is not None
+        and profiles["kind"] == "sub"
+        and len(profile_rows) >= 1
+        and profile_rows[0].get("label") == MARK + "default"
+        and profile_rows[0].get("enabled") is True
+    )
+    check.record(profiles_ok, "profiles_fresh_default",
+                 f"fresh HOME reflected in tray: {profile_rows[:3]}")
 
     marks = [child["label"] for child in (routing_menu or {}).get("children", [])
              if child["label"].startswith(MARK)]

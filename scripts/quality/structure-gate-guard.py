@@ -21,7 +21,10 @@ that makes the collector trustworthy rather than merely chatty:
 4. a leg that turns green must be removed from the ledger, so the ledger can
    never hide a regression by staying "already known red";
 5. the summary must report the number of executed legs, and the failure list
-   must be surfaced rather than swallowed.
+   must be surfaced rather than swallowed;
+6. the `cargo fmt` leg must stay in the gate. It is the one standard whose only
+   other executor was CI, so deleting it would hand formatting regressions back
+   to a workflow the developer never runs before pushing.
 
 Rules 3 and 4 compare against the observed failures handed over by the gate
 through `--failures`; without that argument only the static rules run, which is
@@ -40,7 +43,12 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "quality"))
-from structure_gate_ownership import SELF_SKIPPING_LEGS, may_skip
+from structure_gate_ownership import (
+    NO_COMPILE_ONLY_SKIPS,
+    SELF_SKIPPING_LEGS,
+    may_skip,
+    no_compile_gate,
+)
 GATE = ROOT / "scripts/quality/check-structure.sh"
 ORIGINAL_GATE = GATE
 LEDGER = ROOT / "scripts/quality/structure_gate_ledger.json"
@@ -48,6 +56,9 @@ OWNERSHIP = ROOT / "scripts/quality/structure_gate_ownership.py"
 
 COMMAND_START = re.compile(r"^(?:python3|bash|cargo|grep|sed|awk)\s")
 WRAPPED = re.compile(r"^gate\s")
+# The exact command both CI workflows run. A laxer local variant (`--check`
+# without `--all`) would pass files CI rejects, so the shape is pinned too.
+FMT_LEG = "cargo fmt --all -- --check"
 # The reconciler is the collector's own machinery, not a standard: it must run
 # after every leg and read the failure file, so it is deliberately unwrapped.
 # The collector's own machinery, not standards: the reconciler reads the failure
@@ -157,6 +168,11 @@ def static_findings() -> list[str]:
         problems.append("the gate never reports how many legs executed")
     if not any("cat \"$GATE_FAILURES\"" in line for line in lines):
         problems.append("the gate swallows the failure list instead of surfacing it")
+    if FMT_LEG not in wrapped_commands():
+        problems.append(
+            f"{display(GATE)}: the `{FMT_LEG}` leg is missing; formatting "
+            "regressions would reach CI before any local guard named them"
+        )
     if not LEDGER.is_file():
         problems.append("structure gate ledger is missing")
         return problems
@@ -224,7 +240,8 @@ def findings(failures: list[str] | None) -> list[str]:
 
 def skip_findings(entries: list[tuple[str, str]] | None,
                   failures: list[str] | None,
-                  declared: frozenset[str] = frozenset()) -> list[str]:
+                  declared: frozenset[str] = frozenset(),
+                  no_compile: bool = False) -> list[str]:
     """Reconcile the collector's third state against who may use it.
 
     A skip is neither a pass nor a failure, and it is the leg's own verdict: the
@@ -235,6 +252,13 @@ def skip_findings(entries: list[tuple[str, str]] | None,
     unexplained hole passes for a decision. And it cannot also be a failure or a
     leg the ledger is already excusing for being red - those are three different
     stories about the same run.
+
+    The other direction is proved only where it can be proved without a second
+    source: a leg whose skip is gated on the no-compilation flag alone has
+    nothing else to read, so when the tree declares itself compiled-free it
+    *must* skip. Every other listed leg keys off a git-ignored tree or a build
+    artifact, so re-deriving its skip here would be the shadow source this
+    module forbids - those legs keep that decision.
     """
     problems: list[str] = []
     if entries is None:
@@ -256,6 +280,16 @@ def skip_findings(entries: list[tuple[str, str]] | None,
             f"ledger declares a red leg that this run reported skipped: "
             f"{command[:120]}"
         )
+    if no_compile:
+        # In a compiled-free tree the flag-only legs have no fact to judge, so a
+        # green result from one means it stopped honouring the flag - the
+        # standard would have silently turned into a pass.
+        for command in sorted(NO_COMPILE_ONLY_SKIPS - observed):
+            problems.append(
+                f"leg must skip in a no-compilation tree but did not: "
+                f"{command[:120]} (it reads only the "
+                "no-compilation flag; a pass here means the flag was ignored)"
+            )
     return problems
 
 
@@ -309,6 +343,22 @@ class GuardSelfTest(unittest.TestCase):
         planted.write_text(text, encoding="utf-8")
         self.plant(GATE=planted)
         self.assertTrue(any("every leg must be collected" in item for item in findings(None)))
+
+    def test_a_gate_without_the_fmt_leg_is_rejected(self) -> None:
+        # The fmt leg's only other executor was CI. Removing it here would make
+        # the guard's "every standard runs locally" claim false while every
+        # remaining rule stayed green, so its absence must be a finding.
+        text = "\n".join(
+            line for line in GATE.read_text(encoding="utf-8").splitlines()
+            if line.strip() != "gate " + FMT_LEG
+        )
+        planted = pathlib.Path(tempfile.mkdtemp()) / "check-structure.sh"
+        planted.write_text(text + "\n", encoding="utf-8")
+        self.plant(GATE=planted)
+        self.assertTrue(
+            any("leg is missing" in item for item in findings(None)),
+            findings(None),
+        )
 
     def test_the_collector_machinery_may_stay_unwrapped(self) -> None:
         # The two harness lines may run bare; nothing else may.
@@ -398,6 +448,26 @@ class GuardSelfTest(unittest.TestCase):
             skip_findings([(self.an_allowed_leg(), "planted reason")], []), [],
         )
 
+    def test_a_flag_only_leg_must_skip_in_a_no_compilation_tree(self) -> None:
+        # The one provable direction: a leg gated only on the no-compilation
+        # flag has nothing else to read, so a green result means it ignored the
+        # flag and its standard silently became a pass.
+        for command in sorted(NO_COMPILE_ONLY_SKIPS):
+            problems = skip_findings([], [], no_compile=True)
+            self.assertTrue(
+                any(command in item and "must skip" in item for item in problems),
+                problems,
+            )
+
+    def test_a_flag_only_leg_that_skips_is_accepted(self) -> None:
+        entries = [(command, "planted reason") for command in NO_COMPILE_ONLY_SKIPS]
+        self.assertEqual(skip_findings(entries, [], no_compile=True), [])
+
+    def test_the_flag_only_rule_is_off_outside_a_no_compilation_tree(self) -> None:
+        # A compile-capable tree is where the leg really builds, so the flag-only
+        # rule must not demand a skip there.
+        self.assertEqual(skip_findings([], [], no_compile=False), [])
+
     def test_a_skip_cannot_be_counted_as_a_failure(self) -> None:
         command = self.an_allowed_leg()
         problems = skip_findings([(command, "planted reason")], [command])
@@ -451,7 +521,9 @@ def main() -> int:
         path = pathlib.Path(args.skips)
         skipped = read_skips(path) if path.is_file() else []
     problems = findings(failures)
-    problems.extend(skip_findings(skipped, failures, declared_ledger()))
+    problems.extend(
+        skip_findings(skipped, failures, declared_ledger(), no_compile_gate())
+    )
     for problem in problems:
         print(f"structure gate guard: {problem}", file=sys.stderr)
     if problems and args.mode == "enforce":

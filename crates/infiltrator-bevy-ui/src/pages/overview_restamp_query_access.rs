@@ -8,7 +8,9 @@ use crate::pages::overview::{
     OverviewCardState, OverviewChip, OverviewLine, OverviewReloadMask, OverviewReloadMaskText,
     OverviewStatusCard, OverviewTrafficChart,
 };
-use crate::pages::overview_public_ip::PublicIpText;
+use crate::pages::overview_public_ip::{
+    PublicIpQualityRefreshText, PublicIpQualityText, PublicIpText,
+};
 use crate::pages::overview_topology::{TopologyStageButton, TopologyText};
 use bevy::a11y::AccessibilityNode;
 use bevy::ecs::entity::Entity;
@@ -49,6 +51,8 @@ pub struct ApplyOverviewProjectionReloadMaskTextsFilter {
     without_subscription_quota_text: Without<SubscriptionQuotaText>,
     without_overview_master_switch_text: Without<OverviewMasterSwitchText>,
     without_public_ip_text: Without<PublicIpText>,
+    without_public_ip_quality_text: Without<PublicIpQualityText>,
+    without_public_ip_quality_refresh_text: Without<PublicIpQualityRefreshText>,
     without_stat_chip_value: Without<StatChipValue>,
 }
 
@@ -159,7 +163,11 @@ pub struct MasterSwitchOutputFilter {
 
 #[derive(QueryFilter)]
 pub struct PublicIpOutputFilter {
-    with_public_ip_text: With<PublicIpText>,
+    with_public_ip_fact: Or<(
+        With<PublicIpText>,
+        With<PublicIpQualityText>,
+        With<PublicIpQualityRefreshText>,
+    )>,
     without_overview_line: Without<OverviewLine>,
     without_topology_text: Without<TopologyText>,
     without_active_exit_text: Without<ActiveExitText>,
@@ -190,4 +198,6 @@ pub struct OverviewDynamicText {
     pub(super) quota: Option<&'static SubscriptionQuotaText>,
     pub(super) master: Option<&'static OverviewMasterSwitchText>,
     pub(super) public_ip: Option<&'static PublicIpText>,
+    pub(super) quality: Option<&'static PublicIpQualityText>,
+    pub(super) quality_refresh: Option<&'static PublicIpQualityRefreshText>,
 }

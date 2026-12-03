@@ -18,9 +18,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundCipherId, OutboundId, OutboundProtocolId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundObservationSnapshot,
-        OutboundProbeSnapshot, OutboundProbeState, OutboundSelectionSet, OutboundSelectionState,
-        SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundObservationSnapshot, OutboundPreferredSelectionState, OutboundProbeSnapshot,
+        OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
     },
 };
 use lurker_core_ports::core_scope::{CoreScopeObservation, CoreScopeSource};
@@ -270,6 +270,87 @@ impl OutboundPort for MihomoOutboundAdapter {
         ))
     }
 
+    async fn pin_preferred(
+        &self,
+        scope: CoreScope,
+        expected_revision: SnapshotRevision,
+        collection_id: OutboundId,
+        outbound_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        self.verify_scope(&scope)?;
+        verify_id_engine(&scope, &collection_id)?;
+        verify_id_engine(&scope, &outbound_id)?;
+        let mut state = self.observation.lock().await;
+        let inventory = self
+            .preflight_revision(&scope, expected_revision, &mut state)
+            .await?;
+        verify_preferred(&inventory, &collection_id, Some(&outbound_id))?;
+        self.verify_scope(&scope)?;
+
+        let write_result = self
+            .api
+            .switch_proxy(collection_id.value(), outbound_id.value())
+            .await;
+        let observed = match self.read_observation().await {
+            Ok(observation) => observation,
+            Err(error) => {
+                state.observe_failure(&scope, Failure::from(error.clone()))?;
+                return Err(error);
+            }
+        };
+        self.verify_scope(&scope)?;
+        state.observe(&scope, observed.0, observed.1)?;
+        let snapshot = Self::current_snapshot(&state, &scope)?;
+        if preferred_member(snapshot.inventory(), &collection_id) == Some(&outbound_id) {
+            return Ok(snapshot);
+        }
+        if let Err(error) = write_result {
+            return Err(network_error(error));
+        }
+        Err(rejected(
+            ErrorCode::InvalidState,
+            "Mihomo preferred-member readback did not confirm the requested outbound",
+        ))
+    }
+
+    async fn clear_preferred(
+        &self,
+        scope: CoreScope,
+        expected_revision: SnapshotRevision,
+        collection_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        self.verify_scope(&scope)?;
+        verify_id_engine(&scope, &collection_id)?;
+        let mut state = self.observation.lock().await;
+        let inventory = self
+            .preflight_revision(&scope, expected_revision, &mut state)
+            .await?;
+        verify_preferred(&inventory, &collection_id, None)?;
+        self.verify_scope(&scope)?;
+
+        let write_result = self.api.clear_proxy(collection_id.value()).await;
+        let observed = match self.read_observation().await {
+            Ok(observation) => observation,
+            Err(error) => {
+                state.observe_failure(&scope, Failure::from(error.clone()))?;
+                return Err(error);
+            }
+        };
+        self.verify_scope(&scope)?;
+        state.observe(&scope, observed.0, observed.1)?;
+        let snapshot = Self::current_snapshot(&state, &scope)?;
+        if preferred_is_automatic(snapshot.inventory(), &collection_id) {
+            return Ok(snapshot);
+        }
+        if let Err(error) = write_result {
+            return Err(network_error(error));
+        }
+        Err(rejected(
+            ErrorCode::InvalidState,
+            "Mihomo preferred-member readback did not restore automatic selection",
+        ))
+    }
+
     async fn probe(
         &self,
         scope: CoreScope,
@@ -437,6 +518,80 @@ fn verify_selectable(
         ));
     }
     Ok(())
+}
+
+fn verify_preferred(
+    inventory: &OutboundInventoryState,
+    collection_id: &OutboundId,
+    outbound_id: Option<&OutboundId>,
+) -> Result<(), PortError> {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return Err(rejected(
+            ErrorCode::NotReady,
+            "Mihomo outbound inventory is not ready",
+        ));
+    };
+    let collection = collections
+        .iter()
+        .find(|collection| &collection.id == collection_id)
+        .ok_or_else(|| {
+            rejected(
+                ErrorCode::InvalidInput,
+                "outbound automatic group was not observed",
+            )
+        })?;
+    match &collection.preferred {
+        OutboundPreferredSelectionState::Automatic
+        | OutboundPreferredSelectionState::Pinned { .. } => {}
+        OutboundPreferredSelectionState::Unsupported => {
+            return Err(PortError::Rejected(Failure::unsupported(
+                "Mihomo only accepts preferred-member writes for URLTest/Fallback groups",
+            )));
+        }
+        OutboundPreferredSelectionState::Unknown => {
+            return Err(rejected(
+                ErrorCode::NotReady,
+                "Mihomo has not reported the group preference state",
+            ));
+        }
+    }
+    if let Some(outbound_id) = outbound_id
+        && !collection.member_ids.contains(outbound_id)
+    {
+        return Err(rejected(
+            ErrorCode::InvalidInput,
+            "outbound is not in the observed automatic group",
+        ));
+    }
+    Ok(())
+}
+
+fn preferred_member<'a>(
+    inventory: &'a OutboundInventoryState,
+    collection_id: &OutboundId,
+) -> Option<&'a OutboundId> {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return None;
+    };
+    collections
+        .iter()
+        .find(|collection| &collection.id == collection_id)
+        .and_then(|collection| match &collection.preferred {
+            OutboundPreferredSelectionState::Pinned { selected } => Some(selected),
+            OutboundPreferredSelectionState::Unsupported
+            | OutboundPreferredSelectionState::Automatic
+            | OutboundPreferredSelectionState::Unknown => None,
+        })
+}
+
+fn preferred_is_automatic(inventory: &OutboundInventoryState, collection_id: &OutboundId) -> bool {
+    let OutboundInventoryState::Ready { collections, .. } = inventory else {
+        return false;
+    };
+    collections.iter().any(|collection| {
+        &collection.id == collection_id
+            && collection.preferred == OutboundPreferredSelectionState::Automatic
+    })
 }
 
 fn verify_probe_member(

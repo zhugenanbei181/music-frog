@@ -4,6 +4,7 @@
 
 use infiltrator_application::core_application::{CoreApplication, ScopedCoreCommandClient};
 use infiltrator_application::rule_provider_runtime_application::RuleProviderRuntimeApplication;
+use infiltrator_application::settings_application::SettingsApplication;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::core_identity::CoreCommandOutcome;
 use infiltrator_contract::profile_document::DocumentInspection;
@@ -12,6 +13,9 @@ use infiltrator_contract::profile_mixin_studio::{
 };
 use infiltrator_contract::snapshot::CoreSnapshot;
 use infiltrator_contract::speedtest::SpeedtestSnapshot;
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
@@ -43,6 +47,10 @@ impl CoreCommandIngress {
         self.application.speedtest_snapshot()
     }
 
+    pub(crate) fn settings_application(&self) -> Result<SettingsApplication, Failure> {
+        self.application.settings_application()
+    }
+
     pub(crate) fn observed_scope(&self) -> Option<CoreScope> {
         match &self.scope {
             ObservedCoreScope::Bound(client) => Some(client.observed_scope().clone()),
@@ -62,6 +70,16 @@ impl CoreCommandIngress {
         content: &str,
     ) -> Result<DocumentInspection, Failure> {
         self.application.inspect_profile_buffer(identity, content)
+    }
+
+    pub(crate) fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.application
+            .format_profile_buffer(identity, content, request)
     }
 
     pub(crate) fn insert_profile_snippet(

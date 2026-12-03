@@ -95,7 +95,9 @@ fn failed_or_loading_typed_reads_keep_visible_last_details_until_successful_dele
                     member_ids: vec![
                         OutboundId::new(scope.identity.engine.clone(), OTHER_NODE).unwrap(),
                     ],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready {
                         selected: OutboundId::new(scope.identity.engine.clone(), OTHER_NODE)
                             .unwrap(),

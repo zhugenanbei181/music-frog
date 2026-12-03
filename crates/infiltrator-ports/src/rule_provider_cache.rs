@@ -7,10 +7,10 @@
 //! it purged or read something.
 
 use async_trait::async_trait;
+use infiltrator_contract::profile_configuration::RuleProviderDeclaration;
 use infiltrator_contract::provider_cache::{
     ProviderCachePurge, ProviderContentOrigin, ProviderFileFingerprint, RuleProviderCacheSnapshot,
 };
-use infiltrator_domain::rules::provider_store::RuleProviderDeclaration;
 use lurker_core_ports::error::PortError;
 use std::path::PathBuf;
 

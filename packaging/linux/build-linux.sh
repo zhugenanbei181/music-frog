@@ -139,6 +139,7 @@ for PRODUCT in $PRODUCTS; do
         python3 "$REPO_ROOT/packaging/linux/verify-linux-artifacts.py" \
             --product "$PRODUCT" --arch "$ARCH" --version "$VERSION" \
             --deb "$DEB_PATH" --appimage "$APPIMAGE_PATH" \
+            --require-elf-abi \
             --json "$OUT_DIR/${APP_PREFIX}-Linux-${ARCH}-identity.json"
     fi
 

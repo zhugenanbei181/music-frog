@@ -15,8 +15,14 @@ mod sync;
 mod sync_diff;
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::state::profiles::ProfileShareDialogState;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::{ProfileMoveDirection, ProfilePageIntent};
 use iced::Task;
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_domain::profiles::ProfileInfo;
+use infiltrator_presentation::profile_share_projection::project_profile_share_qr;
+use lurker_core_contract::error::Failure;
 
 impl AppState {
     /// Invalidate every rules / advanced-config cache so the next visit to
@@ -39,6 +45,8 @@ impl AppState {
 
     pub fn update_profile(&mut self, message: Message) -> Task<Message> {
         match message {
+            Message::ProfilePage(intent) => self.update_profile_page_intent(intent),
+
             // Profile catalog: load / filter / reset / activate / delete.
             Message::LoadProfiles
             | Message::ProfilesLoaded(_)
@@ -75,11 +83,7 @@ impl AppState {
             | Message::UpdateSubscriptionAutoReload(_)
             | Message::SaveSubscriptionSettings
             | Message::SubscriptionSettingsSaved(_)
-            | Message::UpdateSubscriptionNow
-            | Message::SubscriptionUpdatedNow(_)
             | Message::SubscriptionAutoUpdated(_)
-            | Message::RestoreSubscriptionBackup
-            | Message::SubscriptionBackupRestored(_)
             // Tray bulk entries (update-all / per-profile auto-update).
             | Message::UpdateAllSubscriptionsNow
             | Message::AllSubscriptionsUpdated(_)
@@ -172,4 +176,121 @@ impl AppState {
             _ => Task::none(),
         }
     }
+
+    fn update_profile_page_intent(&mut self, intent: ProfilePageIntent) -> Task<Message> {
+        match intent {
+            ProfilePageIntent::RefreshSelectedSubscription => self.refresh_selected_subscription(),
+            ProfilePageIntent::SelectedSubscriptionRefreshed(result) => {
+                self.selected_subscription_refreshed(result)
+            }
+            ProfilePageIntent::RestoreSelectedSubscriptionBackup => {
+                self.restore_selected_subscription_backup()
+            }
+            ProfilePageIntent::SelectedSubscriptionBackupRestored(result) => {
+                self.selected_subscription_backup_restored(result)
+            }
+            ProfilePageIntent::RefreshSubscriptionCard { profile_name } => {
+                self.refresh_subscription_card(profile_name)
+            }
+            ProfilePageIntent::SubscriptionCardRefreshed {
+                profile_name,
+                result,
+            } => self.subscription_card_refreshed(profile_name, result),
+            ProfilePageIntent::MoveProfile {
+                profile_name,
+                direction,
+            } => self.move_profile(profile_name, direction),
+            ProfilePageIntent::ProfileOrderFinished(result) => self.profile_order_finished(result),
+            ProfilePageIntent::OpenShareQr { profile_name } => {
+                self.profile.share_qr = profile_share_dialog_state(self, &profile_name);
+                Task::none()
+            }
+            ProfilePageIntent::CloseShareQr => {
+                self.profile.share_qr = ProfileShareDialogState::Closed;
+                Task::none()
+            }
+        }
+    }
+
+    fn move_profile(
+        &mut self,
+        profile_name: String,
+        direction: ProfileMoveDirection,
+    ) -> Task<Message> {
+        let Some(order) = reordered_profile_ids(&self.profile.profiles, &profile_name, direction)
+        else {
+            return Task::none();
+        };
+        let Some(ingress) = self.command_ingress() else {
+            self.set_error("The profile command service is unavailable");
+            return Task::none();
+        };
+        Task::perform(
+            async move {
+                ingress
+                    .execute(CommandIntent::ReorderProfiles { order })
+                    .await
+                    .into_unit()
+            },
+            |result| Message::ProfilePage(ProfilePageIntent::ProfileOrderFinished(result)),
+        )
+    }
+
+    fn profile_order_finished(&mut self, result: Result<(), Failure>) -> Task<Message> {
+        match result {
+            Ok(()) => Task::done(Message::LoadProfiles),
+            Err(failure) => {
+                self.set_error(&failure);
+                Task::none()
+            }
+        }
+    }
 }
+
+fn profile_share_dialog_state(state: &AppState, profile_name: &str) -> ProfileShareDialogState {
+    let Some(profile) = state
+        .surface
+        .latest()
+        .and_then(|snapshot| snapshot.pages.profiles.data.as_ref())
+        .and_then(|page| {
+            page.profiles
+                .iter()
+                .find(|profile| profile.id == profile_name || profile.name == profile_name)
+        })
+        .cloned()
+    else {
+        return ProfileShareDialogState::Failed(Failure::unsupported(
+            "The profiles owner has not published this profile yet",
+        ));
+    };
+    match project_profile_share_qr(&profile) {
+        Ok(projection) => ProfileShareDialogState::Open(projection),
+        Err(failure) => ProfileShareDialogState::Failed(failure),
+    }
+}
+
+fn reordered_profile_ids(
+    profiles: &[ProfileInfo],
+    profile_name: &str,
+    direction: ProfileMoveDirection,
+) -> Option<Vec<String>> {
+    let mut order = profiles
+        .iter()
+        .map(|profile| profile.name.clone())
+        .collect::<Vec<_>>();
+    let index = order.iter().position(|name| name == profile_name)?;
+    match direction {
+        ProfileMoveDirection::Up if index > 0 => order.swap(index, index - 1),
+        ProfileMoveDirection::Down if index + 1 < order.len() => order.swap(index, index + 1),
+        ProfileMoveDirection::ToTop if index > 0 => {
+            let name = order.remove(index);
+            order.insert(0, name);
+        }
+        _ => return None,
+    }
+    Some(order)
+}
+
+#[cfg(test)]
+#[path = "../../tests/gui/profile_page_intent_tests.rs"]
+mod tests;

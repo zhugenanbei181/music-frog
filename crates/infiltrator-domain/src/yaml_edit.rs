@@ -9,6 +9,7 @@ use mem::take;
 use std::mem;
 pub mod anchor;
 pub mod format;
+pub mod layout_policy;
 pub mod mixin_fidelity;
 pub mod rule_location;
 pub mod rules_fidelity;

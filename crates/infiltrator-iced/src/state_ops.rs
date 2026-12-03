@@ -5,7 +5,7 @@
 //! there; these are the small command/plumbing helpers that carry no marker.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::utils::sanitize_ui_text;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
@@ -54,6 +54,27 @@ impl AppState {
             async move {
                 match commands
                     .execute(CommandIntent::ResetOverviewCardOrder)
+                    .await
+                    .into_output()
+                    .and_then(CommandOutput::into_overview_layout)
+                {
+                    Ok(snapshot) => Message::OverviewCardOrderApplied(snapshot),
+                    Err(failure) => Message::OverviewCardOrderFailed(failure),
+                }
+            },
+            |message| message,
+        )
+    }
+
+    /// Ask the layout owner to lock or unlock reordering.
+    pub fn dispatch_overview_card_layout_lock(&mut self, locked: bool) -> Task<Message> {
+        let Some(commands) = self.command_ingress() else {
+            return Task::none();
+        };
+        Task::perform(
+            async move {
+                match commands
+                    .execute(CommandIntent::SetOverviewLayoutLock { locked })
                     .await
                     .into_output()
                     .and_then(CommandOutput::into_overview_layout)

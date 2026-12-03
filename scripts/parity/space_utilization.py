@@ -107,6 +107,7 @@ def surface_debt(surface: str) -> pathlib.Path:
 
 
 PAGE_STRUCTURE_FILE = ROOT / "crates/infiltrator-contract/assets/page-structure.json"
+WINDOW_CHROME_FILE = ROOT / "crates/infiltrator-contract/src/window_chrome.rs"
 
 # The contract's own limits, mirrored here only so a planted self-test can
 # assert the judge read the exported table rather than a local number.
@@ -372,11 +373,33 @@ def nav_content_offset_px(chrome: dict) -> int:
 
 
 def window_header_band_px() -> int:
-    """The frameless window strip, read from the contract that owns it."""
-    source = (ROOT / "crates/infiltrator-contract/src/window_chrome.rs").read_text(
-        encoding="utf-8")
-    return int(re.search(
-        r"CHROME_DRAG_STRIP_HEIGHT_PX: u32 = (\d+)", source).group(1))
+    """The frameless window strip on the Linux capture host.
+
+    The capture host is Linux (X11/Wayland), so the judge reads the
+    Windows/Linux branch of the contract. macOS has its own contract constant
+    and must never be used to judge a Linux frame.
+    """
+    source = WINDOW_CHROME_FILE.read_text(encoding="utf-8")
+    resolver = re.search(
+        r"pub const fn chrome_drag_strip_height_px\(self\) -> u32 "
+        r"\{(?P<body>.*?)\n    \}",
+        source,
+        re.S,
+    )
+    if resolver is None:
+        raise ValueError("window_chrome.rs has no chrome-strip resolver")
+    linux_arm = re.search(
+        r"Self::[^\n=]*\bSelf::Linux\b[^\n=]*=>\s*\{?\s*([A-Z][A-Z0-9_]+)",
+        resolver.group("body"))
+    if linux_arm is None:
+        raise ValueError("window_chrome.rs has no Linux chrome-strip arm")
+    symbol = linux_arm.group(1)
+    constant = re.search(
+        rf"\b{re.escape(symbol)}\s*:\s*u32\s*=\s*(\d+)\s*;",
+        source)
+    if constant is None:
+        raise ValueError(f"window_chrome.rs does not publish {symbol}")
+    return int(constant.group(1))
 
 
 def band_is_window_overlay(image: np.ndarray, ink: np.ndarray,
@@ -1338,8 +1361,10 @@ def _labelled_nav(image: np.ndarray, first_x: int = 8) -> None:
     pixels that claim has to match, so a test can plant the two independently.
     """
     column = painted_nav_column(image.shape[1])
-    _fill(image, 71, 84, first_x, min(first_x + 20, column), INK)
-    for y in (110, 158, 206, 254, 302, 350, 398, 446):
+    band = window_header_band_px()
+    _fill(image, band + 33, band + 46, first_x, min(first_x + 20, column), INK)
+    for y in (band + 72, band + 120, band + 168, band + 216,
+              band + 264, band + 312, band + 360, band + 408):
         _fill(image, y, y + 20, first_x, min(first_x + 20, column), INK)
 
 
@@ -1362,19 +1387,26 @@ def _chrome(width: int, height: int, **override) -> dict:
     # the planted legs would then be proving the fixture rather than the rule.
     gutter = page_padding_px()
     air = shell_bottom_air_reference_px()
+    band = window_header_band_px()
+    # The band is the one fact the fixture must not remember. A desktop rail
+    # starts its navigation at the mounted band; the labelled pane adds its
+    # own 8u page breath. The measured stack end and toggle band move with it.
+    shell_top_air = band + (8 if labelled else 0)
+    nav_stack_bottom = band + (446 if labelled else 398)
+    sidebar_toggle = band + 66 if labelled and form != "bottom_nav" else 0
     chrome = {
         "nav_form": form,
         "nav_column_px": int(fact["nav_column_px"]),
-        "nav_stack_bottom_px": 0 if form == "bottom_nav" else (484 if labelled else 436),
+        "nav_stack_bottom_px": 0 if form == "bottom_nav" else nav_stack_bottom,
         "nav_content_offset_px": 12 if labelled else 0,
         "page_margin_px": 16 if gutter is None else gutter,
-        "shell_top_air_px": 46 if labelled else 38,
+        "shell_top_air_px": shell_top_air,
         "shell_bottom_air_px": (air if labelled else 0) if air is not None else 0,
         "dock_band_px": 72 if form == "bottom_nav" else 0,
         "scale_percent": 100,
         "sidebar_expansion": "expanded",
         "touch_surface": 0,
-        "sidebar_toggle_px": 104 if labelled and form != "bottom_nav" else 0,
+        "sidebar_toggle_px": sidebar_toggle,
     }
     chrome.update(override)
     return chrome
@@ -1647,9 +1679,10 @@ class SelfTest(unittest.TestCase):
 
     def _nav_only_rail(self, image: np.ndarray) -> None:
         """Five selected/nav rows in the upper rail, no bottom chrome."""
-        # The rows end above the receipt's measured stack bottom (488 on the
-        # planted desktop chrome), so every band is navigation by definition.
-        for y in (100, 180, 260, 340, 420):
+        # The rows end above the receipt's measured stack bottom, which moves
+        # with the contract band; every band is navigation by definition.
+        band = window_header_band_px()
+        for y in (band + 62, band + 142, band + 222, band + 302, band + 382):
             _fill(image, y, y + 40, 0, 200, (220, 238, 226))
             _fill(image, y + 12, y + 28, 34, 140, INK)
 
@@ -1743,7 +1776,7 @@ class SelfTest(unittest.TestCase):
         self._nav_only_rail(image)
         without_header = self.measure_one(
             image, chrome=_chrome(1180, 780))["void_pct"]
-        _fill(image, 0, 38, 0, 1180, CARD)
+        _fill(image, 0, window_header_band_px(), 0, 1180, CARD)
         with_header = self.measure_one(
             image, chrome=_chrome(1180, 780))["void_pct"]
         self.assertEqual(with_header, without_header, with_header)
@@ -1767,7 +1800,7 @@ class SelfTest(unittest.TestCase):
 
     def test_a_sparse_stack_cannot_hide_its_first_ground_band(self) -> None:
         image = _desktop_body()
-        _fill(image, 430, 450, 8, 28, INK)
+        _fill(image, window_header_band_px() + 398, window_header_band_px() + 418, 8, 28, INK)
         entry = self.measure_one(image, chrome=_chrome(1180, 780))
         self.assertGreater(entry["void_pct"], navigation_limits()["void_limit_pct"], entry)
         self.assertTrue(any("nav stack keeps a" in item for item in
@@ -1776,7 +1809,7 @@ class SelfTest(unittest.TestCase):
     def test_a_ground_run_ending_at_the_stack_bottom_is_a_void(self) -> None:
         image = _desktop_body()
         self._nav_only_rail(image)
-        _fill(image, 460, 480, 8, 28, INK)
+        _fill(image, window_header_band_px() + 428, window_header_band_px() + 448, 8, 28, INK)
         chrome = _chrome(1180, 780, nav_stack_bottom_px=610)
         entry = self.measure_one(image, chrome=chrome)
         self.assertGreater(entry["void_pct"], navigation_limits()["void_limit_pct"], entry)
@@ -1793,7 +1826,8 @@ class SelfTest(unittest.TestCase):
         # accused real nav rows in short windows. The receipt's measured bottom
         # is the only line now: rows end above it, so nothing is accused.
         image = _desktop_body()
-        for y in (100, 180, 260, 340, 420):
+        band = window_header_band_px()
+        for y in (band + 62, band + 142, band + 222, band + 302, band + 382):
             _fill(image, y, y + 44, 0, 200, (220, 238, 226))
             _fill(image, y + 14, y + 30, 34, 140, INK)
         entry = self.measure_one(image, chrome=_chrome(1180, 780))
@@ -1806,7 +1840,8 @@ class SelfTest(unittest.TestCase):
         # bottom chrome card the old judge read it as.
         image = _canvas(720, 480)
         self._icon_rail(image)
-        _fill(image, 350, 386, 24, 40, INK)
+        _fill(image, window_header_band_px() + 318,
+              window_header_band_px() + 354, 24, 40, INK)
         entry = self.measure_one(image)
         self.assertEqual(entry["chrome_band_pct"], 0.0, entry)
 
@@ -1895,10 +1930,11 @@ class SelfTest(unittest.TestCase):
         # The other half: with no typed band the geometric test is all there is,
         # so a window overlay that carries its own label inside the column is
         # not read as the pane's first navigation glyph.
+        band = window_header_band_px()
         image = _canvas(1180, 780)
         _fill(image, 0, 780, 0, 1180, (15, 17, 20))
-        _fill(image, 96, 130, 0, 1180, (32, 36, 42))
-        _fill(image, 104, 122, 10, 30, INK)
+        _fill(image, band + 58, band + 92, 0, 1180, (32, 36, 42))
+        _fill(image, band + 66, band + 84, 10, 30, INK)
         entry = self.measure_one(
             image,
             chrome=_chrome(1180, 780, nav_content_offset_px=8, sidebar_toggle_px=0),
@@ -1932,7 +1968,11 @@ class SelfTest(unittest.TestCase):
         image = _desktop_body()
         _fill(image, 80, 96, 38, 42, INK)
         _labelled_nav(image, first_x=8)
-        chrome = _chrome(1180, 780, nav_content_offset_px=8, sidebar_toggle_px=106)
+        chrome = _chrome(
+            1180, 780,
+            nav_content_offset_px=8,
+            sidebar_toggle_px=window_header_band_px() + 66,
+        )
         entry = self.measure_one(image, chrome=chrome)
         self.assertEqual(entry.get("painted_nav_leading_px"), 8, entry)
         self.assertEqual(leading_findings([entry]), [], entry)
@@ -2121,6 +2161,39 @@ class SelfTest(unittest.TestCase):
             self.assertIn("skipped", errors.getvalue())
         finally:
             CAPTURES_ROOT = kept_root
+
+    def _batch_without_pixels(self, name: str) -> pathlib.Path:
+        """A published batch whose manifest claims frames but ships no image.
+
+        `published_run` selects a batch by its `status=ok` manifest rows, not by
+        the pixels beside them, so this run is eligible while `measure()` drops
+        every scenario for a missing `image.png` and returns nothing. That is
+        the fake green this test pins: a batch the judge selected but could not
+        measure must never be reported as `0 frames judged, violations=0`.
+        """
+        run = self.root / "captures" / name
+        run.mkdir(parents=True)
+        (run / METADATA).write_text("scenario_count=1\n", encoding="utf-8")
+        (run / "capture-manifest.tsv").write_text(
+            _published_rows({"planted": "overview"}), encoding="utf-8")
+        return run
+
+    def test_a_selected_batch_with_no_pixels_is_not_a_pass(self) -> None:
+        run = self._batch_without_pixels("hollow")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+            code = main(["--surface", SURFACE_SLINT, "--enforce", "--run", str(run)])
+        self.assertEqual(code, 1, errors.getvalue())
+        self.assertIn("no measurable frame", errors.getvalue())
+        self.assertNotIn("0 frames judged", errors.getvalue())
+
+    def test_a_selected_batch_with_no_pixels_is_skipped_when_reporting(self) -> None:
+        run = self._batch_without_pixels("hollow-report")
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors), contextlib.redirect_stdout(io.StringIO()):
+            code = main(["--surface", SURFACE_SLINT, "--run", str(run)])
+        self.assertEqual(code, SKIP_EXIT_CODE, errors.getvalue())
+        self.assertIn("no measurable frame", errors.getvalue())
 
     # --- page-shape honesty ---------------------------------------------
 
@@ -2380,7 +2453,7 @@ class SelfTest(unittest.TestCase):
             1180, 780,
             nav_form="rail",
             nav_column_px=64,
-            nav_stack_bottom_px=398,
+            nav_stack_bottom_px=window_header_band_px() + 360,
             nav_content_offset_px=0,
             page_margin_px=16,
             shell_top_air_px=0,
@@ -2505,10 +2578,7 @@ class SelfTest(unittest.TestCase):
         # The one truth for where a frameless desktop's page body may start is
         # the contract's own band, read out of the source that owns it - not a
         # number this file remembers.
-        source = (ROOT / "crates/infiltrator-contract/src/window_chrome.rs").read_text(
-            encoding="utf-8")
-        band = int(re.search(
-            r"CHROME_DRAG_STRIP_HEIGHT_PX: u32 = (\d+)", source).group(1))
+        band = window_header_band_px()
         rail = _chrome(720, 480)
         labelled = _chrome(1180, 780)
         # A rail frame keeps no page air of its own, so its top distance IS the
@@ -2526,6 +2596,35 @@ class SelfTest(unittest.TestCase):
         first = next(y for y, painted in enumerate(ink) if painted)
         self.assertGreaterEqual(first, band,
                                 f"planted nav starts at y{first}, inside the {band}px band")
+
+    def test_the_planted_fixture_moves_with_the_contract_band(self) -> None:
+        # The fixture is not allowed to remember 38/46/104. Re-point the judge
+        # at a contract copy whose Windows/Linux branch is 40: every derived
+        # planted fact must move by the same 2px, so a stale hard-coded origin
+        # would fail this test instead of silently agreeing with itself.
+        original = globals()["WINDOW_CHROME_FILE"]
+        source = original.read_text(encoding="utf-8")
+        shifted = re.sub(
+            r"CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX: u32 = \d+",
+            "CHROME_DRAG_STRIP_HEIGHT_WINDOWS_LINUX_PX: u32 = 40",
+            source,
+        )
+        self.assertNotEqual(source, shifted)
+        with tempfile.TemporaryDirectory() as directory:
+            planted = pathlib.Path(directory) / "window_chrome.rs"
+            planted.write_text(shifted, encoding="utf-8")
+            globals()["WINDOW_CHROME_FILE"] = planted
+            try:
+                self.assertEqual(window_header_band_px(), 40)
+                rail = _chrome(720, 480)
+                labelled = _chrome(1180, 780)
+                self.assertEqual(int(rail["shell_top_air_px"]), 40, rail)
+                self.assertEqual(int(labelled["shell_top_air_px"]), 48, labelled)
+                self.assertEqual(int(rail["nav_stack_bottom_px"]), 438, rail)
+                self.assertEqual(int(labelled["nav_stack_bottom_px"]), 486, labelled)
+                self.assertEqual(int(labelled["sidebar_toggle_px"]), 106, labelled)
+            finally:
+                globals()["WINDOW_CHROME_FILE"] = original
 
 
 def self_test(argv: list[str] | None = None) -> int:
@@ -2595,6 +2694,25 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     results = measure(run)
     debt = read_debt(surface_debt(surface))
+
+    # A batch that publishes manifest rows but yields no measurable frame is the
+    # same fake green as "no batch at all": the judge looked at nothing and the
+    # standard stayed satisfied. `measure()` drops a scenario whose `image.png`
+    # is absent, so a run can pass the publication check and still measure zero
+    # frames. That is not a pass - the pixel leg has no verdict to give - so it
+    # must fail under `--enforce` and skip otherwise, never print
+    # "0 frames judged, violations=0" or emit an empty report as if it were one.
+    if not results:
+        if args.enforce:
+            print("space-utilization violation: the published batch "
+                  f"`{run.name}` contains no measurable frame (every scenario "
+                  "lacks a readable image.png); the pixel leg has no verdict "
+                  "and must not be reported as a pass", file=sys.stderr)
+            return 1
+        print("space-utilization: skipped; the published batch "
+              f"`{run.name}` contains no measurable frame, so the pixel leg "
+              "has nothing to judge", file=sys.stderr)
+        return SKIP_EXIT_CODE
 
     if args.json:
         print(json.dumps(dict(run=run.name, surface=surface, results=results),

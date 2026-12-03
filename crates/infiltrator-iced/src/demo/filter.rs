@@ -2,7 +2,7 @@
 use crate::demo::capabilities::{CAPTURE_ENGINE, install_demo_core_capabilities};
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use iced::Task;
 use infiltrator_application::command_application::CommandApplication;

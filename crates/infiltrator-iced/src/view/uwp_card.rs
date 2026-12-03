@@ -1,7 +1,7 @@
 //! Windows UWP Loopback Exemption Utility component.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::checkbox::check_box;
 use crate::view::component_card::card;
 use crate::view::component_forms::{style_accent, style_ghost};

@@ -32,6 +32,8 @@ pub struct OutboundUiPreferencesSnapshot {
     pub health_filter: OutboundHealthFilter,
     /// The layout the outbound list uses.
     pub layout: OutboundLayout,
+    /// Whether collections declared hidden are included in the outbound list.
+    pub show_hidden_groups: bool,
 }
 
 /// Values for an engine-scoped outbound presentation preference snapshot.
@@ -55,11 +57,13 @@ pub struct OutboundUiPreferencesValues {
 }
 
 /// The order the outbound list is sorted by.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OutboundSortOrder {
-    /// Sort by latency, fastest first.
+    /// Keep the inventory's original order.
     #[default]
+    Default,
+    /// Sort by latency, fastest first.
     LatencyAscending,
     /// Sort by latency, slowest first.
     LatencyDescending,
@@ -67,6 +71,24 @@ pub enum OutboundSortOrder {
     NameAscending,
     /// Sort by display name, descending.
     NameDescending,
+}
+
+impl<'de> Deserialize<'de> for OutboundSortOrder {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = Option::<String>::deserialize(deserializer)?;
+        Ok(match value.as_deref() {
+            Some("latency_ascending") => Self::LatencyAscending,
+            Some("latency_descending") => Self::LatencyDescending,
+            Some("name_ascending") => Self::NameAscending,
+            Some("name_descending") => Self::NameDescending,
+            // A missing field is handled by `#[serde(default)]`; null and
+            // unknown names have no stronger meaning than the default order.
+            _ => Self::Default,
+        })
+    }
 }
 
 /// Which health states the outbound list shows.
@@ -130,6 +152,8 @@ pub enum OutboundUiPreferenceIntent {
     SetHealthFilter(OutboundHealthFilter),
     /// Replace the layout.
     SetLayout(OutboundLayout),
+    /// Include or exclude collections declared hidden by the profile.
+    SetShowHiddenGroups(bool),
     /// Expand or collapse one group.
     SetGroupExpansion {
         /// The group whose expansion state changes.
@@ -167,6 +191,7 @@ impl OutboundUiPreferenceIntent {
             | Self::SetSortOrder(_)
             | Self::SetHealthFilter(_)
             | Self::SetLayout(_)
+            | Self::SetShowHiddenGroups(_)
             | Self::ResetGroupOrder { .. } => Vec::new(),
         };
         if ids
@@ -254,6 +279,9 @@ impl OutboundUiPreferenceRequest {
                 snapshot.health_filter == *filter
             }
             OutboundUiPreferenceIntent::SetLayout(layout) => snapshot.layout == *layout,
+            OutboundUiPreferenceIntent::SetShowHiddenGroups(show_hidden_groups) => {
+                snapshot.show_hidden_groups == *show_hidden_groups
+            }
             OutboundUiPreferenceIntent::SetGroupExpansion {
                 group_id,
                 expansion,
@@ -326,7 +354,16 @@ impl OutboundUiPreferencesSnapshot {
             sort_order: values.sort_order,
             health_filter: values.health_filter,
             layout: values.layout,
+            // Existing snapshots migrate to the product default: hidden
+            // groups stay out of the normal list until the user opts in.
+            show_hidden_groups: false,
         })
+    }
+
+    /// Returns this snapshot with the typed hidden-group visibility applied.
+    pub fn with_show_hidden_groups(mut self, show_hidden_groups: bool) -> Self {
+        self.show_hidden_groups = show_hidden_groups;
+        self
     }
 
     /// Returns the core scope this snapshot is fenced to.
@@ -348,9 +385,12 @@ struct OutboundUiPreferencesSnapshotFields {
     favorite_outbound_ids: Vec<OutboundId>,
     group_order: Vec<OutboundId>,
     collapsed_group_ids: Vec<OutboundId>,
+    #[serde(default)]
     sort_order: OutboundSortOrder,
     health_filter: OutboundHealthFilter,
     layout: OutboundLayout,
+    #[serde(default)]
+    show_hidden_groups: bool,
 }
 
 impl<'de> Deserialize<'de> for OutboundUiPreferencesSnapshot {
@@ -372,6 +412,7 @@ impl<'de> Deserialize<'de> for OutboundUiPreferencesSnapshot {
                 layout: fields.layout,
             },
         )
+        .map(|snapshot| snapshot.with_show_hidden_groups(fields.show_hidden_groups))
         .map_err(D::Error::custom)
     }
 }

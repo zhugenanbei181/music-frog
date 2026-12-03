@@ -19,8 +19,9 @@ use lurker_core_contract::identity::{
 use lurker_core_contract::outbound::details::OutboundSnapshot;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundSortOrder, OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot,
@@ -71,7 +72,9 @@ fn outbound_snapshot() -> SurfaceSnapshot {
             collections: vec![OutboundSelectionSet {
                 id: outbound_id("PROXIES"),
                 member_ids: vec![outbound_id("SGP-01"), outbound_id("HKG-01")],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: outbound_id("HKG-01"),
                 },
@@ -141,7 +144,13 @@ fn select_proxy_dispatches_a_selection_pinned_to_the_inventory_revision() {
         panic!("expected a selection command, got {command:?}");
     };
     assert_eq!(request.collection_id().value(), "PROXIES");
-    assert_eq!(request.outbound_id().value(), "SGP-01");
+    assert_eq!(
+        request
+            .target_outbound()
+            .expect("selection has a target")
+            .value(),
+        "SGP-01"
+    );
     assert_eq!(request.expected_revision(), SnapshotRevision::new(10));
 }
 
@@ -261,18 +270,17 @@ fn set_proxy_sort_dispatches_the_shared_sort_preference() {
 }
 
 #[test]
-fn the_projection_lists_the_nodes_of_the_selected_group() {
+fn the_projection_lists_the_nodes_of_the_selected_group_in_inventory_order_by_default() {
     let snapshot = outbound_snapshot();
     let surface = harness::SurfaceHarness::new(Some(snapshot.clone())).unwrap();
     surface.publish_snapshot(snapshot);
 
-    // The shared order breaks the tie of two equally unmeasured nodes by the
-    // name, so the rows are the shared reduction's order and not the
-    // inventory's order.
+    // The contract's default order is the inventory's own order; a named sort
+    // is the reader's explicit choice, never an implicit default.
     let rows = surface.proxy_node_rows();
     assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0].id, "HKG-01");
-    assert_eq!(rows[1].id, "SGP-01");
+    assert_eq!(rows[0].id, "SGP-01");
+    assert_eq!(rows[1].id, "HKG-01");
 }
 
 #[test]

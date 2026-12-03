@@ -7,7 +7,7 @@ use crate::test_mounts::command_harness::{install_test_core_capabilities, record
 use crate::test_mounts::outbound_fixtures::{
     OutboundFixture, OutboundFixtureInput, standard_members,
 };
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::message::proxy_page_intent::ProxyPageIntent;
 use infiltrator_contract::core_capabilities::{CoreOperation, OutboundOperation};
 use lurker_core_contract::outbound::preferences::{

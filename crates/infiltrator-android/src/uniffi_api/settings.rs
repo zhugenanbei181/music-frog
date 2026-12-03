@@ -7,7 +7,9 @@ use crate::host_support::{
     build_configuration_application, cache_application, map_application_failure,
     normalize_optional_string, sanitize_list,
 };
-use infiltrator_domain::{dns, fake_ip};
+use infiltrator_contract::profile_configuration::{
+    DnsConfiguration, DnsPatch, FakeIpConfiguration, FakeIpPatch, FallbackFilter,
+};
 
 // --- DNS API ---
 
@@ -156,7 +158,7 @@ pub(super) async fn dns_settings_save_local(
     Ok(build_dns_settings(config))
 }
 
-fn build_dns_settings(config: dns::DnsConfig) -> DnsSettings {
+fn build_dns_settings(config: DnsConfiguration) -> DnsSettings {
     let nameserver_configured = config.nameserver.is_some();
     DnsSettings {
         enable: config.enable,
@@ -172,8 +174,8 @@ fn build_dns_settings(config: dns::DnsConfig) -> DnsSettings {
     }
 }
 
-pub(super) fn build_dns_settings_patch(patch: DnsSettingsPatch) -> dns::DnsConfigPatch {
-    dns::DnsConfigPatch {
+pub(super) fn build_dns_settings_patch(patch: DnsSettingsPatch) -> DnsPatch {
+    DnsPatch {
         enable: patch.enable,
         ipv6: patch.ipv6,
         enhanced_mode: normalize_optional_string(patch.enhanced_mode),
@@ -183,12 +185,12 @@ pub(super) fn build_dns_settings_patch(patch: DnsSettingsPatch) -> dns::DnsConfi
         fallback_filter: patch
             .fallback_filter
             .map(record_to_core_dns_fallback_filter),
-        ..dns::DnsConfigPatch::default()
+        ..DnsPatch::default()
     }
 }
 
 pub(super) fn core_dns_fallback_filter_to_record(
-    filter: dns::FallbackFilter,
+    filter: FallbackFilter,
 ) -> DnsFallbackFilterSettings {
     DnsFallbackFilterSettings {
         geoip: filter.geoip,
@@ -201,8 +203,8 @@ pub(super) fn core_dns_fallback_filter_to_record(
 
 pub(super) fn record_to_core_dns_fallback_filter(
     filter: DnsFallbackFilterSettings,
-) -> dns::FallbackFilter {
-    dns::FallbackFilter {
+) -> FallbackFilter {
+    FallbackFilter {
         geoip: filter.geoip,
         geoip_code: normalize_optional_string(filter.geoip_code),
         ipcidr: sanitize_list(Some(filter.ipcidr)),
@@ -231,7 +233,7 @@ async fn save_fake_ip_settings(patch: FakeIpSettingsPatch) -> Result<FakeIpSetti
     Ok(build_fake_ip_settings(config))
 }
 
-fn build_fake_ip_settings(config: fake_ip::FakeIpConfig) -> FakeIpSettings {
+fn build_fake_ip_settings(config: FakeIpConfiguration) -> FakeIpSettings {
     FakeIpSettings {
         fake_ip_range: config.fake_ip_range,
         fake_ip_filter: config.fake_ip_filter.unwrap_or_default(),
@@ -239,8 +241,8 @@ fn build_fake_ip_settings(config: fake_ip::FakeIpConfig) -> FakeIpSettings {
     }
 }
 
-fn build_fake_ip_settings_patch(patch: FakeIpSettingsPatch) -> fake_ip::FakeIpConfigPatch {
-    fake_ip::FakeIpConfigPatch {
+fn build_fake_ip_settings_patch(patch: FakeIpSettingsPatch) -> FakeIpPatch {
+    FakeIpPatch {
         fake_ip_range: normalize_optional_string(patch.fake_ip_range),
         fake_ip_filter: sanitize_list(patch.fake_ip_filter),
         fake_ip_filter_mode: None,

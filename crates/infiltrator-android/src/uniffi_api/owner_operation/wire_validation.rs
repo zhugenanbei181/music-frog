@@ -60,6 +60,11 @@ pub(super) fn readback_matches_operation(
         ) | (
             AndroidOwnerOperation::WebDavSyncNow,
             AndroidOwnerOperationReadback::WebDavSyncNow(_)
+        ) | (
+            AndroidOwnerOperation::BackupSnapshot
+                | AndroidOwnerOperation::BackupExport { .. }
+                | AndroidOwnerOperation::BackupRestore { .. },
+            AndroidOwnerOperationReadback::Backup(_)
         )
     )
 }
@@ -148,6 +153,14 @@ pub(super) fn snapshot_matches_operation(
                 domain: AndroidOwnerDataDomain::WebDav,
                 data: AndroidOwnerDataSnapshotData::WebDavSettings(_),
             })
+        ) | (
+            AndroidOwnerOperation::BackupSnapshot
+                | AndroidOwnerOperation::BackupExport { .. }
+                | AndroidOwnerOperation::BackupRestore { .. },
+            Some(AndroidOwnerDataSnapshot {
+                domain: AndroidOwnerDataDomain::Backup,
+                data: AndroidOwnerDataSnapshotData::Backup(_),
+            })
         )
     )
 }
@@ -185,6 +198,9 @@ pub(super) fn snapshot_is_successful(
         }
         (_, Some(AndroidOwnerDataSnapshotData::WebDavSettings(result))) => {
             result.status.code == FfiErrorCode::Ok && result.settings.is_some()
+        }
+        (_, Some(AndroidOwnerDataSnapshotData::Backup(result))) => {
+            result.status.code == FfiErrorCode::Ok && !result.snapshot_json.is_empty()
         }
         _ => false,
     }
@@ -293,6 +309,13 @@ pub(super) fn readback_matches_snapshot(
             AndroidOwnerOperationReadback::WebDavSyncNow(result),
             Some(AndroidOwnerDataSnapshotData::WebDavSettings(snapshot)),
         ) => result.status.code == FfiErrorCode::Ok && snapshot.status.code == FfiErrorCode::Ok,
+        (
+            AndroidOwnerOperation::BackupSnapshot
+            | AndroidOwnerOperation::BackupExport { .. }
+            | AndroidOwnerOperation::BackupRestore { .. },
+            AndroidOwnerOperationReadback::Backup(readback),
+            Some(AndroidOwnerDataSnapshotData::Backup(snapshot)),
+        ) => readback == snapshot,
         (
             AndroidOwnerOperation::FakeIpCacheClear,
             AndroidOwnerOperationReadback::FakeIpCacheClear(_),

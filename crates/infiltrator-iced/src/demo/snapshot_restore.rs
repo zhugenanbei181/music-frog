@@ -1,7 +1,7 @@
 //! Capture opens the actual restoration review through the production TEA command path.
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::snapshot_restore::RestoreAction;
 use iced::Task;
 use infiltrator_application::command_application::CommandApplication;

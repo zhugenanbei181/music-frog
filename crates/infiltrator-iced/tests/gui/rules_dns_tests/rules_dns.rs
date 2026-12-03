@@ -33,8 +33,8 @@ fn test_rules_dns_lazy_editor_state() {
 #[test]
 fn test_rules_dns_large_sample_smoke() {
     let (mut state, _) = AppState::new();
-    let rules: Vec<RuleEntry> = (0..3200)
-        .map(|i| RuleEntry {
+    let rules: Vec<RuleDefinition> = (0..3200)
+        .map(|i| RuleDefinition {
             rule: format!("DOMAIN,host-{i}.example,DIRECT"),
             enabled: true,
         })

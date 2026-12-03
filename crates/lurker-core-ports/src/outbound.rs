@@ -151,6 +151,37 @@ pub trait OutboundPort: Send + Sync {
         outbound_id: OutboundId,
     ) -> Result<OutboundInventorySnapshot, PortError>;
 
+    /// Pin one preferred member of a URLTest/Fallback collection.
+    ///
+    /// Backends without a verified preferred-member write reject this with
+    /// [`PortError::Rejected`] carrying a typed unsupported failure.
+    async fn pin_preferred(
+        &self,
+        _scope: CoreScope,
+        _expected_revision: SnapshotRevision,
+        _collection_id: OutboundId,
+        _outbound_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        Err(PortError::Rejected(Failure::unsupported(
+            "preferred-member writes are unsupported by this adapter",
+        )))
+    }
+
+    /// Clear the preferred member of a URLTest/Fallback collection.
+    ///
+    /// Backends without a verified preferred-member write reject this with
+    /// [`PortError::Rejected`] carrying a typed unsupported failure.
+    async fn clear_preferred(
+        &self,
+        _scope: CoreScope,
+        _expected_revision: SnapshotRevision,
+        _collection_id: OutboundId,
+    ) -> Result<OutboundInventorySnapshot, PortError> {
+        Err(PortError::Rejected(Failure::unsupported(
+            "preferred-member writes are unsupported by this adapter",
+        )))
+    }
+
     /// Probe one outbound and return the fenced probe snapshot.
     ///
     /// The adapter must refuse the call when `expected_revision` no longer

@@ -4,7 +4,7 @@
 //! reads the shared editor and its independently owned root-level mapping.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{form_input_style, row_card_surface, style_accent, text_btn};
 use crate::view::components::{BadgeKind, badge};

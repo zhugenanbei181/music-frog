@@ -72,9 +72,16 @@ gate() {
 gate bash scripts/check-test-policy.sh
 gate python3 scripts/quality/import-guard.py --self-test
 gate python3 scripts/quality/import-guard.py --mode enforce
+# Formatting is a Rust-source-wide standard, and until REL-0702 the only place
+# that ran it was CI: a regression passed every local guard and turned
+# `main-gate.yml` red first. It sits here with the other cheap source gates, so
+# a drifted file is named in seconds instead of behind the pixel legs.
+gate cargo fmt --all -- --check
 gate python3 scripts/quality/slint-source-import-guard.py
 gate python3 scripts/quality/slint-syntax-guard.py --self-test
 gate python3 scripts/quality/slint-syntax-guard.py --mode enforce
+gate python3 scripts/quality/product-version-guard.py --self-test
+gate python3 scripts/quality/product-version-guard.py --mode enforce
 gate python3 scripts/quality/slint-typography-role-guard.py --self-test
 gate python3 scripts/quality/slint-typography-role-guard.py --mode enforce
 gate python3 scripts/quality/slint-dead-input-guard.py --self-test
@@ -137,6 +144,10 @@ gate python3 scripts/quality/capture-corpus-integrity-guard.py --self-test
 gate python3 scripts/quality/capture-corpus-integrity-guard.py --mode enforce
 gate python3 scripts/quality/todo-status-freshness-guard.py --self-test
 gate python3 scripts/quality/todo-status-freshness-guard.py --mode enforce
+gate python3 scripts/quality/todo-points-census.py --self-test
+gate python3 scripts/quality/todo-points-census.py --mode enforce
+gate python3 scripts/quality/todo-governance-guard.py --self-test
+gate python3 scripts/quality/todo-governance-guard.py --mode enforce
 gate python3 scripts/quality/retired-surface-guard.py
 gate python3 -m unittest discover -s scripts/quality/tests -p 'test_easing_owner_tests_mutation.py'
 gate python3 scripts/quality/lurker-neutrality-guard.py --self-test
@@ -220,6 +231,7 @@ gate python3 scripts/parity/space_utilization.py --self-test
 gate python3 scripts/parity/space_utilization.py --check-export
 gate python3 scripts/parity/space_utilization.py --enforce
 gate python3 scripts/parity/space_utilization.py --surface iced --enforce
+gate python3 scripts/parity/space_utilization.py --surface bevy --enforce
 # The unified matrix is a committed artifact: this leg proves the generated
 # rows are still there, in generated order, with the columns they own. Bevy
 # joined this check when its matrix gained the shape column that names the
@@ -260,6 +272,8 @@ gate python3 scripts/quality/license-guard.py --self-test
 gate python3 scripts/quality/license-guard.py --mode enforce
 gate python3 scripts/quality/parity-coverage-guard.py --self-test
 gate python3 scripts/quality/parity-coverage-guard.py --mode enforce
+gate python3 scripts/quality/parity-reference-guard.py --self-test
+gate python3 scripts/quality/parity-reference-guard.py --mode enforce
 gate python3 scripts/quality/flclash-core-parity-guard.py --self-test
 gate python3 scripts/quality/flclash-core-parity-guard.py --mode enforce
 gate python3 scripts/quality/navigation-capability-owner-guard.py --mode enforce
@@ -294,6 +308,10 @@ gate python3 scripts/quality/rule-target-owner-guard.py --mode enforce
 gate python3 scripts/quality/iced-connection-view-guard.py --self-test
 gate python3 scripts/quality/iced-connection-view-guard.py --mode enforce
 gate python3 -m unittest discover -s scripts/parity -p 'test_*.py'
+# REL-0789: a checkout with no committed packages is reported as skipped (never a green);
+# any committed package must still verify against its frames, the registry and its inputs.
+gate python3 scripts/parity/evidence_package.py --self-test
+gate python3 scripts/parity/evidence_package.py --verify .evidence/packages
 gate python3 scripts/parity/resolve_surface_evidence.py --structure-only --report-json target/parity/structure.json
 
 # ---------------------------------------------------------------------------
@@ -321,6 +339,8 @@ gate python3 scripts/quality/journey-rehearsal-guard.py --mode enforce
 # ---------------------------------------------------------------------------
 gate python3 scripts/quality/dependency-policy-guard.py --self-test
 gate python3 scripts/quality/dependency-policy-guard.py --mode enforce
+gate python3 scripts/quality/dependency-freshness-guard.py --self-test
+gate python3 scripts/quality/dependency-freshness-guard.py --mode enforce
 gate python3 scripts/quality/public-registry-dependency-guard.py --self-test
 gate python3 scripts/quality/public-registry-dependency-guard.py --mode enforce
 gate python3 scripts/quality/toolchain-consistency-guard.py --self-test

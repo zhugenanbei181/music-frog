@@ -24,8 +24,9 @@ use lurker_core_contract::identity::{
 use lurker_core_contract::outbound::details::OutboundSnapshot;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-    OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+    SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
@@ -208,7 +209,9 @@ fn publish_outbound_inventory(snapshot: &mut SurfaceSnapshot, query: &str) {
             collections: vec![OutboundSelectionSet {
                 id: id("PROXIES"),
                 member_ids: vec![id("HK-01"), id("JP-01")],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: id("HK-01"),
                 },
@@ -463,7 +466,8 @@ fn a_business_the_surface_does_not_carry_is_never_activated() {
     let window = surface.window();
     let activation = Activation::default();
 
-    // The businesses the Slint surface still has no carrier for.
+    // Shared window-shell behaviour has no independent Slint page carrier, so
+    // it must never be published as an activated rendered business.
     for absent in ["shell-keyboard-focus", "a-business-that-does-not-exist"] {
         assert!(
             !activate(

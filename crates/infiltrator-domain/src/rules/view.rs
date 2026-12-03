@@ -6,7 +6,7 @@
 //! surface adapts its own row to the shared predicate instead of re-deriving
 //! the match or page arithmetic locally.
 
-use super::RuleEntry;
+use super::RuleDefinition;
 use zhuge_ui_core::row_page::row_budget;
 use zhuge_ui_core::virtual_list::{
     VirtualListConfig, max_band_rows, unclamped_item_at_offset, unclamped_item_offset,
@@ -20,7 +20,7 @@ pub trait RuleView {
     fn view_rule_search(&self) -> String;
 }
 
-impl RuleView for RuleEntry {
+impl RuleView for RuleDefinition {
     fn view_rule_search(&self) -> String {
         self.rule.clone()
     }
@@ -234,8 +234,8 @@ pub fn format_content_fingerprint(
 mod tests {
     use super::*;
 
-    fn entry(rule: &str) -> RuleEntry {
-        RuleEntry {
+    fn entry(rule: &str) -> RuleDefinition {
+        RuleDefinition {
             rule: rule.to_owned(),
             enabled: true,
         }

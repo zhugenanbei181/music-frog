@@ -18,7 +18,7 @@ use tokio::fs::{read_to_string, remove_file};
 /// mihomo core.
 pub(super) const CORE_PROCESS_HINT: &str = "mihomo";
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum ProcessState {
     /// A process with this pid exists and matches the core hint.
     AliveCore,
@@ -27,6 +27,8 @@ pub(super) enum ProcessState {
     AliveForeign,
     /// No process with this pid exists.
     Gone,
+    /// The OS process table could not be read, so liveness is unknown.
+    Unobservable(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +46,10 @@ pub(super) enum PidFileState {
 }
 
 pub(super) fn inspect_process(pid: u32, core_hint: &str) -> ProcessState {
-    let mut system = System::new();
+    let mut system = match System::new() {
+        Ok(system) => system,
+        Err(error) => return ProcessState::Unobservable(error.to_string()),
+    };
     system.refresh_processes(ProcessesToUpdate::All, true);
     let Some(process) = system.process(Pid::from_u32(pid)) else {
         return ProcessState::Gone;
@@ -116,6 +121,12 @@ pub(super) async fn remove_stale_pid_file(path: &Path) -> Result<bool, CoreError
         } => true,
         PidFileState::Recorded {
             process: ProcessState::AliveCore,
+            ..
+        } => false,
+        // An unreadable process table proves nothing about the recorded pid,
+        // so the file is left alone rather than deleted on a guess.
+        PidFileState::Recorded {
+            process: ProcessState::Unobservable(_),
             ..
         } => false,
     };

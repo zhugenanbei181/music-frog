@@ -2,7 +2,7 @@
 use crate::state::AppState;
 use crate::types::app::Route;
 use crate::types::editor::EditorLazyState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rule_list::RuleListAction;
 use iced::Task;
 use iced::widget::text_editor::Content;

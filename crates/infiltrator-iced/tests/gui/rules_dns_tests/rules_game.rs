@@ -8,7 +8,7 @@ use infiltrator_presentation::rule_list_editor::RuleListReadback;
 #[test]
 fn test_rules_game_presets_and_geo_update() {
     let (mut state, _) = AppState::new();
-    state.editor.rule_list.draft = vec![RuleEntry {
+    state.editor.rule_list.draft = vec![RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     }];

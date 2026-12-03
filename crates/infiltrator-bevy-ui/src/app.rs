@@ -26,7 +26,10 @@ use crate::appearance::{
     sync_theme_readback,
 };
 use crate::cadence::WindowCadenceState;
-use crate::chrome::{ChromeSearchButton, ChromeTrafficCapsule, WindowChromePlugin};
+use crate::chrome::{
+    ChromeSearchButton, ChromeTrafficCapsule, WindowChromePlugin, chrome_strip_height_px,
+};
+use crate::command::{CommandSinkHandle, UiCommand};
 use crate::command_palette_shell::CommandPalettePlugin;
 use crate::gesture::{GestureHostReport, ShellGesturePlugin};
 use crate::host_capabilities::HostCapabilitiesPlugin;
@@ -42,12 +45,14 @@ use crate::pages::profiles_editor_panes_sync::ProfilesEditorPanesPlugin;
 use crate::route::{ActiveRoute, NavigateBack, NavigateForward, Route, RouteChanged};
 use crate::shell_rail::{
     sync_bottom_nav_visuals, sync_nav_hover_fill, sync_nav_indicator, sync_rail_nav_tooltips,
-    sync_sidebar_nav_active, sync_sidebar_rail_morphology,
+    sync_sidebar_expansion_toggle, sync_sidebar_nav_active, sync_sidebar_nav_visibility,
+    sync_sidebar_rail_morphology,
 };
 use crate::shell_readout::{sync_core_status, sync_text};
 use crate::shell_scene::{shell_scene, stamp_status_dot};
 use crate::shell_waveform;
 use crate::shortcuts::ShortcutsPlugin;
+use crate::surface::LatestSurfaceSnapshot;
 use crate::surface::host_insets::{HostInsetsPlugin, KeyboardAvoidance};
 use crate::toast::ShellToastPlugin;
 use crate::tray_status::TrayStatusPlugin;
@@ -79,12 +84,17 @@ use infiltrator_bevy_widgets::palette::rem;
 use infiltrator_bevy_widgets::responsive::{ResponsiveContext, SafeAreaInsets};
 use infiltrator_bevy_widgets::theme::{Breakpoint, Theme, space};
 use infiltrator_contract::command::RequestId;
+use infiltrator_contract::responsive_viewport::card_spacing_px;
 use infiltrator_contract::shell_gesture;
+use infiltrator_contract::shell_sidebar_preference::{
+    SidebarExpansionCapability, SidebarExpansionIntent, SidebarExpansionPreference,
+    SidebarExpansionPresentation, resolve_sidebar_expansion,
+};
 use infiltrator_contract::sidebar_material::SidebarMaterialKind;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::system_toggle::SystemToggleSnapshot;
 use infiltrator_contract::theme::{self, ThemePreference};
-use infiltrator_contract::window_chrome::{CHROME_DRAG_STRIP_HEIGHT_PX, DesktopPlatformKind};
+use infiltrator_contract::window_chrome::DesktopPlatformKind;
 use infiltrator_presentation::sidebar_material_projection::{
     project_sidebar_material, project_sidebar_surface_wash,
 };
@@ -126,6 +136,10 @@ pub struct ShellLayoutState {
     pub breakpoint: Breakpoint,
     /// Active shell layout mode.
     pub mode: LayoutMode,
+    /// The user-owned desktop sidebar expansion preference.
+    pub sidebar_expansion: SidebarExpansionPreference,
+    /// The navigation presentation the contract resolves for this frame.
+    pub navigation: SidebarExpansionPresentation,
 }
 
 impl ShellLayoutState {
@@ -142,6 +156,8 @@ impl ShellLayoutState {
             width_px,
             breakpoint,
             mode,
+            sidebar_expansion: SidebarExpansionPreference::default(),
+            navigation: resolve_navigation(breakpoint, SidebarExpansionPreference::default()),
         }
     }
 
@@ -149,15 +165,38 @@ impl ShellLayoutState {
     /// Returns `true` if breakpoint or layout mode changed.
     pub fn set_width(&mut self, width_px: f32) -> bool {
         let next = Self::from_width(width_px);
-        if self.width_px != width_px || self.breakpoint != next.breakpoint || self.mode != next.mode
+        let navigation = resolve_navigation(next.breakpoint, self.sidebar_expansion);
+        if self.width_px != width_px
+            || self.breakpoint != next.breakpoint
+            || self.mode != next.mode
+            || self.navigation != navigation
         {
             self.width_px = width_px;
             self.breakpoint = next.breakpoint;
             self.mode = next.mode;
+            self.navigation = navigation;
             true
         } else {
             false
         }
+    }
+
+    /// Apply the settings owner's readback. Returns whether the painted form
+    /// changed, so the caller can rebuild only when the tree would differ.
+    pub fn observe_sidebar_expansion(&mut self, preference: SidebarExpansionPreference) -> bool {
+        let previous = self.navigation;
+        self.sidebar_expansion = preference;
+        self.navigation = resolve_navigation(self.breakpoint, preference);
+        previous != self.navigation
+    }
+
+    /// Whether this viewport can honour an expansion preference at all.
+    ///
+    /// This is the same fact the exported `sidebar_variants` table publishes
+    /// as `toggle_available`: an expanded/ultra tier owns a labelled-capable
+    /// column; the medium rail and compact dock own no toggle.
+    pub const fn toggle_available(&self) -> bool {
+        matches!(self.breakpoint, Breakpoint::Expanded | Breakpoint::Ultra)
     }
 
     pub fn is_compact(&self) -> bool {
@@ -172,6 +211,19 @@ impl ShellLayoutState {
     pub fn is_wide(&self) -> bool {
         self.mode == LayoutMode::Wide
     }
+}
+
+fn resolve_navigation(
+    breakpoint: Breakpoint,
+    preference: SidebarExpansionPreference,
+) -> SidebarExpansionPresentation {
+    let form = match breakpoint {
+        Breakpoint::Compact => infiltrator_contract::responsive_viewport::SidebarForm::BottomNav,
+        Breakpoint::Medium => infiltrator_contract::responsive_viewport::SidebarForm::Rail,
+        Breakpoint::Expanded => infiltrator_contract::responsive_viewport::SidebarForm::Standard,
+        Breakpoint::Ultra => infiltrator_contract::responsive_viewport::SidebarForm::Wide,
+    };
+    resolve_sidebar_expansion(preference, SidebarExpansionCapability::from_form(form))
 }
 
 impl Default for ShellLayoutState {
@@ -230,6 +282,34 @@ pub struct RoutingIntentStatusCapsule;
 /// Marker on the sidebar rail.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SidebarPanel;
+
+/// Marker on the sidebar's destination column, whose row gap follows the
+/// presentation owner's capability-aware rail density.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SidebarNavStack;
+
+/// Marker on the collapse/expand affordance above the destinations.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SidebarExpansionToggle;
+
+/// The expanded-state chevron inside the sidebar toggle.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SidebarExpansionToggleExpandedGlyph;
+
+/// The collapsed-state chevron inside the sidebar toggle.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SidebarExpansionToggleCollapsedGlyph;
+
+/// Marker on a framed page's primary card: the card fills the page body that
+/// remains after its page's fixed header/controls, so a short framed list does
+/// not leave the surface's ground exposed below it.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FramedPageCard;
+
+/// Marker on a framed page's section column: its row rhythm follows the
+/// contract's card spacing for the current page width.
+#[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FramedPageRhythm;
 
 /// Marker on an individual item in the sidebar navigation with its target route.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -319,6 +399,75 @@ fn on_sidebar_nav_activated(
 ) {
     if let Ok(item) = items.get(activate.entity) {
         commands.trigger(RouteChanged(item.0));
+    }
+}
+
+/// The sidebar toggle is a typed intent to the settings owner.
+fn on_sidebar_expansion_activated(
+    activate: On<Activate>,
+    toggles: Query<(), With<SidebarExpansionToggle>>,
+    sink: Option<Res<CommandSinkHandle>>,
+) {
+    if !toggles.contains(activate.entity) {
+        return;
+    }
+    if let Some(sink) = sink {
+        sink.submit(UiCommand::ApplySidebarExpansion {
+            intent: SidebarExpansionIntent::Toggle,
+        });
+    }
+}
+
+/// Restamp the shell's resolved navigation form from the settings readback.
+fn observe_sidebar_expansion(
+    latest: Option<Res<LatestSurfaceSnapshot>>,
+    mut layout: ResMut<ShellLayoutState>,
+) {
+    let Some(settings) = latest
+        .as_ref()
+        .and_then(|latest| latest.0.pages.settings.data.as_ref())
+    else {
+        return;
+    };
+    if layout.sidebar_expansion != settings.sidebar_expansion {
+        layout.observe_sidebar_expansion(settings.sidebar_expansion);
+    }
+}
+
+/// Make the framed page's primary card consume the remaining page height.
+fn sync_framed_page_cards(mut cards: Query<&mut Node, With<FramedPageCard>>) {
+    for mut node in &mut cards {
+        if node.flex_grow != 1.0 {
+            node.flex_grow = 1.0;
+        }
+        // Grow into leftover page height, but keep the card's content as the
+        // basis and never let a short viewport squeeze it below that content:
+        // the rows belong to the card, so a compressed card would spill them
+        // onto the page ground and turn its own overflow into a dead band.
+        if node.flex_basis != Val::Auto {
+            node.flex_basis = Val::Auto;
+        }
+        if node.flex_shrink != 0.0 {
+            node.flex_shrink = 0.0;
+        }
+        if node.min_height != Val::Auto {
+            node.min_height = Val::Auto;
+        }
+    }
+}
+
+/// Keep framed page sections on the shared card-spacing rhythm.
+fn sync_framed_page_rhythm(
+    layout: Res<ShellLayoutState>,
+    mut rows: Query<&mut Node, With<FramedPageRhythm>>,
+) {
+    let gap = rem(f32::from(card_spacing_px(
+        layout.width_px.round().clamp(0.0, u16::MAX as f32) as u16,
+    )));
+    for mut node in &mut rows {
+        if node.row_gap != gap {
+            node.row_gap = gap;
+        }
     }
 }
 
@@ -430,6 +579,7 @@ impl Plugin for ShellPlugin {
         app.add_observer(shell_routing_intent_issue::settings);
         app.add_observer(on_bottom_nav_activated);
         app.add_observer(on_sidebar_nav_activated);
+        app.add_observer(on_sidebar_expansion_activated);
         app.add_observer(on_history_back_activated);
         app.add_observer(on_history_forward_activated);
         app.init_resource::<ClearColor>();
@@ -447,11 +597,16 @@ impl Plugin for ShellPlugin {
                 // run after it, so a skin flip repaints in the same frame
                 // instead of racing the theme sync.
                 sync_sidebar_nav_active,
+                sync_sidebar_nav_visibility,
                 sync_bottom_nav_visuals.after(sync_ui_theme),
                 sync_nav_indicator.after(sync_sidebar_nav_active),
                 sync_responsive_shell,
+                observe_sidebar_expansion.before(sync_responsive_shell),
                 sync_responsive_mobile_nodes.after(sync_responsive_shell),
-                sync_sidebar_rail_morphology,
+                sync_sidebar_rail_morphology.after(sync_sidebar_nav_visibility),
+                sync_sidebar_expansion_toggle.after(sync_responsive_shell),
+                sync_framed_page_cards,
+                sync_framed_page_rhythm,
                 sync_rail_nav_tooltips,
                 sync_nav_hover_fill,
                 sync_safe_area_insets.after(sync_responsive_shell),
@@ -569,8 +724,9 @@ fn sync_responsive_shell(
         }
     }
 
-    let is_compact = layout.mode == LayoutMode::BottomNav;
-    let is_rail = layout.mode == LayoutMode::Rail;
+    let navigation = layout.navigation.form();
+    let is_compact = !navigation.has_column();
+    let is_rail = navigation == infiltrator_contract::responsive_viewport::SidebarForm::Rail;
     for mut node in &mut sidebars {
         if is_compact {
             if node.display != Display::None {
@@ -580,19 +736,19 @@ fn sync_responsive_shell(
             if node.display != Display::Flex {
                 node.display = Display::Flex;
             }
-            let target_w = match layout.mode {
-                LayoutMode::Rail => rem(SIDEBAR_RAIL_WIDTH_PX),
-                LayoutMode::Sidebar => rem(SIDEBAR_WIDTH_PX),
-                LayoutMode::Wide => rem(SIDEBAR_WIDE_WIDTH_PX),
-                LayoutMode::BottomNav => px(0.0),
-            };
+            let target_w = navigation
+                .width_px()
+                .map_or(px(0.0), |width| rem(f32::from(width)));
             if node.width != target_w {
                 node.width = target_w;
             }
+            // The labelled reference selection wash is full-bleed: the column
+            // owns no horizontal padding, and each row's own leading is the
+            // one published to the receipt.
             let target_padding = if is_rail {
-                UiRect::all(rem(space::S8))
+                UiRect::vertical(rem(space::S8))
             } else {
-                UiRect::all(rem(space::S12))
+                UiRect::vertical(rem(space::S12))
             };
             if node.padding != target_padding {
                 node.padding = target_padding;
@@ -611,11 +767,12 @@ fn sync_responsive_shell(
         }
     }
 
-    let col_pad = if is_compact {
-        UiRect::all(rem(space::S12))
-    } else {
-        UiRect::all(rem(space::S16))
-    };
+    // The page gutter is one contract fact (16px) at every tier. The compact
+    // frame used to spend 12 here while its receipt claimed 13, so the judge
+    // measured a body the shell never painted.
+    let col_pad = UiRect::all(rem(f32::from(
+        infiltrator_contract::responsive_viewport::PAGE_PADDING_PX,
+    )));
     let col_gap = if is_compact {
         rem(space::S12)
     } else {
@@ -652,7 +809,7 @@ fn sync_responsive_mobile_nodes(
     layout: Res<ShellLayoutState>,
     mut mobile_nodes: Query<&mut Node, MobileHiddenInCompactFilter>,
 ) {
-    let is_compact = layout.mode == LayoutMode::BottomNav;
+    let is_compact = !layout.navigation.form().has_column();
     let display = if is_compact {
         Display::None
     } else {
@@ -773,10 +930,10 @@ pub fn sync_safe_area_insets(
 
     // 2. Chrome Drag Bar safe area avoidance (status bar / notch)
     //    The drag strip is the host window frame's own physical height (the
-    //    contract owns `CHROME_DRAG_STRIP_HEIGHT_PX`, and the scene in
+    //    contract owns the platform's strip height, and the scene in
     //    `chrome.rs` paints it in pixels), so it stays in the physical
     //    channel together with the host's status-bar inset.
-    let chrome_height = Val::Px(CHROME_DRAG_STRIP_HEIGHT_PX as f32 + insets_top);
+    let chrome_height = Val::Px(chrome_strip_height_px() + insets_top);
     let chrome_padding = if insets_top > 0.0 || insets_left > 0.0 || insets_right > 0.0 {
         UiRect::new(
             Val::Px(space::S12 + insets_left),

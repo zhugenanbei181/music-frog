@@ -2,6 +2,7 @@
 //! test-intent: behavior
 
 use super::*;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 
 /// DUAL-07-01: a local/clipboard document is normalized and validated before
@@ -45,7 +46,12 @@ async fn age_subscription_import_commits_only_owner_decrypted_content() {
     );
 
     let report = application
-        .import_subscription_report(&source, "encrypted", "https://example.com/sub.yaml")
+        .import_subscription_report(
+            &source,
+            "encrypted",
+            "https://example.com/sub.yaml",
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .expect("Age subscription import");
 
@@ -67,7 +73,12 @@ async fn age_subscription_import_without_owner_key_preserves_the_existing_profil
     );
 
     let failure = application
-        .import_subscription_report(&source, "encrypted", "https://example.com/sub.yaml")
+        .import_subscription_report(
+            &source,
+            "encrypted",
+            "https://example.com/sub.yaml",
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .expect_err("missing key must reject import");
 
@@ -89,11 +100,38 @@ async fn age_subscription_import_rejects_invalid_ciphertext_without_writing() {
     );
 
     let failure = application
-        .import_subscription_report(&source, "encrypted", "https://example.com/sub.yaml")
+        .import_subscription_report(
+            &source,
+            "encrypted",
+            "https://example.com/sub.yaml",
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .expect_err("invalid Age ciphertext must reject import");
 
     assert_eq!(failure.code, ErrorCode::Configuration);
     assert_eq!(store.load("encrypted").await.unwrap(), previous);
     assert_eq!(store.age_decryption_calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_invalid_import_proxy_policy_fails_before_network_access() {
+    let store = Arc::new(FakeStore::default());
+    let application = ProfileApplication::new(Arc::clone(&store) as Arc<dyn ProfileStore>);
+    let source = FakeSource::modified("proxies: []\n", None);
+    let policy = ProfileImportNetworkPolicy::RuntimeProxy {
+        endpoint: "http://example.com:7890".to_owned(),
+    };
+
+    let failure = application
+        .import_subscription_report(
+            &source,
+            "invalid-proxy",
+            "https://example.com/sub.yaml",
+            &policy,
+        )
+        .await
+        .expect_err("non-loopback proxies are rejected");
+    assert_eq!(failure.code, ErrorCode::InvalidInput);
+    assert!(!failure.retryable);
 }

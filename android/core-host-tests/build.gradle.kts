@@ -28,7 +28,11 @@ val androidApiJar = file(
 // writes through the AndroidX `SharedPreferences.edit` extension. That
 // extension ships inside an AAR and this module is a plain JVM module, so the
 // AAR is expanded into its classes jar for the compile classpath.
-val androidXCoreKtx: Configuration by configurations.creating {
+// REL-0770: the `by configurations.creating { }` Kotlin DSL delegate is
+// removed in Gradle 10, so the configuration is created through the explicit
+// API. The configuration name stays the property name, exactly what the
+// delegate inferred.
+val androidXCoreKtx: Configuration = configurations.create("androidXCoreKtx") {
     isCanBeConsumed = false
     isCanBeResolved = true
     isTransitive = false
@@ -148,7 +152,7 @@ dependencies {
     testCompileOnly(files(androidApiJar))
     // The shared credential store uses the AndroidX KTX extension, so the
     // shared source set needs the same library on its compile classpath.
-    androidXCoreKtx("androidx.core:core:1.19.1")
+    androidXCoreKtx(libs.core)
     compileOnly(
         files(
             expandAndroidXCoreKtx.map {
@@ -156,8 +160,8 @@ dependencies {
             },
         ).builtBy(expandAndroidXCoreKtx),
     )
-    testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20240303")
+    testImplementation(libs.junit)
+    testImplementation(libs.json.jvm)
 }
 
 tasks.withType<org.gradle.api.tasks.compile.JavaCompile>().configureEach {

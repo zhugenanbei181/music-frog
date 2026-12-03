@@ -4,6 +4,7 @@ use super::ProductSurfaceReader;
 use infiltrator_contract::android_control::VpnAuthorizationState;
 use infiltrator_contract::capability::Availability;
 use infiltrator_contract::controller::{ControllerAuthSnapshot, ControllerAuthStatus};
+use infiltrator_contract::controller_policy::ControllerEndpointObservation;
 use infiltrator_contract::mtu::MtuNegotiationSnapshot;
 use infiltrator_contract::network_roaming::NetworkRoamingSnapshot;
 use infiltrator_contract::offline_startup::OfflineStartupSnapshot;
@@ -22,6 +23,11 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 
 impl ProductSurfaceReader {
     pub(super) async fn read_controller_auth(&self) -> ControllerAuthSnapshot {
+        if let Some(application) = &self.controller_endpoint {
+            return ControllerAuthSnapshot {
+                status: application.snapshot().auth().unwrap_or_default(),
+            };
+        }
         let Some(source) = &self.endpoint_source else {
             return ControllerAuthSnapshot::default();
         };
@@ -40,6 +46,13 @@ impl ProductSurfaceReader {
             Err(_) => ControllerAuthSnapshot {
                 status: ControllerAuthStatus::Unavailable,
             },
+        }
+    }
+
+    pub(super) async fn read_controller_endpoint(&self) -> ControllerEndpointObservation {
+        match &self.controller_endpoint {
+            Some(application) => application.refresh().await,
+            None => ControllerEndpointObservation::default(),
         }
     }
 

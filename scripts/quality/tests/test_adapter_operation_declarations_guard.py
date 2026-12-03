@@ -105,7 +105,7 @@ class AdapterOperationDeclarationGuardTests(unittest.TestCase):
         cases = [
             ("mihomo", "dns", "query", True),
             ("mihomo", "dns", "read_configuration", False),
-            ("sing-box", "outbound", "list", False),
+            ("sing-box", "profile", "validate", False),
         ]
         for engine, category, name, production_composed in cases:
             operation = {"category": category, "operation": name}
@@ -154,6 +154,176 @@ class AdapterOperationDeclarationGuardTests(unittest.TestCase):
                     GUARD.validate_declaration(engine, declaration, [operation], evidence),
                     [],
                 )
+
+    def test_sing_box_supported_operations_are_target_scoped_and_product_composed(self):
+        spec = GUARD.ENGINE_ADAPTERS["sing-box"]
+        declaration = GUARD.load_json(ROOT / spec["declaration"])
+        evidence = GUARD.load_json(ROOT / spec["evidence"])
+        supported = {
+            (
+                item["operation"]["category"],
+                item["operation"]["operation"],
+            ): item["support"]
+            for item in declaration["operations"]
+            if item["support"]["status"] == "supported"
+        }
+        self.assertEqual(
+            supported,
+            {
+                ("outbound", "list"): {
+                    "status": "supported",
+                    "evidence_id": "outbound.list",
+                },
+                ("outbound", "select"): {
+                    "status": "supported",
+                    "evidence_id": "outbound.select",
+                },
+                ("outbound", "probe"): {
+                    "status": "supported",
+                    "evidence_id": "outbound.probe",
+                },
+                ("proxy_control", "get_routing_intent"): {
+                    "status": "supported",
+                    "evidence_id": "routing.get_intent",
+                },
+                ("connection", "list"): {
+                    "status": "supported",
+                    "evidence_id": "connection.list",
+                },
+                ("connection", "close"): {
+                    "status": "supported",
+                    "evidence_id": "connection.close",
+                },
+            },
+        )
+        linux = next(
+            asset
+            for asset in evidence["assets"]
+            if asset["binary_target"] == "x86_64-unknown-linux-gnu"
+        )
+        self.assertEqual(
+            set(linux["operations"]),
+            {
+                "outbound.list",
+                "outbound.select",
+                "outbound.probe",
+                "routing.get_intent",
+                "connection.list",
+                "connection.close",
+            },
+        )
+        for asset in evidence["assets"]:
+            if asset is linux:
+                continue
+            self.assertEqual(
+                asset["operations"],
+                [],
+                "unproven sing-box targets must not inherit the Linux evidence",
+            )
+
+    def test_sing_box_provider_block_must_advertise_every_supported_operation(self):
+        composition = (ROOT / "crates/infiltrator-desktop/src/composition.rs").read_text()
+        self.assertEqual(GUARD.singbox_provider_block_problems(composition), [])
+        for operation in GUARD.SING_BOX_COMPOSED_OPERATIONS:
+            marker = "SingBoxCoreCapabilityProvider::new("
+            prefix, suffix = composition.split(marker, 1)
+            changed = prefix + marker + suffix.replace(operation, "", 1)
+            self.assertTrue(
+                any(
+                    operation in problem
+                    for problem in GUARD.singbox_provider_block_problems(changed)
+                )
+            )
+
+    def test_sing_box_0_70_scope_excludes_provider_and_geo_but_supports_connections(self):
+        spec = GUARD.ENGINE_ADAPTERS["sing-box"]
+        declaration = GUARD.load_json(ROOT / spec["declaration"])
+        by_operation = {
+            (
+                item["operation"]["category"],
+                item["operation"]["operation"],
+            ): item["support"]
+            for item in declaration["operations"]
+        }
+        for operation in (
+            ("provider", "list_proxy"),
+            ("provider", "update_proxy"),
+            ("provider", "healthcheck_proxy"),
+            ("provider", "list_rule"),
+            ("provider", "update_rule"),
+            ("geo", "update_databases"),
+        ):
+            support = by_operation[operation]
+            self.assertEqual(support["status"], "unsupported")
+            self.assertTrue(
+                support["reason"].startswith("0.70 does not include"),
+                f"{operation} must carry the explicit 0.70 exclusion",
+            )
+        for operation in (("connection", "list"), ("connection", "close")):
+            support = by_operation[operation]
+            self.assertEqual(support["status"], "supported")
+            self.assertEqual(support["evidence_id"], ".".join(operation))
+
+    def test_sing_box_supported_operations_require_command_wiring(self):
+        composition = (ROOT / "crates/infiltrator-desktop/src/composition.rs").read_text()
+        runtime = (ROOT / "crates/infiltrator-desktop/src/singbox_runtime.rs").read_text()
+        surface = (ROOT / "crates/infiltrator-desktop/src/surface.rs").read_text()
+        self.assertEqual(
+            GUARD.singbox_command_wiring_problems(composition, runtime, surface), []
+        )
+        self.assertTrue(
+            GUARD.singbox_command_wiring_problems(
+                composition,
+                runtime.replace(".with_outbound(OutboundApplication::new(outbound_port))", ""),
+                surface,
+            )
+        )
+        self.assertTrue(
+            GUARD.singbox_command_wiring_problems(
+                composition, runtime.replace("desktop_core_command_application(", ""), surface
+            )
+        )
+        self.assertTrue(
+            GUARD.singbox_command_wiring_problems(
+                composition, runtime, surface.replace("core.outbound_port()", "")
+            )
+        )
+        self.assertTrue(
+            GUARD.singbox_command_wiring_problems(
+                composition,
+                runtime.replace(".with_connections(connections)", ""),
+                surface,
+            )
+        )
+        self.assertTrue(
+            GUARD.singbox_command_wiring_problems(
+                composition,
+                runtime,
+                surface.replace("reader.with_connection_port(port)", ""),
+            )
+        )
+
+    def test_sing_box_connection_support_requires_a_real_smoke_proof(self):
+        smoke = (ROOT / "scripts/core-backend-smoke-singbox.sh").read_text()
+        real_process = (
+            ROOT
+            / "crates/infiltrator-composition/tests/singbox_real_process_smoke.rs"
+        ).read_text()
+        self.assertEqual(
+            GUARD.singbox_connection_evidence_problems(smoke, real_process), []
+        )
+        self.assertTrue(
+            GUARD.singbox_connection_evidence_problems(
+                smoke.replace("singbox_connections", ""),
+                real_process,
+            )
+        )
+        self.assertTrue(
+            GUARD.singbox_connection_evidence_problems(
+                smoke,
+                real_process.replace("ConnectionControlTarget::All", ""),
+            )
+        )
 
     def test_evidence_ids_do_not_make_uncomposed_operations_supported(self):
         cases = [

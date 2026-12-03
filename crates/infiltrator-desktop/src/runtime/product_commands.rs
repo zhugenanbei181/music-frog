@@ -46,6 +46,8 @@ impl MihomoRuntime {
             core_scope_source: self.core_scope_source(),
             traffic_waveform: self.application.traffic_waveform_application(),
             closed_connections: self.application.closed_connections_application(),
+            public_ip_probe: self.application.public_ip_probe_application(),
+            traffic_history: self.application.traffic_history_application(),
         })?
         .with_logs(self.application.log_application())
         .with_log_export(exports)

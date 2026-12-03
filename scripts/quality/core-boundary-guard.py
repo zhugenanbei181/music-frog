@@ -222,6 +222,17 @@ PROFILE_STORE_OPTIONS_API = re.compile(
     r"\b(?:async\s+)?fn\s+(?:load|save|delete)_options\b",
     re.IGNORECASE,
 )
+PROFILE_SECTION_PORT_FILES = (
+    "profile_document_codec.rs",
+    "runtime_configuration.rs",
+    "rule_tracer.rs",
+    "rule_provider_cache.rs",
+)
+PROFILE_SECTION_DOMAIN_IMPORT = re.compile(
+    r"\binfiltrator_domain\s*::\s*(?:"
+    r"\{[^}]*\b(?:dns|fake_ip|tun|sniffer|rules|proxy_providers)\b"
+    r"|(?:dns|fake_ip|tun|sniffer|rules|proxy_providers)\b)"
+)
 
 
 def collect_dependency_tables(value: object) -> list[dict[str, object]]:
@@ -301,6 +312,43 @@ def check_profile_ports_sources(
             f"{store_path}: generic `ProfileStore` must not require an options persistence API"
         )
     return problems
+
+
+def check_profile_section_port_sources(
+    ports_root: pathlib.Path,
+) -> list[str]:
+    """Reject YAML-section domain DTO imports from the four profile port files.
+
+    Other domain value types remain legitimate in `infiltrator-ports`; this
+    guard deliberately bans only the six profile-section modules that now have
+    canonical contract DTOs.
+    """
+    problems: list[str] = []
+    for filename in PROFILE_SECTION_PORT_FILES:
+        source = ports_root / filename
+        if not source.is_file():
+            problems.append(f"{source}: required profile-section port source is missing")
+            continue
+        problems.extend(
+            check_profile_section_port_source(
+                source,
+                source.read_text(encoding="utf-8"),
+            )
+        )
+    return problems
+
+
+def check_profile_section_port_source(
+    source: pathlib.Path,
+    text: str,
+) -> list[str]:
+    clean = strip_comments(text)
+    if PROFILE_SECTION_DOMAIN_IMPORT.search(clean):
+        return [
+            f"{source}: profile-section ports must use contract DTOs, not "
+            "`infiltrator_domain::{dns,fake_ip,tun,sniffer,rules,proxy_providers}`"
+        ]
+    return []
 
 
 def check(repo_root: pathlib.Path) -> list[str]:
@@ -391,6 +439,7 @@ def check(repo_root: pathlib.Path) -> list[str]:
                 store_source,
             )
         )
+    problems.extend(check_profile_section_port_sources(ports_root))
     return problems
 
 
@@ -420,6 +469,18 @@ def self_test() -> int:
     )
     assert SOURCE_PATTERNS["infiltrator-ports"].search(
         strip_test_attributes("use tokio::runtime::Builder;")
+    )
+    assert not PROFILE_SECTION_DOMAIN_IMPORT.search(
+        "use infiltrator_contract::profile_configuration::DnsConfiguration;"
+    )
+    assert PROFILE_SECTION_DOMAIN_IMPORT.search(
+        "use infiltrator_domain::{dns, rules};"
+    )
+    assert PROFILE_SECTION_DOMAIN_IMPORT.search(
+        "use infiltrator_domain::fake_ip::FakeIpConfig;"
+    )
+    assert not PROFILE_SECTION_DOMAIN_IMPORT.search(
+        "use infiltrator_domain::settings::AppSettings;"
     )
     assert SOURCE_PATTERNS["infiltrator-iced"].search(
         "use infiltrator_core::settings_io;"
@@ -465,6 +526,22 @@ def self_test() -> int:
         store_path,
     )
     assert not current_profile_ports, current_profile_ports
+    current_profile_section_ports = check_profile_section_port_sources(ports_root)
+    assert not current_profile_section_ports, current_profile_section_ports
+    assert not check_profile_section_port_source(
+        pathlib.Path("positive/profile_document_codec.rs"),
+        "use infiltrator_contract::profile_configuration::DnsConfiguration;",
+    )
+    planted_profile_section_import = check_profile_section_port_source(
+        pathlib.Path("negative/profile_document_codec.rs"),
+        "use infiltrator_domain::{dns, rules};",
+    )
+    assert any("profile-section ports must use contract DTOs" in item
+               for item in planted_profile_section_import), planted_profile_section_import
+    assert not check_profile_section_port_source(
+        pathlib.Path("positive/profile_document_codec.rs"),
+        "use infiltrator_domain::settings::AppSettings;",
+    )
 
     synthetic_workspace = """
         pub struct ProfileWorkspace { pub sidecar_bytes: Option<Vec<u8>> }

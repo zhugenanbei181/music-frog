@@ -23,6 +23,7 @@
 //! why, and the reason has exactly one home.
 
 use infiltrator_contract::active_exit::ActiveExitSnapshot;
+use infiltrator_contract::ip_quality::IpQualitySnapshot;
 use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::reconnect_mask::ReconnectMaskSnapshot;
@@ -111,6 +112,8 @@ pub struct OverviewProjection {
     /// Shared selected outbound node for the Overview exit card.
     pub active_exit: ActiveExitSnapshot,
     pub public_ip: PublicIpProbeSnapshot,
+    /// Owner-authored IP quality readback used by the public IP card.
+    pub ip_quality: IpQualitySnapshot,
     pub layout: OverviewLayoutSnapshot,
     pub reconnect_mask: ReconnectMaskSnapshot,
     pub viewport: ResponsiveViewportSnapshot,
@@ -155,6 +158,7 @@ impl OverviewProjection {
             traffic_topology: Default::default(),
             active_exit: Default::default(),
             public_ip: Default::default(),
+            ip_quality: Default::default(),
             layout: Default::default(),
             reconnect_mask: Default::default(),
             viewport: Default::default(),
@@ -353,6 +357,7 @@ impl OverviewSource for DemoOverviewSource {
             traffic_topology: TrafficTopologySnapshot::demo_fixture(),
             active_exit: ActiveExitSnapshot::demo_fixture(),
             public_ip: PublicIpProbeSnapshot::demo_fixture(),
+            ip_quality: IpQualitySnapshot::demo_fixture(),
             layout: Default::default(),
             reconnect_mask: Default::default(),
             viewport: Default::default(),

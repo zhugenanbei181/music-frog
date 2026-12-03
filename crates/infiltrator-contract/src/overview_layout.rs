@@ -123,6 +123,9 @@ pub enum OverviewCardMoveDirection {
 pub struct OverviewLayoutSnapshot {
     pub order: Vec<OverviewCardKind>,
     pub is_customized: bool,
+    /// Whether the owner forbids any reorder until the reader unlocks it.
+    #[serde(default)]
+    pub locked: bool,
 }
 
 impl Default for OverviewLayoutSnapshot {
@@ -130,6 +133,7 @@ impl Default for OverviewLayoutSnapshot {
         Self {
             order: OverviewCardKind::DEFAULT_ORDER.to_vec(),
             is_customized: false,
+            locked: false,
         }
     }
 }
@@ -144,6 +148,7 @@ impl OverviewLayoutSnapshot {
         Self {
             order,
             is_customized,
+            locked: false,
         }
     }
 
@@ -154,6 +159,9 @@ impl OverviewLayoutSnapshot {
 
     /// Move a card up in the layout order. Returns true if position changed.
     pub fn move_up(&mut self, kind: OverviewCardKind) -> bool {
+        if self.locked {
+            return false;
+        }
         let Some(pos) = self.order.iter().position(|&k| k == kind) else {
             return false;
         };
@@ -168,6 +176,9 @@ impl OverviewLayoutSnapshot {
 
     /// Move a card down in the layout order. Returns true if position changed.
     pub fn move_down(&mut self, kind: OverviewCardKind) -> bool {
+        if self.locked {
+            return false;
+        }
         let Some(pos) = self.order.iter().position(|&k| k == kind) else {
             return false;
         };
@@ -195,6 +206,9 @@ impl OverviewLayoutSnapshot {
 
     /// Reorder a card from one position to another. Returns true if valid.
     pub fn reorder(&mut self, from: usize, to: usize) -> bool {
+        if self.locked {
+            return false;
+        }
         if from >= self.order.len() || to >= self.order.len() {
             return false;
         }
@@ -212,6 +226,15 @@ impl OverviewLayoutSnapshot {
         self.order = OverviewCardKind::DEFAULT_ORDER.to_vec();
         self.is_customized = false;
     }
+
+    /// Set the reorder lock, returning whether the fact changed.
+    pub fn set_locked(&mut self, locked: bool) -> bool {
+        if self.locked == locked {
+            return false;
+        }
+        self.locked = locked;
+        true
+    }
 }
 
 #[cfg(test)]
@@ -225,6 +248,7 @@ mod tests {
         assert!(!snapshot.is_customized);
         assert_eq!(snapshot.order[0], OverviewCardKind::Traffic);
         assert_eq!(snapshot.order[5], OverviewCardKind::Quota);
+        assert!(!snapshot.locked);
         assert_eq!(
             OverviewCardKind::DASHBOARD_FIXED_ORDER
                 .iter()
@@ -248,6 +272,11 @@ mod tests {
 
         assert!(snapshot.reorder(0, 3));
         assert!(snapshot.is_customized);
+        assert!(snapshot.set_locked(true));
+        assert!(snapshot.locked);
+        assert!(!snapshot.move_up(OverviewCardKind::Quota));
+        assert!(!snapshot.reorder(0, 1));
+        assert!(snapshot.set_locked(false));
         snapshot.reset_to_default();
         assert!(!snapshot.is_customized);
     }
@@ -265,5 +294,15 @@ mod tests {
             OverviewCardKind::RoutingIntentSegment,
             OverviewCardMoveDirection::Down
         ));
+    }
+
+    #[test]
+    fn a_legacy_snapshot_without_a_lock_field_migrates_to_unlocked() {
+        let snapshot: OverviewLayoutSnapshot =
+            serde_json::from_str(r#"{"order":["traffic"],"is_customized":true}"#)
+                .expect("legacy snapshot");
+        assert_eq!(snapshot.order, vec![OverviewCardKind::Traffic]);
+        assert!(snapshot.is_customized);
+        assert!(!snapshot.locked);
     }
 }

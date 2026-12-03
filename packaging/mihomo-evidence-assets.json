@@ -3,14 +3,14 @@
   "engine": "mihomo",
   "assets": [
     {
-      "version": "v1.19.33",
+      "version": "v1.19.34",
       "binary_target": "x86_64-unknown-linux-gnu",
       "adapter_revision": 2,
-      "release_url": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.33",
-      "archive": "mihomo-linux-amd64-v1-v1.19.33.gz",
-      "archive_sha256": "8ec92e7b2fdc6b853ba00156bab7e4e965c8b0d843b8c4ac8ab98795f02ad524",
+      "release_url": "https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34",
+      "archive": "mihomo-linux-amd64-v1-v1.19.34.gz",
+      "archive_sha256": "0c07340a01408d033dda4088ea2a4c1e4d82aeed7b2f84f7c046e93b6ff3290c",
       "binary": "mihomo-linux-amd64",
-      "binary_sha256": "19cbe7ba1523a92ed2d0a30716ea093de57db05b7844db23de2b9c21fd7a1afa",
+      "binary_sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
       "operations": [
         "profile.validate",
         "profile.apply",

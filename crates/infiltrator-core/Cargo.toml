@@ -16,7 +16,7 @@ network-tests = []
 [dependencies]
 lurker-core-ports = { path = "../lurker-core-ports" }
 lurker-core-contract = { path = "../lurker-core-contract" }
-lurker-engine-runtime = { version = "0.68.7", path = "../lurker-engine-runtime" }
+lurker-engine-runtime = { version = "1.0.0-rc.1", path = "../lurker-engine-runtime" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 dav-client = { path = "../mihomo-dav-sync/dav-client" }
@@ -31,7 +31,7 @@ mihomo-config = { path = "../mihomo-config" }
 infiltrator-platform = { path = "../infiltrator-platform" }
 infiltrator-profile-store = { path = "../infiltrator-profile-store" }
 mihomo-api = { path = "../mihomo-api" }
-mihomo-driver = { version = "0.68.7", path = "../mihomo-driver" }
+mihomo-driver = { version = "1.0.0-rc.1", path = "../mihomo-driver" }
 mihomo-version = { path = "../mihomo-version" }
 infiltrator-http = { path = "../infiltrator-http" }
 ring = "0.17"
@@ -47,7 +47,7 @@ toml = { workspace = true }
 sync-engine = { path = "../mihomo-dav-sync/sync-engine" }
 yaml-rust2 = { workspace = true }
 regex = { workspace = true }
-base64 = "0.22"
+base64 = "0.23"
 url = { workspace = true }
 urlencoding = "2.1"
 zip = { workspace = true }

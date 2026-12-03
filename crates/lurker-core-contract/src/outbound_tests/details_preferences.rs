@@ -77,12 +77,14 @@ fn outbound_preferences_validate_scope_and_duplicate_ids_and_encode_typed_states
             "revision",
             "scope",
             "search_query",
+            "show_hidden_groups",
             "sort_order",
         ]
     );
     assert_eq!(encoded["sort_order"], json!("name_descending"));
     assert_eq!(encoded["health_filter"], json!("healthy_only"));
     assert_eq!(encoded["layout"], json!("grid"));
+    assert_eq!(encoded["show_hidden_groups"], json!(false));
     assert_eq!(
         serde_json::from_value::<OutboundUiPreferencesSnapshot>(encoded)
             .expect("deserialize preferences"),
@@ -154,6 +156,90 @@ fn outbound_preferences_validate_scope_and_duplicate_ids_and_encode_typed_states
         .is_ok()
     );
     let _ = OutboundCollectionKind::ManualSelection;
+}
+
+#[test]
+fn hidden_group_visibility_migrates_to_the_product_default() {
+    let preferences = OutboundUiPreferencesSnapshot::new(
+        scope("mihomo"),
+        SnapshotRevision::new(5),
+        OutboundUiPreferencesValues::default(),
+    )
+    .expect("typed preferences");
+    let mut legacy = serde_json::to_value(preferences).expect("serialize preferences");
+    let _ = legacy
+        .as_object_mut()
+        .expect("preferences serialize as an object")
+        .remove("show_hidden_groups");
+    let decoded = serde_json::from_value::<OutboundUiPreferencesSnapshot>(legacy)
+        .expect("legacy preferences without hidden-group visibility");
+    assert!(!decoded.show_hidden_groups);
+
+    let request = OutboundUiPreferenceRequest::new(
+        decoded.revision(),
+        OutboundUiPreferenceIntent::SetShowHiddenGroups(true),
+    )
+    .expect("typed visibility request");
+    let applied = OutboundUiPreferencesSnapshot::new(
+        decoded.scope().clone(),
+        SnapshotRevision::new(decoded.revision().value() + 1),
+        OutboundUiPreferencesValues::default(),
+    )
+    .expect("readback snapshot")
+    .with_show_hidden_groups(true);
+    assert!(request.is_confirmed_by(&applied));
+}
+
+#[test]
+fn outbound_sort_order_preserves_legacy_wire_and_defaults_unknown_or_missing_values() {
+    for (wire, expected) in [
+        ("latency_ascending", OutboundSortOrder::LatencyAscending),
+        ("latency_descending", OutboundSortOrder::LatencyDescending),
+        ("name_ascending", OutboundSortOrder::NameAscending),
+        ("name_descending", OutboundSortOrder::NameDescending),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<OutboundSortOrder>(json!(wire))
+                .expect("legacy sort order wire"),
+            expected
+        );
+    }
+
+    assert_eq!(
+        serde_json::from_value::<OutboundSortOrder>(json!("future_sort_order"))
+            .expect("unknown sort order falls back"),
+        OutboundSortOrder::Default
+    );
+    assert_eq!(
+        serde_json::from_value::<OutboundSortOrder>(Value::Null)
+            .expect("null sort order falls back"),
+        OutboundSortOrder::Default
+    );
+    assert_eq!(
+        serde_json::to_value(OutboundSortOrder::Default).expect("serialize default sort order"),
+        json!("default")
+    );
+
+    let preferences = OutboundUiPreferencesSnapshot::new(
+        scope("mihomo"),
+        SnapshotRevision::new(5),
+        OutboundUiPreferencesValues {
+            sort_order: OutboundSortOrder::NameDescending,
+            ..Default::default()
+        },
+    )
+    .expect("typed preferences");
+    let mut missing_sort_order = serde_json::to_value(preferences).expect("serialize preferences");
+    let _ = missing_sort_order
+        .as_object_mut()
+        .expect("preferences serialize as an object")
+        .remove("sort_order");
+    assert_eq!(
+        serde_json::from_value::<OutboundUiPreferencesSnapshot>(missing_sort_order)
+            .expect("legacy preferences without a sort order")
+            .sort_order,
+        OutboundSortOrder::Default
+    );
 }
 
 #[test]

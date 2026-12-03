@@ -13,11 +13,14 @@ use bevy::scene::{CommandsSceneExt, Scene};
 use bevy::ui_widgets::ValueChange;
 use infiltrator_bevy_ui::app::ShellPlugin;
 use infiltrator_bevy_ui::pages::globe::{
-    GlobeData, GlobeDataUpdated, GlobeEmptyState, GlobeModeStrip, GlobePagePlugin, GlobePageRoot,
-    GlobePickRecord, GlobePicked, GlobeSectionSlot, GlobeViewState, LastGlobeData, globe_page,
-    globe_unknown_detail,
+    GlobeData, GlobeDataUpdated, GlobeEmptyState, GlobeModeStrip, GlobeObservation,
+    GlobePagePlugin, GlobePageRoot, GlobePickRecord, GlobePicked, GlobeSectionSlot, GlobeViewState,
+    LastGlobeData, globe_data_from_observation, globe_empty_detail_from_readback, globe_page,
+    globe_page_from_readback, globe_unknown_detail,
 };
 use infiltrator_bevy_ui::route::{PageRoot, PagesPlugin, Route};
+use infiltrator_bevy_ui::surface::SurfaceSnapshotUpdated;
+use infiltrator_bevy_ui::surface::{DemoSurfaceSource, SurfaceSource};
 use infiltrator_bevy_widgets::globe::{
     GeoLocation, GeoPoint, GeoPrecision, GeoSource, GeoUnknown, GlobeLink, GlobeMode, GlobeNode,
     GlobeNodeCategory, GlobePlate, GlobeProjection, build_globe_arcs, project_flat_nodes,
@@ -26,6 +29,14 @@ use infiltrator_bevy_widgets::globe::{
 use infiltrator_bevy_widgets::palette::UiPalette;
 use infiltrator_bevy_widgets::tabs::SegmentedTab;
 use infiltrator_bevy_widgets::theme::Theme;
+use infiltrator_contract::geo_observation::{
+    GeoObservationLink, GeoObservationLocation, GeoObservationNode, GeoObservationNodeKind,
+    GeoObservationPoint, GeoObservationPrecision, GeoObservationReadback, GeoObservationSnapshot,
+    GeoObservationSource, GeoObservationUnknown,
+};
+use lurker_core_contract::identity::{
+    CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, CoreVersion, EngineId,
+};
 
 /// The Eco tab's index inside the official strip: the strip lists the modes
 /// in the page's mode order.
@@ -246,10 +257,189 @@ fn shared_projection_update_restamps_the_plate() {
     app.update();
 
     assert_eq!(first_plate(&mut app).0.nodes.len(), 2);
+    assert_eq!(first_plate(&mut app).0.links.len(), 1);
+}
+
+fn observed_fixture() -> GeoObservationSnapshot {
+    let scope = CoreScope {
+        identity: CoreIdentity::new(
+            EngineId::mihomo(),
+            CoreInstanceId::new("desktop-main").expect("instance id"),
+            Some(CoreVersion::new("1.19.12").expect("version")),
+        ),
+        generation: CoreGeneration::new(1),
+        session_token: None,
+    };
+    GeoObservationSnapshot {
+        scope,
+        revision: 1,
+        nodes: vec![
+            GeoObservationNode {
+                id: "london".to_owned(),
+                label: "London".to_owned(),
+                kind: GeoObservationNodeKind::Home,
+                location: GeoObservationLocation::Known {
+                    point: GeoObservationPoint::new(
+                        51.5,
+                        -0.1,
+                        GeoObservationSource::GeoIpDatabase,
+                        GeoObservationPrecision::City,
+                    )
+                    .expect("city point"),
+                },
+            },
+            GeoObservationNode {
+                id: "paris".to_owned(),
+                label: "Paris".to_owned(),
+                kind: GeoObservationNodeKind::Relay,
+                location: GeoObservationLocation::Known {
+                    point: GeoObservationPoint::new(
+                        48.8,
+                        2.3,
+                        GeoObservationSource::GeoIpDatabase,
+                        GeoObservationPrecision::City,
+                    )
+                    .expect("city point"),
+                },
+            },
+        ],
+        links: vec![GeoObservationLink {
+            from: "london".to_owned(),
+            to: "paris".to_owned(),
+            latency_ms: 5_000_000.0,
+        }],
+    }
+}
+
+/// The default readback is typed `Unobserved`, never an `Option::None`
+/// bypass, and the page renders the typed reason with no fabricated plate.
+#[test]
+fn default_observation_is_typed_unobserved() {
+    let palette = UiPalette::new(&Theme::dark());
+    let mut app = page_app(palette);
+    let observation = app.world().resource::<GlobeObservation>().0.clone();
     assert_eq!(
-        app.world().resource::<LastGlobeData>().0.as_ref(),
-        Some(&updated)
+        observation,
+        GeoObservationReadback::Unobserved {
+            reason: GeoObservationUnknown::NotObserved
+        }
     );
+    assert!(globe_data_from_observation(&observation).nodes.is_empty());
+    assert_eq!(
+        globe_empty_detail_from_readback(&observation),
+        "not observed"
+    );
+
+    app.world_mut().spawn(GlobeSectionSlot);
+    app.update();
+    let root = globe_root(&mut app);
+    assert!(subtree_has_text(app.world(), root, "not observed"));
+    assert!(
+        first_plate_opt(&mut app).is_none(),
+        "the unobserved readback never mounts a fabricated plate"
+    );
+}
+
+/// The production path: an observed contract snapshot becomes a
+/// `GlobeDataUpdated` projection and the mounted plate carries exactly the
+/// contract coordinates.
+#[test]
+fn observed_readback_publishes_globe_data_updated() {
+    let palette = UiPalette::new(&Theme::dark());
+    let mut app = page_app(palette);
+    let snapshot = observed_fixture();
+    app.world_mut()
+        .insert_resource(GlobeObservation(GeoObservationReadback::Observed {
+            snapshot: snapshot.clone(),
+        }));
+    app.world_mut().spawn(GlobeSectionSlot);
+    app.update();
+
+    let plate = first_plate(&mut app);
+    assert_eq!(plate.0.nodes.len(), 2);
+    assert_eq!(plate.0.links.len(), 1);
+    assert_eq!(
+        app.world().resource::<LastGlobeData>().0.plottable_count(),
+        2,
+        "publish_globe_observation projected the observed snapshot"
+    );
+    assert_eq!(
+        globe_data_from_observation(&GeoObservationReadback::Observed { snapshot })
+            .plottable_count(),
+        2
+    );
+}
+
+/// The production surface path: a `SurfaceSnapshot` carrying an observed geo
+/// readback restamps the page's `GlobeObservation` resource, so the globe is
+/// driven by the same owner snapshot as every other page.
+#[test]
+fn surface_snapshot_updates_the_globe_observation_owner() {
+    let palette = UiPalette::new(&Theme::dark());
+    let mut app = App::new();
+    headless_plugins(&mut app);
+    app.insert_resource(palette);
+    app.add_plugins(ShellPlugin::default());
+    app.add_plugins(PagesPlugin::demo());
+    app.update();
+
+    let observed = observed_fixture();
+    // Start from the demo owner snapshot so the core identity matches the
+    // initial resource; only the revision and the geo readback advance.
+    let mut surface = DemoSurfaceSource::running().surface_snapshot();
+    surface.revision = 999;
+    surface.core.revision = 999;
+    surface.geo_observation = GeoObservationReadback::Observed {
+        snapshot: observed.clone(),
+    };
+
+    app.world_mut().trigger(SurfaceSnapshotUpdated(surface));
+    app.update();
+
+    assert_eq!(
+        app.world().resource::<GlobeObservation>().0,
+        GeoObservationReadback::Observed { snapshot: observed }
+    );
+}
+
+/// A pre-projected readback mounts the plate directly; this is the same
+/// projection the production publish system consumes.
+#[test]
+fn readback_projection_mounts_the_plate_on_observed_fixture() {
+    let palette = UiPalette::new(&Theme::dark());
+    let mut app = page_app(palette);
+    let readback = GeoObservationReadback::Observed {
+        snapshot: observed_fixture(),
+    };
+    mount(
+        &mut app,
+        globe_page_from_readback(&readback, GlobeMode::Flat2d, &palette),
+    );
+    let plate = first_plate(&mut app);
+    assert_eq!(plate.0.nodes.len(), 2);
+    assert_eq!(plate.0.links.len(), 1);
+    assert_eq!(globe_empty_detail_from_readback(&readback), "");
+}
+
+/// A host that cannot observe geo reports typed `Unsupported`; the page
+/// renders the reason and never invents a coordinate.
+#[test]
+fn unsupported_readback_renders_typed_reason() {
+    let palette = UiPalette::new(&Theme::dark());
+    let mut app = page_app(palette);
+    app.world_mut()
+        .insert_resource(GlobeObservation(GeoObservationReadback::Unsupported {
+            reason: "no GeoIP database".to_owned(),
+        }));
+    app.world_mut().spawn(GlobeSectionSlot);
+    app.update();
+    let root = globe_root(&mut app);
+    assert!(subtree_has_text(
+        app.world(),
+        root,
+        "geo observation unavailable: no GeoIP database"
+    ));
+    assert!(first_plate_opt(&mut app).is_none());
 }
 
 /// An unknown node never becomes a marker and never gains a coordinate; the

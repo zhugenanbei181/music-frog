@@ -1,3 +1,4 @@
+use infiltrator_contract::ProductVersion;
 use slint::language::ColorScheme;
 use slint::platform::{self, Platform, PlatformError, WindowAdapter};
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
@@ -29,16 +30,16 @@ fn main() -> anyhow::Result<()> {
     let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
     platform::set_platform(Box::new(SnapshotPlatform { window: window.clone(), start: Instant::now() }))?;
     let ui = lumen::AppWindow::new()?;
+    ui.set_product_version(ProductVersion::SEMVER.into());
     if english_variant {
         let _ = slint::select_bundled_translation("en");
     }
     ui.global::<lumen::Palette>().set_color_scheme(ColorScheme::Light);
     ui.window().set_size(slint::LogicalSize::new(width as f32, height as f32));
-    ui.set_compact_layout(true);
     ui.set_android_platform(true);
     let dark_variant = variant == "detail-dark" || variant == "add-profile-dark" || variant == "layout-debug-sheet" || variant.starts_with("app-") && variant.contains("dark");
     ui.set_application_dark_mode(dark_variant);
-    ui.set_theme_mode(if dark_variant { "dark" } else { "light" }.into());
+    ui.set_theme_mode(if dark_variant { lumen::ThemeMode::Dark } else { lumen::ThemeMode::Light });
     ui.set_page(SharedString::from(page));
     if english_variant {
         ui.set_application_language("en".into());
@@ -53,13 +54,13 @@ fn main() -> anyhow::Result<()> {
         ui.set_layout_debug_tools_enabled(true);
         ui.set_layout_debug_bounds(true);
     }
-    ui.set_runtime_status("Running".into());
+    ui.set_runtime_status(lumen::RuntimeStatus::Running);
     ui.set_runtime_detail("核心已就绪 · VPN 已连接".into());
     ui.set_active_profile("家庭订阅 / 海外节点池".into());
     ui.set_has_current_profile(true);
-    ui.set_network_mode("VPN".into());
+    ui.set_network_mode(lumen::NetworkMode::Vpn);
     ui.set_network_mode_status("已连接".into());
-    ui.set_route_mode("Rule".into());
+    ui.set_route_mode(lumen::RouteMode::Rule);
     ui.set_stat_down("18.42 MB/s".into());
     ui.set_stat_up("2.72 MB/s".into());
     ui.set_stat_down_value("18.42".into());
@@ -87,8 +88,6 @@ fn main() -> anyhow::Result<()> {
     ui.set_home_traffic_points(home_traffic_points.as_slice().into());
     ui.set_home_traffic_has_data(true);
     ui.set_stat_connections("128".into());
-    ui.set_stat_total_down("28.6 GiB".into());
-    ui.set_stat_total_up("4.1 GiB".into());
     ui.set_traffic_today_has_data(true);
     ui.set_traffic_today_down("3.4 GiB".into());
     ui.set_traffic_today_up("612 MiB".into());
@@ -107,6 +106,8 @@ fn main() -> anyhow::Result<()> {
         id: "demo-profile".into(), name: "家庭订阅 · 海外线路配置".into(), kind: "订阅链接".into(),
         location: "订阅源 / household".into(), updated: "刚刚更新".into(), current: true,
         can_move_up: false, can_move_down: true,
+        has_quota: true, used_text: "28.6 GiB".into(), total_text: "100 GiB".into(),
+        expire_text: "2027-01-31".into(), usage_fraction: 0.286, quota_grade: "observed".into(),
     }].as_slice().into());
     ui.set_selected_group(if variant == "groups" { "" } else { "自动选择 · 长名称宽度检查" }.into());
     ui.set_proxy_groups([
@@ -115,17 +116,17 @@ fn main() -> anyhow::Result<()> {
     ].as_slice().into());
     let proxy_nodes = if variant == "proxy-ping-states" {
         vec![
-            lumen::ObservationRow { id: "🇺🇸 洛杉矶 未测".into(), title: "洛杉矶 未测".into(), accessible_title: "🇺🇸 洛杉矶 未测".into(), flag_code: "us".into(), flag_index: 240, delay_ms: -1, subtitle: "VLESS".into(), trailing: "Ping".into(), active: false },
-            lumen::ObservationRow { id: "🇯🇵 大阪 120ms".into(), title: "大阪 120ms".into(), accessible_title: "🇯🇵 大阪 120ms".into(), flag_code: "jp".into(), flag_index: 119, delay_ms: 120, subtitle: "SS".into(), trailing: "120 ms".into(), active: true },
-            lumen::ObservationRow { id: "🇸🇬 新加坡 667ms".into(), title: "新加坡 667ms".into(), accessible_title: "🇸🇬 新加坡 667ms".into(), flag_code: "sg".into(), flag_index: 203, delay_ms: 667, subtitle: "Trojan".into(), trailing: "667 ms".into(), active: false },
-            lumen::ObservationRow { id: "🇩🇪 法兰克福 930ms".into(), title: "法兰克福 930ms".into(), accessible_title: "🇩🇪 法兰克福 930ms".into(), flag_code: "de".into(), flag_index: 58, delay_ms: 930, subtitle: "VLESS".into(), trailing: "930 ms".into(), active: false },
-            lumen::ObservationRow { id: "🇭🇰 香港 超时".into(), title: "香港 超时".into(), accessible_title: "🇭🇰 香港 超时".into(), flag_code: "hk".into(), flag_index: 99, delay_ms: 0, subtitle: "SS".into(), trailing: "超时".into(), active: false },
+            lumen::ObservationRow { id: "🇺🇸 洛杉矶 未测".into(), title: "洛杉矶 未测".into(), accessible_title: "🇺🇸 洛杉矶 未测".into(), flag_code: "us".into(), flag_index: 240, latency_ink: slint::Color::from_rgb_u8(0x6b, 0x72, 0x80), subtitle: "VLESS".into(), trailing: "Ping".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
+            lumen::ObservationRow { id: "🇯🇵 大阪 120ms".into(), title: "大阪 120ms".into(), accessible_title: "🇯🇵 大阪 120ms".into(), flag_code: "jp".into(), flag_index: 119, latency_ink: slint::Color::from_rgb_u8(0x2e, 0x7d, 0x32), subtitle: "SS".into(), trailing: "120 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: true },
+            lumen::ObservationRow { id: "🇸🇬 新加坡 667ms".into(), title: "新加坡 667ms".into(), accessible_title: "🇸🇬 新加坡 667ms".into(), flag_code: "sg".into(), flag_index: 203, latency_ink: slint::Color::from_rgb_u8(0xc6, 0x28, 0x28), subtitle: "Trojan".into(), trailing: "667 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
+            lumen::ObservationRow { id: "🇩🇪 法兰克福 930ms".into(), title: "法兰克福 930ms".into(), accessible_title: "🇩🇪 法兰克福 930ms".into(), flag_code: "de".into(), flag_index: 58, latency_ink: slint::Color::from_rgb_u8(0xc6, 0x28, 0x28), subtitle: "VLESS".into(), trailing: "930 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
+            lumen::ObservationRow { id: "🇭🇰 香港 超时".into(), title: "香港 超时".into(), accessible_title: "🇭🇰 香港 超时".into(), flag_code: "hk".into(), flag_index: 99, latency_ink: slint::Color::from_rgb_u8(0x6b, 0x72, 0x80), subtitle: "SS".into(), trailing: "超时".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
         ]
     } else {
         vec![
-            lumen::ObservationRow { id: "🇺🇸 美国洛杉矶 · 专线节点 01".into(), title: "美国洛杉矶 · 专线节点 01".into(), accessible_title: "🇺🇸 美国洛杉矶 · 专线节点 01".into(), flag_code: "us".into(), flag_index: 240, delay_ms: 38, subtitle: "VLESS".into(), trailing: "38 ms".into(), active: true },
-            lumen::ObservationRow { id: "🇯🇵 日本大阪 · 高速线路节点 02".into(), title: "日本大阪 · 高速线路节点 02".into(), accessible_title: "🇯🇵 日本大阪 · 高速线路节点 02".into(), flag_code: "jp".into(), flag_index: 119, delay_ms: 52, subtitle: "SS".into(), trailing: "52 ms".into(), active: false },
-            lumen::ObservationRow { id: "🇸🇬 新加坡 · 长名称和混排 ABC-01".into(), title: "新加坡 · 长名称和混排 ABC-01".into(), accessible_title: "🇸🇬 新加坡 · 长名称和混排 ABC-01".into(), flag_code: "sg".into(), flag_index: 203, delay_ms: 78, subtitle: "Trojan".into(), trailing: "78 ms".into(), active: false },
+            lumen::ObservationRow { id: "🇺🇸 美国洛杉矶 · 专线节点 01".into(), title: "美国洛杉矶 · 专线节点 01".into(), accessible_title: "🇺🇸 美国洛杉矶 · 专线节点 01".into(), flag_code: "us".into(), flag_index: 240, latency_ink: slint::Color::from_rgb_u8(0x2e, 0x7d, 0x32), subtitle: "VLESS".into(), trailing: "38 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: true },
+            lumen::ObservationRow { id: "🇯🇵 日本大阪 · 高速线路节点 02".into(), title: "日本大阪 · 高速线路节点 02".into(), accessible_title: "🇯🇵 日本大阪 · 高速线路节点 02".into(), flag_code: "jp".into(), flag_index: 119, latency_ink: slint::Color::from_rgb_u8(0x2e, 0x7d, 0x32), subtitle: "SS".into(), trailing: "52 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
+            lumen::ObservationRow { id: "🇸🇬 新加坡 · 长名称和混排 ABC-01".into(), title: "新加坡 · 长名称和混排 ABC-01".into(), accessible_title: "🇸🇬 新加坡 · 长名称和混排 ABC-01".into(), flag_code: "sg".into(), flag_index: 203, latency_ink: slint::Color::from_rgb_u8(0x2e, 0x7d, 0x32), subtitle: "Trojan".into(), trailing: "78 ms".into(), upload_rate: "".into(), download_rate: "".into(), active: false },
         ]
     };
     let loading_node_id = "🇺🇸 美国洛杉矶 · 专线节点 01";
@@ -142,7 +143,7 @@ fn main() -> anyhow::Result<()> {
     }
     // Running alone cannot exercise the distinct HomeActionButton component.
     if variant.starts_with("home-stopped") || variant == "home-empty" {
-        ui.set_runtime_status("Stopped".into());
+        ui.set_runtime_status(lumen::RuntimeStatus::Stopped);
         ui.set_home_current_flag_code("".into());
         ui.set_home_current_flag_index(-1);
         ui.set_home_current_accessible("未知".into());

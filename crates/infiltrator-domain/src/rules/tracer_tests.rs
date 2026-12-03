@@ -8,19 +8,19 @@ use infiltrator_contract::rule_tracer::{DecisionNodeStatus, DecisionStageKind};
 #[test]
 fn test_trace_domain_rules() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN,special.com,DIRECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,google.com,Proxy-Group".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-KEYWORD,youtube,Video-Group".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,Final-Group".into(),
             enabled: true,
         },
@@ -48,15 +48,15 @@ fn test_trace_domain_rules() {
 #[test]
 fn test_trace_ip_cidr_and_port() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,192.168.1.0/24,LAN".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DST-PORT,80/443,WEB".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,DEFAULT".into(),
             enabled: true,
         },
@@ -76,47 +76,47 @@ fn test_trace_ip_cidr_and_port() {
 #[test]
 fn test_trace_28_plus_rule_matrix() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "SRC-IP-CIDR,10.0.0.0/8,INTERNAL".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "SRC-PORT,5000-6000,SPECIAL_SRC".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IN-PORT,7895,CLASH_IN".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IN-TYPE,TUN,TUN_PROXY".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "PROCESS-PATH,/usr/bin/curl,CURL_DIRECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "PROCESS-NAME,steam.exe,GAME".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "NETWORK,udp,UDP_REJECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DSCP,46,VOIP_HIGH".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "UID,1001,USER_PROXY".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "PACKAGE-NAME,com.google.android.youtube,YT_APP".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,DIRECT".into(),
             enabled: true,
         },
@@ -197,23 +197,23 @@ fn test_trace_28_plus_rule_matrix() {
 #[test]
 fn test_trace_nested_logical_rules() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "AND,((DOMAIN-SUFFIX,openai.com),(DST-PORT,443)),AI_PROXY".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "OR,((DOMAIN-KEYWORD,bili),(DOMAIN-SUFFIX,qq.com)),CN_DIRECT".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "NOT,((NETWORK,udp)),TCP_ONLY".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "SUB-RULE,(DOMAIN,sub.example.com),SUB_ROUTE".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,DIRECT".into(),
             enabled: true,
         },
@@ -254,11 +254,11 @@ fn test_trace_nested_logical_rules() {
 #[test]
 fn test_decision_chain_generation() {
     let rules = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,github.com,PROXY".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "MATCH,DIRECT".into(),
             enabled: true,
         },
@@ -295,7 +295,7 @@ fn test_decision_chain_generation() {
 
 #[test]
 fn test_decision_chain_without_exit_data_stays_honestly_unknown() {
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: "DOMAIN-SUFFIX,github.com,PROXY".into(),
         enabled: true,
     }];
@@ -340,7 +340,7 @@ fn test_decision_chain_without_exit_data_stays_honestly_unknown() {
 
 #[test]
 fn test_decision_chain_direct_policy_keeps_builtin_facts() {
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: "DOMAIN-SUFFIX,bilibili.com,DIRECT".into(),
         enabled: true,
     }];
@@ -370,7 +370,7 @@ fn test_decision_chain_direct_policy_keeps_builtin_facts() {
 
 #[test]
 fn decision_chain_never_invents_inbound_or_packet_sniffing_from_a_domain_query() {
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: "DOMAIN,example.org,PROXY".into(),
         enabled: true,
     }];

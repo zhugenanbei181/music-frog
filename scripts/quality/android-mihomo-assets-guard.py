@@ -7,6 +7,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,25 @@ ANDROID_ASSETS = {
     "aarch64-linux-android": "arm64-v8a",
     "x86_64-linux-android": "x86_64",
 }
+
+
+def tracked_vendor_files(root: Path) -> list[str]:
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(root), "ls-files", "--", "vendor"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError:
+        return []
+    if result.returncode != 0:
+        return []
+    return [
+        path
+        for path in result.stdout.splitlines()
+        if path and (root / path).exists()
+    ]
 
 
 def source_problems(root: Path = ROOT) -> list[str]:
@@ -51,6 +71,12 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(f"Mihomo lock has no Android asset for {target}")
         elif not re.fullmatch(r"[0-9a-f]{64}", str(asset.get("binary_sha256", ""))):
             problems.append(f"Mihomo lock has no valid binary SHA-256 for {target}")
+    tracked = tracked_vendor_files(root)
+    if tracked:
+        problems.append(
+            "vendor/ is a local download cache and must stay untracked: "
+            + ", ".join(tracked)
+        )
 
     locked_fetcher_requirements = (
         'LOCK = ROOT / "packaging/mihomo-assets.json"',

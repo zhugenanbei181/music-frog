@@ -59,7 +59,7 @@ pub fn apply_mixin(
 ) -> Result<ProfileMixinMutation, PortError> {
     ensure_document_scope(identity)?;
     let old = decode(sidecar_bytes)?;
-    let mixin: MixinConfig = serde_yaml_ng::from_str(mixin_yaml).map_err(|error| {
+    let mixin = parse_mixin_yaml(mixin_yaml).map_err(|error| {
         PortError::Rejected(
             Failure::new(ErrorCode::InvalidInput, error.to_string(), false)
                 .with_reason(FailureReason::MixinYaml),
@@ -207,7 +207,14 @@ fn parse_mixin_yaml(text: &str) -> Result<MixinConfig, String> {
     if text.trim().is_empty() {
         return Ok(MixinConfig::default());
     }
-    serde_yaml_ng::from_str(text).map_err(|error| error.to_string())
+    let config: MixinConfig = serde_yaml_ng::from_str(text).map_err(|error| error.to_string())?;
+    if config.secret.is_some() || config.external_controller.is_some() {
+        return Err(
+            "Mixin cannot override external-controller or secret; use the controller policy owner"
+                .to_owned(),
+        );
+    }
+    Ok(config)
 }
 
 fn mixin_toggle_enabled(config: &MixinConfig, id: ProfileMixinToggleId) -> bool {

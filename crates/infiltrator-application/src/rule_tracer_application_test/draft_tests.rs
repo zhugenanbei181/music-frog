@@ -358,7 +358,7 @@ async fn no_session_rejects_live_outbound_observation_before_profile_adapter() {
 #[tokio::test]
 async fn builtin_direct_and_reject_targets_do_not_require_outbound_observation() {
     for rule in ["DOMAIN,example.org,DIRECT", "DOMAIN,example.org,REJECT"] {
-        let rules = vec![RuleEntry {
+        let rules = vec![RuleDefinition {
             rule: rule.to_owned(),
             enabled: true,
         }];
@@ -390,7 +390,7 @@ async fn ambiguous_typed_display_name_keeps_rule_trace_outbound_unknown() {
     let scope = rule_trace_test_scope();
     let observation = ambiguous_rule_trace_observation(&scope);
     assert!(super::resolve_rule_target("Shared display name", &observation).is_none());
-    let rules = vec![RuleEntry {
+    let rules = vec![RuleDefinition {
         rule: "DOMAIN,example.org,Shared display name".to_owned(),
         enabled: true,
     }];

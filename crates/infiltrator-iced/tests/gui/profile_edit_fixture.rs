@@ -1,7 +1,7 @@
 //! Source-bound read fixtures for focused TEA state tests.
 //! test-intent: behavior
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::profile_edit::{ProfileDocumentReadReply, ProfileOptionsReadReply};
 use infiltrator_contract::profile_document::{DocumentInspection, ProfileDocumentSnapshot};
 use infiltrator_contract::profile_options::ProfileOptionsSnapshot;

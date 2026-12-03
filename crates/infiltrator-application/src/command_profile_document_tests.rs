@@ -8,12 +8,14 @@ use crate::profile_document_application::ProfileDocumentApplication;
 use infiltrator_contract::profile_document::{
     DocumentInspection, DocumentInspectionUnavailableReason, DocumentInspectionUnsupportedReason,
 };
+use infiltrator_ports::profile_document_codec::ProfileDocumentFormatRequest;
 use infiltrator_test_support::profile_document_codec_test_support::TestProfileDocumentCodec;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document::{DocumentDiagnosticSnapshot, DocumentValidation};
 use lurker_core_contract::profile_document_identity::{ProfileDocumentIdentity, ProfileId};
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
+use mihomo_config::profile_document_codec::MihomoProfileConfigurationCodec;
 use std::str::from_utf8;
 
 fn profile_id(name: &str) -> ProfileId {
@@ -296,6 +298,43 @@ async fn live_preflight_and_snippet_insertion_use_neutral_codec_diagnostics() {
         writes_before,
         "preflight and insertion do not write profile storage"
     );
+}
+
+#[tokio::test]
+async fn formatting_uses_the_engine_scoped_codec_without_store_io() {
+    let store = Arc::new(FakeStore::with_profile(THREE_RULES));
+    let profiles = ProfileApplication::new(Arc::clone(&store) as Arc<dyn ProfileStore>)
+        .with_document_codec(Arc::new(MihomoProfileConfigurationCodec));
+    let workspace = profiles
+        .load_workspace(&profile_id("main"))
+        .await
+        .expect("workspace identity");
+    let application = ProfileDocumentApplication::new(profiles);
+    let reads_before = store.workspace_reads.load(Ordering::SeqCst);
+    let writes_before = store.workspace_writes.load(Ordering::SeqCst);
+
+    let report = application
+        .format_buffer(
+            &workspace.document.identity,
+            "rules:\n  - MATCH,DIRECT\nmode: rule\nmixed-port: 7890\n",
+            ProfileDocumentFormatRequest::EngineCanonical,
+        )
+        .expect("Mihomo codec formats through the application seam");
+    assert!(report.reordered_top_level_keys);
+    assert!(report.content.starts_with("mixed-port: 7890\nmode: rule\n"));
+    assert_eq!(store.workspace_reads.load(Ordering::SeqCst), reads_before);
+    assert_eq!(store.workspace_writes.load(Ordering::SeqCst), writes_before);
+
+    let mut foreign = workspace.document.identity.clone();
+    foreign.engine_id = EngineId::new("sing-box").expect("valid foreign engine");
+    let error = application
+        .format_buffer(
+            &foreign,
+            "mode: rule\n",
+            ProfileDocumentFormatRequest::EngineCanonical,
+        )
+        .expect_err("a foreign engine identity is rejected before the codec");
+    assert_eq!(error.code, ErrorCode::Unsupported);
 }
 
 #[tokio::test]

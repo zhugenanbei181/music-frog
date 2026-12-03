@@ -218,7 +218,7 @@ impl ProcessCoreController {
             }
         };
 
-        if !process::is_process_alive(pid) {
+        if !process::is_process_alive(pid)? {
             self.remove_pid_file_for(pid).await?;
             return Ok(None);
         }
@@ -254,7 +254,7 @@ impl ProcessCoreController {
     }
 
     async fn stop_owned_process(&self, pid: u32) -> result::Result<(), PortError> {
-        if !process::is_process_alive(pid) {
+        if !process::is_process_alive(pid)? {
             self.remove_pid_file_for(pid).await?;
             self.clear_owned_pid(pid);
             return Ok(());
@@ -296,7 +296,7 @@ impl ProcessCoreController {
             return Ok(PidRecordReconciliation::NoStaleRecord);
         }
 
-        if process::is_process_alive(pid) {
+        if process::is_process_alive(pid)? {
             if !process::process_matches_binary(pid, &self.binary_path) {
                 return Err(PortError::Failed(format!(
                     "refusing to stop unrelated process {pid} recorded in mihomo.pid"
@@ -380,7 +380,7 @@ impl CoreProcess for ProcessCoreController {
 
         sleep(Duration::from_millis(500)).await;
 
-        if !process::is_process_alive(spawned.pid) {
+        if !process::is_process_alive(spawned.pid)? {
             process::remove_pid_file(&self.pid_file).await?;
             *self
                 .owned_pid

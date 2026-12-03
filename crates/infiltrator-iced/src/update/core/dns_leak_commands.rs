@@ -1,6 +1,6 @@
 //! Composed DNS probes execute the product command owner and correlate actual terminal feedback.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use lurker_core_contract::error::Failure;

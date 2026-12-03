@@ -12,7 +12,7 @@ use infiltrator_presentation::rule_list_editor::RuleListReadback;
 #[test]
 fn test_rules_edit_operations_delegate_to_shared_module() {
     let (mut state, _) = AppState::new();
-    let entry = |rule: &str| RuleEntry {
+    let entry = |rule: &str| RuleDefinition {
         rule: rule.into(),
         enabled: true,
     };
@@ -28,7 +28,7 @@ fn test_rules_edit_operations_delegate_to_shared_module() {
         .observe_readback(RuleListReadback::Observed(document));
     state.rebuild_rules_render_cache();
 
-    // DUAL-11-09: toggle flips the shared `RuleEntry.enabled` fact.
+    // DUAL-11-09: toggle flips the shared `RuleDefinition.enabled` fact.
     let _ = state.update(Message::ToggleRuleEnabled(
         state.editor.rule_list.row_id(1).unwrap(),
     ));

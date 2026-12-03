@@ -12,6 +12,7 @@
 use crate::connection_observation::parse_connection_start;
 use crate::connection_view::{ConnectionView, RouteChain};
 use chrono::{DateTime, Utc};
+use infiltrator_contract::command::ClosedConnectionId;
 use infiltrator_contract::traffic_history::{ClosedConnectionSnapshot, ClosedConnectionsSnapshot};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
@@ -78,6 +79,7 @@ pub struct ClosedConnectionHistory {
     active: HashMap<String, ClosedConnectionSnapshot>,
     records: Vec<ClosedConnectionSnapshot>,
     total_closed: u64,
+    revision: u64,
     cap: usize,
 }
 
@@ -88,9 +90,25 @@ impl Default for ClosedConnectionHistory {
             active: HashMap::new(),
             records: Vec::new(),
             total_closed: 0,
+            revision: 0,
             cap: DEFAULT_CLOSED_CONNECTION_CAP,
         }
     }
+}
+
+/// The exhaustive outcome of deleting one retained closed connection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ClosedConnectionRemoval {
+    Removed {
+        id: ClosedConnectionId,
+        removed: usize,
+        readback: ClosedConnectionsSnapshot,
+        revision: u64,
+    },
+    NotFound {
+        id: ClosedConnectionId,
+        revision: u64,
+    },
 }
 
 impl ClosedConnectionHistory {
@@ -179,11 +197,39 @@ impl ClosedConnectionHistory {
         }
     }
 
+    /// The mutation token of the retained history.
+    pub const fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Delete every retained record with this validated identity.
+    pub fn remove(&mut self, id: &ClosedConnectionId) -> ClosedConnectionRemoval {
+        let before = self.records.len();
+        self.records
+            .retain(|record| record.id.as_str() != id.as_str());
+        let removed = before.saturating_sub(self.records.len());
+        if removed == 0 {
+            return ClosedConnectionRemoval::NotFound {
+                id: id.clone(),
+                revision: self.revision,
+            };
+        }
+        self.total_closed = self.total_closed.saturating_sub(removed as u64);
+        self.revision = self.revision.saturating_add(1);
+        ClosedConnectionRemoval::Removed {
+            id: id.clone(),
+            removed,
+            readback: self.readback(),
+            revision: self.revision,
+        }
+    }
+
     /// Clear the retained rows. Active connections stay as the baseline, so
     /// the next observation cannot re-report the same closures.
     pub fn clear(&mut self) -> ClosedConnectionsSnapshot {
         self.records.clear();
         self.total_closed = 0;
+        self.revision = self.revision.saturating_add(1);
         self.readback()
     }
 }

@@ -21,6 +21,7 @@ use infiltrator_bevy_ui::app::{
     SidebarNavItem, SidebarPanel,
 };
 use infiltrator_bevy_ui::chrome::ChromeDragBar;
+use infiltrator_bevy_ui::chrome::chrome_strip_height_px;
 use infiltrator_bevy_ui::command::{CommandPumpPlugin, DemoCommandSink, UiCommandSink};
 use infiltrator_bevy_ui::gesture::GestureHostReport;
 use infiltrator_bevy_ui::projection::DemoOverviewSource;
@@ -36,12 +37,13 @@ use infiltrator_bevy_widgets::responsive::{
 };
 use infiltrator_bevy_widgets::smart_truncate::{truncate_adaptive, truncate_middle, truncate_tail};
 use infiltrator_bevy_widgets::theme::{Breakpoint, space};
+use infiltrator_contract::responsive_viewport::SidebarForm;
 use infiltrator_contract::responsive_viewport::{
     ProxyGridForm, ResponsiveViewportSnapshot, ViewportTier, proxy_node_columns,
 };
 use infiltrator_contract::shell_gesture;
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::theme::{ThemePreference, ThemeSkin};
-use infiltrator_contract::window_chrome::CHROME_DRAG_STRIP_HEIGHT_PX;
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 use std::sync::Arc;
 
@@ -169,6 +171,28 @@ fn setup_responsive_app(width: f32) -> App {
     app.add_plugins(CommandPumpPlugin::new(sink as Arc<dyn UiCommandSink>));
     app.update();
     app
+}
+
+#[test]
+fn sidebar_preference_resolves_without_turning_a_rail_into_a_labelled_pane() {
+    let mut layout = ShellLayoutState::from_width(1180.0);
+    assert_eq!(layout.navigation.form(), SidebarForm::Standard);
+    assert!(layout.toggle_available());
+
+    assert!(layout.observe_sidebar_expansion(SidebarExpansionPreference::Collapsed));
+    assert_eq!(layout.navigation.form(), SidebarForm::Rail);
+    assert!(layout.toggle_available());
+
+    assert!(layout.observe_sidebar_expansion(SidebarExpansionPreference::Expanded));
+    assert_eq!(layout.navigation.form(), SidebarForm::Standard);
+
+    let layout = ShellLayoutState::from_width(720.0);
+    assert_eq!(layout.navigation.form(), SidebarForm::Rail);
+    assert!(!layout.toggle_available());
+
+    let layout = ShellLayoutState::from_width(400.0);
+    assert_eq!(layout.navigation.form(), SidebarForm::BottomNav);
+    assert!(!layout.toggle_available());
 }
 
 #[test]
@@ -632,11 +656,8 @@ fn test_safe_area_insets_android_and_ios_adaptation() {
 
         let mut chrome_bars = world.query::<(&Node, &ChromeDragBar)>();
         let (chrome_node, _) = chrome_bars.single(world).unwrap();
-        assert_eq!(chrome_node.height, px(CHROME_DRAG_STRIP_HEIGHT_PX as f32));
-        assert_eq!(
-            chrome_node.min_height,
-            px(CHROME_DRAG_STRIP_HEIGHT_PX as f32)
-        );
+        assert_eq!(chrome_node.height, px(chrome_strip_height_px()));
+        assert_eq!(chrome_node.min_height, px(chrome_strip_height_px()));
         assert_eq!(chrome_node.padding, UiRect::horizontal(rem(space::S12)));
 
         let safe_insets = world.resource::<SafeAreaInsets>();
@@ -661,11 +682,8 @@ fn test_safe_area_insets_android_and_ios_adaptation() {
 
         let mut chrome_bars = world.query::<(&Node, &ChromeDragBar)>();
         let (chrome_node, _) = chrome_bars.single(world).unwrap();
-        // Height = 38 + 24 = 62.0px, padding.top = 24.0px
-        assert_eq!(
-            chrome_node.height,
-            px(CHROME_DRAG_STRIP_HEIGHT_PX as f32 + 24.0)
-        );
+        // Height = the contract strip + 24px, padding.top = 24.0px
+        assert_eq!(chrome_node.height, px(chrome_strip_height_px() + 24.0));
         assert_eq!(chrome_node.padding.top, Val::Px(24.0));
 
         // Contract GestureHostReport must be kept in bidirectional sync
@@ -690,11 +708,8 @@ fn test_safe_area_insets_android_and_ios_adaptation() {
 
         let mut chrome_bars = world.query::<(&Node, &ChromeDragBar)>();
         let (chrome_node, _) = chrome_bars.single(world).unwrap();
-        // Height = 38 + 48 = 86.0px, padding.top = 48.0px
-        assert_eq!(
-            chrome_node.height,
-            px(CHROME_DRAG_STRIP_HEIGHT_PX as f32 + 48.0)
-        );
+        // Height = the contract strip + 48px, padding.top = 48.0px
+        assert_eq!(chrome_node.height, px(chrome_strip_height_px() + 48.0));
         assert_eq!(chrome_node.padding.top, Val::Px(48.0));
 
         let host_report = world.resource::<GestureHostReport>();
@@ -727,10 +742,7 @@ fn test_safe_area_insets_android_and_ios_adaptation() {
 
         let mut chrome_bars = world.query::<(&Node, &ChromeDragBar)>();
         let (chrome_node, _) = chrome_bars.single(world).unwrap();
-        assert_eq!(
-            chrome_node.height,
-            px(CHROME_DRAG_STRIP_HEIGHT_PX as f32 + 44.0)
-        );
+        assert_eq!(chrome_node.height, px(chrome_strip_height_px() + 44.0));
         assert_eq!(chrome_node.padding.top, Val::Px(44.0));
         assert_eq!(chrome_node.padding.left, Val::Px(space::S12 + 12.0));
         assert_eq!(chrome_node.padding.right, Val::Px(space::S12 + 12.0));

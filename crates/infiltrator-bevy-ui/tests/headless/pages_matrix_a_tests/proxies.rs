@@ -33,8 +33,9 @@ use lurker_core_contract::outbound::{
     details::OutboundSnapshot,
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     preferences::{
         OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
@@ -82,7 +83,9 @@ fn set_outbound_inventory(
             collections: vec![OutboundSelectionSet {
                 id: OutboundId::new(engine, collection_name).expect("valid collection ID"),
                 member_ids: outbound_ids,
+                hidden: OutboundGroupVisibility::Visible,
                 availability,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection,
             }],
         },

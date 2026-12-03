@@ -213,7 +213,7 @@ class FourPagesHierarchyAndSemanticsTest {
             "nav_overview", "nav_profiles", "nav_proxies", "nav_settings",
             "setting_routing_title", "setting_tun_title", "setting_dns_title",
             "setting_rules_title", "setting_about_title", "action_view_all_logs",
-            "label_selected_apps_count", "access_control_status_title",
+            "label_selected_apps_count",
             "status_running", "status_stopped",
         )
 

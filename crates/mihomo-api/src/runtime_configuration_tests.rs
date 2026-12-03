@@ -191,7 +191,7 @@ fn pac_rule_read_mapping_is_scoped_to_the_dedicated_read_contract() {
     }]);
     assert_eq!(
         mapped,
-        vec![RuleEntry {
+        vec![RuleDefinition {
             rule: "DOMAIN-SUFFIX,example.org,DIRECT".to_owned(),
             enabled: true,
         }]

@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+import copy
 import json
 from pathlib import Path
 import re
@@ -41,7 +43,14 @@ PRODUCTION_COMPOSED_SUPPORTED = {
         ("proxy_control", "get_routing_intent"),
         ("proxy_control", "set_routing_intent"),
     },
-    "sing-box": set(),
+    "sing-box": {
+        ("outbound", "list"),
+        ("outbound", "select"),
+        ("outbound", "probe"),
+        ("proxy_control", "get_routing_intent"),
+        ("connection", "list"),
+        ("connection", "close"),
+    },
 }
 # EvidenceOpen is reserved for operations that have a current production
 # adapter/owner composition but still lack real binary evidence. These are
@@ -248,10 +257,6 @@ def validate_declaration(
         if not isinstance(status, str):
             problems.append(f"{record_where} support status must be an enum string")
             continue
-        if engine == "sing-box" and status in {"supported", "evidence_open"}:
-            problems.append(
-                f"{record_where} has no production engine backend provider composition; use Unsupported"
-            )
         if status == "supported":
             if (
                 engine in PRODUCTION_COMPOSED_SUPPORTED
@@ -348,6 +353,81 @@ def unregistered_adapter_packages(packages: set[str]) -> list[str]:
     return sorted(packages - registered)
 
 
+SING_BOX_COMPOSED_OPERATIONS = (
+    "CoreOperation::Outbound(OutboundOperation::List)",
+    "CoreOperation::Outbound(OutboundOperation::Select)",
+    "CoreOperation::Outbound(OutboundOperation::Probe)",
+    "CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent)",
+    "CoreOperation::Connection(ConnectionOperation::List)",
+    "CoreOperation::Connection(ConnectionOperation::Close)",
+)
+
+
+def singbox_provider_block_problems(source: str) -> list[str]:
+    marker = "SingBoxCoreCapabilityProvider::new("
+    if marker not in source:
+        return ["the sing-box capability provider is not constructed"]
+    block = source.split(marker, 1)[1].split("let registry", 1)[0]
+    return [
+        f"the sing-box capability provider omits `{operation}`"
+        for operation in SING_BOX_COMPOSED_OPERATIONS
+        if operation not in block
+    ]
+
+
+def singbox_command_wiring_problems(
+    composition: str, runtime: str, surface: str
+) -> list[str]:
+    problems: list[str] = []
+    for snippet in (
+        ".with_outbound(OutboundApplication::new(outbound_port))",
+        ".with_routing_intent_port(routing_intent_port)",
+        ".with_connections(connections)",
+    ):
+        if snippet not in runtime:
+            problems.append(
+                f"the Core-only sing-box command application lost `{snippet}`"
+            )
+    if "pub(crate) fn desktop_core_command_application(" not in runtime:
+        problems.append(
+            "the sing-box runtime does not own the Core-only command application"
+        )
+    if "desktop_core_command_application(" not in runtime:
+        problems.append(
+            "the sing-box runtime does not install the Core-only command application"
+        )
+    if "core.outbound_port()" not in surface:
+        problems.append(
+            "the desktop surface pump does not consume the Core application outbound port"
+        )
+    if "reader.with_connection_port(port)" not in surface:
+        problems.append(
+            "the Core-only desktop surface pump does not consume the owned connection port"
+        )
+    if "SingBoxCoreCapabilityProvider::new(" not in composition:
+        problems.append("the desktop composition does not construct the sing-box provider")
+    return problems
+
+
+def singbox_connection_evidence_problems(smoke: str, real_process_test: str) -> list[str]:
+    problems: list[str] = []
+    for marker in ("--test singbox_real_process_smoke", "singbox_connections"):
+        if marker not in smoke:
+            problems.append(
+                f"the sing-box smoke does not carry the Connections proof marker `{marker}`"
+            )
+    for marker in (
+        "SingBoxConnectionPort",
+        "ConnectionControlTarget::One",
+        "ConnectionControlTarget::All",
+    ):
+        if marker not in real_process_test:
+            problems.append(
+                f"the sing-box real-process smoke does not prove `{marker}`"
+            )
+    return problems
+
+
 def load_json(path: Path) -> object:
     return json.loads(path.read_text(encoding="utf-8"))
 
@@ -391,6 +471,48 @@ def source_problems(repo_root: Path = REPO_ROOT) -> list[str]:
             f"{declaration_path}: {problem}"
             for problem in validate_declaration(engine, declaration, catalog, evidence)
         )
+        if engine == "sing-box" and PRODUCTION_COMPOSED_SUPPORTED[engine]:
+            composition_path = repo_root / "crates/infiltrator-desktop/src/composition.rs"
+            runtime_path = repo_root / "crates/infiltrator-desktop/src/singbox_runtime.rs"
+            surface_path = repo_root / "crates/infiltrator-desktop/src/surface.rs"
+            try:
+                composition = composition_path.read_text(encoding="utf-8")
+                runtime = runtime_path.read_text(encoding="utf-8")
+                surface = surface_path.read_text(encoding="utf-8")
+            except OSError as error:
+                problems.append(
+                    f"sing-box product composition source is unavailable: {error}"
+                )
+            else:
+                problems.extend(
+                    f"{composition_path}: {problem}"
+                    for problem in singbox_provider_block_problems(composition)
+                )
+                problems.extend(
+                    f"{composition_path}: {problem}"
+                    for problem in singbox_command_wiring_problems(
+                        composition, runtime, surface
+                    )
+                )
+            smoke_path = repo_root / "scripts/core-backend-smoke-singbox.sh"
+            real_process_path = (
+                repo_root
+                / "crates/infiltrator-composition/tests/singbox_real_process_smoke.rs"
+            )
+            try:
+                smoke = smoke_path.read_text(encoding="utf-8")
+                real_process_test = real_process_path.read_text(encoding="utf-8")
+            except OSError as error:
+                problems.append(
+                    f"sing-box Connections smoke source is unavailable: {error}"
+                )
+            else:
+                problems.extend(
+                    f"{smoke_path}: {problem}"
+                    for problem in singbox_connection_evidence_problems(
+                        smoke, real_process_test
+                    )
+                )
         if engine == "mihomo" and ("logs", "stream") in PRODUCTION_COMPOSED_SUPPORTED[engine]:
             scoped_runtime_path = repo_root / "crates/infiltrator-desktop/src/runtime/ports.rs"
             mihomo_stream_path = repo_root / "crates/mihomo-api/src/runtime_stream.rs"
@@ -427,13 +549,76 @@ def source_problems(repo_root: Path = REPO_ROOT) -> list[str]:
     return problems
 
 
+def self_test() -> int:
+    """Exercise declaration/evidence validation on a synthetic typed pair."""
+    catalog = [{"category": "connection", "operation": "list"}]
+    evidence = {
+        "schema_version": 2,
+        "engine": "sing-box",
+        "assets": [
+            {
+                "version": "v1.14.7",
+                "binary_target": "x86_64-unknown-linux-gnu",
+                "adapter_revision": 1,
+                "operations": ["connection.list"],
+            }
+        ],
+    }
+    declaration = {
+        "schema_version": 1,
+        "engine": "sing-box",
+        "operations": [
+            {
+                "operation": catalog[0],
+                "support": {
+                    "status": "supported",
+                    "evidence_id": "connection.list",
+                },
+            }
+        ],
+    }
+    try:
+        problems = validate_declaration("sing-box", declaration, catalog, evidence)
+        assert not problems, problems
+
+        wrong_evidence = copy.deepcopy(declaration)
+        wrong_evidence["operations"][0]["support"]["evidence_id"] = "connection.close"
+        problems = validate_declaration("sing-box", wrong_evidence, catalog, evidence)
+        assert any("not registered in the engine lock" in problem for problem in problems), problems
+
+        empty_evidence = copy.deepcopy(evidence)
+        empty_evidence["assets"][0]["operations"] = []
+        problems = validate_declaration("sing-box", declaration, catalog, empty_evidence)
+        assert any("not registered in the engine lock" in problem for problem in problems), problems
+
+        missing_reason = copy.deepcopy(declaration)
+        missing_reason["operations"][0]["support"] = {
+            "status": "unsupported",
+            "reason": " ",
+        }
+        problems = validate_declaration("sing-box", missing_reason, catalog, evidence)
+        assert any("reason must be non-empty" in problem for problem in problems), problems
+    except AssertionError as error:
+        print(f"adapter operation declaration guard self-test: FAILED: {error}", file=sys.stderr)
+        return 1
+    print("adapter operation declaration guard self-test: PASS")
+    return 0
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--mode", choices=("report", "enforce"), default="enforce")
+    args = parser.parse_args()
+    if args.self_test:
+        return self_test()
+
     problems = source_problems()
     if problems:
         print("adapter operation declaration guard: FAILED", file=sys.stderr)
         for problem in problems:
             print(f" - {problem}", file=sys.stderr)
-        return 1
+        return 1 if args.mode == "enforce" else 0
     print("adapter operation declaration guard: all engines declare the full typed CoreOperation set")
     return 0
 

@@ -8,7 +8,7 @@
 use crate::state::AppState;
 use crate::state::proxy_probe;
 use crate::state::runtime::OutboundProbeStage;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::message::mtu_probe::MtuProbeCompletion;
 use infiltrator_composition::capture_fixtures::list_document;
 use infiltrator_contract::connection_view_preference::ConnectionViewMode;
@@ -16,6 +16,7 @@ use infiltrator_contract::ipv6::Ipv6RoutingSnapshot;
 use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::mtu::{MtuNegotiationSnapshot, PhysicalMtuSnapshot};
 use infiltrator_contract::provider_cache::ProviderCachePurge;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_hit_audit::{RuleDeadEntry, RuleDeadReason, RuleHitAuditSnapshot};
 use infiltrator_contract::rule_tracer::RuleTracerSnapshot;
 use infiltrator_contract::runtime_control::{RuntimeControlSnapshot, RuntimeControlStatus};
@@ -30,7 +31,6 @@ use infiltrator_contract::system_proxy::{
 };
 use infiltrator_contract::tray_status::TrayIconColorMode;
 use infiltrator_contract::tun::{TunStack, TunStackAvailability};
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_iced::capture_section::CaptureSection;
 use infiltrator_iced::demo::DemoEnv;
 use infiltrator_iced::types::app;
@@ -44,7 +44,7 @@ use lurker_core_contract::page::PageData;
 
 fn rules_page_with_hit_audit(
     mut audit: RuleHitAuditSnapshot,
-    rules: Vec<RuleEntry>,
+    rules: Vec<RuleDefinition>,
 ) -> SurfaceSnapshot {
     let mut snapshot = SurfaceSnapshot::unavailable(
         SurfaceKind::IcedDesktop,
@@ -77,19 +77,19 @@ fn test_advancement_w5_1_rule_hit_counter_and_stale_analyzer() {
 
     // Populate test rules
     state.editor.rule_list.draft = vec![
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,google.com,Proxy".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-SUFFIX,facebook.com,Proxy".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "DOMAIN-KEYWORD,youtube,Proxy".into(),
             enabled: true,
         },
-        RuleEntry {
+        RuleDefinition {
             rule: "IP-CIDR,1.1.1.1/32,DIRECT".into(),
             enabled: true,
         },
@@ -409,6 +409,7 @@ fn test_shared_surface_route_flags_update_the_iced_projection() {
         tun_auto_route: Some(true),
         tun_strict_route: Some(true),
         controller_port: Some(9090),
+        controller_revision: 1,
         log_level: Some("info".to_owned()),
         core_channel: "stable".to_owned(),
         mini_hud: Default::default(),
@@ -705,6 +706,7 @@ fn test_shared_surface_keeps_a_dirty_lan_draft_until_apply_result() {
         tun_auto_route: Some(false),
         tun_strict_route: Some(false),
         controller_port: Some(9090),
+        controller_revision: 1,
         log_level: Some("info".to_owned()),
         core_channel: "stable".to_owned(),
         mini_hud: Default::default(),

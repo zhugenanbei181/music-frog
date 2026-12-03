@@ -2,7 +2,7 @@
 //! shell tier's column count.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_contract::resources::{CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_shared::byte_units::format_bytes;
 use std::mem;

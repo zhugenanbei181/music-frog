@@ -1,7 +1,7 @@
 //! Exact terminal acknowledgments survive the bounded lifecycle event ring.
 use super::execution::closed_failure;
 use super::{CoreApplication, DispatchedCommand, DispatchedMessage};
-use infiltrator_contract::command::{CommandResult, RequestId};
+use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::core_identity::{CoreCommandOutcome, CoreCommandRequest};
 use infiltrator_contract::snapshot::CoreEvent;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -9,6 +9,54 @@ use std::sync::atomic::Ordering;
 use std::sync::mpsc::{Receiver, Sender, TrySendError, channel};
 
 impl CoreApplication {
+    /// Execute one host-local command without requiring a live Core scope.
+    ///
+    /// Only intents classified as `LocalOnly` may use this path; the handler
+    /// still validates its own owner and returns a typed failure.
+    pub async fn execute_local(&self, intent: CommandIntent) -> CoreCommandOutcome {
+        use crate::command_application::handler::{
+            CoreLifecycleChildPermit, ValidatedCoreCommandScope,
+        };
+        let request_id = self.allocate_request_id();
+        let handler = {
+            self.inner
+                .command_handler
+                .read()
+                .expect("command handler lock")
+                .clone()
+        };
+        let result = match handler {
+            Some(handler) => match handler
+                .handle_lifecycle_child_output(
+                    CoreLifecycleChildPermit::from_core_application(),
+                    ValidatedCoreCommandScope::from_core_application(None),
+                    intent.clone(),
+                )
+                .await
+            {
+                Ok(output) => match output.validate_for(&intent) {
+                    Ok(()) => CommandResult::Completed { request_id },
+                    Err(failure) => CommandResult::Rejected {
+                        request_id,
+                        failure,
+                    },
+                },
+                Err(failure) => CommandResult::Rejected {
+                    request_id,
+                    failure,
+                },
+            },
+            None => CommandResult::Rejected {
+                request_id,
+                failure: Failure::unsupported("this application has no command handler"),
+            },
+        };
+        CoreCommandOutcome {
+            scope: self.snapshot().scope(),
+            result,
+        }
+    }
+
     /// Execute only when the observed engine instance and activation are
     /// still current. A mismatch is a typed rejection with no side effects.
     pub async fn execute_scoped(&self, request: CoreCommandRequest) -> CoreCommandOutcome {

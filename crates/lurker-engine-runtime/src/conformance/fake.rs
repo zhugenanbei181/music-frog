@@ -24,7 +24,8 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot, OutboundProbeState,
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+    OutboundPreferredSelectionState, OutboundProbeSnapshot, OutboundProbeState,
     OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::profile_document::DocumentValidation;
@@ -297,7 +298,9 @@ impl OutboundPort for FakeOutbound {
                 collections: vec![OutboundSelectionSet {
                     id: self.collection_id.clone(),
                     member_ids: self.member_ids.clone(),
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready { selected },
                 }],
             },

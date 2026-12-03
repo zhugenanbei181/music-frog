@@ -8,7 +8,7 @@
 //! cannot drift from each other or from `infiltrator_domain::sub_rules`.
 
 use super::types::{parse_rule_condition, parse_rule_str};
-use super::{RuleEntry, edit, matrix};
+use super::{RuleDefinition, edit, matrix};
 use infiltrator_contract::rule_edit::{LogicalDraft, RuleDraft};
 
 /// Operator vocabulary offered by the builder, in presentation order.
@@ -193,7 +193,7 @@ pub fn draft_issue(draft: &LogicalDraft) -> Option<String> {
 /// Build the rule entry the draft encodes, or the first [`draft_issue`].
 /// Both surfaces insert through this gate, so an invalid composition can never
 /// reach the profile as a malformed rule string.
-pub fn build_logical_rule(draft: &LogicalDraft) -> Result<RuleEntry, String> {
+pub fn build_logical_rule(draft: &LogicalDraft) -> Result<RuleDefinition, String> {
     if let Some(issue) = draft_issue(draft) {
         return Err(issue);
     }

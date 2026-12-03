@@ -104,7 +104,11 @@ features! {
     ShellCommandPalette => ("shell-command-palette", "overview", "overview", "shell_workbench", ["success", "cancel", "empty", "full-list", "locale", "refresh"]),
     ShellRoutingIntentControl => ("shell-routing-intent-control", "overview", "overview", "shell_workbench", ["success", "error", "retry", "close", "stale", "refresh", "pending", "unsupported", "guide"]),
     ShellRoutingIntentAuthentication => ("shell-routing-intent-authentication", "overview", "overview", "shell_workbench", ["error", "guide", "close"]),
-    ShellKeyboardFocus => ("shell-keyboard-focus", "overview", "overview", "overview", ["success"]),
+    // Keyboard focus, IME composition and window-focus cadence are carried by
+    // each product's window shell and toolkit. Slint has no independent page
+    // or rendered business carrier for them, so its cell stays pending rather
+    // than borrowing the overview page to claim a surface implementation.
+    ShellKeyboardFocus => ("shell-keyboard-focus", "overview", "overview", "", ["success"]),
 }
 
 #[cfg(test)]

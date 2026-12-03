@@ -10,7 +10,7 @@ use crate::test_mounts::command_harness::attach_product_application_with_accepte
 use crate::test_mounts::identified_core_application::identified_core_application;
 use crate::test_mounts::profile_edit_fixture;
 use crate::types::app::SyncConflict;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::{EditorPane, MrsProviderDetail, SyncDiffBundle, SyncDiffState};
 use iced::widget::text_editor;
 use infiltrator_application::command_application::CommandApplication;

@@ -44,9 +44,9 @@ fn test_rules_type_matrix_and_logical_builder_delegate_to_shared() {
         "PACKAGE-NAME",
         "RULE-SET",
     ];
-    let rules: Vec<RuleEntry> = types
+    let rules: Vec<RuleDefinition> = types
         .iter()
-        .map(|rule_type| RuleEntry {
+        .map(|rule_type| RuleDefinition {
             rule: format!("{rule_type},payload,TARGET"),
             enabled: true,
         })

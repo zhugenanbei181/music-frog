@@ -9,7 +9,7 @@ use chrono::{DateTime, Utc};
 use lurker_core_contract::profile_name::validate_profile_name;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ProfileMetadata {
     pub subscription_url: Option<String>,

@@ -94,6 +94,14 @@ class UnifiedMatrixTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             matrix.bevy_shape("no-such-page")
 
+    def test_shared_shell_businesses_do_not_get_rendered_capture_rows(self):
+        features = {feature[0] for feature in matrix.parse_features()}
+        self.assertFalse(features & matrix.NON_RENDERED_SHARED_FEATURES)
+        self.assertEqual(
+            len(features) * 2 + len(matrix.CORE_PAGES) * len(matrix.THEMES),
+            182,
+        )
+
     def test_shape_for_selector_answers_for_every_surface(self):
         # The harness writes a filtered matrix for a surface it did not
         # generate, so one resolver must answer for all three.

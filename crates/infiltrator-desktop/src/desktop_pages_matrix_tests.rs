@@ -168,7 +168,7 @@ fn test_proxy_page_inventory_and_sort_contract() {
 
     // Outbound sort order contract is verified
     let default_order = OutboundSortOrder::default();
-    assert_eq!(default_order, OutboundSortOrder::LatencyAscending);
+    assert_eq!(default_order, OutboundSortOrder::Default);
 }
 
 #[test]

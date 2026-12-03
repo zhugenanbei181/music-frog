@@ -38,6 +38,7 @@ toolchain_value() {
 JAVA_BOOTSTRAP_VERSION="$(toolchain_value java.bootstrap.version)"
 JAVA_BOOTSTRAP_DIRECTORY="$(toolchain_value java.bootstrap.directory)"
 JAVA_BOOTSTRAP_URL="$(toolchain_value java.bootstrap.url)"
+JAVA_BOOTSTRAP_SHA256="$(toolchain_value java.bootstrap.sha256)"
 CMDLINE_TOOLS_REVISION="$(toolchain_value android.cmdline.tools.revision)"
 SDK_PLATFORM="android-$(toolchain_value android.sdk.platform)"
 EMULATOR_API="android-$(toolchain_value android.emulator.api)"
@@ -107,9 +108,11 @@ log() { printf '[build-bevy-apk] %s\n' "$*"; }
 if [ "$USE_SYSTEM_TOOLCHAIN" != "1" ]; then
     if [ ! -x "$JDK/bin/java" ]; then
         log "installing Temurin JDK $JAVA_BOOTSTRAP_VERSION"
-        curl -sL --retry 3 -o "$ROOT/dl/jdk17.tar.gz" \
+        JDK_ARCHIVE="$ROOT/dl/jdk-$JAVA_BOOTSTRAP_VERSION.tar.gz"
+        curl -sL --retry 3 -o "$JDK_ARCHIVE" \
             "$JAVA_BOOTSTRAP_URL"
-        tar xzf "$ROOT/dl/jdk17.tar.gz" -C "$ROOT"
+        printf '%s  %s\n' "$JAVA_BOOTSTRAP_SHA256" "$JDK_ARCHIVE" | sha256sum -c -
+        tar xzf "$JDK_ARCHIVE" -C "$ROOT"
         mv "$ROOT/$JAVA_BOOTSTRAP_DIRECTORY" "$JDK"
     else
         log "JDK present"
@@ -160,7 +163,7 @@ done
 if [ -n "$missing" ]; then
     log "installing SDK components:$missing"
     set +o pipefail
-    yes | "$SDKMANAGER" --sdk_root="$SDK" $missing > "$ROOT/logs/sdkmanager.log" 2>&1
+    yes | "$SDKMANAGER" --sdk_root="$SDK" --channel=0 --install $missing > "$ROOT/logs/sdkmanager.log" 2>&1
     rc=$?
     set -o pipefail
     [ "$rc" -eq 0 ] || { log "ERROR: sdkmanager failed (rc=$rc)"; exit "$rc"; }
@@ -173,7 +176,11 @@ if [ "$USE_SYSTEM_TOOLCHAIN" != "1" ]; then
     export ANDROID_NDK_ROOT="$SDK/ndk/$NDK_VERSION"
 fi
 export ANDROID_NDK_HOME="${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}"
-python3 "$REPO_ROOT/scripts/android-toolchain.py" check
+if [ "$SKIP_EMULATOR" = "1" ]; then
+    python3 "$REPO_ROOT/scripts/android-toolchain.py" check
+else
+    python3 "$REPO_ROOT/scripts/android-toolchain.py" check --emulator
+fi
 log "ANDROID_NDK_ROOT=$ANDROID_NDK_ROOT"
 
 # --- 4. AVD ------------------------------------------------------------------
@@ -188,7 +195,14 @@ else
 fi
 
 # --- 5. cargo-apk ------------------------------------------------------------
-command -v cargo-apk >/dev/null 2>&1 || cargo install cargo-apk --locked
+CARGO_APK_VERSION=0.10.0
+mkdir -p "$ROOT/cargo-tools"
+CARGO_APK_INSTALL_ROOT="$(cd "$ROOT/cargo-tools" && pwd)"
+CARGO_APK_BIN="$CARGO_APK_INSTALL_ROOT/bin/cargo-apk"
+installed_tools="$(cargo install --list --root "$CARGO_APK_INSTALL_ROOT")"
+if [ ! -x "$CARGO_APK_BIN" ] || ! grep -Fxq "cargo-apk v$CARGO_APK_VERSION:" <<<"$installed_tools"; then
+    cargo install --root "$CARGO_APK_INSTALL_ROOT" --locked --force "cargo-apk@$CARGO_APK_VERSION"
+fi
 
 # --- 6. APK driver crate (cdylib + android_main shim) ------------------------
 log "generating APK driver crate under target/android-tools/apk-driver"
@@ -309,7 +323,7 @@ else
     APK_SUBDIR="debug"
 fi
 log "building APK (cargo apk build -p $DRIVER_PKG $BUILD_FLAGS, build_targets from metadata)"
-(cd "$DRIVER" && cargo apk build -p "$DRIVER_PKG" $BUILD_FLAGS)
+(cd "$DRIVER" && "$CARGO_APK_BIN" apk build -p "$DRIVER_PKG" $BUILD_FLAGS)
 
 APK="$DRIVER/target/$APK_SUBDIR/apk/$BEVY_APK_NAME.apk"
 [ -f "$APK" ] || { log "ERROR: APK not found at $APK"; exit 1; }

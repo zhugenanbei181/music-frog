@@ -1,8 +1,40 @@
 //! Pure cross-surface projection for encrypted backup and restore (FLPARITY-013).
 
 use infiltrator_contract::backup_restore::{
-    BackupDeliveryTarget, BackupOperationReceipt, BackupRestoreScope, BackupRestoreSnapshot,
+    BackupDeliveryTarget, BackupDestination, BackupOperationReceipt, BackupRestoreScope,
+    BackupRestoreSnapshot,
 };
+
+/// The canonical backup archive name used when a surface exports or restores
+/// without a user-chosen filename.
+///
+/// This is the single shared filename rule for all surfaces: they consume this
+/// constant through [`canonical_export_destination`] / [`canonical_restore_source`]
+/// and never invent their own archive name or path rule.
+pub const CANONICAL_BACKUP_ARCHIVE: &str = "music-frog-backup.encpkg";
+
+/// The canonical export destination for a delivery target.
+///
+/// The destination is derived from the shared owner's selected delivery target,
+/// so a surface never builds its own archive name or writes a temporary path.
+pub fn canonical_export_destination(target: BackupDeliveryTarget) -> BackupDestination {
+    match target {
+        BackupDeliveryTarget::LocalFile => BackupDestination::LocalRelative {
+            path: CANONICAL_BACKUP_ARCHIVE.to_string(),
+        },
+        BackupDeliveryTarget::WebDav => BackupDestination::WebDavRelative {
+            path: CANONICAL_BACKUP_ARCHIVE.to_string(),
+        },
+    }
+}
+
+/// The canonical restore source for a delivery target.
+///
+/// Export and restore share the same canonical archive name; the delivery
+/// target decides the destination kind.
+pub fn canonical_restore_source(target: BackupDeliveryTarget) -> BackupDestination {
+    canonical_export_destination(target)
+}
 
 /// Projected view model for the encrypted backup & restore card/sheet across all surfaces.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -135,5 +167,33 @@ mod tests {
         assert_eq!(failed.status_badge_label, "校验失败");
         assert_eq!(failed.status_badge_tone, "danger");
         assert!(failed.receipt_headline.contains("口令错误"));
+    }
+
+    #[test]
+    fn canonical_destination_follows_the_delivery_target() {
+        use infiltrator_contract::backup_restore::BackupDestination;
+        let local = canonical_export_destination(BackupDeliveryTarget::LocalFile);
+        assert_eq!(
+            local,
+            BackupDestination::LocalRelative {
+                path: CANONICAL_BACKUP_ARCHIVE.to_string()
+            }
+        );
+        assert_eq!(local.target(), BackupDeliveryTarget::LocalFile);
+
+        let webdav = canonical_export_destination(BackupDeliveryTarget::WebDav);
+        assert_eq!(
+            webdav,
+            BackupDestination::WebDavRelative {
+                path: CANONICAL_BACKUP_ARCHIVE.to_string()
+            }
+        );
+        assert_eq!(webdav.target(), BackupDeliveryTarget::WebDav);
+
+        // Restore shares the canonical name; only the destination kind differs.
+        assert_eq!(
+            canonical_restore_source(BackupDeliveryTarget::LocalFile),
+            local
+        );
     }
 }

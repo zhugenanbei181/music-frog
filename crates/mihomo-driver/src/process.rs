@@ -63,14 +63,18 @@ const EXIT_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const EXIT_POLL_ATTEMPTS: usize = 20;
 
 /// Poll the kernel until the exact PID is no longer a live process.
+///
+/// An unreadable process table counts as "not yet exited": a stop that cannot
+/// confirm termination must time out rather than report a clean stop it did
+/// not observe.
 pub(crate) async fn wait_for_process_exit(pid: u32) -> bool {
     for _ in 0..EXIT_POLL_ATTEMPTS {
-        if !is_process_alive(pid) {
+        if is_process_alive(pid).is_ok_and(|alive| !alive) {
             return true;
         }
         sleep(EXIT_POLL_INTERVAL).await;
     }
-    !is_process_alive(pid)
+    is_process_alive(pid).is_ok_and(|alive| !alive)
 }
 
 /// Builds the closure handed to `CommandExt::pre_exec` that arms the
@@ -285,8 +289,18 @@ fn open_log_file(path: &Path) -> Result<File> {
         .map_err(|e| PortError::Io(format!("Failed to open log file {}: {e}", path.display())))
 }
 
+/// Build an empty process table reader.
+///
+/// sysinfo 0.40 made every constructor fallible, so a caller that cannot open
+/// the OS process table must say so instead of observing an empty table and
+/// concluding "the process is gone".
+fn new_system() -> Result<System> {
+    System::new()
+        .map_err(|error| PortError::Failed(format!("cannot read the OS process table: {error}")))
+}
+
 pub(crate) fn kill_process(pid: u32) -> Result<()> {
-    let mut system = System::new();
+    let mut system = new_system()?;
     system.refresh_processes(ProcessesToUpdate::All, true);
 
     let pid = Pid::from_u32(pid);
@@ -299,15 +313,19 @@ pub(crate) fn kill_process(pid: u32) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn is_process_alive(pid: u32) -> bool {
-    let mut system = System::new();
+/// Whether the OS process table still lists `pid` as a live (non-zombie)
+/// process. An unreadable process table is an error, never `false`: treating
+/// "cannot observe" as "dead" would let the controller drop a PID record and
+/// clear ownership of a core it can no longer see.
+pub(crate) fn is_process_alive(pid: u32) -> Result<bool> {
+    let mut system = new_system()?;
     system.refresh_processes(ProcessesToUpdate::All, true);
-    system.process(Pid::from_u32(pid)).is_some_and(|process| {
+    Ok(system.process(Pid::from_u32(pid)).is_some_and(|process| {
         !matches!(
             process.status(),
             ProcessStatus::Zombie | ProcessStatus::Dead
         )
-    })
+    }))
 }
 
 /// Read the exact process identity; absence or mismatch always fails closed.
@@ -324,7 +342,9 @@ pub(crate) fn process_matches_binary(pid: u32, binary: &Path) -> bool {
 
 #[cfg(not(target_os = "linux"))]
 pub(crate) fn process_matches_binary(pid: u32, binary: &Path) -> bool {
-    let mut system = System::new();
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
     system.refresh_processes(ProcessesToUpdate::Some(&[Pid::from_u32(pid)]), true);
     let Some(process) = system.process(Pid::from_u32(pid)) else {
         return false;

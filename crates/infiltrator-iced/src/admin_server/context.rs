@@ -1,6 +1,5 @@
 use super::*;
 use infiltrator_composition::mihomo_configuration::for_mihomo_profiles;
-use infiltrator_composition::mihomo_configuration::profiles_for_mihomo;
 use infiltrator_shared::i18n_interpolator::localize;
 use infiltrator_shared::locales::{Lang, Localizer};
 use tokio::task::spawn_blocking;
@@ -31,8 +30,10 @@ impl IcedAdminContext {
 #[async_trait::async_trait]
 impl AdminApiContext for IcedAdminContext {
     async fn profile_application(&self) -> anyhow::Result<ProfileApplication> {
-        let store = profile_store().await?;
-        Ok(profiles_for_mihomo(store))
+        self.shared
+            .profiles()
+            .into_result()
+            .map_err(|failure| anyhow!(failure.message))
     }
 
     async fn configuration_application(&self) -> anyhow::Result<ConfigurationApplication> {
@@ -69,10 +70,6 @@ impl AdminApiContext for IcedAdminContext {
 
     async fn version_application(&self) -> anyhow::Result<VersionApplication> {
         application().map_err(|error| anyhow::anyhow!(error.to_string()))
-    }
-
-    async fn network_application(&self) -> anyhow::Result<NetworkApplication> {
-        Ok(NetworkApplication::new(Arc::new(public_ip_probe())))
     }
 
     async fn routing_intent_snapshot(

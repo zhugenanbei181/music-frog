@@ -4,8 +4,10 @@ use infiltrator_contract::responsive_viewport::ResponsiveViewportSnapshot;
 pub mod aggregator;
 mod chrome;
 pub mod core;
+mod host_startup;
 mod log_export;
 mod mini_hud;
+mod platform_open;
 pub mod profile;
 pub mod protocol_codec;
 mod rule_statistics;
@@ -13,6 +15,7 @@ mod script_workbench;
 pub mod shell;
 mod snapshot_diff;
 mod snapshot_restore;
+mod startup_policy;
 mod system_proxy;
 pub mod ui;
 mod ui_wave3;
@@ -22,7 +25,9 @@ mod ui_wave5;
 use crate::state::AppState;
 use crate::state::runtime::{ProbeSettingsDialogState, ProxyGroupOrderDialogState};
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
+use crate::types::message::profile_page_intent::ProfilePageIntent;
 use iced::Task;
 use infiltrator_contract::overview_layout::OverviewCardMoveDirection;
 use infiltrator_presentation::runtime_probe_settings_editor::RuntimeProbeSettingsWriteOutcome;
@@ -112,12 +117,26 @@ impl AppState {
                 Message::RefreshAppRoutingProcesses
                 | Message::AppRoutingConfigLoaded(_)
                 | Message::AppRoutingPersisted(_) => return Task::none(),
+                Message::ProfilePage(intent)
+                    if matches!(
+                        &intent,
+                        ProfilePageIntent::RefreshSelectedSubscription
+                            | ProfilePageIntent::RestoreSelectedSubscriptionBackup
+                            | ProfilePageIntent::RefreshSubscriptionCard { .. }
+                            | ProfilePageIntent::MoveProfile { .. }
+                    ) =>
+                {
+                    return Task::none();
+                }
                 Message::StartCore
                 | Message::StopCore
+                | Message::HostStartup(_)
                 | Message::FetchIpInfo
+                | Message::RefreshIpQuality
                 | Message::SetSystemProxy(_)
                 | Message::SetCoreLogLevel(_)
                 | Message::CoreLogLevelFinished(_, _)
+                | Message::ControllerPolicy(_)
                 | Message::ServiceModePrepared(_)
                 | Message::RepairPortConflicts
                 | Message::SetIpv6Routing(_)
@@ -133,11 +152,8 @@ impl AppState {
                 | Message::TickWebDavSync
                 | Message::SaveAppSettings
                 | Message::SaveSubscriptionSettings
-                | Message::UpdateSubscriptionNow
                 | Message::ImportProfile
                 | Message::ImportLocalProfile
-                | Message::PreviewProfileAggregation
-                | Message::CreateAggregatedProfile
                 | Message::BrowseLocalImportFile
                 | Message::DeleteProfile(_)
                 | Message::SetActiveProfile(_)
@@ -175,6 +191,9 @@ impl AppState {
                 | Message::DnsLeakProbed { .. }
                 | Message::RunStunProbe
                 | Message::StunProbed(_) => return Task::none(),
+                Message::Aggregator(AggregatorAction::Preview | AggregatorAction::Create) => {
+                    return Task::none();
+                }
                 // The demo composes no host runtime, so the TUN preparation
                 // and the privileged-network regression cannot reach the
                 // platform: the surface answers them with the host's typed
@@ -207,6 +226,8 @@ impl AppState {
         }
 
         match message {
+            Message::StartupPolicy(action) => self.update_startup_policy(action),
+            Message::HostStartup(action) => self.update_host_startup(action),
             Message::ExportRedactedLogs
             | Message::ConfirmLogExport
             | Message::CancelLogExport
@@ -259,7 +280,10 @@ impl AppState {
                 // DUAL-15-02: a live traffic sample may have arrived; push the
                 // shared rate badge (throttled + deduped inside).
                 self.refresh_tray_rates();
-                self.sync_logs_viewport_task()
+                Task::batch([
+                    self.sync_logs_viewport_task(),
+                    self.load_startup_policy_if_needed(),
+                ])
             }
             // Window geometry is local shell state, but the derived layout tier
             // is the shared contract so both surfaces classify widths identically.
@@ -292,7 +316,7 @@ impl AppState {
             // view assembles its cards from this local projection of it.
             Message::OverviewCardOrderApplied(snapshot) => {
                 // The owner published the order; the surface renders it.
-                self.diag.overview_card_order = snapshot.order;
+                self.diag.overview_card_layout = snapshot;
                 Task::none()
             }
             Message::OverviewCardOrderFailed(failure) => {
@@ -305,37 +329,12 @@ impl AppState {
                 self.dispatch_overview_card_move(kind, OverviewCardMoveDirection::Down)
             }
             Message::ResetOverviewCardOrder => self.dispatch_overview_card_reset(),
+            Message::SetOverviewCardLayoutLock(locked) => {
+                self.dispatch_overview_card_layout_lock(locked)
+            }
             // DUAL-08 multi-subscription aggregator: the modal state, the real
             // shared preview and the "save as new profile" action.
-            Message::OpenAggregatorModal
-            | Message::CloseAggregatorModal
-            | Message::ToggleAggregatorProfileSelection(_)
-            | Message::UpdateAggregatorName(_)
-            | Message::ToggleAggregatorDeduplicate
-            | Message::ToggleAggregatorGeoCluster
-            | Message::ToggleAggregatorGenerateGroups
-            | Message::ToggleAggregatorRemoveEmojis
-            | Message::ToggleAggregatorAvailabilityPrecheck
-            | Message::ToggleAggregatorActivateAfterCreate
-            | Message::UpdateAggregatorRenames(_)
-            | Message::UpdateAggregatorCustomGroupName(_)
-            | Message::UpdateAggregatorCustomGroupKeywords(_)
-            | Message::AddAggregatorCustomGroup
-            | Message::RemoveAggregatorCustomGroup(_)
-            | Message::LoadAggregatorTemplates
-            | Message::AggregatorTemplatesLoaded(_)
-            | Message::ApplyAggregatorTemplate(_)
-            | Message::SaveAggregatorTemplate
-            | Message::UpdateAggregatorTemplateName(_)
-            | Message::AggregatorTemplateSaved(_)
-            | Message::DeleteAggregatorTemplate(_)
-            | Message::AggregatorTemplateDeleted(_)
-            | Message::ReAggregateProfile(_)
-            | Message::AggregationReaggregated(_)
-            | Message::PreviewProfileAggregation
-            | Message::AggregationPreviewFinished(_)
-            | Message::CreateAggregatedProfile
-            | Message::AggregatedProfileCreated(_) => self.update_aggregator(message),
+            Message::Aggregator(action) => self.update_aggregator(action),
             // UI & Navigation
             Message::ToggleCommandPalette
             | Message::OpenCommandPalette
@@ -386,8 +385,7 @@ impl AppState {
             | Message::CustomNodeDialerScanned(_)
             | Message::VerifyCustomNodeCertificateAuthority
             | Message::SetConnectionGroupingMode(_)
-            | Message::SetTrafficAuditWindow(_)
-            | Message::SetTrafficAuditDimension(_)
+            | Message::TrafficPage(_)
             | Message::AddQuickRuleFromConnection { .. }
             | Message::OpenSnapshotDiff(_)
             | Message::CloseSnapshotDiff
@@ -529,11 +527,8 @@ impl AppState {
             | Message::UpdateSubscriptionAutoReload(_)
             | Message::SaveSubscriptionSettings
             | Message::SubscriptionSettingsSaved(_)
-            | Message::UpdateSubscriptionNow
-            | Message::SubscriptionUpdatedNow(_)
+            | Message::ProfilePage(_)
             | Message::SubscriptionAutoUpdated(_)
-            | Message::RestoreSubscriptionBackup
-            | Message::SubscriptionBackupRestored(_)
             | Message::UpdateAllSubscriptionsNow
             | Message::AllSubscriptionsUpdated(_)
             | Message::SetProfileAutoUpdate { .. }

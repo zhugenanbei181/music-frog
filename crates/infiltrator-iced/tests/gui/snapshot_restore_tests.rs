@@ -5,7 +5,7 @@ use crate::test_mounts::command_harness::{
     attach_product_application_with_accepted_owner_snapshot, recording_application,
 };
 use crate::test_mounts::script_workbench_tests::complete;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::snapshot_restore::RestoreAction;
 use iced::widget::text_editor;
 use infiltrator_application::command_application::CommandApplication;

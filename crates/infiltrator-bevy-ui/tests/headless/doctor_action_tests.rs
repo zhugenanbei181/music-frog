@@ -41,8 +41,9 @@ use lurker_core_contract::outbound::{
     details::OutboundSnapshot,
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
     probe::{OutboundProbeBatchScope, OutboundSelectionRequest},
 };
@@ -327,7 +328,9 @@ fn publish_outbounds(app: &mut App, outbounds: &[(&str, Option<Vec<SpeedtestSamp
                 collections: vec![OutboundSelectionSet {
                     id: id("GLOBAL"),
                     member_ids,
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Unknown,
                 }],
             },

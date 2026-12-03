@@ -1,7 +1,7 @@
 //! Application types, grouped by business domain.
 //!
 //! Each submodule owns one domain's state/DTO types and is their single
-//! authoritative path (`crate::types::message::Message`,
+//! authoritative path (`crate::types::message::bus::Message`,
 //! `crate::types::app::Route`, ...). No forwarding layer is allowed here.
 
 pub mod app;

@@ -8,7 +8,7 @@
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::pages::command_outcome::{CommandOutcomes, OutcomeKey};
 use crate::pages::profiles_outcome::{ProfileDeleteOutcomeText, ProfileImportOutcomeText};
-use crate::pages::rules::{LastRulesProjection, RulesProjection};
+use crate::pages::rules::LastRulesProjection;
 use bevy::ecs::component::Component;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::observer::On;
@@ -77,25 +77,12 @@ pub(crate) fn on_rule_provider_refresh_activated(
     let Some(reference) = last
         .as_ref()
         .and_then(|last| last.0.as_ref())
-        .and_then(|projection| projection.providers.get(button.0))
+        .and_then(|projection| projection.manifest.rule_providers.get(button.0))
         .and_then(|provider| provider.controller.clone())
     else {
         return;
     };
     handle.submit(UiCommand::RefreshRuleProvider { reference });
-}
-
-/// Fold the owner's answer to every provider's refresh into the provider item.
-///
-/// The owner publishes no per-provider refresh failure yet, so the surface
-/// shows the owner's own typed answer to the refresh it submitted. When the
-/// contract publishes the per-provider failure, this fold disappears.
-pub(crate) fn fold_provider_failures(projection: &mut RulesProjection, outcomes: &CommandOutcomes) {
-    for provider in &mut projection.providers {
-        provider.failure = outcomes
-            .failure(&OutcomeKey::RuleProviderRefresh(provider.name.clone()))
-            .cloned();
-    }
 }
 
 /// The provider failure line belongs to this system alone; the profiles'
@@ -135,7 +122,8 @@ pub fn sync_rule_provider_outcomes(
     };
     for (marker, mut text) in &mut failures {
         let value = projection
-            .providers
+            .manifest
+            .rule_providers
             .get(marker.0)
             .and_then(|provider| {
                 outcomes.failure(&OutcomeKey::RuleProviderRefresh(provider.name.clone()))

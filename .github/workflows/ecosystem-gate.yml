@@ -47,13 +47,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       # The guards need Python 3.11+ (tomllib); pin the version explicitly.
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       # The gallery ships the Slint, Iced and Bevy surfaces, so the runner
       # needs the same system libraries the product pipelines install.
@@ -73,10 +73,10 @@ jobs:
             pkg-config
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ecosystem-gate
 
@@ -101,18 +101,18 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Python for quality guards
-        uses: actions/setup-python@v7
+        uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ecosystem-gate
 
@@ -120,9 +120,9 @@ jobs:
       # layer of the same guard runs in the structure gate on every push;
       # this job adds the type-checked analysis of `cargo-semver-checks`.
       - name: Install cargo-semver-checks
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-semver-checks@latest
+          tool: cargo-semver-checks@0.52.0
 
       - name: Enforce the SemVer compatibility of the neutral crates
         shell: bash
@@ -142,20 +142,20 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.0
+        uses: dtolnay/rust-toolchain@1.100.1
 
       - name: Rust cache
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@v2.9.3
         with:
           key: ecosystem-gate
 
       - name: Install cargo-deny
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-deny@latest
+          tool: cargo-deny@0.22.2
 
       # `deny.toml` is the enforcement twin of `THIRD-PARTY-NOTICES.md`; the
       # structure gate keeps both consistent and proves this job exists.

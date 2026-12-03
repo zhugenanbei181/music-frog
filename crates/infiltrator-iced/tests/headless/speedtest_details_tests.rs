@@ -5,7 +5,7 @@ use infiltrator_contract::shortcuts::KeyModifiers;
 use infiltrator_contract::speedtest::{SpeedtestRunState, SpeedtestSnapshot};
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_presentation::speedtest_detail_projection::{listing, project_details};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::Failure;

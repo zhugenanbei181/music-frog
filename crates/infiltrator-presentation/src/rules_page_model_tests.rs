@@ -1,11 +1,11 @@
 //! test-intent: behavior
 use crate::rules_page_model::{RulesOperation, RulesPageModel};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rules_workspace::{RulesJsonSection, RulesTab};
-use infiltrator_domain::rules::RuleEntry;
 use lurker_core_contract::error::{ErrorCode, Failure};
 
-fn rule(expression: &str) -> RuleEntry {
-    RuleEntry {
+fn rule(expression: &str) -> RuleDefinition {
+    RuleDefinition {
         rule: expression.to_owned(),
         enabled: true,
     }

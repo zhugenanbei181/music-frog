@@ -3,6 +3,7 @@
 use self::statistics::TraceStatistics;
 use futures_util::lock;
 use infiltrator_contract::rule_condition::{ConditionIssue, RuleTraceIssue};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_location::RuleLocation;
 use infiltrator_contract::rule_trace_run::RuleTraceRequest;
 use infiltrator_contract::rule_trace_run::{RuleTraceExecution, RuleTraceOutboundFacts};
@@ -12,11 +13,11 @@ use infiltrator_contract::rule_tracer::{
 };
 #[cfg(test)]
 use infiltrator_contract::snapshot::{CoreSessionObservation, CoreSnapshot};
+use infiltrator_domain::rules::rewrite_rule_target;
 use infiltrator_domain::rules::tracer::decision_chain::build_decision_chain;
 use infiltrator_domain::rules::tracer::named::trace_named_rules;
 use infiltrator_domain::rules::tracer::{RuleTraceMatch, TrafficContext, trace_rules};
 use infiltrator_domain::rules::types::parse_rule_str;
-use infiltrator_domain::rules::{RuleEntry, rewrite_rule_target};
 use infiltrator_ports::rule_tracer::RuleOverridePort;
 #[cfg(test)]
 use infiltrator_test_support::rule_trace_fixtures::{
@@ -276,7 +277,7 @@ impl RuleTracerApplication {
     #[cfg(test)]
     pub(crate) fn trace(
         &self,
-        rules: &[RuleEntry],
+        rules: &[RuleDefinition],
         query: &str,
     ) -> Result<(Option<RuleTraceMatch>, DecisionChainSnapshot), RuleTraceIssue> {
         let observation = unknown_rule_trace_observation(rule_trace_test_scope());
@@ -291,8 +292,8 @@ impl RuleTracerApplication {
 
     fn trace_with_outbounds(
         &self,
-        rules: &[RuleEntry],
-        sub_rules: Option<&BTreeMap<String, Vec<RuleEntry>>>,
+        rules: &[RuleDefinition],
+        sub_rules: Option<&BTreeMap<String, Vec<RuleDefinition>>>,
         query: &str,
         outbound_facts: &RuleTraceOutboundFacts,
     ) -> Result<
@@ -414,7 +415,7 @@ impl RuleTracerApplication {
     pub(crate) fn simulate_snapshot(
         &self,
         core: &CoreSnapshot,
-        rules: &[RuleEntry],
+        rules: &[RuleDefinition],
     ) -> Result<RuleTracerSnapshot, RuleTraceIssue> {
         let outbound_facts = match core.scope() {
             Some(scope) => match scope.session_token.as_ref() {
@@ -449,8 +450,8 @@ impl RuleTracerApplication {
     fn simulate_workspace_snapshot(
         &self,
         owner: RuleTraceSnapshotOwner,
-        rules: &[RuleEntry],
-        sub_rules: Option<&BTreeMap<String, Vec<RuleEntry>>>,
+        rules: &[RuleDefinition],
+        sub_rules: Option<&BTreeMap<String, Vec<RuleDefinition>>>,
         outbound_facts: &RuleTraceOutboundFacts,
     ) -> Result<RuleTracerSnapshot, RuleTraceIssue> {
         let (generation, revision, runtime_mode) = match owner {

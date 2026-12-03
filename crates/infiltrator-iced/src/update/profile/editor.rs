@@ -5,7 +5,7 @@ use crate::snapshot_commands::execute;
 use crate::state::AppState;
 use crate::state::editor::{SnapshotBackupPhase, SnapshotPrunePhase, SnapshotsLoadPhase};
 use crate::types::app::{Route, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::EditorPane;
 use crate::types::profile_edit::{ProfileDocumentReadReply, ProfileEditReply};
 use crate::types::snapshot_restore::RestoreAction;

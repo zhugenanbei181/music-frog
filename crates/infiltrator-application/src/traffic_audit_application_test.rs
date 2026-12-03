@@ -1,7 +1,8 @@
 use super::*;
 use infiltrator_domain::connection_rate::{ConnectionRate, ConnectionRateDiffer};
 use infiltrator_domain::runtime::{Connection, ConnectionMetadata};
-use infiltrator_domain::traffic_audit_readback::UNATTRIBUTED_PROCESS_ENTITY;
+use infiltrator_domain::traffic_audit::UNATTRIBUTED_PROCESS_ENTITY;
+use infiltrator_domain::traffic_audit_readback::TrafficDrilldownBranch;
 use std::slice::from_ref;
 use std::time::{Duration, Instant};
 
@@ -168,6 +169,50 @@ fn clearing_the_audit_leaves_no_window_behind() {
     assert!(cleared.rows.is_empty());
     assert!(cleared.trend.is_empty());
     assert_eq!(cleared.peak_row_total(), 0);
+}
+
+#[test]
+fn observations_of_one_connection_are_one_session() {
+    let audit = TrafficAuditApplication::new();
+    let conn = connection("c1", "a.com", "192.168.1.23", "/usr/bin/curl");
+    audit.observe(
+        now() - 120,
+        from_ref(&conn),
+        &rates_for(&[("c1", 100, 200)]),
+    );
+    audit.observe(now() - 60, from_ref(&conn), &rates_for(&[("c1", 300, 400)]));
+
+    let readback = audit.readback(TrafficDimension::Domain, TrafficWindow::LastHour, now(), 10);
+    assert_eq!(readback.totals.flow_count, 2);
+    assert_eq!(readback.totals.session_count, 1);
+    assert_eq!(readback.rows[0].session_count, 1);
+    assert!(readback.revision > TrafficAuditRevision::INITIAL);
+}
+
+#[test]
+fn the_owner_answers_process_domain_device_and_outbound_drilldown() {
+    let audit = TrafficAuditApplication::new();
+    let conn = connection("c1", "a.com", "192.168.1.23", "/usr/bin/chromium");
+    audit.observe(now() - 60, from_ref(&conn), &rates_for(&[("c1", 500, 700)]));
+
+    let drilldown = audit.drilldown(TrafficWindow::LastHour, now(), 8);
+    assert_eq!(drilldown.processes.len(), 1);
+    let process = &drilldown.processes[0];
+    assert_eq!(process.process, "chromium");
+    assert_eq!(process.stats.total_bytes(), 1_200);
+    assert_eq!(process.stats.session_count, 1);
+    assert_eq!(drilldown.totals.session_count, 1);
+    assert_eq!(process.branches.len(), 2);
+    let domain = process
+        .branches
+        .iter()
+        .find(|branch| branch.branch == TrafficDrilldownBranch::Domain)
+        .expect("domain branch");
+    assert_eq!(domain.entity, "a.com");
+    assert_eq!(domain.stats.session_count, 1);
+    assert_eq!(domain.outbounds[0].entity, "HK-01");
+    assert_eq!(domain.outbounds[0].stats.total_bytes(), 1_200);
+    assert_eq!(domain.outbounds[0].stats.session_count, 1);
 }
 
 // End to end: the same differ the surfaces use turns two observations into the

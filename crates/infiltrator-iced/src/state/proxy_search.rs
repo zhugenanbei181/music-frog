@@ -1,7 +1,7 @@
 //! Iced-local search draft plus typed outbound preference submission.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceIntent;

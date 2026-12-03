@@ -14,7 +14,7 @@ use infiltrator_contract::connection::timing_availability;
 use infiltrator_contract::shortcuts::KeyModifiers;
 use infiltrator_iced::state::AppState;
 use infiltrator_iced::types::app::Route;
-use infiltrator_iced::types::message::Message;
+use infiltrator_iced::types::message::bus::Message;
 use infiltrator_test_support::connection_grouping_fixtures::observed;
 use tokio::runtime::Builder;
 

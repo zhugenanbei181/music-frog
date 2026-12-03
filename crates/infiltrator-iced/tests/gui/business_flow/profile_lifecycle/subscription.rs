@@ -56,7 +56,9 @@ fn subscription_fetch_options_load_and_not_modified_feedback() {
     // A 304 update renders the not-modified toast, not a success toast.
     let units = feed(
         &mut state,
-        Message::SubscriptionUpdatedNow(Ok(not_modified_report("Paid"))),
+        Message::ProfilePage(ProfilePageIntent::SelectedSubscriptionRefreshed(Ok(
+            not_modified_report("Paid"),
+        ))),
     );
     assert!(units >= 2, "LoadProfiles + toast legs");
     let lang = Lang(&state.shell.lang);

@@ -19,10 +19,11 @@ use crate::pages::logs::LogEntry;
 use crate::pages::logs_ring::bounded_tail;
 use crate::pages::profiles::ProfileItem;
 use crate::pages::proxies::{ProxyGroup, ProxyNode};
-use crate::pages::rules::{RuleItem, RuleProviderItem};
+use crate::pages::rules::RuleItem;
 use crate::pages::sync::{ConflictingKey, SnapshotItem, SyncConflictInfo};
 use crate::projection::{OverviewOrigin, OverviewProjection};
 use infiltrator_contract::connection::ConnectionStreamPhase;
+use infiltrator_contract::dns_query_history::DnsQueryHistoryFilter;
 use infiltrator_contract::logs::LogLevel;
 use infiltrator_contract::proxies::ProxyGroupClassification;
 use infiltrator_contract::resources::{CoreResourceSnapshot, ResourceAvailability};
@@ -30,9 +31,11 @@ use infiltrator_contract::uwp::UwpLoopbackSnapshot;
 use infiltrator_presentation::app_routing_page_model::AppRoutingPageModel;
 use infiltrator_presentation::dashboard_hero_projection::PolicyGroupGridProjection;
 use infiltrator_presentation::dns_page_model::DnsPageModel;
+use infiltrator_presentation::dns_query_history_projection::project_dns_history_page;
 use infiltrator_presentation::overview_page_model::OverviewPageModel;
 use infiltrator_presentation::profiles_page_model::ProfilesPageModel;
 use infiltrator_presentation::proxies_page_model::{ProxiesPageModel, proxy_name_runs};
+use infiltrator_presentation::resource_manifest_projection::project_resource_manifest;
 use infiltrator_presentation::sync_page_model::SyncPageModel;
 use lurker_core_contract::outbound::{
     details::{
@@ -107,6 +110,7 @@ pub(super) fn overview_projection(
         traffic_topology: snapshot.traffic_topology.clone(),
         active_exit: snapshot.active_exit.clone(),
         public_ip: snapshot.public_ip.clone(),
+        ip_quality: snapshot.ip_quality.clone(),
         layout: snapshot.overview_layout.clone(),
         reconnect_mask: snapshot.reconnect_mask.clone(),
         viewport: snapshot.viewport.clone(),
@@ -474,26 +478,7 @@ pub(super) fn rules_projection(snapshot: &surface_snapshot::SurfaceSnapshot) -> 
             provider_cache: value.provider_cache.clone(),
             etag_support: value.etag_support,
             json_documents: value.json_documents.clone(),
-            providers: value
-                .providers
-                .iter()
-                .map(|provider| RuleProviderItem {
-                    name: provider.name.clone(),
-                    provider_type: provider.provider_type.clone(),
-                    rule_count: provider.rule_count,
-                    behavior: provider.behavior.clone(),
-                    vehicle_type: provider.vehicle_type.clone(),
-                    updated_at: provider.updated_at.clone(),
-                    source_url: provider.source_url.clone(),
-                    refresh_interval_secs: provider.refresh_interval_secs,
-                    cache_fingerprint: provider.cache_fingerprint.clone(),
-                    controller: provider.controller.clone(),
-                    // The owner publishes no per-provider refresh failure yet;
-                    // the page folds the owner's own answer to the refresh it
-                    // submitted into this item.
-                    failure: None,
-                })
-                .collect(),
+            manifest: project_resource_manifest(&value.providers),
             rules: value
                 .rules
                 .iter()
@@ -583,6 +568,10 @@ pub(super) fn dns_projection(snapshot: &surface_snapshot::SurfaceSnapshot) -> Dn
     // there instead of re-deriving them from the raw snapshot.
     let mut model = DnsPageModel::default();
     observe_dns_model(&mut model, snapshot);
+    let history = project_dns_history_page(
+        &snapshot.dns_query_history,
+        &DnsQueryHistoryFilter::default(),
+    );
     snapshot
         .pages
         .dns
@@ -596,12 +585,13 @@ pub(super) fn dns_projection(snapshot: &surface_snapshot::SurfaceSnapshot) -> Dn
                 &snapshot.dns_cache.report,
             )
             .with_shared_modes(&model)
+            .with_history(history.clone())
         })
         .unwrap_or_else(|| {
             let mut projection = empty_dns();
             projection.leak = snapshot.dns_leak.clone();
             projection.cache_flush = snapshot.dns_cache.report.clone();
-            projection.with_shared_modes(&model)
+            projection.with_shared_modes(&model).with_history(history)
         })
 }
 
@@ -708,6 +698,7 @@ pub(super) fn sync_projection(snapshot: &surface_snapshot::SurfaceSnapshot) -> S
                 size_bytes: item.size_bytes,
             })
             .collect(),
+        backup_restore: snapshot.backup_restore.clone(),
     }
 }
 
@@ -741,6 +732,7 @@ pub(super) fn settings_projection(
             tun_auto_route: value.tun_auto_route,
             tun_strict_route: value.tun_strict_route,
             controller_port: value.controller_port,
+            controller_revision: value.controller_revision,
             log_level: value.log_level,
             core_channel: value.core_channel,
             core_versions: snapshot.versions.clone(),

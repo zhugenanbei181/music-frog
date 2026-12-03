@@ -4,8 +4,9 @@ use infiltrator_contract::adapter_operation_declaration::{
     OperationEvidenceLock, ValidatedAdapterOperationDeclarations,
 };
 use infiltrator_contract::core_capabilities::{
-    AdapterRevision, CoreLifecycleOperation, CoreOperation, EngineBinaryTarget, OutboundOperation,
-    ProfileOperation, ProxyControlOperation, VersionOperation,
+    AdapterRevision, ConnectionOperation, CoreLifecycleOperation, CoreOperation,
+    EngineBinaryTarget, OutboundOperation, ProfileOperation, ProxyControlOperation,
+    VersionOperation,
 };
 use lurker_core_contract::identity::{CoreVersion, EngineId};
 use std::collections::HashSet;
@@ -94,9 +95,9 @@ pub(crate) fn declarations_for_engine(engine: &EngineId) -> ValidatedAdapterOper
     }
 }
 
-pub(crate) fn supported_engine_operations() -> Vec<DeclaredOperationExpectation> {
+fn supported_outbound_operations() -> Vec<DeclaredOperationExpectation> {
     let state = OperationDeclarationState::Supported;
-    let mut operations = vec![
+    vec![
         DeclaredOperationExpectation {
             operation: CoreOperation::Outbound(OutboundOperation::List),
             state,
@@ -109,6 +110,13 @@ pub(crate) fn supported_engine_operations() -> Vec<DeclaredOperationExpectation>
             operation: CoreOperation::Outbound(OutboundOperation::Probe),
             state,
         },
+    ]
+}
+
+pub(crate) fn mihomo_supported_engine_operations() -> Vec<DeclaredOperationExpectation> {
+    let state = OperationDeclarationState::Supported;
+    let mut operations = supported_outbound_operations();
+    operations.extend([
         DeclaredOperationExpectation {
             operation: CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent),
             state,
@@ -117,7 +125,7 @@ pub(crate) fn supported_engine_operations() -> Vec<DeclaredOperationExpectation>
             operation: CoreOperation::ProxyControl(ProxyControlOperation::SetRoutingIntent),
             state,
         },
-    ];
+    ]);
     operations.extend(lifecycle_owner_managed_operations());
     operations.push(DeclaredOperationExpectation {
         operation: CoreOperation::Version(VersionOperation::Inspect),
@@ -140,38 +148,36 @@ pub(crate) fn unsupported_profile_transaction_operations() -> Vec<DeclaredOperat
     ]
 }
 
-pub(crate) fn unsupported_engine_operations() -> Vec<DeclaredOperationExpectation> {
-    let state = OperationDeclarationState::Unsupported;
-    let mut operations = vec![
+pub(crate) fn sing_box_engine_operations() -> Vec<DeclaredOperationExpectation> {
+    let unsupported = OperationDeclarationState::Unsupported;
+    let supported = OperationDeclarationState::Supported;
+    let mut operations = supported_outbound_operations();
+    operations.extend([
         DeclaredOperationExpectation {
             operation: CoreOperation::Profile(ProfileOperation::Validate),
-            state,
+            state: unsupported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::Profile(ProfileOperation::Apply),
-            state,
-        },
-        DeclaredOperationExpectation {
-            operation: CoreOperation::Outbound(OutboundOperation::List),
-            state,
-        },
-        DeclaredOperationExpectation {
-            operation: CoreOperation::Outbound(OutboundOperation::Select),
-            state,
-        },
-        DeclaredOperationExpectation {
-            operation: CoreOperation::Outbound(OutboundOperation::Probe),
-            state,
+            state: unsupported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent),
-            state,
+            state: supported,
+        },
+        DeclaredOperationExpectation {
+            operation: CoreOperation::Connection(ConnectionOperation::List),
+            state: supported,
+        },
+        DeclaredOperationExpectation {
+            operation: CoreOperation::Connection(ConnectionOperation::Close),
+            state: supported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::ProxyControl(ProxyControlOperation::SetRoutingIntent),
-            state,
+            state: unsupported,
         },
-    ];
+    ]);
     operations.extend(lifecycle_owner_managed_operations());
     operations.extend([
         DeclaredOperationExpectation {
@@ -180,15 +186,15 @@ pub(crate) fn unsupported_engine_operations() -> Vec<DeclaredOperationExpectatio
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::Version(VersionOperation::Install),
-            state,
+            state: unsupported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::Version(VersionOperation::Activate),
-            state,
+            state: unsupported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::Version(VersionOperation::Uninstall),
-            state,
+            state: unsupported,
         },
         DeclaredOperationExpectation {
             operation: CoreOperation::Version(VersionOperation::Rollback),

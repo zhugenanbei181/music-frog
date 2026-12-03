@@ -4,7 +4,7 @@
 use super::*;
 use crate::rule_fixtures::list_document;
 use crate::rule_list_editor::RuleListReadback;
-use infiltrator_domain::rules::RuleEntry;
+use infiltrator_contract::rule_document::RuleDefinition;
 
 #[test]
 fn edited_unbound_form_requires_explicit_reset_before_binding_to_a_source() {
@@ -14,7 +14,7 @@ fn edited_unbound_form_requires_explicit_reset_before_binding_to_a_source() {
     form.edit(&editor);
     assert_eq!(form, RuleFormBinding::EditedWithoutSource);
 
-    let document = list_document(vec![RuleEntry {
+    let document = list_document(vec![RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     }]);
@@ -33,7 +33,7 @@ fn form_targets_publish_only_the_observed_document_catalogue() {
     let mut editor = RuleListEditor::default();
     assert!(form_targets(&editor).is_empty());
 
-    let mut document = list_document(vec![RuleEntry {
+    let mut document = list_document(vec![RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     }]);

@@ -4,6 +4,9 @@ mod support;
 #[path = "headless/dns_observation_tests.rs"]
 mod dns_observation_tests;
 
+#[path = "headless/dns_history_page_tests.rs"]
+mod dns_history_page_tests;
+
 #[path = "headless/shell_tests.rs"]
 mod shell_tests;
 
@@ -201,6 +204,9 @@ mod host_asset_store_tests;
 
 #[path = "headless/four_pages_semantic_tests.rs"]
 mod four_pages_semantic_tests;
+
+#[path = "headless/navigation_tests.rs"]
+mod navigation_tests;
 
 #[path = "headless/acceptance_list_tests.rs"]
 mod acceptance_list_tests;

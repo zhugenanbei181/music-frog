@@ -5,6 +5,7 @@
 //! codec-authored buffer validation and formatter state; the scene owns the `bsn!`
 //! composition, the keyboard seam and the command submission.
 
+use crate::command::CommandSinkHandle;
 use crate::pages::profiles::ProfilesProjection;
 use bevy::color::Color;
 use bevy::ecs::resource::Resource;
@@ -20,7 +21,8 @@ use infiltrator_contract::profile_mixin_studio::ProfileMixinPreflight;
 use infiltrator_contract::yaml_snippets::{
     SyntaxDiagnosticSnapshot, byte_offset_of_column, column_of_byte_offset,
 };
-use infiltrator_domain::yaml_edit::format::{FormatSkipReason, format_yaml};
+use infiltrator_domain::yaml_edit::format::FormatSkipReason;
+use infiltrator_ports::profile_document_codec::ProfileDocumentFormatRequest;
 use infiltrator_presentation::profile_edit_session::{ProfileEditObservation, ProfileEditSession};
 use infiltrator_presentation::profile_edit_status_projection;
 use infiltrator_presentation::profile_editor_projection::{self, EditorStatus};
@@ -287,10 +289,20 @@ impl ProfileEditorState {
         true
     }
 
-    /// Format through the shared formatter; a refusal keeps the user's bytes.
-    pub fn format(&mut self) -> Result<(), String> {
+    /// Format through the shared application formatter; a refusal keeps the
+    /// user's bytes.
+    pub fn format(&mut self, handle: &CommandSinkHandle) -> Result<(), String> {
         let text = self.buffer.full_text();
-        match format_yaml(&text) {
+        let source = self.session.source().cloned().ok_or_else(|| {
+            let message = "Inspect the current source before formatting".to_owned();
+            self.notice = Some(message.clone());
+            message
+        })?;
+        match handle.format_profile_buffer(
+            &source.document,
+            &text,
+            ProfileDocumentFormatRequest::EngineCanonical,
+        ) {
             Ok(report) => {
                 let cursor_row = self.buffer.cursor_row;
                 self.buffer = CodeEditorState::new(&report.content);
@@ -301,7 +313,7 @@ impl ProfileEditorState {
                 Ok(())
             }
             Err(error) => {
-                let message = error.to_string();
+                let message = error.message;
                 self.format_note = None;
                 self.notice = Some(message.clone());
                 Err(message)

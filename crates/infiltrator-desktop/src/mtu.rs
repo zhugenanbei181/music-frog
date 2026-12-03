@@ -24,7 +24,8 @@ impl DesktopMtuProbe {
     }
 
     fn probe_sync() -> Result<PhysicalMtuSnapshot, PortError> {
-        let mut interfaces = NetworkInterfaceWatcher::poll_interfaces();
+        let mut interfaces = NetworkInterfaceWatcher::poll_interfaces()
+            .map_err(|error| PortError::Io(error.to_string()))?;
         apply_link_mtu(&mut interfaces, &link_mtu_table());
         let selected = default_route_interface()
             .as_deref()

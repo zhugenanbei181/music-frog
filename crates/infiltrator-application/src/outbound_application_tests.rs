@@ -12,8 +12,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot,
-        OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundProbeSnapshot, OutboundSelectionSet,
+        OutboundSelectionState, SelectionAvailability,
     },
 };
 use lurker_core_ports::error::PortError;
@@ -159,7 +160,9 @@ fn inventory(scope: CoreScope, revision: u64, selected: &str) -> OutboundInvento
                     id(engine.as_str(), "proxy-a"),
                     id(engine.as_str(), "proxy-b"),
                 ],
+                hidden: OutboundGroupVisibility::Visible,
                 availability: SelectionAvailability::Selectable,
+                preferred: OutboundPreferredSelectionState::Unsupported,
                 selection: OutboundSelectionState::Ready {
                     selected: id(engine.as_str(), selected),
                 },

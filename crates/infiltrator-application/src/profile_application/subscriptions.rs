@@ -6,8 +6,11 @@ impl ProfileApplication {
         source: &S,
         name: &str,
         url: &str,
+        network_policy: &ProfileImportNetworkPolicy,
     ) -> Result<ProfileInfo, Failure> {
-        let report = self.import_subscription_report(source, name, url).await?;
+        let report = self
+            .import_subscription_report(source, name, url, network_policy)
+            .await?;
         self.load_profile_info(&report.profile_name).await
     }
 
@@ -18,12 +21,19 @@ impl ProfileApplication {
         source: &S,
         name: &str,
         url: &str,
+        network_policy: &ProfileImportNetworkPolicy,
     ) -> Result<SubscriptionImportReport, Failure> {
         let name = valid_name(name)?;
         ensure_profile_inactive(&self.store, &name).await?;
+        network_policy
+            .validate()
+            .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?;
         let url = CheckedSubscriptionUrl::parse(url)
             .map_err(|error| Failure::new(ErrorCode::InvalidInput, error.to_string(), false))?;
-        let document = source.fetch(&name, &url).await.map_err(Failure::from)?;
+        let document = source
+            .fetch_with_network_policy(&name, &url, network_policy)
+            .await
+            .map_err(Failure::from)?;
         let profile_id = profile_id_for_name(&name)?;
         let prepared_content = self
             .prepare_subscription_content(&profile_id, &document.content)

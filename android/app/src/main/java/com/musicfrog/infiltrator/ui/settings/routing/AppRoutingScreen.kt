@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
@@ -175,9 +176,10 @@ internal fun AppRoutingScreen(viewModel: AppRoutingViewModel = viewModel()) {
                         modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
                         enabled = canChangeMode,
                     )
-                    ExposedDropdownMenu(
+                    DropdownMenu(
                         expanded = modeMenuState == RoutingModeMenuState.Expanded,
                         onDismissRequest = { modeMenuState = RoutingModeMenuState.Collapsed },
+                        modifier = Modifier.exposedDropdownSize(),
                     ) {
                         listOf(
                             AndroidAppRoutingMode.PROXY_ALL,

@@ -10,6 +10,9 @@ use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::profile_mixin_studio::{
     ProfileMixinStudioObservation, ProfileMixinToggleId,
 };
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
+};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 use lurker_core_ports::core_scope::CoreScopeObservation;
@@ -141,6 +144,16 @@ impl UiCommandSink for DesktopCommandSink {
         content: &str,
     ) -> Result<DocumentInspection, Failure> {
         self.application.inspect_profile_buffer(identity, content)
+    }
+
+    fn format_profile_buffer(
+        &self,
+        identity: &ProfileDocumentIdentity,
+        content: &str,
+        request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.application
+            .format_profile_buffer(identity, content, request)
     }
 
     fn insert_profile_snippet(

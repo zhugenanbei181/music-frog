@@ -4,6 +4,7 @@ use super::{
 };
 use crate::connection_view_projection::{ConnectionViewColumnProjection, project_connection_view};
 use chrono::{DateTime, Utc};
+use infiltrator_contract::app_traffic::ProcessCategory;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::connection_view_preference::{
     ConnectionColumn, ConnectionColumnSet, ConnectionColumnSupport, ConnectionViewMode,
@@ -44,7 +45,7 @@ fn full_connection() -> Connection {
             destination_port: "443".into(),
             host: "api.example.org".into(),
             dns_mode: "fake-ip".into(),
-            process_path: "/usr/bin/client".into(),
+            process_path: "/usr/bin/chrome".into(),
             ..Default::default()
         },
     }
@@ -170,6 +171,13 @@ fn the_table_publishes_the_users_columns_in_preference_order() {
     assert_eq!(table.rows.len(), 1);
     assert_eq!(table.rows[0].id, "conn-1");
     assert_eq!(table.rows[0].cells.len(), 3);
+    assert_eq!(
+        table.rows[0]
+            .process_icon
+            .as_ref()
+            .map(|token| (token.category, token.icon_name.as_str())),
+        Some((ProcessCategory::Browser, "chrome"))
+    );
 }
 
 #[test]

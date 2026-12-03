@@ -9,22 +9,22 @@
 
 use crate::accessibility::labelled;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use crate::view::components::icon_button;
 use crate::view::svg_icons::Icon;
 use crate::view::theme;
+use crate::window_chrome;
 use iced::border;
 use iced::widget::{Space, column, container, mouse_area, row};
 use iced::{Alignment, Element, Length, Theme};
 use infiltrator_contract::a11y::ShellA11yNode;
-use infiltrator_contract::window_chrome::WindowChrome;
 use infiltrator_presentation::shell_readout::rate_copy;
 use infiltrator_shared::locales::Lang;
 
 /// The mounted strip's height in logical pixels; the contract owns the number.
 pub(crate) fn strip_height_px() -> f32 {
-    WindowChrome::FRAMELESS.chrome_height_px() as f32
+    window_chrome::chrome().chrome_height_px() as f32
 }
 
 /// The vertical space the mounted strip really takes.
@@ -32,10 +32,12 @@ pub(crate) fn strip_height_px() -> f32 {
 /// `chrome_strip` mounts a zero-height element when the active style keeps the
 /// system decorations, so the strip's reserved band is the strip's own rule and
 /// not a second guess: the shell receipt folds this into the page body's top
-/// offset instead of counting a fixed 38px the window may not have spent.
+/// offset instead of counting a fixed strip height the window may not have
+/// spent.
 pub(crate) fn mounted_strip_height_px() -> u16 {
-    if WindowChrome::FRAMELESS.needs_custom_controls() {
-        WindowChrome::FRAMELESS.chrome_height_px() as u16
+    let chrome = window_chrome::chrome();
+    if chrome.needs_custom_controls() {
+        chrome.chrome_height_px() as u16
     } else {
         0
     }
@@ -47,7 +49,7 @@ pub(crate) fn mounted_strip_height_px() -> u16 {
 /// system decorations (the OS already owns dragging), so the view root can
 /// mount it unconditionally.
 pub fn chrome_strip(state: &AppState) -> Element<'_, Message> {
-    if !WindowChrome::FRAMELESS.needs_custom_controls() {
+    if !window_chrome::chrome().needs_custom_controls() {
         return Space::new().height(Length::Shrink).into();
     }
 

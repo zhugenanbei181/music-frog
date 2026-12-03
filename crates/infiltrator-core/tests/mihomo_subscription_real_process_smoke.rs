@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_application::subscription_import_application::SubscriptionImportApplication;
 use infiltrator_application::subscription_refresh_application::SubscriptionRefreshApplication;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_contract::subscription_import::{
     SubscriptionContentEffectOutcome, SubscriptionFormat, SubscriptionImportChannel,
     SubscriptionUpdateOutcome,
@@ -284,7 +285,13 @@ async fn subscription_import_update_and_refresh_share_the_mihomo_profile_store()
     let import =
         SubscriptionImportApplication::new(profiles.clone(), Arc::new(LoopbackOnlyImportHost));
     let imported = import
-        .import(&source, PROFILE_NAME, SubscriptionImportChannel::Url, &url)
+        .import(
+            &source,
+            PROFILE_NAME,
+            SubscriptionImportChannel::Url,
+            &url,
+            &ProfileImportNetworkPolicy::Direct,
+        )
         .await
         .expect("ImportSubscription uses production source and shared profile application");
     assert_eq!(imported.profile_name, PROFILE_NAME);

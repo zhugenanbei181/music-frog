@@ -2,10 +2,15 @@
 //! nodes over the business-agnostic [`globe`](infiltrator_bevy_widgets::globe)
 //! widget.
 //!
-//! **Honesty contract.** This page never invents a coordinate. It only ever
-//! carries a [`GeoLocation`]: [`GeoLocation::Known`] with a city/exact point
-//! is plotted; [`GeoLocation::Unknown`] or a country-only observation renders
-//! the explicit typed empty/unknown state and produces no marker and no arc.
+//! **Honesty contract.** This page never invents a coordinate. The single
+//! source is the typed [`GeoObservationReadback`] from
+//! `infiltrator_contract::geo_observation`: [`GeoObservationReadback::Observed`]
+//! carries real source-tagged points, while
+//! [`GeoObservationReadback::Unobserved`] and
+//! [`GeoObservationReadback::Unsupported`] render the explicit typed
+//! empty/unknown state with no marker and no arc. The projection only ever
+//! produces a [`GeoLocation`]: [`GeoLocation::Known`] with a city/exact point
+//! is plotted; [`GeoLocation::Unknown`] or a country-only observation is not.
 //! The widget's own projection functions ([`project_globe_nodes`],
 //! [`project_flat_nodes`], [`build_globe_arcs`]) enforce the same gate, so a
 //! fabricated coordinate has no path into a rendered frame.
@@ -31,9 +36,12 @@
 //! as the Overview route's geo section: the Overview page owns a
 //! [`GlobeSectionSlot`] and the section mounts into that slot, so the section's
 //! position in the page is the page's decision (it never outranks the page's
-//! own hero). The default [`LastGlobeData`] is empty, so the product
-//! honestly shows the typed "not observed" state until a real geo observation
-//! is composed.
+//! own hero). The default [`GlobeObservation`] is the typed
+//! [`GeoObservationReadback::Unobserved`] state, so the product honestly shows
+//! "not observed" until a real observation is composed. When the readback
+//! becomes an [`GeoObservationReadback::Observed`] snapshot,
+//! [`publish_globe_observation`] publishes [`GlobeDataUpdated`] and the
+//! mounted plate restamps from the contract's coordinates.
 
 use bevy::app::{App, Plugin, Update};
 use bevy::ecs::component::Component;
@@ -58,8 +66,8 @@ use bevy::ui::widget::Text;
 use bevy::ui_widgets::ValueChange;
 use infiltrator_bevy_widgets::feathers_theme::Token;
 use infiltrator_bevy_widgets::globe::{
-    GeoLocation, GeoUnknown, GlobeLink, GlobeMode, GlobeNode, GlobePlate, GlobeProjection,
-    GlobeSpec, globe_scene,
+    GeoLocation, GeoPoint, GeoPrecision, GeoSource, GeoUnknown, GlobeLink, GlobeMode, GlobeNode,
+    GlobeNodeCategory, GlobePlate, GlobeProjection, GlobeSpec, globe_scene,
 };
 use infiltrator_bevy_widgets::palette::UiPalette;
 use infiltrator_bevy_widgets::palette::rem;
@@ -68,6 +76,10 @@ use infiltrator_bevy_widgets::tabs::{SegmentedTab, segmented_control_scene};
 use infiltrator_bevy_widgets::text::TextRole;
 use infiltrator_bevy_widgets::theme::{radius, space};
 use infiltrator_contract::design_resources;
+use infiltrator_contract::geo_observation::{
+    GeoObservationLocation, GeoObservationNodeKind, GeoObservationPrecision,
+    GeoObservationReadback, GeoObservationSnapshot, GeoObservationSource, GeoObservationUnknown,
+};
 use infiltrator_shared::locales::{Lang, Localizer};
 
 /// Raster width of the mounted globe plate.
@@ -151,9 +163,26 @@ impl GlobeData {
 #[derive(Event, Clone, Debug, PartialEq)]
 pub struct GlobeDataUpdated(pub GlobeData);
 
-/// The last projection the page rendered (page-local; default = not observed).
+/// The typed geo observation readback the page renders from. The default is
+/// the honest "not observed" state: no coordinate exists until a real
+/// observation is composed. This resource is the single source of the
+/// projection; the page never invents a coordinate.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct GlobeObservation(pub GeoObservationReadback);
+
+impl Default for GlobeObservation {
+    fn default() -> Self {
+        Self(GeoObservationReadback::Unobserved {
+            reason: GeoObservationUnknown::NotObserved,
+        })
+    }
+}
+
+/// The last plottable projection the page published (render cache; default =
+/// nothing plottable has been observed yet). The authoritative observation is
+/// the typed [`GlobeObservation`] readback, never this cache.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
-pub struct LastGlobeData(pub Option<GlobeData>);
+pub struct LastGlobeData(pub GlobeData);
 
 /// The selected rendering mode; a resource so it survives a route remount.
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -246,14 +275,147 @@ pub fn globe_unknown_detail(data: &GlobeData) -> String {
     parts.join(", ")
 }
 
+/// Project a contract observation readback into the page's render input.
+/// This is a pure projection: the contract snapshot is the single source of
+/// every coordinate, and unknown/unsupported readbacks yield an empty
+/// projection that renders the typed empty state.
+pub fn globe_data_from_observation(readback: &GeoObservationReadback) -> GlobeData {
+    match readback {
+        GeoObservationReadback::Observed { snapshot } => project_snapshot(snapshot),
+        GeoObservationReadback::Unobserved { .. } | GeoObservationReadback::Unsupported { .. } => {
+            GlobeData::default()
+        }
+    }
+}
+
+fn project_snapshot(snapshot: &GeoObservationSnapshot) -> GlobeData {
+    let nodes = snapshot
+        .nodes
+        .iter()
+        .map(|node| {
+            let location = match node.location {
+                GeoObservationLocation::Known { point } => GeoLocation::Known(
+                    GeoPoint::new(
+                        point.lat_deg,
+                        point.lon_deg,
+                        map_source(point.source),
+                        map_precision(point.precision),
+                    )
+                    .expect("contract point is range-validated at construction"),
+                ),
+                GeoObservationLocation::Unknown { reason } => {
+                    GeoLocation::Unknown(map_unknown(reason))
+                }
+            };
+            GlobeNode::new(
+                node.id.clone(),
+                node.label.clone(),
+                location,
+                map_node_kind(node.kind),
+            )
+        })
+        .collect();
+    let links = snapshot
+        .links
+        .iter()
+        .map(|link| GlobeLink::new(link.from.clone(), link.to.clone(), link.latency_ms))
+        .collect();
+    GlobeData::new(nodes, links)
+}
+
+fn map_source(source: GeoObservationSource) -> GeoSource {
+    match source {
+        GeoObservationSource::GeoIpDatabase => GeoSource::GeoIpDatabase,
+        GeoObservationSource::Configured => GeoSource::Configured,
+        GeoObservationSource::EndpointReported => GeoSource::EndpointReported,
+    }
+}
+
+fn map_precision(precision: GeoObservationPrecision) -> GeoPrecision {
+    match precision {
+        GeoObservationPrecision::Country => GeoPrecision::Country,
+        GeoObservationPrecision::City => GeoPrecision::City,
+        GeoObservationPrecision::Exact => GeoPrecision::Exact,
+    }
+}
+
+fn map_unknown(reason: GeoObservationUnknown) -> GeoUnknown {
+    match reason {
+        GeoObservationUnknown::NotObserved => GeoUnknown::NotObserved,
+        GeoObservationUnknown::SourceEmpty => GeoUnknown::SourceEmpty,
+        GeoObservationUnknown::SourceUnavailable => GeoUnknown::SourceUnavailable,
+        GeoObservationUnknown::CountryOnly => GeoUnknown::CountryOnly,
+    }
+}
+
+fn map_node_kind(kind: GeoObservationNodeKind) -> GlobeNodeCategory {
+    match kind {
+        GeoObservationNodeKind::Home => GlobeNodeCategory::Home,
+        GeoObservationNodeKind::Relay => GlobeNodeCategory::Relay,
+        GeoObservationNodeKind::Exit => GlobeNodeCategory::Exit,
+        GeoObservationNodeKind::Direct => GlobeNodeCategory::Direct,
+        GeoObservationNodeKind::Reject => GlobeNodeCategory::Reject,
+    }
+}
+
+/// The typed empty/unknown detail line for a readback. For an observed
+/// projection with no plottable node it falls back to the per-node reasons;
+/// for an unobserved/unsupported readback it states the typed reason.
+pub fn globe_empty_detail_from_readback(readback: &GeoObservationReadback) -> String {
+    match readback {
+        GeoObservationReadback::Observed { snapshot } => {
+            globe_unknown_detail(&project_snapshot(snapshot))
+        }
+        GeoObservationReadback::Unobserved { reason } => {
+            unknown_reason_text_contract(*reason).to_owned()
+        }
+        GeoObservationReadback::Unsupported { reason } => {
+            format!("geo observation unavailable: {reason}")
+        }
+    }
+}
+
+/// The explicit, human-readable reason a contract observation is not
+/// plottable. Never a coordinate.
+fn unknown_reason_text_contract(reason: GeoObservationUnknown) -> &'static str {
+    match reason {
+        GeoObservationUnknown::NotObserved => "not observed",
+        GeoObservationUnknown::SourceEmpty => "source returned no data",
+        GeoObservationUnknown::SourceUnavailable => "source unavailable",
+        GeoObservationUnknown::CountryOnly => "country-level only",
+    }
+}
+
 /// The Globe page scene: the section card with its header, the official mode
 /// tab strip and either the globe plate or the skeleton empty state.
 pub fn globe_page(data: &GlobeData, mode: GlobeMode, palette: &UiPalette) -> impl Scene + use<> {
+    globe_page_with_detail(data, mode, palette, globe_unknown_detail(data))
+}
+
+/// The Globe page scene built from a typed observation readback. The
+/// projection and the empty-state detail both derive from the readback, so the
+/// page never invents a coordinate.
+pub fn globe_page_from_readback(
+    readback: &GeoObservationReadback,
+    mode: GlobeMode,
+    palette: &UiPalette,
+) -> impl Scene + use<> {
+    let data = globe_data_from_observation(readback);
+    let detail = globe_empty_detail_from_readback(readback);
+    globe_page_with_detail(&data, mode, palette, detail)
+}
+
+fn globe_page_with_detail(
+    data: &GlobeData,
+    mode: GlobeMode,
+    palette: &UiPalette,
+    empty_detail: String,
+) -> impl Scene + use<> {
     let spec = globe_spec(data, mode);
     let body: Box<dyn Scene> = if data.has_plottable() {
         Box::new(globe_scene(spec))
     } else {
-        Box::new(empty_state_scene(data, palette))
+        Box::new(empty_state_scene(empty_detail, palette))
     };
     bsn! {
             @{ surface_scene(
@@ -330,8 +492,7 @@ fn mode_strip_scene(mode: GlobeMode, palette: &UiPalette) -> impl Scene + use<> 
 
 /// The empty/unknown state: the skeleton globe the section keeps while no
 /// plottable location has been observed, plus the typed reason.
-fn empty_state_scene(data: &GlobeData, palette: &UiPalette) -> impl Scene + use<> {
-    let detail = globe_unknown_detail(data);
+fn empty_state_scene(detail: String, palette: &UiPalette) -> impl Scene + use<> {
     let empty_label = Lang("zh-CN").tr("globe_empty_location").into_owned();
     bsn! {
             Node {
@@ -406,6 +567,7 @@ pub struct GlobePagePlugin;
 impl Plugin for GlobePagePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<GlobeViewState>();
+        app.init_resource::<GlobeObservation>();
         app.init_resource::<LastGlobeData>();
         app.init_resource::<GlobePicked>();
         app.add_observer(on_globe_section_slot_added);
@@ -413,6 +575,7 @@ impl Plugin for GlobePagePlugin {
         app.add_observer(on_globe_mode_selected);
         app.add_observer(on_globe_data_updated);
         app.add_systems(Update, restamp_globe_picked_detail);
+        app.add_systems(Update, publish_globe_observation);
     }
 }
 
@@ -420,16 +583,14 @@ impl Plugin for GlobePagePlugin {
 /// the slot's position, so the section never outranks the page's own hero.
 fn on_globe_section_slot_added(
     trigger: On<Add<GlobeSectionSlot>>,
-    data: Res<LastGlobeData>,
+    observation: Res<GlobeObservation>,
     view: Res<GlobeViewState>,
     palette: Res<UiPalette>,
     mut commands: Commands,
 ) {
     let entity = trigger.event().entity;
-    let data = data.0.clone().unwrap_or_default();
-    commands
-        .spawn_scene(globe_page(&data, view.0, &palette))
-        .insert(ChildOf(entity));
+    let scene = globe_page_from_readback(&observation.0, view.0, &palette);
+    commands.spawn_scene(scene).insert(ChildOf(entity));
 }
 
 /// The mode switch: the official tab strip owns the selection, so the page
@@ -463,20 +624,36 @@ fn on_globe_mode_selected(
     }
 }
 
-/// Adopt a new shared projection: remember it and restamp every mounted plate.
+/// Adopt a new shared projection: restamp every mounted plate. The projection
+/// is published by [`publish_globe_observation`] from the typed observation
+/// readback; this observer only renders it.
 fn on_globe_data_updated(
     trigger: On<GlobeDataUpdated>,
-    mut last: ResMut<LastGlobeData>,
     view: Res<GlobeViewState>,
     mut plates: Query<&mut GlobePlate>,
 ) {
     let data = trigger.0.clone();
-    last.0 = Some(data.clone());
     let spec = globe_spec(&data, view.0);
     for mut plate in &mut plates {
         if plate.0 != spec {
             plate.0 = spec.clone();
         }
+    }
+}
+
+/// The production path: whenever the typed observation readback carries a
+/// plottable projection that differs from the last published one, publish
+/// [`GlobeDataUpdated`]. The contract snapshot is the single source of the
+/// projection; this system never invents a coordinate.
+fn publish_globe_observation(
+    observation: Res<GlobeObservation>,
+    mut last: ResMut<LastGlobeData>,
+    mut commands: Commands,
+) {
+    let projected = globe_data_from_observation(&observation.0);
+    if projected.has_plottable() && last.0 != projected {
+        last.0 = projected.clone();
+        commands.trigger(GlobeDataUpdated(projected));
     }
 }
 

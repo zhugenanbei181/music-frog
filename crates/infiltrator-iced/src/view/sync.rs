@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
     banner_alert, form_field_label, form_input_style, form_toggle_row, row_card_surface,
@@ -482,22 +482,6 @@ fn encrypted_backup_card<'a>(state: &'a AppState, lang: &Lang<'_>) -> Element<'a
     .style(style_ghost)
     .on_press(Message::ImportEncryptedPackage);
 
-    let feedback: Element<'_, Message> = if let Some(path) = &enc.last_exported_path {
-        container(
-            row![
-                svg_icons::icon_themed(Icon::ListChecks, 14.0, |t: &Theme| tokens(t).success),
-                Space::new().width(theme::SP_XS),
-                theme::role_body_text(format!("Exported: {path}")).style(|t: &Theme| text::Style {
-                    color: Some(tokens(t).success)
-                }),
-            ]
-            .align_y(Alignment::Center),
-        )
-        .into()
-    } else {
-        Element::from(Space::new().height(0))
-    };
-
     card(
         Some(lang.tr("encpkg_title").to_string()),
         column![
@@ -515,7 +499,6 @@ fn encrypted_backup_card<'a>(state: &'a AppState, lang: &Lang<'_>) -> Element<'a
                 import_btn,
             ]
             .align_y(Alignment::Center),
-            feedback,
         ]
         .spacing(theme::SP_SM),
     )

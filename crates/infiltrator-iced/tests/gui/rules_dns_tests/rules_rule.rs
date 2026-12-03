@@ -4,8 +4,8 @@
 use super::*;
 use infiltrator_application::rule_provider_application::RuleProviderRuntimeAccess;
 use infiltrator_composition::capture_fixtures::list_document;
+use infiltrator_contract::profile_configuration::{RuleProviderDeclaration, RuleProviderSection};
 use infiltrator_contract::provider_cache::ProviderContentOrigin;
-use infiltrator_domain::rules::provider_store::RuleProviderDeclaration;
 use infiltrator_iced::types::rules::ProviderMaintenanceStage;
 use infiltrator_presentation::rule_list_editor::RuleListReadback;
 use lurker_core_contract::error::InfiltratorError;
@@ -17,11 +17,10 @@ use lurker_core_contract::error::InfiltratorError;
 #[tokio::test]
 async fn test_rules_rule_provider_unpack_reads_shared_application() {
     use infiltrator_application::rule_provider_application::RuleProviderApplication;
-    use infiltrator_domain::rules::RuleProviders;
     use infiltrator_domain::rules::provider_store::parse_rule_provider_declarations;
 
     let (mut state, _) = AppState::new();
-    state.editor.rule_list.draft = vec![RuleEntry {
+    state.editor.rule_list.draft = vec![RuleDefinition {
         rule: "MATCH,DIRECT".into(),
         enabled: true,
     }];
@@ -36,7 +35,7 @@ async fn test_rules_rule_provider_unpack_reads_shared_application() {
             .to_owned(),
     );
 
-    let providers: RuleProviders = serde_json::from_str(
+    let providers: RuleProviderSection = serde_json::from_str(
         state
             .editor
             .rules_json_baseline(RulesJsonSection::RuleProviders),

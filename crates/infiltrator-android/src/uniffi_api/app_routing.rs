@@ -1,9 +1,9 @@
 //! Android per-app routing projections for the unique `:vpn` Core owner.
 
-use super::owner_operation::app_routing_revision;
-use super::owner_operation::begin_vpn_routing_activation;
-use super::owner_operation::finish_vpn_routing_activation;
-use super::owner_operation::try_lock_app_routing;
+use super::owner_operation::app_routing_state::{
+    app_routing_revision, begin_vpn_routing_activation, finish_vpn_routing_activation,
+    try_lock_app_routing,
+};
 use crate::ffi::{FfiErrorCode, FfiStatus};
 use crate::host_support::{build_routing_application, map_application_failure};
 use infiltrator_contract::android_control::AndroidHostProcessRole;

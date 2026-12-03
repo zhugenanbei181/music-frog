@@ -3,7 +3,7 @@
 //! failure reason when a cache file is missing or not MRS.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::MrsProviderDetail;
 use infiltrator_shared::byte_units::format_bytes;
 use std::fmt::Display;

@@ -1,4 +1,4 @@
-use super::RuleEntry;
+use super::RuleDefinition;
 use super::types::{ParsedRule, RuleType};
 use crate::sub_rules::format_ast;
 use serde::{Deserialize, Serialize};
@@ -291,7 +291,7 @@ fn format_matched_rule_desc(parsed: &ParsedRule) -> String {
 /// Pure rule tracer: evaluates a traffic context against a rule list in order,
 /// returning the matched rule match record (index, rule string/pattern, and target).
 pub fn trace_rules(
-    rules: &[RuleEntry],
+    rules: &[RuleDefinition],
     context: &TrafficContext,
 ) -> Result<Option<RuleTraceMatch>, RuleTraceIssue> {
     named::trace_in_tables(rules, None, context).map_err(|mut issue| {

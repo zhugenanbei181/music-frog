@@ -6,7 +6,7 @@
 //! validation status all come from there, so the Bevy card renders identically.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{form_field_label, form_input_style, style_accent, style_ghost};
 use crate::view::components::{BadgeKind, badge, icon_button};

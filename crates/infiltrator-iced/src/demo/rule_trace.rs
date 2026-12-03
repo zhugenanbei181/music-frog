@@ -4,7 +4,7 @@ use crate::demo::capabilities::{
 };
 use crate::demo::owner::attach_capture_owner;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::rules_tracer::TRACER_SCROLL_ID;
 use iced::Task;
 use iced::widget::Id;

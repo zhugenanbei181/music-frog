@@ -20,27 +20,27 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 120
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7.0.1
       # 像素验收要编译全部产品并构建 niri 合成器，托管 runner 根分区约 14 GB 装不下；
       # 先回收本 job 用不到的重型工具链（见 scripts/ci-free-disk.sh）。
       - name: Free runner disk space
         shell: bash
         run: bash scripts/ci-free-disk.sh
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@v7.1.0
         with:
-          python-version: "3.14"
+          python-version: "3.15.2"
       - name: Install Python dependencies for parity guards
         shell: bash
         run: python3 -m pip install -r scripts/ci-python-requirements.txt
       - name: Enforce repository quality
         run: bash scripts/test.sh --guards-only
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.100.1
         with:
           components: rustfmt, clippy
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@v2.90.12
         with:
-          tool: cargo-nextest
-      - uses: Swatinem/rust-cache@v2
+          tool: cargo-nextest@0.9.152
+      - uses: Swatinem/rust-cache@v2.9.3
         with:
           key: surface-parity
       - name: Install build and private compositor dependencies
@@ -64,9 +64,13 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
       - name: Verify every interaction against fresh behavior and pixels
         run: dbus-run-session -- bash scripts/parity/accept-surface-interactions.sh --all
+      # The release path may not report 59/59 from an ignored run directory:
+      # every registry-ready cell must be carried by a committed, verified package.
+      - name: Require the minimal evidence package coverage
+        run: python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-root . --require-registry-coverage
       - name: Preserve acceptance evidence
         if: always()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: full-surface-parity
           include-hidden-files: true

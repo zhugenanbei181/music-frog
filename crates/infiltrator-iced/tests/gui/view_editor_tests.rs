@@ -190,6 +190,8 @@ fn history_fixture() -> SnapshotHistorySnapshot {
 #[test]
 fn format_yaml_editor_keeps_comments_through_the_shared_engine() {
     let (mut state, _) = AppState::new();
+    let (application, _) = recording_application();
+    attach_product_application_with_accepted_owner_snapshot(&mut state, application);
     // Four-space indentation with a handwritten comment: a serde re-serialize
     // would drop the comment; the shared AST formatter must keep it.
     seed_document(&mut state, "# 手写注释\nrules:\n    - MATCH,DIRECT\n");
@@ -205,6 +207,8 @@ fn format_yaml_editor_keeps_comments_through_the_shared_engine() {
 #[test]
 fn format_yaml_editor_refuses_an_invalid_buffer_without_rewriting_it() {
     let (mut state, _) = AppState::new();
+    let (application, _) = recording_application();
+    attach_product_application_with_accepted_owner_snapshot(&mut state, application);
     seed_document(&mut state, "mode: [\n");
     let _ = state.update(Message::FormatYamlEditor);
     assert_eq!(

@@ -37,6 +37,7 @@ fn default_settings_snapshot() -> SettingsPageSnapshot {
         tun_auto_route: None,
         tun_strict_route: None,
         controller_port: None,
+        controller_revision: 0,
         log_level: None,
         core_channel: "stable".into(),
         mini_hud: Default::default(),

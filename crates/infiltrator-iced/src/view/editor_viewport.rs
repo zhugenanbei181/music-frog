@@ -15,7 +15,7 @@
 //! `window_lines` numbers, never the whole document (DUAL-09-13). No
 //! frame-rate claim is made.
 
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::theme;
 use crate::view::theme::tokens;
 use crate::view_root::interaction_regions::InteractionRegion;

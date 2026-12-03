@@ -7,6 +7,7 @@
 //! `Ok(None)` for a provider it never downloaded.
 
 use async_trait::async_trait;
+use infiltrator_contract::profile_configuration::RuleProviderDeclaration;
 use infiltrator_contract::provider_cache::{
     ProviderCachePurge, ProviderContentOrigin, ProviderFileFingerprint, RuleProviderCacheSnapshot,
 };
@@ -15,7 +16,6 @@ use infiltrator_contract::rule_provider_runtime::{
     RuleProviderPayload, RuleProviderPayloadSnapshot, RuleProviderRefreshReceipt,
     RuleProviderRevision,
 };
-use infiltrator_domain::rules::provider_store::RuleProviderDeclaration;
 use infiltrator_domain::snapshots::content_hash;
 use infiltrator_ports::rule_provider_cache::{
     ProviderCacheEntry, ProviderFileFact, RuleProviderCachePort,

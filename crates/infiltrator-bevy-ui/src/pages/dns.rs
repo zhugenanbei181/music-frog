@@ -19,6 +19,7 @@ use crate::pages::dns_edit::{
 };
 use crate::pages::dns_fakeip::dns_fakeip_pool_card_scene;
 use crate::pages::dns_form::dns_form_card_scene;
+use crate::pages::dns_history::{dns_history_card_scene, dns_history_text};
 use crate::pages::dns_hosts::dns_hosts_card_scene;
 use crate::pages::dns_leak::{dns_leak_card_scene, tone_color};
 use crate::pages::dns_query::QueryAction;
@@ -71,6 +72,7 @@ use infiltrator_presentation::dns_health_projection::project_dns_health;
 use infiltrator_presentation::dns_latency_projection::{project_dns_latency, server_tags_text};
 use infiltrator_presentation::dns_leak_projection::project_leak;
 use infiltrator_presentation::dns_page_model::DnsPageModel;
+use infiltrator_presentation::dns_query_history_projection::DnsQueryHistoryPageProjection;
 use infiltrator_presentation::dns_settings_projection::{filter_key, heading, mode_key};
 use infiltrator_presentation::latency_projection::project_measured_latency;
 use infiltrator_presentation::stun_projection::project_stun;
@@ -121,6 +123,10 @@ pub enum DnsLineKind {
     /// DUAL-14-13: the shared DNS self-heal observation.
     SelfHeal,
     SelfHealOverall,
+    /// The shared DNS query history summary line.
+    HistorySummary,
+    /// The shared DNS query history listing (newest first).
+    HistoryRows,
 }
 
 /// Marker for the "Clear DNS Cache" button.
@@ -212,6 +218,8 @@ pub struct DnsProjection {
     pub self_heal: DnsSelfHealSnapshot,
     /// DUAL-14-11: the configured `dns.hosts` rows.
     pub hosts: Vec<DnsHostEntry>,
+    /// Shared DNS query history readback (newest rows first).
+    pub history: DnsQueryHistoryPageProjection,
 }
 
 impl DnsProjection {
@@ -257,7 +265,13 @@ impl DnsProjection {
             stun: snapshot.stun.clone(),
             self_heal: snapshot.self_heal.clone(),
             hosts: hosts.map(|hosts| hosts.entries.clone()).unwrap_or_default(),
+            history: DnsQueryHistoryPageProjection::default(),
         }
+    }
+
+    pub fn with_history(mut self, history: DnsQueryHistoryPageProjection) -> Self {
+        self.history = history;
+        self
     }
 }
 
@@ -321,6 +335,8 @@ pub fn dns_page(projection: &DnsProjection, palette: &UiPalette) -> impl Scene +
                 @{ dns_edit_card_scene(projection, palette) }
                 --
                 @{ dns_hosts_card_scene(palette) }
+                --
+                @{ dns_history_card_scene(&projection.history, palette) }
                 --
                 @{ dns_fakeip_pool_card_scene(projection, palette) }
                 --
@@ -650,6 +666,12 @@ pub(crate) fn apply_dns_projection(
             DnsLineKind::SelfHealOverall => {
                 text.0 = health.overall.clone();
                 color.0 = observation_color(health.tone, &palette);
+            }
+            DnsLineKind::HistorySummary => {
+                text.0 = projection.history.summary_text.clone();
+            }
+            DnsLineKind::HistoryRows => {
+                text.0 = dns_history_text(&projection.history, &locale);
             }
             DnsLineKind::ServerTags(idx) => {
                 if let Some(server) = projection.servers.get(idx) {

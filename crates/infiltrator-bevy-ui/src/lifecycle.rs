@@ -695,7 +695,7 @@ mod tests {
     fn activity_recreation_preserves_navigation_and_draft_resources() {
         use crate::pages::connections_drawer::ConnectionsRuleDraft;
         use crate::route::{ActiveRoute, Route};
-        use infiltrator_domain::rules::RuleEntry;
+        use infiltrator_contract::rule_document::RuleDefinition;
 
         let mut app = App::new();
         app.init_resource::<ActiveRoute>();
@@ -706,7 +706,7 @@ mod tests {
         app.world_mut()
             .resource_mut::<ConnectionsRuleDraft>()
             .entries
-            .push(RuleEntry {
+            .push(RuleDefinition {
                 rule: "DOMAIN-SUFFIX,example.com".to_owned(),
                 enabled: true,
             });

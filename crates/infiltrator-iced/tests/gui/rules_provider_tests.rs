@@ -5,8 +5,8 @@ use infiltrator_composition::capture_fixtures::list_document;
 use infiltrator_contract::provider_cache::{
     ProviderCachePurge, ProviderContentOrigin, RuleProviderCacheSnapshot,
 };
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rules_workspace::RulesJsonSection;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_iced::types::rules::{ProviderMaintenanceStage, ProviderUnpackState};
 use infiltrator_ports::rule_provider_cache::{
     ProviderCacheEntry, ProviderFileFact, RuleProviderCachePort,
@@ -152,7 +152,7 @@ async fn unpack_reads_the_host_cache_through_the_injected_port() {
     state.runtime.rule_provider_cache_port = Some(Arc::new(FakeCache {
         bytes: Some(b"cached.cn\n".to_vec()),
     }));
-    state.editor.rule_list.draft = vec![RuleEntry {
+    state.editor.rule_list.draft = vec![RuleDefinition {
         rule: "MATCH,DIRECT".to_owned(),
         enabled: true,
     }];

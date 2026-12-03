@@ -3,7 +3,7 @@
 //! per key, then commit the merged document through the apply transaction.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::options::{SyncDiffKeyKind, SyncDiffState};
 use crate::view::component_card::card;
 use crate::view::component_forms::{style_accent, style_ghost};

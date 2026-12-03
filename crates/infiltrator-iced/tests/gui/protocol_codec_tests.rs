@@ -4,7 +4,7 @@
 //! test-intent: behavior
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_application::dialer_chain_application::DialerChainApplication;
 use infiltrator_application::protocol_codec_application::clear_studio;
 use infiltrator_application::protocol_codec_matrix_application::ProtocolCodecMatrixApplication;

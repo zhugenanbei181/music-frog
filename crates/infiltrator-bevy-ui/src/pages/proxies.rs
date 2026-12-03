@@ -176,10 +176,22 @@ pub struct FilterAliveToggle;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum ProxySortMode {
     #[default]
+    Default,
     LatencyAsc,
     LatencyDesc,
     NameAsc,
     NameDesc,
+}
+
+impl ProxySortMode {
+    /// Every strip position, in the shared control order.
+    pub const ALL: [Self; 5] = [
+        Self::Default,
+        Self::LatencyAsc,
+        Self::LatencyDesc,
+        Self::NameAsc,
+        Self::NameDesc,
+    ];
 }
 
 /// Marker for one position of the sort strip. The strip itself is the

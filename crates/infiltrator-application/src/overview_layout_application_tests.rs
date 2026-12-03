@@ -137,3 +137,39 @@ fn the_reset_restores_the_canonical_order() {
         OverviewCardKind::DEFAULT_ORDER.to_vec()
     );
 }
+
+#[test]
+fn the_owner_lock_blocks_moves_and_reset_until_it_is_unlocked() {
+    let owner = OverviewLayoutApplication::new();
+    let locked = owner.set_locked(true);
+    assert!(locked.snapshot().locked);
+    assert_eq!(locked.revision(), 1);
+
+    let blocked_move = owner.move_card(OverviewCardKind::Metrics, OverviewCardMoveDirection::Up);
+    assert!(matches!(
+        blocked_move,
+        OverviewLayoutMutation::Unchanged { revision: 1, .. }
+    ));
+    let blocked_order = owner
+        .reorder(vec![OverviewCardKind::Quota, OverviewCardKind::Traffic])
+        .expect("a locked reorder is a typed no-op");
+    assert!(matches!(
+        blocked_order,
+        OverviewLayoutMutation::Unchanged { revision: 1, .. }
+    ));
+    assert!(matches!(
+        owner.reset(),
+        OverviewLayoutMutation::Unchanged { revision: 1, .. }
+    ));
+    assert_eq!(
+        owner.snapshot().order,
+        OverviewCardKind::DEFAULT_ORDER.to_vec()
+    );
+
+    let unlocked = owner.set_locked(false);
+    assert!(!unlocked.snapshot().locked);
+    assert_eq!(unlocked.revision(), 2);
+    let moved = owner.move_card(OverviewCardKind::Metrics, OverviewCardMoveDirection::Up);
+    assert_eq!(moved.snapshot().order[0], OverviewCardKind::Metrics);
+    assert_eq!(moved.revision(), 3);
+}

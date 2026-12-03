@@ -47,6 +47,7 @@ pub mod dns_demo;
 pub mod dns_edit;
 pub mod dns_fakeip;
 pub(crate) mod dns_form;
+pub mod dns_history;
 pub mod dns_hosts;
 pub mod dns_hosts_actions;
 pub mod dns_hosts_rows;

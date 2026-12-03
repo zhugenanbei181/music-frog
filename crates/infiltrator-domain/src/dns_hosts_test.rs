@@ -64,46 +64,6 @@ fn duplicates_collapse_but_invalid_rows_and_shapes_are_rejected_without_data_los
 }
 
 #[test]
-fn actual_root_write_clear_and_explicit_legacy_migration_preserve_unrelated_fields() {
-    let original = "mixed-port: 7890\ndns:\n  enable: true\n  hosts:\n    old.test: 1.1.1.1\nhosts:\n  live.test: 9.9.9.9\n";
-    let doc: Value = serde_yaml_ng::from_str(original).unwrap();
-    assert_eq!(
-        entries_from_document(&doc, false).unwrap(),
-        vec![entry("live.test", "9.9.9.9")]
-    );
-    assert_eq!(
-        entries_from_document(&doc, true).unwrap(),
-        vec![entry("old.test", "1.1.1.1")]
-    );
-    let updated =
-        apply_hosts_patch_to_yaml(original, &[entry("new.test", "8.8.8.8")], false).unwrap();
-    let doc: Value = serde_yaml_ng::from_str(&updated).unwrap();
-    assert_eq!(
-        entries_from_document(&doc, false).unwrap(),
-        vec![entry("new.test", "8.8.8.8")]
-    );
-    assert_eq!(
-        entries_from_document(&doc, true).unwrap(),
-        vec![entry("old.test", "1.1.1.1")]
-    );
-    assert_eq!(doc["mixed-port"].as_u64(), Some(7890));
-    assert_eq!(doc["dns"]["enable"].as_bool(), Some(true));
-    let migrated = apply_hosts_patch_to_yaml(
-        &updated,
-        &[entry("old.test", "1.1.1.1"), entry("new.test", "8.8.8.8")],
-        true,
-    )
-    .unwrap();
-    let doc: Value = serde_yaml_ng::from_str(&migrated).unwrap();
-    assert!(doc["dns"].get("hosts").is_none());
-    assert_eq!(entries_from_document(&doc, false).unwrap().len(), 2);
-    let cleared = apply_hosts_patch_to_yaml(&migrated, &[], false).unwrap();
-    let doc: Value = serde_yaml_ng::from_str(&cleared).unwrap();
-    assert!(doc.get("hosts").is_none());
-    assert_eq!(doc["mixed-port"].as_u64(), Some(7890));
-}
-
-#[test]
 fn case_insensitive_keys_are_canonical_on_write_and_ambiguous_existing_maps_are_rejected() {
     let map = hosts_map_from_entries(&[
         entry("Mixed.TEST", "1.1.1.1"),

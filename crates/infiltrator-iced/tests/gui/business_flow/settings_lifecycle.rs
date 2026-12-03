@@ -11,7 +11,7 @@ use crate::test_mounts::command_harness::{
     rejecting_application,
 };
 use crate::types::app::{ConfirmAction, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::{ConfigurationSaveState, RuntimeStatus};
 use futures_util::StreamExt;
 use iced::Task;

@@ -6,6 +6,7 @@ use iced::widget;
 use infiltrator_contract::responsive_viewport::{ProxyGridForm, proxy_node_columns};
 use infiltrator_presentation::proxies_page_model::proxy_protocol_chip;
 use infiltrator_shared::country_flags::node_flag_code;
+use lurker_core_contract::outbound::inventory::OutboundPreferredSelectionState;
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 
 /// The favourite action of one node, when the owner published its identity.
@@ -22,6 +23,70 @@ fn inspect_message(state: &AppState, member_name: &str) -> Option<Message> {
     member_view(state, member_name)
         .and_then(|node| node.id.clone())
         .map(|id| Message::InspectOutbound(Some(id)))
+}
+
+fn preferred_action_message(
+    state: &AppState,
+    group_name: &str,
+    member_name: &str,
+) -> Option<Message> {
+    let group = state
+        .runtime
+        .proxy_groups
+        .iter()
+        .find(|group| group.name == group_name)?;
+    let member_id = group
+        .proxies
+        .iter()
+        .find(|member| member.name == member_name)
+        .and_then(|member| member.id.as_ref())?;
+    match &group.preferred {
+        OutboundPreferredSelectionState::Automatic => {
+            Some(Message::ProxyPageIntent(ProxyPageIntent::PinPreferred {
+                group: group_name.to_owned(),
+                member: member_name.to_owned(),
+            }))
+        }
+        OutboundPreferredSelectionState::Pinned { selected } if selected == member_id => Some(
+            Message::ProxyPageIntent(ProxyPageIntent::ClearPreferred(group_name.to_owned())),
+        ),
+        OutboundPreferredSelectionState::Pinned { .. } => {
+            Some(Message::ProxyPageIntent(ProxyPageIntent::PinPreferred {
+                group: group_name.to_owned(),
+                member: member_name.to_owned(),
+            }))
+        }
+        OutboundPreferredSelectionState::Unsupported | OutboundPreferredSelectionState::Unknown => {
+            None
+        }
+    }
+}
+
+fn preferred_action_button<'a>(
+    state: &'a AppState,
+    group_name: &str,
+    member_name: &str,
+) -> Element<'a, Message> {
+    let Some(message) = preferred_action_message(state, group_name, member_name) else {
+        return Space::new().width(0).into();
+    };
+    let clear = matches!(
+        &message,
+        Message::ProxyPageIntent(ProxyPageIntent::ClearPreferred(_))
+    );
+    let lang = Lang(&state.shell.lang);
+    let label = if clear {
+        lang.tr("proxies_preferred_restore_auto")
+    } else {
+        lang.tr("proxies_preferred_pin")
+    };
+    button(theme::role_body_text(label).style(|t: &Theme| text::Style {
+        color: Some(tokens(t).text_secondary),
+    }))
+    .padding([5, 8])
+    .style(ghost_pill)
+    .on_press(message)
+    .into()
 }
 
 /// Icon glyph for a proxy-group type tile.
@@ -238,6 +303,7 @@ fn node_card<'a>(
     }
 
     let star_btn = icon_button_maybe(Icon::Pin, 13.0, favorite_message(state, member_name));
+    let preferred_btn = preferred_action_button(state, group_name, member_name);
     let info_btn: Element<'a, Message> = inspect_message(state, member_name).map_or_else(
         || Space::new().width(0).into(),
         |message| icon_button(Icon::Activity, 13.0, message),
@@ -272,6 +338,7 @@ fn node_card<'a>(
             &Lang(&state.shell.lang),
             state.member_probe_message(member_name),
         ),
+        preferred_btn,
         star_btn,
         info_btn,
     ]
@@ -316,6 +383,7 @@ fn node_compact_row<'a>(
     }
 
     let star_btn = icon_button_maybe(Icon::Pin, 12.0, favorite_message(state, member_name));
+    let preferred_btn = preferred_action_button(state, group_name, member_name);
     let info_btn: Element<'a, Message> = inspect_message(state, member_name).map_or_else(
         || Space::new().width(0).into(),
         |message| icon_button(Icon::Activity, 12.0, message),
@@ -344,6 +412,7 @@ fn node_compact_row<'a>(
             &Lang(&state.shell.lang),
             state.member_probe_message(member_name),
         ),
+        preferred_btn,
         star_btn,
         info_btn,
     ]

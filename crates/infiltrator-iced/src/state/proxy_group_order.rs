@@ -1,7 +1,7 @@
 //! TEA adapter for the typed group-order draft and correlated command result.
 use crate::state::AppState;
 use crate::state::runtime::ProxyGroupOrderDialogState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::outbound::identity::OutboundId;

@@ -3,7 +3,7 @@ use crate::state::AppState;
 use crate::test_mounts::command_harness::install_lifecycle_test_capabilities;
 use crate::test_mounts::execute_at_observed_scope;
 use crate::test_mounts::native_widgets::native;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::runtime::logs_controls::{follow, search};
 use crate::view_root::interaction_regions::InteractionRegion;
 use futures_util::StreamExt;

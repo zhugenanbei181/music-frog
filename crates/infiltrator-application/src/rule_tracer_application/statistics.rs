@@ -1,5 +1,6 @@
 //! Source-bound local trace statistics, copied once for each reader projection.
 use super::RuleTracerApplication;
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_hit_audit::{
     RuleDeadEntry, RuleDeadReason, RuleHitAuditSnapshot, RuleHitSummary,
 };
@@ -7,7 +8,6 @@ use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::rule_statistics::{
     RuleStatisticsObservation, RuleStatisticsResetReceipt,
 };
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::analyzer::{ShadowReason, find_shadowed_rules};
 use infiltrator_domain::rules::tracer::RuleTraceMatch;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -109,7 +109,7 @@ impl RuleTracerApplication {
     pub fn statistics_for(
         &self,
         source: &RuleSourceIdentity,
-        rules: &[RuleEntry],
+        rules: &[RuleDefinition],
     ) -> Option<RuleStatisticsObservation> {
         let statistics = self
             .statistics
@@ -160,7 +160,7 @@ impl RuleTracerApplication {
     }
 
     #[cfg(test)]
-    pub(super) fn record_hits(&self, rules: &[RuleEntry], hits: &[(&str, u64)]) {
+    pub(super) fn record_hits(&self, rules: &[RuleDefinition], hits: &[(&str, u64)]) {
         let mut statistics = self.statistics.lock().expect("rule statistics lock");
         for &(raw, bytes) in hits {
             let index = rules
@@ -171,7 +171,7 @@ impl RuleTracerApplication {
         }
     }
     #[cfg(test)]
-    pub(super) fn audit(&self, rules: &[RuleEntry]) -> RuleHitAuditSnapshot {
+    pub(super) fn audit(&self, rules: &[RuleDefinition]) -> RuleHitAuditSnapshot {
         audit(
             &self.statistics.lock().expect("rule statistics lock"),
             rules,
@@ -190,7 +190,7 @@ impl RuleTracerApplication {
     }
 }
 
-fn audit(statistics: &TraceStatistics, rules: &[RuleEntry]) -> RuleHitAuditSnapshot {
+fn audit(statistics: &TraceStatistics, rules: &[RuleDefinition]) -> RuleHitAuditSnapshot {
     let mut top: Vec<_> = statistics.rows.iter().collect();
     top.sort_by(|(left_index, left), (right_index, right)| {
         right

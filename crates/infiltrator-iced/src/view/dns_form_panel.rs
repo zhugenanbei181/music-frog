@@ -6,7 +6,7 @@
 //! the shared contract codec/validator.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{
     banner_alert, form_field_label, form_input_style, form_toggle_row, row_card_surface,
     style_ghost, text_btn,

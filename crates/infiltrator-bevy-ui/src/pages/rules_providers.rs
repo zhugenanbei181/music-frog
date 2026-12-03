@@ -6,7 +6,6 @@
 //! [`crate::pages::rules_tracer`], and the providers' own lifecycle lives
 //! here. Every line below is a provider row or the card that holds them.
 
-use crate::pages::rules::RuleProviderItem;
 use crate::pages::rules_mrs::rules_mrs_scene;
 use crate::pages::rules_outcome::{RuleProviderFailureText, rule_provider_refresh_scene};
 use crate::pages::rules_projection::{
@@ -28,13 +27,17 @@ use infiltrator_bevy_widgets::theme::space;
 use infiltrator_contract::design_resources;
 use infiltrator_contract::mrs_acceleration::MrsAccelerationSnapshot;
 use infiltrator_contract::provider_cache::{KernelEtagSupportSnapshot, RuleProviderCacheSnapshot};
+use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_presentation::rule_provider_projection::{
     etag_support_line, provider_count, provider_fingerprint_line, provider_lifecycle_line,
 };
 use infiltrator_shared::locales::Lang;
 
 /// One scene per published rule provider.
-pub fn provider_scenes(providers: &[RuleProviderItem], palette: &UiPalette) -> Vec<Box<dyn Scene>> {
+pub fn provider_scenes(
+    providers: &[RuleProviderSnapshot],
+    palette: &UiPalette,
+) -> Vec<Box<dyn Scene>> {
     providers
         .iter()
         .enumerate()
@@ -114,7 +117,7 @@ fn providers_card_scene(
 
 fn provider_item_scene(
     idx: usize,
-    provider: &RuleProviderItem,
+    provider: &RuleProviderSnapshot,
     palette: &UiPalette,
 ) -> impl Scene + use<> {
     let name = provider.name.clone();
@@ -135,11 +138,9 @@ fn provider_item_scene(
             )
         })
         .unwrap_or(updated);
-    let failure = provider
-        .failure
-        .as_ref()
-        .map(|failure| failure.message.clone())
-        .unwrap_or_default();
+    // The owner publishes no per-provider refresh failure; the surface's own
+    // typed answer is restamped into this line by `sync_rule_provider_outcomes`.
+    let failure = String::new();
 
     bsn! {
             Node {

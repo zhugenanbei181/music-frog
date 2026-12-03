@@ -18,10 +18,15 @@ use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::yaml_snippets::yaml_snippet;
+use infiltrator_domain::yaml_edit::format::format_yaml;
+use infiltrator_domain::yaml_edit::layout_policy::YamlLayoutPolicy;
 use infiltrator_iced::state::AppState;
 use infiltrator_ports::capability_provider::CapabilityProvider;
 use infiltrator_ports::core_capability_provider::{
     CoreCapabilityProvider, CoreCapabilityProviderError,
+};
+use infiltrator_ports::profile_document_codec::{
+    ProfileDocumentFormatReport, ProfileDocumentFormatRequest,
 };
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::core_process::CoreProcessStartContext;
@@ -82,6 +87,7 @@ pub struct RecordingHandler(
     pub Mutex<VecDeque<Result<DocumentInspection, Failure>>>,
     pub Mutex<VecDeque<Result<ProfileDocumentSnippetOutcome, Failure>>>,
     pub Mutex<VecDeque<Result<(), Failure>>>,
+    pub Mutex<VecDeque<Result<ProfileDocumentFormatReport, Failure>>>,
 );
 
 impl CommandHandler for RecordingHandler {
@@ -95,6 +101,19 @@ impl CommandHandler for RecordingHandler {
             .unwrap()
             .pop_front()
             .unwrap_or(Ok(DocumentInspection::Inspected(DocumentValidation::Valid)))
+    }
+
+    fn format_profile_buffer(
+        &self,
+        _identity: &ProfileDocumentIdentity,
+        content: &str,
+        _request: ProfileDocumentFormatRequest,
+    ) -> Result<ProfileDocumentFormatReport, Failure> {
+        self.6.lock().unwrap().pop_front().unwrap_or_else(|| {
+            format_yaml(content, YamlLayoutPolicy::PreserveTopLevelOrder)
+                .map(Into::into)
+                .map_err(|error| Failure::new(ErrorCode::Configuration, error.to_string(), false))
+        })
     }
 
     fn insert_profile_snippet(

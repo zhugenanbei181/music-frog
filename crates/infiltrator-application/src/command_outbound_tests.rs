@@ -18,8 +18,9 @@ use lurker_core_contract::outbound::{
     },
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundProbeSnapshot,
-        OutboundProbeState, OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundProbeSnapshot, OutboundProbeState,
+        OutboundSelectionSet, OutboundSelectionState, SelectionAvailability,
     },
     preferences::{
         OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
@@ -183,7 +184,13 @@ fn inventory(
             collections: vec![OutboundSelectionSet {
                 id: id("selector/main"),
                 member_ids: vec![id("proxy-a"), id("proxy-b")],
+                hidden: OutboundGroupVisibility::Visible,
                 availability,
+                preferred: if availability == SelectionAvailability::Automatic {
+                    OutboundPreferredSelectionState::Automatic
+                } else {
+                    OutboundPreferredSelectionState::Unsupported
+                },
                 selection: OutboundSelectionState::Ready {
                     selected: id(selected),
                 },
@@ -593,6 +600,7 @@ async fn outbound_preference_commands_apply_typed_values_with_scope_and_revision
         OutboundUiPreferenceIntent::SetHealthFilter(OutboundHealthFilter::HealthyOnly),
         OutboundUiPreferenceIntent::SetLayout(OutboundLayout::Grid),
         OutboundUiPreferenceIntent::SetSortOrder(OutboundSortOrder::NameAscending),
+        OutboundUiPreferenceIntent::SetShowHiddenGroups(true),
     ] {
         let current = preferences.snapshot(&scope).expect("current preferences");
         let intent = CommandIntent::ApplyOutboundUiPreference {
@@ -605,11 +613,12 @@ async fn outbound_preference_commands_apply_typed_values_with_scope_and_revision
         assert!(output.validate_for(&intent).is_ok());
     }
     let readback = preferences.snapshot(&scope).expect("updated preferences");
-    assert_eq!(readback.revision(), SnapshotRevision::new(6));
+    assert_eq!(readback.revision(), SnapshotRevision::new(7));
     assert_eq!(readback.search_query, "proxy");
     assert_eq!(readback.health_filter, OutboundHealthFilter::HealthyOnly);
     assert_eq!(readback.layout, OutboundLayout::Grid);
     assert_eq!(readback.sort_order, OutboundSortOrder::NameAscending);
+    assert!(readback.show_hidden_groups);
 
     let stale = execute_core_output_command(&application, intent)
         .await
@@ -617,11 +626,11 @@ async fn outbound_preference_commands_apply_typed_values_with_scope_and_revision
     assert_eq!(stale.code, ErrorCode::InvalidState);
     assert_eq!(
         preferences.snapshot(&scope).expect("readback").revision(),
-        SnapshotRevision::new(6)
+        SnapshotRevision::new(7)
     );
 
     let wrong_engine = OutboundUiPreferenceRequest::new(
-        SnapshotRevision::new(6),
+        SnapshotRevision::new(7),
         OutboundUiPreferenceIntent::SetGroupExpansion {
             group_id: OutboundId::new(EngineId::new("sing-box").expect("engine"), "group-a")
                 .expect("group ID"),

@@ -1,7 +1,7 @@
 //! Native parameter editor renders the neutral draft and exact durable write state.
 use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{style_accent, style_ghost};
 use crate::view::theme;
 use crate::view::theme::tokens;

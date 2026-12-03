@@ -366,6 +366,15 @@ pub(super) async fn check_pid_state(env: &DoctorEnv) -> DoctorCheckResult {
             format!("Pid file records pid {pid}, which is not running"),
             None,
         ),
+        PidFileState::Recorded {
+            pid,
+            process: ProcessState::Unobservable(error),
+        } => warn(
+            "service.pid_state",
+            "service",
+            format!("Pid file records pid {pid}, but the OS process table is unreadable: {error}"),
+            None,
+        ),
     }
 }
 
@@ -430,6 +439,16 @@ pub(super) async fn check_stale_pid(env: &DoctorEnv) -> DoctorCheckResult {
             None,
             fix_hint,
         ),
+        // Never advise deleting a record we could not check.
+        PidFileState::Recorded {
+            pid,
+            process: ProcessState::Unobservable(error),
+        } => warn(
+            "service.stale_pid",
+            "service",
+            format!("Pid file records pid {pid}, but the OS process table is unreadable: {error}"),
+            None,
+        ),
     }
 }
 
@@ -463,12 +482,12 @@ pub(super) async fn check_external_controller(env: &DoctorEnv) -> DoctorCheckRes
             );
         }
     };
-    match read_external_controller_url(&path).await {
-        Ok(url) => pass(
+    match read_external_controller_endpoint(&path).await {
+        Ok(endpoint) => pass(
             "controller.external_controller",
             "controller",
             "External-controller resolves to a usable URL",
-            Some(url),
+            Some(endpoint.url),
             None,
         ),
         Err(ControllerEndpointReadError::Missing(reason)) => skip(
@@ -527,8 +546,8 @@ pub(super) async fn check_api_reachable(env: &DoctorEnv) -> DoctorCheckResult {
             );
         }
     };
-    let url = match read_external_controller_url(&path).await {
-        Ok(url) => url,
+    let endpoint = match read_external_controller_endpoint(&path).await {
+        Ok(endpoint) => endpoint,
         Err(ControllerEndpointReadError::Missing(reason)) => {
             return fail(
                 "controller.api_reachable",
@@ -549,13 +568,16 @@ pub(super) async fn check_api_reachable(env: &DoctorEnv) -> DoctorCheckResult {
             );
         }
     };
-    let client = match MihomoClient::new(&url, None) {
+    let client = match MihomoClient::new(&endpoint.url, endpoint.secret) {
         Ok(client) => client,
         Err(err) => {
             return fail(
                 "controller.api_reachable",
                 "controller",
-                format!("Cannot create controller client for '{url}': {err}"),
+                format!(
+                    "Cannot create controller client for '{}': {err}",
+                    endpoint.url
+                ),
                 None,
                 None,
             );
@@ -565,14 +587,17 @@ pub(super) async fn check_api_reachable(env: &DoctorEnv) -> DoctorCheckResult {
         Ok(version) => pass(
             "controller.api_reachable",
             "controller",
-            format!("Controller '{url}' responded (mihomo {})", version.version),
+            format!(
+                "Controller '{}' responded (mihomo {})",
+                endpoint.url, version.version
+            ),
             None,
             None,
         ),
         Err(err) => fail(
             "controller.api_reachable",
             "controller",
-            format!("Controller '{url}' is unreachable: {err}"),
+            format!("Controller '{}' is unreachable: {err}", endpoint.url),
             None,
             Some(
                 "Check whether the external-controller value matches the running instance.".into(),
@@ -587,7 +612,14 @@ enum ControllerEndpointReadError {
     Invalid(String),
 }
 
-async fn read_external_controller_url(path: &Path) -> Result<String, ControllerEndpointReadError> {
+struct DoctorControllerEndpoint {
+    url: String,
+    secret: Option<String>,
+}
+
+async fn read_external_controller_endpoint(
+    path: &Path,
+) -> Result<DoctorControllerEndpoint, ControllerEndpointReadError> {
     let content = match fs::read_to_string(path).await {
         Ok(content) => content,
         Err(error) if error.kind() == ErrorKind::NotFound => {
@@ -597,19 +629,24 @@ async fn read_external_controller_url(path: &Path) -> Result<String, ControllerE
     };
     let documents = YamlLoader::load_from_str(&content)
         .map_err(|error| ControllerEndpointReadError::Invalid(error.to_string()))?;
-    let controller = documents
-        .first()
-        .and_then(Yaml::as_hash)
+    let document = documents.first().and_then(Yaml::as_hash);
+    let controller = document
         .and_then(|mapping| mapping.get(&Yaml::String("external-controller".to_string())))
         .and_then(Yaml::as_str)
         .unwrap_or("127.0.0.1:9090");
-    Ok(if controller.starts_with(':') {
+    let url = if controller.starts_with(':') {
         format!("http://127.0.0.1{controller}")
     } else if controller.starts_with("http://") || controller.starts_with("https://") {
         controller.to_string()
     } else {
         format!("http://{controller}")
-    })
+    };
+    let secret = document
+        .and_then(|mapping| mapping.get(&Yaml::String("secret".to_string())))
+        .and_then(Yaml::as_str)
+        .filter(|secret| !secret.trim().is_empty())
+        .map(str::to_owned);
+    Ok(DoctorControllerEndpoint { url, secret })
 }
 
 #[cfg(unix)]

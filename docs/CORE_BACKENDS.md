@@ -28,6 +28,17 @@ Mihomo 订阅与 Geo 更新的实现、锁定版本和逐操作 run ID 见 [MIHO
 
 旧 owner terminal 之前失败可 `cancel_before_old_owner_close` 回到原绑定；terminal 之后任何失败只返回 `OldOwnerClosed` + `RecoveryRequired`，由 journal 中保留的 stage 与 terminal generation 续跑，绝不伪造自动恢复。`EngineSwitchRecovery<S>` 是纯 tagged enum、不携带 port trait object，以保持 contract 不依赖 ports；可恢复 lease 由 journal 的 `recover_old_owner_after_terminal` 与 `recover_candidate_after_terminal` 在拿到 terminal 证据后单独返回。本小节只覆盖 PUB-003.2a 的中立协议、coordinator 与 fake/内存 journal；产品 `ActiveProfileReferenceStore`/composition 迁移属于 PUB-003.2b。
 
+## Profile DTO ownership and engine-wire boundary
+
+Profile section 的跨表面 DTO 与引擎 wire 必须分开；以下四条是 0.70 的施工裁决，任何一层都不得用临时 helper 绕过：
+
+- **Canonical DTO 归 contract**：`DnsConfiguration` / `FakeIpConfiguration` / `TunProfileConfiguration` / `SnifferConfiguration` / `RuleDefinition` / provider declaration 等可序列化形状只定义在 [`infiltrator-contract`](../crates/infiltrator-contract/Cargo.toml) 的 `profile_configuration` 与相关模块。`infiltrator-ports` 的 profile section 只使用这些 DTO，**不得再引用 `domain::{dns,fake_ip,tun,sniffer,rules,proxy_providers}`**；settings/profile/snapshot/runtime 等其它 domain value 的合法依赖暂留，完整去 domain 依赖是更大的独立切片。domain 保留纯值、纯校验与纯算法；`mihomo-config` 的 YAML wire 类型保持 adapter-private，`singbox-config` 不新增假 parser，未支持段继续 typed `Unsupported`。
+- **UI 不直写 YAML**：Iced/Bevy/Slint 只能提交 typed `ApplyProfileConfiguration`（或等价窄命令），不得在视图/更新层调用 `apply_*_patch_to_yaml`、`extract_*_from_doc` 或自行拼 Clash 文档。删除 domain 旧写入器之前，必须先完成这条边界接线。
+- **格式化策略显式注入**：中性 formatter 只接收显式 `YamlLayoutPolicy`，负责缩进、空行 run 与尾换行；Mihomo/Clash 顶键顺序由 `mihomo-config` 的 policy 提供。禁止用 bool 开关表达布局，也禁止在 domain 保留“默认 Clash”隐式 fallback。
+- **Aggregation renderer 归 adapter seam**：domain 只产出结构化 aggregation plan（去重、聚类、组合成）；渲染 seam 由 application/port 持有、Mihomo 实现注入。`contract::aggregator` 不得继续携带裸 `yaml: String` 与字符串 `group_type`，UI 只消费 typed report。
+
+迁移顺序固定为「DTO 所有权 → UI typed-save 边界 → 五段解析器与 `dns_hosts` 下沉 adapter → 布局策略/provider cache → mixin/aggregation/converter → formatter UI 边界」。前一步没有收口时，后一步不得删除旧符号；否则验收只能靠伪造清零。
+
 ## Adapter crate owner
 
 每个引擎都按稳定职责边界拆包；能力尚未验证的操作仍在所属 adapter 中返回 typed `Unsupported`，不能因此把多个职责并回一个 engine umbrella crate。
@@ -82,7 +93,8 @@ contract + ports
 - 中性 `EngineBackendPorts` 持有纯 `lurker-core-ports` 的 `ProfileDocumentCodecPort` inspection 与 `EngineOperationPorts::{Unsupported, Available}` 表达的 outbound/routing owner；产品 `ProductEngineBackendPorts` 追加 `ProfileConfigurationCodecPort` 与独立 typed native transaction，并用 `ProductEngineOperationPorts::{Unsupported, Available}` 表达 rule-provider/geo 操作；`Unsupported` bundle 不含可 dispatch adapter。每个产品 owner 在 Core actor 创建后绑定 typed `CoreScopeSource`，其 `Unavailable`/`Observed(CoreScope)` 状态表达 scope 可用性。codec 可用本身不授权 Core 配置或运行态操作；engine 专属事务与回滚语义见各 L3 adapter 文档。
 - 运行时配置读取/写入使用 [scope-bound feature ports](../crates/infiltrator-ports/src/runtime_configuration.rs) 与 [`RuntimeConfigurationApplication`](../crates/infiltrator-application/src/runtime_configuration_application.rs)：写操作绑定已观察的 `CoreScope` 和 feature revision，并验证精确读回；PAC rules 与 proxy ports 是独立只读操作。产品组合直接注入这些窄端口，Mihomo REST/wire 调用只留在 adapter 内部，不暴露宽配置 DTO、任意 JSON patch 或规则列表方法。
 - Rule provider 使用 [`RuleProviderPort`](../crates/infiltrator-ports/src/rule_provider_runtime.rs) 与 `RuleProviderRuntimeApplication`：inventory、payload 和单项 refresh 均绑定 `CoreScope`、engine-scoped provider ID 与 inventory revision；refresh 先重新观察并 fence revision，再提交并返回同 scope inventory readback。Geo 更新使用 [`GeoDatabasePort`](../crates/infiltrator-ports/src/geo_database.rs)，回执只表示触发已接受，不表示下载或安装完成。缺少 capability 或后端证据时显式 `Unsupported`。
-- 共享运行态使用中性快照；core 专属字段留在 adapter。`RoutingIntentPort` 在同一 typed port 上观察和应用 `RoutingIntent`，application 依据 observed `CoreScope` 与精确读/写 capability 授权，写入后要求读回一致。Mihomo adapter 独占把 `/configs` 原生 `mode` 转换为中性意图；Desktop sing-box 当前只暴露 Core lifecycle，运行态写入仍 `Unsupported`。引擎专属实现与证据见 [MIHOMO_CORE.md](../crates/mihomo-api/docs/MIHOMO_CORE.md) 与 [sing-box driver](../crates/singbox-driver/README.md)。
+- 共享运行态使用中性快照；core 专属字段留在 adapter。`RoutingIntentPort` 在同一 typed port 上观察和应用 `RoutingIntent`，application 依据 observed `CoreScope` 与精确读/写 capability 授权，写入后要求读回一致。Mihomo adapter 独占把 `/configs` 原生 `mode` 转换为中性意图；Desktop sing-box 在锁定的 `x86_64-unknown-linux-gnu` / v1.14.7 / adapter revision 1 上暴露 Core lifecycle、outbound inventory/select/probe 与 routing observation，其他 target/version 按证据锁返回 `HostUnavailable`/`VersionUnavailable`。sing-box 的 routing write、profile/config write、rule-provider 与 geo 仍返回 typed `Unsupported`，不得从只读观测或同名 API 推断写入能力。引擎专属实现与证据见 [MIHOMO_CORE.md](../crates/mihomo-api/docs/MIHOMO_CORE.md) 与 [sing-box driver](../crates/singbox-driver/README.md)。
+- **sing-box 0.70 能力裁决**：rule-provider 与 proxy-provider 不纳入 0.70——锁定的 v1.14.7 Clash API provider 路由仍是空壳（列表为空、按名 404、rule-provider PUT 只回 204 且无可观察事务），产品也没有第二套 typed provider owner；声明必须保持 `Unsupported`，UI 不得私加入口。Geo database update 同样不纳入——v1.14.7 Clash API 路由表没有 Geo 更新端点，产品也没有替代 owner。Connections 已由 `REL-0705c1a` 收口：`singbox-api::connection::SingBoxConnectionPort` 在锁定 Linux target 上以真实二进制证据支持 `GET /connections`、单条 `DELETE /connections/{id}`、`DELETE /connections` 与 readback；上游 `upload`/`download` 只映射到共享 `Connection.upload`/`download`，不推断缺失计数。Desktop 的 Core-only surface pump 与 command application 必须消费同一个 owner-scoped port；只有 capability provider 对 `Connection(List)` 与 `Connection(Close)` 都给出 `Supported` 时产品根才构造并安装该端口，否则 command 与 surface 均回 typed `Unsupported`，不得只隐藏 UI。其他 target 与版本不继承这份证据。
 - 资产、安装与回滚按 engine 隔离。
 
 ```text

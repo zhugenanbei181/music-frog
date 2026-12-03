@@ -14,9 +14,14 @@ use super::{
     SubscriptionImportPort, SubscriptionNotificationPort, SubscriptionSource, SyncApplication,
     SystemProxyApplication, UwpLoopbackApplication, VersionApplication, VpnServiceApplication,
 };
+use crate::backup_restore_application::BackupRestoreApplication;
 use crate::closed_connections_application::ClosedConnectionsApplication;
+use crate::controller_endpoint_application::ControllerEndpointApplication;
+use crate::ip_quality_application::IpQualityApplication;
 use crate::palette_preference_application::PalettePreferenceApplication;
 use crate::public_ip_probe_application::PublicIpProbeApplication;
+use crate::traffic_audit_application::TrafficAuditApplication;
+use crate::traffic_history_application::TrafficHistoryApplication;
 use crate::traffic_waveform_application::TrafficWaveformApplication;
 use infiltrator_ports::runtime_configuration::RuntimeConfigurationPorts;
 use std::sync::Arc;
@@ -66,6 +71,13 @@ impl CommandApplication {
 
     pub fn with_connections(mut self, application: ConnectionApplication) -> Self {
         self.connections = Some(application);
+        self
+    }
+
+    /// Install the one controller policy owner shared by the surface reader
+    /// and the command facade.
+    pub fn with_controller_endpoint(mut self, application: ControllerEndpointApplication) -> Self {
+        self.controller_endpoint = Some(application);
         self
     }
 
@@ -172,6 +184,11 @@ impl CommandApplication {
         self
     }
 
+    pub fn with_backup_restore(mut self, application: BackupRestoreApplication) -> Self {
+        self.backup_restore = Some(application);
+        self
+    }
+
     pub fn with_snapshots(mut self, application: SnapshotApplication) -> Self {
         self.snapshots = Some(application);
         self
@@ -229,6 +246,18 @@ impl CommandApplication {
         self
     }
 
+    /// Share the rolling traffic-history owner with the surface reader.
+    pub fn with_traffic_history(mut self, application: TrafficHistoryApplication) -> Self {
+        self.traffic_history = Some(application);
+        self
+    }
+
+    /// Share the one audit owner used by observations, readbacks and clear.
+    pub fn with_traffic_audit(mut self, application: TrafficAuditApplication) -> Self {
+        self.traffic_audit = application;
+        self
+    }
+
     /// Share the closed-connection owner (clone of the same instance the
     /// surface reader records into), so a clear is never a no-op.
     pub fn with_closed_connections(mut self, application: ClosedConnectionsApplication) -> Self {
@@ -244,6 +273,13 @@ impl CommandApplication {
     /// Install the same public IP probe owner that the surface reader uses.
     pub fn with_public_ip_probe(mut self, application: PublicIpProbeApplication) -> Self {
         self.public_ip_probe = Some(application);
+        self
+    }
+
+    /// Share the IP quality owner (clone of the same instance the surface
+    /// reader projects), so `RefreshIpQuality` fills the snapshot the UI reads.
+    pub fn with_ip_quality(mut self, application: IpQualityApplication) -> Self {
+        self.ip_quality = Some(application);
         self
     }
 

@@ -5,29 +5,29 @@ use super::profile_apply::runtime_access;
 use crate::settings_store::update;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::update::core::profile_apply::save_task;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::speedtest::SpeedtestConcurrency;
 use infiltrator_domain::profile_converter::{ProfileConverter, ProfileFormat, ProxyNodeItem};
-use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::error::{ErrorCode, Failure, InfiltratorError};
 use lurker_core_contract::identity::CoreScope;
-use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundGroupExpansion;
 use lurker_core_contract::outbound::{
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionState,
-        SelectionAvailability,
+        OutboundInventorySnapshot, OutboundInventoryState, OutboundPreferredSelectionState,
+        OutboundSelectionState,
     },
     preferences::{
         OutboundFavoriteState, OutboundHealthFilter, OutboundLayout, OutboundUiPreferenceIntent,
     },
-    probe::OutboundSelectionRequest,
+    probe::{OutboundSelectionIntent, OutboundSelectionRequest},
 };
 use lurker_core_contract::page::PageData;
+use std::time::Instant;
 
 impl AppState {
     fn finish_outbound_inventory_read(
@@ -99,16 +99,24 @@ impl AppState {
             else {
                 return Task::none();
             };
-            if matches!(
-                &collection.selection,
-                OutboundSelectionState::Ready { selected }
-                    if selected == request.outbound_id()
-            ) {
+            if request.is_confirmed_by(current) {
                 return Task::none();
             }
-            collection.selection = OutboundSelectionState::Ready {
-                selected: request.outbound_id().clone(),
-            };
+            match request.intent() {
+                OutboundSelectionIntent::Select(outbound_id) => {
+                    collection.selection = OutboundSelectionState::Ready {
+                        selected: outbound_id.clone(),
+                    };
+                }
+                OutboundSelectionIntent::PinPreferred(outbound_id) => {
+                    collection.preferred = OutboundPreferredSelectionState::Pinned {
+                        selected: outbound_id.clone(),
+                    };
+                }
+                OutboundSelectionIntent::ClearPreferred => {
+                    collection.preferred = OutboundPreferredSelectionState::Automatic;
+                }
+            }
             let Ok(snapshot) = OutboundInventorySnapshot::new(
                 scope,
                 SnapshotRevision::new(request.expected_revision().value().wrapping_add(1)),
@@ -137,29 +145,11 @@ impl AppState {
         if snapshot.scope() != &scope || snapshot.revision() != request.expected_revision() {
             return Task::none();
         }
-        let OutboundInventoryState::Ready { collections, .. } = snapshot.inventory() else {
-            return Task::none();
-        };
-        let Some(collection) = collections
-            .iter()
-            .find(|collection| collection.id == *request.collection_id())
-        else {
-            return Task::none();
-        };
-        if collection.availability != SelectionAvailability::Selectable
-            || !collection.member_ids.contains(request.outbound_id())
-            || matches!(
-                &collection.selection,
-                OutboundSelectionState::Ready { selected }
-                    if selected == request.outbound_id()
-            )
-        {
+        if !request.is_supported_by(snapshot) || request.is_confirmed_by(snapshot) {
             return Task::none();
         }
 
-        let expected_revision = request.expected_revision();
-        let collection_id = request.collection_id().clone();
-        let outbound_id = request.outbound_id().clone();
+        let finished_request = request.clone();
         Task::perform(
             async move {
                 let outcome = ingress
@@ -183,9 +173,7 @@ impl AppState {
             },
             move |(terminal_scope, result)| Message::OutboundSelectionFinished {
                 scope,
-                collection_id,
-                outbound_id,
-                expected_revision,
+                request: finished_request,
                 terminal_scope,
                 result,
             },
@@ -195,9 +183,7 @@ impl AppState {
     fn finish_outbound_selection(
         &mut self,
         scope: CoreScope,
-        collection_id: OutboundId,
-        outbound_id: OutboundId,
-        expected_revision: SnapshotRevision,
+        request: OutboundSelectionRequest,
         terminal_scope: Option<CoreScope>,
         result: Result<OutboundInventorySnapshot, Failure>,
     ) -> Task<Message> {
@@ -210,17 +196,10 @@ impl AppState {
         if terminal_scope.as_ref() != Some(&scope) {
             return Task::none();
         }
-        let request =
-            match OutboundSelectionRequest::new(collection_id, outbound_id, expected_revision) {
-                Ok(request) => request,
-                Err(error) => {
-                    return Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error));
-                }
-            };
         match result {
             Ok(snapshot)
                 if snapshot.scope() == &scope
-                    && snapshot.revision() > expected_revision
+                    && snapshot.revision() > request.expected_revision()
                     && request.is_confirmed_by(&snapshot) =>
             {
                 if self
@@ -293,7 +272,10 @@ impl AppState {
                     return Task::none();
                 }
                 self.runtime.runtime_selected_group = request.collection_id().value().to_owned();
-                self.runtime.runtime_selected_proxy = request.outbound_id().value().to_owned();
+                let Some(outbound_id) = request.target_outbound() else {
+                    return Task::none();
+                };
+                self.runtime.runtime_selected_proxy = outbound_id.value().to_owned();
                 self.runtime.runtime_outbound_selection = Some((scope, request));
                 Task::none()
             }
@@ -304,19 +286,10 @@ impl AppState {
             } => self.finish_outbound_inventory_read(requested_scope, terminal_scope, result),
             Message::OutboundSelectionFinished {
                 scope,
-                collection_id,
-                outbound_id,
-                expected_revision,
+                request,
                 terminal_scope,
                 result,
-            } => self.finish_outbound_selection(
-                scope,
-                collection_id,
-                outbound_id,
-                expected_revision,
-                terminal_scope,
-                result,
-            ),
+            } => self.finish_outbound_selection(scope, request, terminal_scope, result),
             Message::OutboundProbeFinished {
                 token,
                 scope,
@@ -549,6 +522,7 @@ impl AppState {
 
                 let runtime = runtime_access(self.runtime.runtime.clone());
                 save_task(
+                    self.profiles(),
                     runtime,
                     move |content| {
                         let mut nodes =
@@ -689,6 +663,10 @@ impl AppState {
                 self.diag.connections_page = 0;
                 Task::none()
             }
+            Message::ToggleConnectionsFeed => match self.diag.connections_feed.toggle() {
+                Some(data) => self.apply_connections_snapshot(data, Instant::now()),
+                None => Task::none(),
+            },
             Message::ClearClosedConnections => {
                 let Some(ingress) = self.command_ingress() else {
                     return Task::none();
@@ -699,6 +677,29 @@ impl AppState {
                     },
                     |_| Message::Noop,
                 )
+            }
+            // The retained row belongs to the shared owner: the surface names
+            // the row it wants gone and the owner's own readback answers.
+            // The surface never drops the row from its own list.
+            Message::DeleteClosedConnection(id) => {
+                let Some(ingress) = self.command_ingress() else {
+                    return Task::none();
+                };
+                Task::perform(
+                    async move {
+                        ingress
+                            .execute(CommandIntent::DeleteClosedConnection { id })
+                            .await
+                            .into_unit()
+                            .map_err(|failure| InfiltratorError::Internal(failure.message))
+                    },
+                    Message::ClosedConnectionDeleted,
+                )
+            }
+            Message::ClosedConnectionDeleted(Ok(())) => Task::none(),
+            Message::ClosedConnectionDeleted(Err(error)) => {
+                self.set_error(&error);
+                Task::done(Message::ShowToast(error.to_string(), ToastStatus::Error))
             }
             Message::UpdateRuntimeConnectionSort(sort_key) => {
                 self.runtime.connection_sort = sort_key;
@@ -787,7 +788,7 @@ impl AppState {
                     Message::SpeedtestConcurrencySet,
                 )
             }
-            other => self.update_core_runtime_config(other),
+            other => self.update_core_proxy_group_editor(other),
         }
     }
 }

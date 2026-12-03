@@ -3,7 +3,7 @@
 use super::integration::secondary_text;
 use crate::state::AppState;
 use crate::state::runtime::TunServiceInstallState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_card::card;
 use crate::view::component_forms::{
     form_input_style, form_toggle_row, responsive_form_row,

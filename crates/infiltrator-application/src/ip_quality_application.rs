@@ -179,6 +179,24 @@ impl IpQualityApplication {
         }
     }
 
+    /// Refresh IP quality for an explicit address or the active egress.
+    ///
+    /// A user-triggered refresh always bypasses the local cache so it performs
+    /// a real network probe. The record lands in the same cache the surface
+    /// reader projects, so no second snapshot owner is introduced.
+    pub async fn refresh(&self, ip: Option<&str>) -> Result<IpQualityRecord, Failure> {
+        match ip.map(str::trim).filter(|value| !value.is_empty()) {
+            Some(ip) => {
+                self.probe_ip(ip, IpQualityRefreshPolicy::ForceBypassCache)
+                    .await
+            }
+            None => {
+                self.probe_active(IpQualityRefreshPolicy::ForceBypassCache)
+                    .await
+            }
+        }
+    }
+
     /// Projects the authoritative IP quality facts into a SurfaceSnapshot-compatible snapshot.
     pub fn project_snapshot(
         &self,

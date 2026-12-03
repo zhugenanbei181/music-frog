@@ -92,7 +92,7 @@ fn desktop_runtime_factory_rejects_unknown_engine_before_provider_creation() {
 }
 
 #[test]
-fn desktop_capability_registry_uses_sing_box_lifecycle_owner_and_fails_closed_for_unknown_engine() {
+fn desktop_capability_registry_uses_sing_box_owner_and_fails_closed_for_unknown_engine() {
     let provider =
         desktop_core_capability_provider(DesktopLogStreamAdapter::CoreOwnerScopeBound).unwrap();
     let sing_box = singbox_api::engine_id();
@@ -109,6 +109,24 @@ fn desktop_capability_registry_uses_sing_box_lifecycle_owner_and_fails_closed_fo
         }
     );
     assert_eq!(start.adapter, AdapterCapabilityDecision::Supported);
+
+    for operation in [
+        CoreOperation::Outbound(OutboundOperation::List),
+        CoreOperation::Outbound(OutboundOperation::Select),
+        CoreOperation::Outbound(OutboundOperation::Probe),
+        CoreOperation::ProxyControl(ProxyControlOperation::GetRoutingIntent),
+    ] {
+        let entry = matrix
+            .entries
+            .iter()
+            .find(|entry| entry.operation == operation)
+            .unwrap();
+        assert_eq!(
+            entry.adapter,
+            AdapterCapabilityDecision::Supported,
+            "sing-box product root must compose {operation:?}"
+        );
+    }
 
     let unknown = EngineId::new("future-engine").unwrap();
     assert!(matches!(

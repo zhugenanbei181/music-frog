@@ -29,7 +29,7 @@ use crate::sidebar_chrome::{
 };
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::components::{nav_button, nav_rail_icon};
 use crate::view::svg_icons::{Icon, icon_for_semantic, icon_themed};
 use crate::view::theme;

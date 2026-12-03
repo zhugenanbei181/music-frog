@@ -6,14 +6,15 @@
 //! provider payload or claim a cleanup that never happened.
 
 use crate::rule_provider_runtime_application::RuleProviderRuntimeApplication;
+use infiltrator_contract::profile_configuration::RuleProviderDeclaration;
 use infiltrator_contract::provider_cache::{
     ProviderCacheFingerprint, ProviderCachePurge, ProviderContentOrigin, ProviderFileFingerprint,
     RuleProviderCacheSnapshot,
 };
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_provider_runtime::RuleProviderPayload;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_domain::rules::provider_store::{
-    RuleProviderDeclaration, deconstruct_provider_payload, unpack_provider_rules_with_behavior,
+    deconstruct_provider_payload, unpack_provider_rules_with_behavior,
 };
 use infiltrator_ports::rule_provider_cache::RuleProviderCachePort;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -26,7 +27,7 @@ use std::sync::{Arc, Mutex};
 pub struct ProviderUnpackPlan {
     pub provider_name: String,
     pub origin: ProviderContentOrigin,
-    pub entries: Vec<RuleEntry>,
+    pub entries: Vec<RuleDefinition>,
     pub considered: usize,
     pub skipped: usize,
 }

@@ -7,9 +7,19 @@ publish = false
 
 [dependencies]
 lurker-core-contract = { path = "../lurker-core-contract" }
+lurker-core-ports = { path = "../lurker-core-ports" }
 infiltrator-contract = { path = "../infiltrator-contract" }
+infiltrator-domain = { path = "../infiltrator-domain" }
 infiltrator-ports = { path = "../infiltrator-ports" }
+singbox-driver = { path = "../singbox-driver", default-features = false, features = ["http"] }
+async-trait = { workspace = true }
+ring = "0.17"
+serde = { workspace = true }
 serde_json = { workspace = true }
+tokio = { workspace = true }
+
+[dev-dependencies]
+url = { workspace = true }
 
 [lints]
 workspace = true

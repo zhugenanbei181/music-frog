@@ -13,7 +13,7 @@
 
 use crate::ime;
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::advanced::input_method;
 use iced::advanced::input_method::InputMethod;
 use iced::window;

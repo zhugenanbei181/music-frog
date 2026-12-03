@@ -18,6 +18,37 @@ ROOT = Path(__file__).resolve().parents[2]
 VIEWPORTS = {"standard": (1180, 780), "compact": (720, 480)}
 SURFACE_BINARIES = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
 
+# These two files carry both inputs and conclusions. Their `test_id` / scenario
+# columns decide what acceptance runs, but their `status` and `reason` columns
+# are the conclusions acceptance itself rewrites (a ready citation, a promoted
+# business, a refreshed explanation). Hashing the conclusion bytes would make
+# every honest post-run registry update look like the product tree moved, which
+# is the circularity REL-0788 exists to break. Hash the inputs, not the verdict.
+CONCLUSION_COLUMNS = {
+    "scripts/parity/cross_surface_manifest.tsv": frozenset({"status", "reason"}),
+    "scripts/parity/feature_evidence.tsv": frozenset({"status", "reason"}),
+}
+
+
+def source_bytes(name, path):
+    """The bytes of one source input, with conclusion-only columns normalised."""
+    columns = CONCLUSION_COLUMNS.get(name)
+    if columns is None:
+        return path.read_bytes()
+    import csv
+    import io
+
+    with path.open(encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle, delimiter="\t")
+        fields = [field for field in (reader.fieldnames or ()) if field not in columns]
+        rows = list(reader)
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=fields, delimiter="\t", lineterminator="\n",
+                            extrasaction="ignore")
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode()
+
 
 def sha256(path):
     digest = hashlib.sha256()
@@ -41,7 +72,7 @@ def source_fingerprint(root):
         path = root / name
         if not path.is_file():
             continue
-        digest.update(name.encode() + b"\0" + path.read_bytes() + b"\0")
+        digest.update(name.encode() + b"\0" + source_bytes(name, path) + b"\0")
     external = set()
     for owner in product_build.local_package_roots(root):
         if owner.is_relative_to(root.resolve()):

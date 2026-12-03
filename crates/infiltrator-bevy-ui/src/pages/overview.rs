@@ -37,18 +37,23 @@
 
 use crate::history::{ScrubberAction, TrafficHistory, TrafficReplay, chart_inputs};
 use crate::pages::overview_card_order;
+use crate::pages::overview_cards::OverviewSubscriptionTableBody;
+use crate::pages::overview_cards::{self, OverviewSubscriptionTable};
 use crate::pages::overview_hero::{banner_scene, globe_slot_scene};
 use crate::pages::overview_policy_groups::{
     OverviewPolicyGroupCard, PolicyGroupPickerState, close_policy_group_picker_on_route,
     on_policy_group_activated, on_policy_group_request_close, policy_group_card_scene,
     policy_group_picker_scene, sync_policy_group_grid, sync_policy_group_picker,
 };
-use crate::pages::overview_public_ip::on_overview_public_ip_refresh_activated;
+use crate::pages::overview_public_ip::{
+    on_ip_quality_refresh_activated, on_overview_public_ip_refresh_activated,
+};
 use crate::pages::overview_quota_copy;
 use crate::pages::overview_rates;
 use crate::pages::overview_resource_gauges::{resource_gauges_scene, sync_resource_gauges};
 use crate::pages::overview_restamp::{
-    apply_overview_projection, on_overview_master_switch_activated, sync_overview_replay,
+    apply_overview_projection, on_overview_master_switch_activated,
+    sync_ip_quality_refresh_disabled, sync_overview_replay,
 };
 use crate::pages::overview_service_health::{
     animate_service_health_pulses, service_health_card_scene, sync_service_health_tiles,
@@ -62,17 +67,19 @@ use crate::pages::overview_topology_drilldown;
 use crate::pages::overview_traffic_scenes::{traffic_detail_card_scene, traffic_mini_card_scene};
 use crate::projection::{OverviewOrigin, OverviewProjection};
 use crate::route::{PageRoot, Route};
+use crate::surface::LatestSurfaceSnapshot;
 use bevy::a11y::AccessibilityNode;
 use bevy::app::{App, Plugin, Update};
 use bevy::color::Color;
 use bevy::ecs::component::Component;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::event::Event;
-use bevy::ecs::hierarchy::Children;
+use bevy::ecs::hierarchy::{ChildOf, Children};
 use bevy::ecs::observer::On;
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
-use bevy::scene::{Scene, bsn};
+use bevy::scene::{CommandsSceneExt, Scene, bsn};
 use bevy::ui::PositionType;
 use bevy::ui::prelude::{
     AlignItems, BackgroundColor, ComputedNode, Display, FlexDirection, FlexWrap, JustifyContent,
@@ -81,7 +88,7 @@ use bevy::ui::prelude::{
 use bevy::ui_widgets::{Activate, ScrollArea};
 use infiltrator_bevy_widgets::fluid_grid::{FluidCardGrid, compute_ideal_column_layout};
 use infiltrator_bevy_widgets::icon::{IconId, icon_scene};
-use infiltrator_bevy_widgets::localization::LocalizedText;
+use infiltrator_bevy_widgets::localization::{LocalizedText, UiLocale};
 use infiltrator_bevy_widgets::palette::UiPalette;
 use infiltrator_bevy_widgets::responsive::ResponsiveContext;
 use infiltrator_bevy_widgets::switch::ThemeSwitch;
@@ -91,6 +98,7 @@ use infiltrator_bevy_widgets::waveform::WaveformSeries;
 use infiltrator_contract::design_resources;
 use infiltrator_contract::overview_layout::OverviewCardKind;
 use infiltrator_contract::resources::ResourceAvailability;
+use infiltrator_contract::surface_snapshot::ProfileSnapshot;
 use infiltrator_contract::system_toggle::SystemToggleState;
 use infiltrator_presentation::dashboard_hero_projection::ResourceGaugeProjection;
 use infiltrator_presentation::dashboard_hero_projection::TrafficWaveformProjection;
@@ -580,13 +588,15 @@ pub(crate) fn reload_mask_scene(palette: &UiPalette) -> impl Scene + use<> {
 /// a live source.
 pub fn overview_page(
     projection: &OverviewProjection,
+    profiles: &[ProfileSnapshot],
     history: &TrafficHistory,
     palette: &UiPalette,
     language: &str,
 ) -> impl Scene + use<> {
     let order = overview_card_order::published_order(&projection.layout);
-    let cards =
-        overview_card_order::overview_card_scenes(projection, history, palette, language, &order);
+    let cards = overview_card_order::overview_card_scenes(
+        projection, profiles, history, palette, language, &order,
+    );
     let banner: Box<dyn Scene> = Box::new(bsn! { @{ banner_scene(projection, palette) } });
     let card_slots: Box<dyn Scene> = Box::new(bsn! {
             Node {
@@ -860,6 +870,7 @@ impl Plugin for OverviewPagePlugin {
                 sync_overview_card_columns,
                 overview_rates::refresh,
                 overview_quota_copy::replay,
+                sync_overview_subscription_rows,
                 sync_overview_replay,
                 overview_topology_drilldown::sync_topology_drilldown,
                 overview_pulse::animate_status_dot,
@@ -873,6 +884,7 @@ impl Plugin for OverviewPagePlugin {
             ),
         );
         app.add_observer(apply_overview_projection);
+        app.add_observer(sync_ip_quality_refresh_disabled);
         app.add_observer(on_policy_group_activated);
         app.add_observer(on_policy_group_request_close);
         app.add_observer(on_overview_scrubber_activated);
@@ -882,10 +894,46 @@ impl Plugin for OverviewPagePlugin {
         app.add_observer(on_overview_speedtest_concurrency_stepped);
         app.add_observer(on_overview_speedtest_detail_activated);
         app.add_observer(on_overview_public_ip_refresh_activated);
+        app.add_observer(on_ip_quality_refresh_activated);
         app.add_observer(overview_card_order::on_card_move_up_activated);
         app.add_observer(overview_card_order::on_card_move_down_activated);
         app.add_observer(overview_topology_drilldown::on_drilldown_navigate_activated);
         app.add_observer(overview_topology_drilldown::on_drilldown_close_activated);
+    }
+}
+
+/// Rebuild the subscription table from the latest owner profile readback.
+///
+/// The rows are a bounded sub-scene: the page keeps its scroll position and
+/// chrome, and only the table's children are replaced when the owner publishes
+/// a newer profile revision or locale.
+pub(crate) fn sync_overview_subscription_rows(
+    latest: Res<LatestSurfaceSnapshot>,
+    locale: Res<UiLocale>,
+    mut tables: Query<(Entity, &mut OverviewSubscriptionTable)>,
+    mut commands: Commands,
+) {
+    let profiles: &[ProfileSnapshot] = latest
+        .0
+        .pages
+        .profiles
+        .data
+        .as_ref()
+        .map_or(&[], |page| page.profiles.as_slice());
+    let revision = latest.0.revision;
+    for (entity, mut table) in &mut tables {
+        if table.revision == revision && table.locale == locale.code() {
+            continue;
+        }
+        commands.despawn_all::<With<OverviewSubscriptionTableBody>>();
+        let contents = overview_cards::subscription_profile_table_contents_scene(
+            profiles,
+            locale.code(),
+            entity,
+        );
+        commands.spawn_scene(contents).insert(ChildOf(entity));
+        table.revision = revision;
+        table.locale = locale.code().to_owned();
     }
 }
 

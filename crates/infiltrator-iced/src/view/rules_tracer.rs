@@ -1,7 +1,7 @@
 //! Dedicated Live Rule Tracer sandbox view for interactive rule matching and routing simulation.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::rules::RuleBadgeKind;
 use crate::view::component_card::card;
 use crate::view::component_forms::{form_input_style, style_accent};

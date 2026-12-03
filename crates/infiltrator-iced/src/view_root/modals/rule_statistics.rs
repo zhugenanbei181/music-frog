@@ -1,7 +1,7 @@
 //! Independent source-bound cleanup review; cancel never changes the draft.
 use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::scrollbar::auto_hide_scrollable;
 use crate::view::theme;
 use crate::view_root::interaction_regions::InteractionRegion;

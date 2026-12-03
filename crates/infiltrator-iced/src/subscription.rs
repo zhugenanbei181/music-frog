@@ -3,7 +3,7 @@ use crate::ime::composition_message;
 use crate::state::AppState;
 use crate::tray::tray_events_subscription;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::{RuntimeStatus, RuntimeStreamKind, RuntimeStreamState};
 use futures_util::StreamExt;
 use futures_util::stream::pending;

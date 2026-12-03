@@ -3,7 +3,7 @@ use super::card::{modal_backdrop, modal_card};
 use crate::state::AppState;
 use crate::types::app::Route;
 use crate::types::dns_query::QueryAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{form_input_style, style_accent, style_ghost};
 use crate::view::scrollbar::auto_hide_scrollable;
 use crate::view::theme;

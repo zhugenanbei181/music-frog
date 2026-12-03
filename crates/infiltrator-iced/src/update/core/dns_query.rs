@@ -1,7 +1,7 @@
 //! Execute one shared query from the native modal; acknowledgements are not results.
 use crate::state::AppState;
 use crate::types::dns_query::QueryAction;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use lurker_core_contract::error::{ErrorCode, Failure};

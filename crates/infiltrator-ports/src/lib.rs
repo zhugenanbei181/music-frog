@@ -10,6 +10,7 @@
 
 pub mod active_profile_reference_applier;
 pub mod active_profile_reference_store;
+pub mod aggregation_renderer;
 pub mod android_core_process_recovery;
 pub mod app_routing_store;
 pub mod application_runtime;
@@ -38,6 +39,7 @@ pub mod engine_version_backend_factory;
 pub mod fake_ip_cache;
 pub mod general_override;
 pub mod geo_database;
+pub mod geo_observation;
 pub mod host_runtime;
 pub mod ip_quality;
 pub mod lan_interface;
@@ -75,6 +77,7 @@ pub mod service_mode;
 pub mod settings_store;
 pub mod snapshot_store;
 pub mod speedtest_history;
+pub mod structured_document_codec;
 pub mod stun_probe;
 pub mod subscription_import;
 pub mod subscription_notification;

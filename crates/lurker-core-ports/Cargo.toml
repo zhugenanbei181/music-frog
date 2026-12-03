@@ -1,6 +1,6 @@
 [package]
 name = "lurker-core-ports"
-version.workspace = true
+version = "1.0.0-rc.1"
 edition.workspace = true
 rust-version.workspace = true
 description = "Engine-neutral ports shared by every Lurker core host: process, outbound, routing intent and document inspection."
@@ -17,7 +17,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 targets = ["x86_64-unknown-linux-gnu"]
 
 [dependencies]
-lurker-core-contract = { version = "0.68.7", path = "../lurker-core-contract" }
+lurker-core-contract = { version = "1.0.0-rc.1", path = "../lurker-core-contract" }
 async-trait = { workspace = true }
 url = { workspace = true }
 

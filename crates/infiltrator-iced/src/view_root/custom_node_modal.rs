@@ -1,7 +1,7 @@
 //! Native TEA protocol editor consuming the shared field and fact projections.
 use crate::state::AppState;
 use crate::state::runtime::CustomNodeSaveState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::component_forms::{form_input_style, style_accent, style_ghost};
 use crate::view::components::toggle_switch;
 use crate::view::scrollbar::auto_hide_scrollable;

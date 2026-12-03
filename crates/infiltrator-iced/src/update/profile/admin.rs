@@ -4,7 +4,7 @@
 use crate::settings_store::update;
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_domain::settings::AdminServerConfig;
 use infiltrator_shared::i18n_interpolator::localize;

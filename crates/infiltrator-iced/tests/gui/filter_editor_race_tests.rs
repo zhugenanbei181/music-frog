@@ -1,6 +1,6 @@
 //! test-intent: behavior
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use futures_util::StreamExt;
 use iced::Task;
 use iced_runtime::Action;

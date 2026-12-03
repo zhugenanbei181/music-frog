@@ -1,6 +1,6 @@
 //! TEA language adapter commits only the shared durable terminal result.
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use iced::Task;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::{LanguagePreference, LanguageSettingsSnapshot};

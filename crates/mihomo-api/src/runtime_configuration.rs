@@ -3,8 +3,8 @@
 use crate::core_log_level::decode_mihomo_log_level;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::mtu::{MAX_TUN_MTU_BYTES, MIN_TUN_MTU_BYTES};
+use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::tun::TunStack;
-use infiltrator_domain::rules::RuleEntry;
 use infiltrator_ports::runtime_configuration::{
     ConfigurationApply, ConfigurationObservation, ConfigurationRevision, CoreLogLevelReadPort,
     DnsRuntimeConfiguration, Ipv6Configuration, Ipv6ConfigurationPort, Ipv6ConfigurationUpdate,
@@ -298,10 +298,10 @@ fn core_log_level_configuration(config: &ConfigResponse) -> ObservedValue<CoreLo
     }
 }
 
-fn pac_rules(rules: Vec<Rule>) -> Vec<RuleEntry> {
+fn pac_rules(rules: Vec<Rule>) -> Vec<RuleDefinition> {
     rules
         .into_iter()
-        .map(|rule| RuleEntry {
+        .map(|rule| RuleDefinition {
             rule: format!("{},{},{}", rule.rule_type, rule.payload, rule.proxy),
             enabled: true,
         })
@@ -657,7 +657,7 @@ impl PacRuleReadPort for MihomoRuntimeConfigurationAdapter {
     async fn observe_rules(
         &self,
         scope: &CoreScope,
-    ) -> Result<ConfigurationObservation<Vec<RuleEntry>>, PortError> {
+    ) -> Result<ConfigurationObservation<Vec<RuleDefinition>>, PortError> {
         self.validate_scope(scope, Capability::PacService)?;
         let rules = pac_rules(self.client.get_rules().await.map_err(network_error)?);
         self.validate_scope(scope, Capability::PacService)?;

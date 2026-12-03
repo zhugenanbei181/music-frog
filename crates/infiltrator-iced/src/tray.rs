@@ -12,7 +12,7 @@
 
 use crate::state::AppState;
 use crate::types::app::{ConfirmAction, Route, ToastStatus};
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::types::runtime::RuntimeStatus;
 use iced::advanced::subscription::{EventStream, Hasher, Recipe, from_recipe};
 use iced::futures::channel::mpsc;

@@ -8,6 +8,7 @@ import { ProxyGroupCard, SurfaceCard } from "../components/cards.slint";
 import { RouteMode, RuntimeStatus } from "../components/domain_enums.slint";
 import { ProxyGroupPillBar, ProxyNodeCard } from "../components/proxy_picker.slint";
 import { ViewportLadder } from "../components/viewport-ladder.slint";
+import { PageChromeBand } from "../components/page_chrome.slint";
 
 export component PageProxies inherits VerticalLayout {
     in property <bool> compact-layout;
@@ -23,7 +24,12 @@ export component PageProxies inherits VerticalLayout {
     in property <string> proxy-testing-node;
     in-out property <length> proxy-active-node-position;
     in-out property <bool> proxy-current-node-available;
-    property <bool> show-search: !root.compact-layout;
+    // The filter band's row is the shared page chrome's mount, projected by
+    // the host: a filter that owns the row under the page title is mounted
+    // there, and a filter the chrome folds into the title row is carried by the
+    // header's search affordance until the reader opens it. The page states no
+    // tier or density rule of its own.
+    property <bool> show-search: PageChromeBand.filter-owns-row;
 
     // FlClash answers "how many node cards fit" from the page-body width, not
     // from a window tier: `getProxiesColumns(max(width - 32, 0))` uses a 250dp

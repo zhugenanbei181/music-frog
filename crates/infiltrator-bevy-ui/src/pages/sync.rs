@@ -9,21 +9,30 @@
 
 #[path = "sync_query_access.rs"]
 pub mod query_access;
+#[path = "sync_backup.rs"]
+pub mod sync_backup;
 use self::query_access::SyncProjectionTargets;
+use self::sync_backup::{
+    BackupCardLine, BackupRestoreFeedback, backup_restore_card_scene, finish_backup_command,
+    on_backup_action_activated, restamp_backup_feedback,
+};
 use infiltrator_contract::design_resources;
 use infiltrator_shared::locales::Lang;
 
 use crate::command::{CommandSinkHandle, UiCommand};
+use crate::command_execution::drain_command_results;
 use crate::localized_widgets::localized_checkbox_scene;
 use crate::pages::page_models::SyncPageModelState;
 use crate::pages::snapshot_restore::OpenSnapshotRestore;
 use infiltrator_bevy_widgets::localization::{LocalizedLabel, LocalizedText, UiLocale};
+use infiltrator_contract::backup_restore::BackupRestoreSnapshot;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
 use infiltrator_contract::sync::SyncStatus;
 use infiltrator_contract::sync_snapshot::{
     SnapshotItemSnapshot, SyncConflictSnapshot, SyncPageSnapshot,
 };
+use infiltrator_presentation::backup_restore_projection::project_backup_restore;
 use infiltrator_presentation::sync_page_model::{ConflictResolution, SyncPageModel};
 use infiltrator_presentation::sync_projection;
 use infiltrator_shared::byte_units::format_bytes;
@@ -41,6 +50,7 @@ use bevy::ecs::hierarchy::Children;
 use bevy::ecs::observer::On;
 use bevy::ecs::query::With;
 use bevy::ecs::resource::Resource;
+use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::feathers::theme::ThemeBackgroundColor;
 use bevy::scene::{Scene, bsn};
@@ -158,6 +168,9 @@ pub struct SyncProjection {
     pub conflict: Option<SyncConflictInfo>,
     pub snapshots: Vec<SnapshotItem>,
     pub history_status: PageStatus,
+    /// The shared encrypted-backup owner's read model, consumed for both the
+    /// rendered receipt and the typed export/restore intents.
+    pub backup_restore: BackupRestoreSnapshot,
 }
 
 impl SyncProjection {
@@ -237,6 +250,7 @@ impl SyncProjection {
                     size_bytes: Some(125_600),
                 },
             ],
+            backup_restore: BackupRestoreSnapshot::default(),
         }
     }
 }
@@ -290,6 +304,8 @@ pub fn sync_page(projection: &SyncProjection, palette: &UiPalette) -> impl Scene
                 @{ webdav_config_card(projection, palette) }
                 --
                 @{ snapshots_card_scene(snapshot_scenes, &projection.history_status, palette) }
+                --
+                @{ backup_restore_card_scene(&projection.backup_restore, palette) }
             ]
     }
 }
@@ -587,10 +603,14 @@ pub struct SyncPagePlugin;
 impl Plugin for SyncPagePlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<LastSyncProjection>();
+        app.init_resource::<BackupRestoreFeedback>();
         app.add_observer(apply_sync_projection);
         app.init_resource::<SyncMergeRowsCache>();
         app.add_systems(Update, (replay_sync, replay_fields, replay_availability));
         app.add_observer(on_sync_action_activated);
+        app.add_observer(on_backup_action_activated);
+        app.add_observer(finish_backup_command);
+        app.add_systems(Update, restamp_backup_feedback.after(drain_command_results));
         app.add_observer(on_restore_snapshot);
     }
 }
@@ -687,6 +707,7 @@ pub(crate) fn replay_sync(
         mut conflict_containers,
         mut snapshot_devices,
         mut snapshot_sizes,
+        mut backup_texts,
         mut restore_buttons,
     } = targets;
 
@@ -747,6 +768,19 @@ pub(crate) fn replay_sync(
                 .map(format_bytes)
                 .unwrap_or_else(|| "—".into());
         }
+    }
+    let backup = project_backup_restore(&projection.backup_restore);
+    for (mut text, line) in &mut backup_texts {
+        text.0 = match line.0 {
+            BackupCardLine::StatusBadge => backup.status_badge_label.clone(),
+            BackupCardLine::ReceiptHeadline => backup.receipt_headline.clone(),
+            BackupCardLine::ReceiptDetail => backup.receipt_detail.clone(),
+            BackupCardLine::Target => backup.target_label.clone(),
+            BackupCardLine::Scope => backup.scope_label.clone(),
+            BackupCardLine::BundleCount => UiLocale::default()
+                .text("backup_bundle_count")
+                .replace("{count}", &backup.available_bundle_count.to_string()),
+        };
     }
     for mut btn in &mut restore_buttons {
         if let Some(snap) = projection.snapshots.get(btn.snapshot_idx) {

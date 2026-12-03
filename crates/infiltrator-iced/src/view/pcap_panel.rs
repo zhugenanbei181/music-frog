@@ -1,7 +1,7 @@
 //! PCAP Packet Capture & Sniffer Inspector card.
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_shared::byte_units::format_bytes;
 
 use crate::view::component_card::card;

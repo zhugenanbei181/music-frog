@@ -17,10 +17,9 @@ infiltrator-contract = { path = "../infiltrator-contract" }
 infiltrator-profile-store = { path = "../infiltrator-profile-store" }
 lurker-profile-store = { path = "../lurker-profile-store" }
 log = { workspace = true }
-mihomo-driver = { version = "0.68.7", path = "../mihomo-driver", default-features = false, features = [
+mihomo-driver = { version = "1.0.0-rc.1", path = "../mihomo-driver", default-features = false, features = [
   "codec",
 ] }
-infiltrator-platform = { path = "../infiltrator-platform" }
 ring = "0.17"
 serde = { workspace = true }
 serde_json = { workspace = true }

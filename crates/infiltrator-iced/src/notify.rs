@@ -26,7 +26,7 @@
 //! [`crate::utils::sanitize_ui_text`] 做脱敏）。
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::utils::sanitize_ui_text;
 use iced::Task;
 use infiltrator_desktop::notify::{NotificationLevel, warn_throttled};

@@ -12,6 +12,7 @@
 //! * [`outbound`] observes and changes outbound state for one activation.
 //! * [`routing_intent`] observes and applies the shared routing intent.
 //! * [`profile_document_codec`] inspects opaque profile documents purely.
+//! * [`proxy_group`] reads and edits the proxy groups of one document format.
 //! * [`engine_backend`] bundles the ports of exactly one engine.
 //! * [`engine_switch`] owns the durable owner-switch journal and its leases.
 //!
@@ -51,4 +52,5 @@ pub mod engine_switch;
 pub mod error;
 pub mod outbound;
 pub mod profile_document_codec;
+pub mod proxy_group;
 pub mod routing_intent;

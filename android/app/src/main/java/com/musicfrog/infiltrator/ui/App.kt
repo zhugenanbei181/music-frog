@@ -58,6 +58,7 @@ import com.musicfrog.infiltrator.ui.settings.fakeip.FakeIpScreen
 import com.musicfrog.infiltrator.ui.settings.routing.AppRoutingScreen
 import com.musicfrog.infiltrator.ui.settings.rules.RulesScreen
 import com.musicfrog.infiltrator.ui.settings.tun.TunScreen
+import com.musicfrog.infiltrator.ui.settings.version.CoreVersionScreen
 import com.musicfrog.infiltrator.ui.sync.SyncScreen
 import infiltrator_android.AndroidControlIntent
 
@@ -130,7 +131,7 @@ fun InfiltratorApp(
                             onClick = { onSectionChange(item) },
                             icon = { Icon(item.icon, null) },
                             label = { Text(text = stringResource(item.titleRes)) },
-                            modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
+                            modifier = Modifier.testTag(item.navigationTestTag),
                         )
                     }
                 }
@@ -152,7 +153,7 @@ fun InfiltratorApp(
                                 onClick = { onSectionChange(item) },
                                 icon = { Icon(item.icon, null) },
                                 label = { Text(text = stringResource(item.titleRes)) },
-                                modifier = Modifier.testTag("nav_${item.name.lowercase()}"),
+                                modifier = Modifier.testTag(item.navigationTestTag),
                             )
                         }
                     }
@@ -212,6 +213,9 @@ fun InfiltratorApp(
                                     onNavigateToRules = {
                                         route = AppRoute.SettingsDetail(SettingsDestination.Rules)
                                     },
+                                    onNavigateToCoreVersions = {
+                                        route = AppRoute.SettingsDetail(SettingsDestination.CoreVersions)
+                                    },
                                     onNavigateToConnections = {
                                         route = AppRoute.SettingsDetail(SettingsDestination.Connections)
                                     },
@@ -232,6 +236,7 @@ fun InfiltratorApp(
                                 SettingsDestination.Dns -> DnsScreen()
                                 SettingsDestination.FakeIp -> FakeIpScreen()
                                 SettingsDestination.Rules -> RulesScreen()
+                                SettingsDestination.CoreVersions -> CoreVersionScreen()
                                 SettingsDestination.Connections -> ConnectionsScreen()
                                 SettingsDestination.Logs -> LogsScreen()
                                 SettingsDestination.About -> AboutScreen()

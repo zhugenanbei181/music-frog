@@ -13,7 +13,8 @@ use infiltrator_presentation::aggregation_preview_projection::{
 };
 
 use crate::state::AppState;
-use crate::types::message::Message;
+use crate::types::message::aggregator_action::AggregatorAction;
+use crate::types::message::bus::Message;
 use crate::view::checkbox::check_box;
 use crate::view::component_forms::{form_input_style, style_accent, style_ghost};
 use crate::view::components::{BadgeKind, badge, icon_button, modern_scrollable};
@@ -46,7 +47,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
             }
         }),
         Space::new().width(Length::Fill),
-        icon_button(Icon::X, 14.0, Message::CloseAggregatorModal),
+        icon_button(Icon::X, 14.0, Message::Aggregator(AggregatorAction::Close),),
     ]
     .align_y(Alignment::Center);
 
@@ -60,7 +61,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
     let name_input = labeled_field(
         lang.tr("aggregator_name_placeholder").as_ref(),
         text_input("Aggregated-Profiles", &state.profile.aggregator_name_input)
-            .on_input(Message::UpdateAggregatorName)
+            .on_input(|value| Message::Aggregator(AggregatorAction::UpdateName(value)))
             .padding([6, 10])
             .width(Length::Fill)
             .style(form_input_style),
@@ -71,37 +72,37 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
             &lang,
             "aggregator_dedup",
             state.profile.aggregator_deduplicate,
-            Message::ToggleAggregatorDeduplicate,
+            Message::Aggregator(AggregatorAction::ToggleDeduplicate),
         ),
         toggle_row(
             &lang,
             "aggregator_geo_cluster",
             state.profile.aggregator_geo_cluster,
-            Message::ToggleAggregatorGeoCluster,
+            Message::Aggregator(AggregatorAction::ToggleGeoCluster),
         ),
         toggle_row(
             &lang,
             "aggregator_generate_groups",
             state.profile.aggregator_generate_groups,
-            Message::ToggleAggregatorGenerateGroups,
+            Message::Aggregator(AggregatorAction::ToggleGenerateGroups),
         ),
         toggle_row(
             &lang,
             "aggregator_remove_emojis",
             state.profile.aggregator_remove_emojis,
-            Message::ToggleAggregatorRemoveEmojis,
+            Message::Aggregator(AggregatorAction::ToggleRemoveEmojis),
         ),
         toggle_row(
             &lang,
             "aggregator_availability_precheck",
             state.profile.aggregator_availability_precheck,
-            Message::ToggleAggregatorAvailabilityPrecheck,
+            Message::Aggregator(AggregatorAction::ToggleAvailabilityPrecheck),
         ),
         toggle_row(
             &lang,
             "aggregator_activate_after_create",
             state.profile.aggregator_activate_after_create,
-            Message::ToggleAggregatorActivateAfterCreate,
+            Message::Aggregator(AggregatorAction::ToggleActivateAfterCreate),
         ),
     ]
     .spacing(theme::SP_XS);
@@ -112,7 +113,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
             lang.tr("aggregator_renames_ph").as_ref(),
             &state.profile.aggregator_renames,
         )
-        .on_input(Message::UpdateAggregatorRenames)
+        .on_input(|value| Message::Aggregator(AggregatorAction::UpdateRenames(value)))
         .padding([6, 10])
         .width(Length::Fill)
         .style(form_input_style),
@@ -126,7 +127,9 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
                     lang.tr("aggregator_custom_name_ph").as_ref(),
                     &state.profile.aggregator_custom_name,
                 )
-                .on_input(Message::UpdateAggregatorCustomGroupName)
+                .on_input(|value| {
+                    Message::Aggregator(AggregatorAction::UpdateCustomGroupName(value))
+                })
                 .padding([6, 10])
                 .width(Length::Fill)
                 .style(form_input_style),
@@ -135,7 +138,9 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
                     lang.tr("aggregator_custom_keywords_ph").as_ref(),
                     &state.profile.aggregator_custom_keywords,
                 )
-                .on_input(Message::UpdateAggregatorCustomGroupKeywords)
+                .on_input(|value| {
+                    Message::Aggregator(AggregatorAction::UpdateCustomGroupKeywords(value))
+                })
                 .padding([6, 10])
                 .width(Length::Fill)
                 .style(form_input_style),
@@ -147,7 +152,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
         ),)
         .padding([6, 14])
         .style(style_ghost)
-        .on_press(Message::AddAggregatorCustomGroup),
+        .on_press(Message::Aggregator(AggregatorAction::AddCustomGroup)),
     ]
     .spacing(theme::SP_XS);
 
@@ -165,7 +170,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
         // its label are the click target, so the source badge beside them is
         // no longer a button of its own.
         let selection = check_box(is_selected, prof.name.clone(), move |_| {
-            Message::ToggleAggregatorProfileSelection(prof_name.clone())
+            Message::Aggregator(AggregatorAction::ToggleProfileSelection(prof_name.clone()))
         });
 
         let item_row = container(
@@ -248,7 +253,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
         button(theme::role_body_text(lang.tr("btn_cancel").to_string()))
             .padding([6, 14])
             .style(style_ghost)
-            .on_press(Message::CloseAggregatorModal),
+            .on_press(Message::Aggregator(AggregatorAction::Close)),
         Space::new().width(theme::SP_SM),
         button(
             row![
@@ -260,7 +265,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
         )
         .padding([6, 14])
         .style(style_ghost)
-        .on_press(Message::PreviewProfileAggregation),
+        .on_press(Message::Aggregator(AggregatorAction::Preview)),
         Space::new().width(theme::SP_SM),
         button(
             row![
@@ -272,7 +277,7 @@ pub fn aggregator_modal<'a>(state: &'a AppState) -> Element<'a, Message> {
         )
         .padding([6, 16])
         .style(style_accent)
-        .on_press(Message::CreateAggregatedProfile),
+        .on_press(Message::Aggregator(AggregatorAction::Create)),
     ]
     .align_y(Alignment::Center);
 
@@ -415,7 +420,9 @@ fn custom_group_list<'a>(
                 ))
                 .padding([2, 8])
                 .style(style_ghost)
-                .on_press(Message::RemoveAggregatorCustomGroup(index)),
+                .on_press(Message::Aggregator(
+                    AggregatorAction::RemoveCustomGroup(index,)
+                )),
             ]
             .align_y(Alignment::Center),
         );
@@ -476,7 +483,7 @@ fn template_section<'a>(state: &'a AppState, lang: &Lang<'_>) -> Element<'a, Mes
                 lang.tr("aggregator_template_name_ph").as_ref(),
                 &state.profile.aggregator_template_name,
             )
-            .on_input(Message::UpdateAggregatorTemplateName)
+            .on_input(|value| { Message::Aggregator(AggregatorAction::UpdateTemplateName(value)) })
             .padding([6, 10])
             .width(Length::Fill)
             .style(form_input_style),
@@ -486,7 +493,7 @@ fn template_section<'a>(state: &'a AppState, lang: &Lang<'_>) -> Element<'a, Mes
             ),)
             .padding([6, 12])
             .style(style_ghost)
-            .on_press(Message::SaveAggregatorTemplate),
+            .on_press(Message::Aggregator(AggregatorAction::SaveTemplate)),
         ]
         .align_y(Alignment::Center),
     ]
@@ -526,21 +533,25 @@ fn template_row<'a>(template: &'a AggregationTemplate, lang: &Lang<'_>) -> Eleme
         ))
         .padding([2, 8])
         .style(style_ghost)
-        .on_press(Message::ApplyAggregatorTemplate(name.clone())),
+        .on_press(Message::Aggregator(AggregatorAction::ApplyTemplate(
+            name.clone(),
+        ))),
         Space::new().width(theme::SP_XS),
         button(theme::role_body_text(
             lang.tr("aggregator_template_reaggregate").to_string()
         ))
         .padding([2, 8])
         .style(style_ghost)
-        .on_press(Message::ReAggregateProfile(name.clone())),
+        .on_press(Message::Aggregator(AggregatorAction::ReAggregate(
+            name.clone(),
+        ))),
         Space::new().width(theme::SP_XS),
         button(theme::role_body_text(
             lang.tr("aggregator_template_delete").to_string()
         ))
         .padding([2, 8])
         .style(style_ghost)
-        .on_press(Message::DeleteAggregatorTemplate(name)),
+        .on_press(Message::Aggregator(AggregatorAction::DeleteTemplate(name,))),
     ]
     .align_y(Alignment::Center)
     .into()

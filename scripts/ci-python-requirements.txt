@@ -11,5 +11,5 @@
 # naming the module import sites actually write. A line whose modules nobody
 # imports is stale and the guard reports it; a needed module with no line here
 # is a hole and the guard reports that too.
-numpy    # imports: numpy
-Pillow   # imports: PIL
+numpy==2.5.5    # imports: numpy
+Pillow==13.0.0  # imports: PIL

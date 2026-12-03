@@ -7,7 +7,7 @@
 use crate::state::AppState;
 use crate::types::app::ToastStatus;
 use crate::types::editor::GeoDataUpdatePhase;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use crate::view::speedtest_modal::speedtest_card;
 use crate::view_root::speedtest_detail_modal::speedtest_detail_modal;
 use infiltrator_composition::capture_fixtures::list_document;
@@ -21,7 +21,6 @@ use infiltrator_presentation::rule_list_editor::RuleListReadback;
 use infiltrator_presentation::speedtest_summary_projection::history_lines;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
-use std::env;
 use std::fs::read;
 
 fn apply_speedtest_snapshot(state: &mut AppState, snapshot: SpeedtestSnapshot) {
@@ -375,7 +374,6 @@ fn test_advancement_w3_6_encrypted_backup_package_lifecycle() {
 
     // Initial state
     assert!(state.profile.encrypted_backup.passphrase.is_empty());
-    assert!(state.profile.encrypted_backup.last_exported_path.is_none());
 
     // Provide passphrase
     let passphrase = "MySecretMasterPassphrase2026";
@@ -384,22 +382,12 @@ fn test_advancement_w3_6_encrypted_backup_package_lifecycle() {
     ));
     assert_eq!(state.profile.encrypted_backup.passphrase, passphrase);
 
-    // Export encrypted package
+    // Export is now a typed command owned by the Core application; there is
+    // no UI-side file write or temporary path state.
     let _ = state.update(Message::ExportEncryptedPackage);
-    assert_eq!(
-        state.profile.encrypted_backup.last_exported_path.as_deref(),
-        Some("/tmp/infiltrator_backup.encpkg")
-    );
-
-    // Verify written package file
-    let path = env::temp_dir().join("infiltrator_backup.encpkg");
-    let enc_bytes = read(&path).expect("Encrypted file must be written");
-    assert!(!enc_bytes.is_empty());
-
-    // Import encrypted package with valid passphrase
     let _ = state.update(Message::ImportEncryptedPackage);
 
-    // Import with wrong passphrase triggers error toast without mutating state
+    // The passphrase state remains the only UI-owned backup fact.
     let _ = state.update(Message::UpdateEncryptedBackupPassphrase(
         "WrongPassphrase".to_string(),
     ));

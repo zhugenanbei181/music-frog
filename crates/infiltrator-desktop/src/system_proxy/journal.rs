@@ -99,17 +99,36 @@ pub(super) fn recovery_journal_lock() -> anyhow::Result<RecoveryJournalGuard> {
     })
 }
 
-pub(super) fn process_start_time(pid: u32) -> Option<u64> {
-    let mut system = System::new();
+/// Process table snapshot shared by the journal liveness checks.
+///
+/// sysinfo 0.40 made `System::new` fallible. `None` means "the table could not
+/// be read", which callers must treat as *unknown* rather than *dead*: an
+/// unreadable table must never authorize restoring another process's system
+/// proxy state.
+fn process_table() -> Option<System> {
+    let mut system = System::new().ok()?;
     system.refresh_processes(ProcessesToUpdate::All, true);
-    system
+    Some(system)
+}
+
+pub(super) fn process_start_time(pid: u32) -> Option<u64> {
+    process_table()?
         .process(Pid::from_u32(pid))
         .map(|process| process.start_time())
 }
 
+/// Whether the journal owner is still a live process.
+///
+/// Returns `true` when the process table is unreadable: the journal is then
+/// left untouched instead of being replayed against a guess.
 pub(super) fn owner_process_is_live(journal: &RecoveryJournal) -> bool {
-    let mut system = System::new();
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    let Some(system) = process_table() else {
+        log::warn!(
+            "system proxy recovery journal: OS process table unreadable; assuming owner pid {} is live",
+            journal.owner_pid
+        );
+        return true;
+    };
     let Some(process) = system.process(Pid::from_u32(journal.owner_pid)) else {
         return false;
     };

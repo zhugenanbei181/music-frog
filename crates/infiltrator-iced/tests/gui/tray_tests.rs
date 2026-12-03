@@ -7,7 +7,7 @@
 use super::*;
 use crate::state::AppState;
 use crate::types::app::Route;
-use crate::types::message::Message;
+use crate::types::message::bus::Message;
 use infiltrator_contract::tray_menu::TRAY_ACTION_TOGGLE_COLOR_MODE;
 use infiltrator_contract::tray_menu::{
     TRAY_ACTION_FACTORY_RESET, TRAY_ACTION_INFO_SYNC, TRAY_ACTION_ROUTING_ALL_THROUGH_PROXY,
@@ -24,8 +24,9 @@ use lurker_core_contract::outbound::{
     details::OutboundSnapshot,
     identity::{OutboundId, SnapshotRevision},
     inventory::{
-        OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
-        OutboundSelectionState, SelectionAvailability,
+        OutboundGroupVisibility, OutboundInventorySnapshot, OutboundInventoryState,
+        OutboundPreferredSelectionState, OutboundSelectionSet, OutboundSelectionState,
+        SelectionAvailability,
     },
 };
 use lurker_core_contract::page::PageData;
@@ -218,7 +219,9 @@ fn current_tray_spec_assembles_the_state_domains_into_the_shared_context() {
                 collections: vec![OutboundSelectionSet {
                     id: global,
                     member_ids: vec![a.clone(), b],
+                    hidden: OutboundGroupVisibility::Visible,
                     availability: SelectionAvailability::Selectable,
+                    preferred: OutboundPreferredSelectionState::Unsupported,
                     selection: OutboundSelectionState::Ready { selected: a },
                 }],
             },
