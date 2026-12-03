@@ -1,0 +1,263 @@
+{
+  "captures": {
+    "bevy": {
+      "binary_sha256": "5edd16fce6879021ed5460487463a800a0df6733352c1e437e5a36d5f6118487",
+      "build_id": "4f6d5e7139127a34fa2f1eb198eb94f85b341fe2af8ce206c995df58919c3b37",
+      "capture_command": "bash scripts/capture-bevy-matrix.sh",
+      "capture_git_head": "7fde75b9c686",
+      "capture_manifest_sha256": "96c8b7eff39dc46f3d582035c4cdaff816476e87bd24d06762445432e6db5b8b",
+      "capture_metadata_sha256": "cc2164610f352a79b0df611f67696757ca62e9bf084dec469df649c472b3cb4e",
+      "capture_source_fingerprint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "capture_worktree": "dirty",
+      "captured_at": "2026-12-03T16:28:02Z",
+      "compositor": "niri 26.04 (8ed0da4)",
+      "failed_scenarios": [],
+      "run": ".evidence/captures/bevy/20261203T162046Z_7fde75b9c686_dirty_2593218",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenarios": 162,
+      "status": "captured"
+    },
+    "iced": {
+      "binary_sha256": "99f5472b84e57bd6b0f0a87c34223374f3bbf4a340ec1c89fddd7d723086d0b0",
+      "build_id": "a4330dd60bab35f40691064320a86e4d7ccbd232e148d6ef27bb8823f38b1101",
+      "capture_command": "bash scripts/capture-iced-matrix.sh",
+      "capture_git_head": "7fde75b9c686",
+      "capture_manifest_sha256": "9f3c179804a19d82c13aa28ff5cb6c3268d362199a42faef692990266ce111aa",
+      "capture_metadata_sha256": "8dc6237666d92155c9bb24d7597dfd12eb1cd48d5683b96347835f1be37d744e",
+      "capture_source_fingerprint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "capture_worktree": "dirty",
+      "captured_at": "2026-12-03T16:12:24Z",
+      "compositor": "niri 26.04 (8ed0da4)",
+      "failed_scenarios": [],
+      "run": ".evidence/captures/iced/20261203T161213Z_7fde75b9c686_dirty_2531684",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenarios": 178,
+      "status": "captured"
+    },
+    "slint": {
+      "binary_sha256": "c5bc77025063601a001dac47e6036a8f4e4d64924c1d6dde21605efc8eb6f8ee",
+      "build_id": "196ed208dca240c73df3e124d449f88a3041cc15a9fbe6cf58ab1a75f374d91d",
+      "capture_command": "bash scripts/capture-slint-matrix.sh",
+      "capture_git_head": "7fde75b9c686",
+      "capture_manifest_sha256": "f94d2c61a3015164f349ec968898598e7224cb7ccffb5c733828bd3d159565e2",
+      "capture_metadata_sha256": "2eb0fee7911bf61cfa7ae6c88c3012cad5395c5e4af61ed73cf4ebf42186564c",
+      "capture_source_fingerprint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "capture_worktree": "dirty",
+      "captured_at": "2026-12-03T16:58:47Z",
+      "compositor": "niri 26.04 (8ed0da4)",
+      "failed_scenarios": [],
+      "run": ".evidence/captures/slint/20261203T165613Z_7fde75b9c686_dirty_2935196",
+      "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+      "scenarios": 198,
+      "status": "captured"
+    }
+  },
+  "commands": {
+    "capture": {
+      "bevy": "bash scripts/capture-bevy-matrix.sh",
+      "iced": "bash scripts/capture-iced-matrix.sh",
+      "slint": "bash scripts/capture-slint-matrix.sh"
+    },
+    "packaged_by": "python3 scripts/parity/evidence_package.py --build --run .evidence/runs/b329-parity-frozen --out <package-dir>"
+  },
+  "conclusions": {
+    "anchor_only_features": [
+      "shell-keyboard-focus"
+    ],
+    "cells": 354,
+    "cells_certified": 354,
+    "cells_uncertified": 0,
+    "not_certifiable_surfaces": [],
+    "pairs": 177,
+    "pairs_certified": 177,
+    "pairs_uncertified": 0,
+    "per_surface": {
+      "bevy": {
+        "cells": 118,
+        "cells_certified": 118,
+        "cells_uncertified": 0,
+        "pairs": 59,
+        "pairs_certified": 59,
+        "pairs_uncertified": 0,
+        "registry_implemented": 0,
+        "registry_pending": 0,
+        "registry_ready": 59
+      },
+      "iced": {
+        "cells": 118,
+        "cells_certified": 118,
+        "cells_uncertified": 0,
+        "pairs": 59,
+        "pairs_certified": 59,
+        "pairs_uncertified": 0,
+        "registry_implemented": 0,
+        "registry_pending": 0,
+        "registry_ready": 59
+      },
+      "slint": {
+        "cells": 118,
+        "cells_certified": 118,
+        "cells_uncertified": 0,
+        "pairs": 59,
+        "pairs_certified": 59,
+        "pairs_uncertified": 0,
+        "registry_implemented": 0,
+        "registry_pending": 0,
+        "registry_ready": 59
+      }
+    },
+    "source_coherence": [],
+    "surfaces": [
+      "bevy",
+      "iced",
+      "slint"
+    ]
+  },
+  "generated_at": "2026-12-03T17:42:47Z",
+  "identity": {
+    "capture_git_heads": [
+      "7fde75b9c686"
+    ],
+    "capture_source_fingerprints": {
+      "bevy": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "iced": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "slint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9"
+    },
+    "packaging_git_head": "ae28d69ecbe24e644cbaf925a4872c8a29cddd35",
+    "packaging_worktree": "clean",
+    "product_builds": {
+      "bevy": "4f6d5e7139127a34fa2f1eb198eb94f85b341fe2af8ce206c995df58919c3b37",
+      "iced": "a4330dd60bab35f40691064320a86e4d7ccbd232e148d6ef27bb8823f38b1101",
+      "slint": "196ed208dca240c73df3e124d449f88a3041cc15a9fbe6cf58ab1a75f374d91d"
+    },
+    "tree_source_fingerprints": {
+      "bevy": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "iced": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
+      "slint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9"
+    }
+  },
+  "inputs": [
+    {
+      "path": "scripts/parity/cross_surface_manifest.tsv",
+      "rows": 180,
+      "rows_ok": 177,
+      "sha256": "ae8e9bd60dde50c70412e4d04c4bb4edb1fb2298434ec2f4853a0ecb3df0ecc4",
+      "tracked": true
+    },
+    {
+      "path": "scripts/parity/feature_evidence.tsv",
+      "rows": 360,
+      "rows_ok": 359,
+      "sha256": "b3b3d3279734596253db2552c1fa88a8b9d913595895a1e508f41609d77e77e0",
+      "tracked": true
+    },
+    {
+      "path": ".evidence/corpora/bevy/manifest.tsv",
+      "rows": 190,
+      "rows_ok": 190,
+      "sha256": "5f31bd21fa6bb3c0dd0d0ade1d5673cb9e0bdf39ba6c09dd75f2b71e581961f9",
+      "tracked": true
+    },
+    {
+      "path": ".evidence/corpora/iced/manifest.tsv",
+      "rows": 194,
+      "rows_ok": 194,
+      "sha256": "b4cb48b8e79416f7fa8fbe7f5ed137e7e7331e9e402532da1e071eb2d89c1756",
+      "tracked": true
+    },
+    {
+      "path": ".evidence/corpora/slint/manifest.tsv",
+      "rows": 211,
+      "rows_ok": 211,
+      "sha256": "5516292d237c4218a6c24876ec23522e2ac682385ca0318b3efdb6e9645f530e",
+      "tracked": true
+    }
+  ],
+  "kind": "musicfrog-evidence-package",
+  "run_id": "b329-parity-frozen",
+  "schema_version": 1,
+  "selection": {
+    "anchor_only_features": [
+      "shell-keyboard-focus"
+    ],
+    "features": [
+      "app-routing-policy-editor",
+      "connections-close-all-confirm",
+      "connections-details-drawer",
+      "connections-grouping",
+      "connections-search-highlight",
+      "core-version-rollback-confirm",
+      "dns-fake-ip-flush-confirm",
+      "dns-hosts-editor",
+      "dns-leak-alert",
+      "dns-query-details",
+      "doctor-failure-recovery",
+      "doctor-repair-progress",
+      "editor-large-document-window",
+      "editor-snippet-insertion",
+      "editor-yaml-error-navigation",
+      "lifecycle-recovery-panel",
+      "logs-redacted-export",
+      "logs-scroll-lock",
+      "logs-search-highlight",
+      "overview-card-reorder",
+      "overview-reconnect-mask",
+      "overview-topology-drilldown",
+      "profiles-aggregator-preview",
+      "profiles-aggregator-wizard",
+      "profiles-delete-confirm",
+      "profiles-diff-viewer",
+      "profiles-filter-editor",
+      "profiles-import-modal",
+      "profiles-script-export-review",
+      "profiles-script-sandbox",
+      "profiles-snapshot-restore-confirm",
+      "profiles-subscription-error",
+      "proxies-custom-node-modal",
+      "proxies-group-expanded",
+      "proxies-group-reorder",
+      "proxies-node-detail-drawer",
+      "proxies-probe-settings",
+      "proxies-search-highlight",
+      "proxies-uri-import-preview",
+      "rules-list-editor",
+      "rules-override-editor",
+      "rules-provider-refresh-error",
+      "rules-search-highlight",
+      "rules-statistics-inspector",
+      "rules-tracer-drawer",
+      "runtime-telemetry-observation",
+      "settings-lan-security",
+      "settings-language-choice",
+      "settings-permission-panel",
+      "settings-port-conflict-repair",
+      "settings-tun-permission",
+      "shell-command-palette",
+      "shell-routing-intent-authentication",
+      "shell-routing-intent-control",
+      "speedtest-details-modal",
+      "speedtest-history-comparison",
+      "speedtest-progress-cancel",
+      "sync-conflict-resolver",
+      "sync-restore-confirm"
+    ],
+    "surfaces": [
+      "iced",
+      "bevy",
+      "slint"
+    ]
+  },
+  "source_run": ".evidence/runs/b329-parity-frozen",
+  "tools": {
+    "git": "git version 2.56.1",
+    "packager_sha256": "9de5948a96324a8e8b722ca6f026a5f9e47d8be3f6cd919cf1021828908a7c4c",
+    "producers": {
+      "accept_surface_interactions.py": "d3fb9a66526c021d5aab89601e283e27305f0e05ef3d6da773d312373f628124",
+      "corpus_layout.py": "bfd8a547e0f453fa69956130449f418ac0f3e98059fc1d2bc9ef6245a9f56802",
+      "interaction_delta.py": "c10b6204ad69525296ea09c67b0a728cd3be87fd50b1d0e31f9f1084f04c628d",
+      "manifest_references.py": "5e2ddfad5c90573c27bff163ff10c26cd7c6273f247c681ddaf5e8f4a574dc1a",
+      "visual_receipts.py": "ee0bb723c8607a28ff1214110627b11934f328770a5c2ea50b963eb4b8ed8e1c"
+    },
+    "python": "3.14.10"
+  }
+}
