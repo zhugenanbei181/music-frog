@@ -57,6 +57,25 @@ NO_COMPILE_ENV_DECLARATION = re.compile(
 )
 STRUCTURE_GATE_SCRIPT = ROOT / "scripts/quality/check-structure.sh"
 
+# A checkout step's `uses:` line (with or without an inline `- `), and the
+# `fetch-depth:` inside the `with:` block that follows it.
+CHECKOUT_STEP = re.compile(r"^\s*(?:-\s+)?uses:\s*actions/checkout\b")
+FETCH_DEPTH = re.compile(r"^\s*fetch-depth:\s*(?P<value>\S+)\s*(?:#.*)?$")
+
+# Commands that ask a *history* question: "is this recorded commit in our
+# history", "is the packaging commit an ancestor of HEAD", "does the baseline
+# commit still carry this public API". actions/checkout defaults to
+# `fetch-depth: 1`, where every one of them answers "not a commit in this
+# repository" - so the leg reports a defect that only exists in the shallow
+# checkout, and the tree is green locally and red in CI.
+HISTORY_DEPENDENT_COMMANDS = (
+    "scripts/quality/check-structure.sh",
+    "scripts/test.sh",
+    "scripts/test-bevy.sh",
+    "scripts/parity/evidence_package.py",
+    "scripts/quality/semver-compat-guard.py --mode tool",
+)
+
 
 def no_compilation_gate_problems(text: str, gate_text: str | None = None) -> list[str]:
     """The typed contract between the no-compilation workflow and its docs leg.
@@ -138,6 +157,44 @@ def job_blocks(text: str) -> dict[str, list[str]]:
         elif active_job is not None:
             jobs[active_job].append(line)
     return jobs
+
+
+def shallow_checkout_problems(text: str, filename: str) -> list[str]:
+    """Every job that asks a history question must fetch the full history.
+
+    A job may check the repository out several times, so the rule is per
+    checkout step: the step either says nothing (the action's own default is
+    `fetch-depth: 1`) or names a depth that still truncates the commits the
+    guard needs. Only `fetch-depth: 0` is a real history. Comment lines are
+    stripped first, so a workflow that merely *names* a history command in
+    prose is not forced to fetch one.
+    """
+    problems: list[str] = []
+    for job_name, lines in job_blocks(text).items():
+        code = [line for line in lines if not line.lstrip().startswith("#")]
+        joined = "\n".join(code)
+        needed = next((command for command in HISTORY_DEPENDENT_COMMANDS if command in joined), None)
+        if needed is None:
+            continue
+        for index, line in enumerate(code):
+            if not CHECKOUT_STEP.match(line):
+                continue
+            depth = ""
+            for following in code[index + 1 : index + 25]:
+                if re.match(r"^\s*-\s", following):
+                    break
+                found = FETCH_DEPTH.match(following)
+                if found:
+                    depth = found.group("value").strip("'\"")
+                    break
+            if depth == "0":
+                continue
+            stated = f"declares fetch-depth {depth!r}" if depth else "keeps the shallow fetch-depth: 1 default"
+            problems.append(
+                f".github/workflows/{filename} job '{job_name}' runs {needed}, "
+                f"which needs git history, but its checkout step {stated}"
+            )
+    return problems
 
 
 def neutral_release_problems(text: str) -> list[str]:
@@ -295,6 +352,12 @@ def source_problems(root: Path = ROOT) -> list[str]:
     if test_callers != ["release.yml"]:
         problems.append(
             f"test workflow must only be called by release.yml; found {sorted(test_callers)}"
+        )
+
+    for filename in sorted(actual_files):
+        path = workflow_dir / filename
+        problems.extend(
+            shallow_checkout_problems(path.read_text(encoding="utf-8"), filename)
         )
     return problems
 

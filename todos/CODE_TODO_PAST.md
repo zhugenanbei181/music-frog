@@ -2518,3 +2518,36 @@ Bevy `overview-dark` 像素（139704 → 111584 B，非本批文件，实测 HEA
 
 **b330 交付（L）**：`cargo nextest run --workspace --no-fail-fast` **6507 passed / 15 skipped**；`cargo clippy --workspace --all-targets -- -D warnings`、`cargo fmt --all --check`、`cargo deny check advisories bans licenses sources` 全绿。冻结树 acceptance `.evidence/runs/b329-parity-frozen`：Iced/Bevy/Slint **354/354 cells、177/177 pairs**，`source_coherence=[]`、`receipt_failures={}`。语料重采为 Iced 194 / Bevy 190 / Slint 211 帧（0.70.0 树），`capture-corpus-integrity` 0、`screenshot-identity` 595/22/0、`receipt-freshness` 0、三面 `space_utilization --enforce` 0。`parity-reference-guard` 180 cells / 177 ready / 0。证据包 `.evidence/packages/b329-parity-frozen`（待首个 commit 后生成）。
 **诚实边界**：`REL-0787` 仅 Compose 侧真实接入 typed 版本管理；Bevy/Slint Android flavor 尚未消费 install/activate readback，保持现在佛。Android release 签名、ARM64 真机 VPN 流量、Windows/macOS 产物仍归斗战胜佛。
+
+## 12.162 CI 历史身份腿的检出深度（1条待统一批次销账；b331 实现）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0790` | `Integrated` / P0 | 2 | `.github/workflows/{main-gate,test,bevy,parity,ecosystem-gate}.yml` + `scripts/quality/ci-trigger-guard.py`（跑历史身份守卫的 job 必须 `fetch-depth: 0`，并把该不变量做成机器红线） | `REL-0768`、`REL-0789`  [release: 0.70] [surface: infra] [class: bug] [fix-by: 0.71] [arch: no] |
+
+**b331 交付（L）**：`v0.70.0` 的四次 `release` run（`47169182767`/`47169403254`/`47175426344`/`47206579900`）
+与同期 `main-gate`（`47206570078`）全部失败，最后一次的唯二红腿是
+`semver-compat-guard --mode check`（`tool_baseline_revision 1ec9082164a7 is not a commit in this repository`）与
+`evidence_package.py --verify`（`packaged at commit 6735af37244a, which this repository does not contain`）；
+同一棵树在本机 `--mode check` 与 `--verify` 均 RC=0——**这不是产品缺陷，是 CI 检出口径缺陷**：
+`actions/checkout@v7.0.1` 默认 `fetch-depth: 1`，而这两条腿问的是「该 commit 是否在我们的历史里 /
+打包 commit 是否为 HEAD 祖先」，浅克隆无法回答，于是把「本机绿、CI 红」变成恒态。
+修复按事实分两处：① 五个会触达历史守卫的 job 显式 `fetch-depth: 0`
+（`main-gate`/`test`/`bevy`/`parity` 跑 `check-structure.sh` 或 `--guards-only`，
+`ecosystem-gate` 的 `semver-and-chaos` 用 `--mode tool` 把 `tool_baseline_revision` 交给
+`cargo semver-checks --baseline-rev`）；`release.yml` 经 `uses: test.yml` 继承，
+`release-neutral-crates.yml`/`android*.yml` 实测不触达这两个脚本，**不加无谓克隆成本**。
+② 把不变量做成红线：`ci-trigger-guard.py` 新增 `shallow_checkout_problems()`——
+逐 job 逐 checkout step 判定，只有 `fetch-depth: 0` 算真历史，注释行先剥离因此
+「在散文里提到命令」不会被强制拉历史；实测对五个 workflow 逐个摘掉 `fetch-depth: 0` 都会咬，
+对四个不需要历史的 workflow 永不报错。
+**证据（L）**：本机 `git clone --depth 1` 复现两条红腿原文；同一仓库**全历史 clone** 下
+`semver guard: OK (0 difference(s), 0 additive)` 且 `evidence packages: 1 package(s) verified`；
+在全历史干净克隆里 `MUSICFROG_NO_COMPILE_GATE=1 bash scripts/quality/check-structure.sh`
+→ **232 legs executed / 0 failed / 8 skipped**，`structure gate guard: 240 collector leg(s), reconciled, findings=0`；
+`test_ci_trigger_guard.py` **36/36**（原 29 + 新 7：真实五门现状 0 违规、默认浅被拒、`fetch-depth: 50` 被拒、
+`fetch-depth: 0` 通过、无历史命令的 job 不要求历史、注释提及不要求历史、摘掉真实 workflow 的 depth 会被咬）；
+`ci-trigger-guard` enforce 0、`structure-gate-guard` 0、`line-guard` 0（3134 files）。
+**诚实边界**：本批零 Rust／零 Kotlin／零像素／零 Gradle，只改 workflow 检出口径与一条 CI 守卫；
+`fetch-depth: 0` 会让这五个 job 多拉约 600 MiB 历史，归属为**必要的身份成本**而非性能回归；
+真实 CI 转绿必须由下一次 push / tag run 证明（本批不冒充 `C` 级证据）。

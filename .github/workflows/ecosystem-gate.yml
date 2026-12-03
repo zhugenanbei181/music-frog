@@ -104,6 +104,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
+        with:
+          # `--mode tool` hands `tool_baseline_revision` to
+          # `cargo semver-checks --baseline-rev`, which cannot resolve a commit
+          # the checkout never fetched; at the default fetch-depth 1 this job
+          # would fail on the tool layer alone.
+          fetch-depth: 0
 
       - name: Setup Python for quality guards
         uses: actions/setup-python@v7.1.0

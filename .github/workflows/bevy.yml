@@ -32,6 +32,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
+        with:
+          # `test-bevy.sh --guards-only` runs the structure gate, whose
+          # SemVer-baseline and evidence-package legs resolve recorded commits;
+          # at the default fetch-depth 1 both report a missing commit.
+          fetch-depth: 0
 
       # 托管 runner 根分区约 14 GB，恢复缓存 + 编译 bevy 图形栈会写爆磁盘；先回收
       # 本 job 用不到的重型工具链（见 scripts/ci-free-disk.sh）。

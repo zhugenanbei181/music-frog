@@ -377,5 +377,77 @@ class NoCompileGateRules(unittest.TestCase):
         )
 
 
+def history_job_text(checkout_with: str) -> str:
+    """One job that runs the structure gate, with the given checkout options."""
+    return (
+        "on:\n  push:\n    branches: [main]\njobs:\n  guards:\n"
+        "    steps:\n"
+        "      - name: Checkout\n"
+        "        uses: actions/checkout@v7.0.1\n"
+        f"{checkout_with}"
+        "      - run: bash scripts/quality/check-structure.sh\n"
+    )
+
+
+class HistoryCheckoutRules(unittest.TestCase):
+    """A job that asks a history question must not check out shallow."""
+
+    def test_the_real_workflows_fetch_history_where_guards_need_it(self):
+        problems: list[str] = []
+        for name in (
+            "main-gate.yml",
+            "test.yml",
+            "bevy.yml",
+            "parity.yml",
+            "ecosystem-gate.yml",
+        ):
+            text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8")
+            problems.extend(GUARD.shallow_checkout_problems(text, name))
+        self.assertEqual(problems, [])
+
+    def test_the_shallow_default_is_rejected(self):
+        problems = GUARD.shallow_checkout_problems(history_job_text(""), "gate.yml")
+        self.assertTrue(
+            any("shallow fetch-depth: 1 default" in item for item in problems),
+            problems,
+        )
+
+    def test_a_truncated_depth_is_rejected(self):
+        problems = GUARD.shallow_checkout_problems(
+            history_job_text("        with:\n          fetch-depth: 50\n"), "gate.yml"
+        )
+        self.assertTrue(any("fetch-depth '50'" in item for item in problems), problems)
+
+    def test_full_history_is_accepted(self):
+        problems = GUARD.shallow_checkout_problems(
+            history_job_text("        with:\n          fetch-depth: 0\n"), "gate.yml"
+        )
+        self.assertEqual(problems, [])
+
+    def test_a_job_without_a_history_command_needs_no_history(self):
+        text = (
+            "on:\n  push:\n    tags:\n      - \"v*\"\njobs:\n  build:\n"
+            "    steps:\n      - uses: actions/checkout@v7.0.1\n"
+            "      - run: cargo build --release\n"
+        )
+        self.assertEqual(GUARD.shallow_checkout_problems(text, "build.yml"), [])
+
+    def test_a_comment_mention_does_not_demand_history(self):
+        text = (
+            "on:\n  push:\n    branches: [main]\njobs:\n  docs:\n"
+            "    steps:\n      - uses: actions/checkout@v7.0.1\n"
+            "      # this job never runs scripts/quality/check-structure.sh\n"
+            "      - run: echo hello\n"
+        )
+        self.assertEqual(GUARD.shallow_checkout_problems(text, "docs.yml"), [])
+
+    def test_removing_the_depth_from_a_real_workflow_is_caught(self):
+        text = (ROOT / ".github/workflows/main-gate.yml").read_text(encoding="utf-8")
+        stripped = text.replace("        with:\n          fetch-depth: 0\n", "", 1)
+        self.assertNotEqual(stripped, text)
+        problems = GUARD.shallow_checkout_problems(stripped, "main-gate.yml")
+        self.assertTrue(any("fetch-depth" in item for item in problems), problems)
+
+
 if __name__ == "__main__":
     unittest.main()

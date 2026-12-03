@@ -19,7 +19,15 @@ jobs:
     name: format + guards (no compilation)
     runs-on: ubuntu-26.04
     steps:
+      # Identity guards (`semver-compat-guard`, `evidence_package`) answer
+      # "is this recorded commit really in our history / is this package an
+      # ancestor of HEAD", which a shallow checkout cannot answer at all:
+      # actions/checkout defaults to fetch-depth 1, so every leg that runs the
+      # structure gate must fetch the full history or the gate reports a
+      # missing commit as a defect (local green, CI red).
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
       # 守卫脚本需要 Python 3.11+ 的 tomllib；显式钉版本，不赌 runner 镜像默认值。
       - name: Setup Python for quality guards
         uses: actions/setup-python@v7.1.0

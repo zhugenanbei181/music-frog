@@ -24,7 +24,31 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-03 第三百二十六批次 = **Linux 三产品安装/运行收口、desktop-smoke 夹具校正、0.70 缺口再拆分**；不办结、不注销）
+## 当前状态（2026-12-04 第三百三十一批次 = **CI 历史身份腿的检出深度收口**：`v0.70.0` 四次 release run 与 main-gate 恒红的唯二红腿归因为浅克隆，五个 job 显式 `fetch-depth: 0` 并把不变量做成机器红线；新立并交付 `REL-0790`（2 pt）迁入过去佛 §12.162；不办结、不注销）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 本批零 Rust 改动；全历史克隆下结构门 **232 腿 / 0 failed / 8 skipped**；aarch64 未跑 |
+| 2 | 部分 | L | 修复使 Windows/Linux/macOS 的**身份腿**在 CI 可判；0.70.0 安装包产物仍未构建（`release` run 未走到 build 腿） |
+| 3 | 部分 | L | 本批零 Android 构建；三 flavor release 签名与真机仍归 `REL-0719`／斗战胜佛；iOS 0.70 不交付 |
+| 4 | 部分 | L | 本批不改任何 UI；三表面认证已由 b330 交付（354/354 cells、177/177 pairs），本批只让其在 CI 可复判 |
+| 5 | 完整 | L | 检出深度不新增第二真源；守卫只复用既有 `job_blocks()`，历史命令清单与真实 workflow 一一对账，不做旁路 |
+| 6 | 部分 | L | 只收口 CI 侧一条缺陷；0.70 仍有 9 条 / 25 pt 未办结（含 `REL-0768` 的 SemVer 冻结依赖本批） |
+| 7 | 完整 | L | 规则归 `ci-trigger-guard`、复检归 `structure-gate-guard`、台账归 census；无重复实现 |
+| 8 | 完整 | L | 只对**确需历史**的 5 个 job 付克隆成本，`release-neutral-crates`／`android*` 经脚本可达性核对后不加载深度 |
+
+## 最近一批问答（2026-12-04 第三百三十一批次：CI 历史身份腿检出深度）
+
+1. x86_64/aarch64：本批零 Rust 改动；全历史干净克隆下结构门 232 腿 0 failed → 部分（L）。
+2. Windows/Linux/macOS：修复让身份守卫腿在 CI 可判；0.70.0 三平台安装包仍未产出（release 腿被本批修复阻塞在 test-gate 之前） → 部分（L）。
+3. Android/iOS：本批零 Android 构建；release 签名与真机流量仍归 `REL-0719`／斗战胜佛，iOS 按 0.70 裁决不交付 → 部分（L）。
+4. 各 UI：本批不触碰任何表面；b330 的 177/177 pairs 冻结树认证是本批 CI 可复判的对象 → 部分（L）。
+5. 复用：历史命令清单由真实 workflow 逐 job 对账得出，守卫复用既有 job 解析器；未新增第二份证据真源 → 完整（L）。
+6. 各处界面功能接入：只收口 CI 检出深度一条缺陷；0.70 尚有 9 条 / 25 pt 开放 → 部分（L）。
+7. 模块化：规则只在 `ci-trigger-guard.py`，复检只在 `structure-gate-guard.py`，点数只在 census → 完整（L）。
+8. CI 与批次效率：本批按「先复现、再修复、后统一验证」一次成组收口；只跑受影响守卫与一次全历史结构门，未重复跑全仓 nextest/clippy → 完整（L）。
+
+## 历史状态（2026-12-03 第三百二十六批次 = **Linux 三产品安装/运行收口、desktop-smoke 夹具校正、0.70 缺口再拆分**；不办结、不注销）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +61,7 @@
 | 7 | 完整 | L | runtime 析构归 composition、证据夹具归 `sni_check.py`、任务计数由 census 复算；无第二业务真源 |
 | 8 | 部分 | L | 定向 nextest、smoke、平台矩阵与台账门已跑；全仓 nextest/clippy、结构门全腿与三 flavor Gradle 留统一批次 |
 
-## 最近一批问答（2026-12-03 第三百二十六批次：Linux 安装/运行与 0.70 缺口登记）
+## 历史问答（2026-12-03 第三百二十六批次：Linux 安装/运行与 0.70 缺口登记）
 
 1. x86_64/aarch64：x86_64 的 composition 69/69 与三产品安装/运行通过；aarch64 未重跑 → 部分（L）。
 2. Windows/Linux/macOS：Linux 三产品 deb/AppImage 通过；Windows NSIS 与 macOS 仍 `Unsupported`，真实桌面/TUN 另立 `REL-0775` → 部分（L/D）。
