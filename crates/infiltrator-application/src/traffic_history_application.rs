@@ -8,7 +8,9 @@ use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Timelike};
 use infiltrator_contract::traffic_history::{
     TrafficBarSnapshot, TrafficHistorySnapshot, TrafficUsageBucket,
 };
+use std::mem::take;
 use std::sync::{Arc, Mutex};
+use std::time::Duration as StdDuration;
 
 pub const TRAFFIC_HISTORY_DAYS: usize = 7;
 const NOW_SLICE: &str = "traffic history clock";
@@ -29,7 +31,7 @@ impl TrafficHistorySample {
     }
 
     /// Convert an instantaneous rate observation over `elapsed` into bytes.
-    pub fn from_rates(upload_bps: f64, download_bps: f64, elapsed: std::time::Duration) -> Self {
+    pub fn from_rates(upload_bps: f64, download_bps: f64, elapsed: StdDuration) -> Self {
         let seconds = elapsed.as_secs_f64();
         Self {
             upload_bytes: bytes_from_rate(upload_bps, seconds),
@@ -123,7 +125,7 @@ impl TrafficHistoryApplication {
                 upload_bytes: sample.upload_bytes,
             });
         }
-        *buckets = prune(std::mem::take(&mut *buckets), now);
+        *buckets = prune(take(&mut *buckets), now);
         project(&buckets, now)
     }
 
@@ -133,7 +135,7 @@ impl TrafficHistoryApplication {
         &self,
         upload_bps: f64,
         download_bps: f64,
-        elapsed: std::time::Duration,
+        elapsed: StdDuration,
         now: DateTime<Local>,
     ) -> TrafficHistorySnapshot {
         self.record(
@@ -149,7 +151,7 @@ impl TrafficHistoryApplication {
         &self,
         upload_bps: f64,
         download_bps: f64,
-        elapsed: std::time::Duration,
+        elapsed: StdDuration,
         now_epoch_ms: i64,
     ) -> TrafficHistorySnapshot {
         let now = Local
@@ -336,12 +338,10 @@ mod tests {
     #[test]
     fn rate_samples_convert_over_the_caller_interval() {
         let application = TrafficHistoryApplication::new();
-        let snapshot =
-            application.record_rates(10.0, 20.0, std::time::Duration::from_secs(2), at(3, 1));
+        let snapshot = application.record_rates(10.0, 20.0, StdDuration::from_secs(2), at(3, 1));
         assert_eq!(snapshot.today_upload_bytes, 20);
         assert_eq!(snapshot.today_download_bytes, 40);
-        let invalid =
-            application.record_rates(f64::NAN, -1.0, std::time::Duration::from_secs(2), at(3, 1));
+        let invalid = application.record_rates(f64::NAN, -1.0, StdDuration::from_secs(2), at(3, 1));
         assert_eq!(invalid.today_upload_bytes, 20);
     }
 }
