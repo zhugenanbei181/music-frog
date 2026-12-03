@@ -391,7 +391,10 @@ def check_capture_pixels(captures_root: pathlib.Path | None = None) -> tuple[lis
         "light": {
             "page_rgb": (239, 240, 243),   # zinc-0 #EFF0F3
             "opaque_rgb": (255, 255, 255), # floating-surface tint #FFFFFF
-            "glass_rgb": (234, 234, 235),  # #FFFFFF99 over the page (Skia dithered)
+            # #FFFFFF99 over the page ground, with the capsule's own drop
+            # shadow under the translucent fill: the veil still reads the page
+            # through (240 vs the raw ~249 composite) instead of covering it.
+            "glass_rgb": (240, 240, 241),
         },
     }
 

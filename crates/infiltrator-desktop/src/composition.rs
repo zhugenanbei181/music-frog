@@ -4,7 +4,10 @@
 //! Tokio-backed application service with a concrete process and controller
 //! adapter. UI crates receive the resulting `CoreApplication` handle.
 
+pub(crate) mod engine_runtime;
 pub(crate) mod mihomo_backend;
+
+use self::engine_runtime::{DesktopRuntimeOutcome, DesktopRuntimeRequest, desktop_runtime_factory};
 
 use crate::certificate_authority::DesktopCertificateAuthority;
 use crate::host::DesktopHostCapabilities;
@@ -13,10 +16,8 @@ use crate::mtu::DesktopMtuProbe;
 use crate::network_roaming::DesktopNetworkRoamingPort;
 use crate::pac_service::DesktopPacServicePort;
 use crate::rule_provider_cache::DesktopRuleProviderCache;
-use crate::runtime::MihomoRuntime;
 use crate::service::ServiceManager;
 use crate::service_mode::DesktopServiceMode;
-use crate::singbox_runtime::SingBoxRuntime;
 use crate::storage::{
     DesktopEngineProfileStores, engine_profile_stores, home_dir, port_conflict, public_ip_probe,
     version_factory,
@@ -63,6 +64,7 @@ use infiltrator_contract::core_capabilities::{
 };
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_core::apply::EndpointConfigReloader;
+use infiltrator_core::geo_io::ConfiguredGeoObservationPort;
 use infiltrator_core::profile_configuration_transaction::{
     MihomoBinaryConfigurationCandidateValidator, MihomoProfileConfigurationTransactionAdapter,
 };
@@ -103,10 +105,8 @@ use mihomo_config::manager::ConfigManager;
 use mihomo_driver::api::client::MihomoClient;
 use mihomo_version::bundled_kernel::packaged_candidates;
 use singbox_api::capability_provider::SingBoxCoreCapabilityProvider;
-use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
 use tokio::sync::Mutex;
 
 use self::mihomo_backend::DesktopMihomoBackend;
@@ -215,228 +215,6 @@ async fn open_product_backend_with_source(
     }
 }
 
-/// Product-level runtime construction has a wider host type than the common
-/// process/config/runtime bundle. Keep that host-specific boundary here while
-/// resolving it with the same engine identity and provider semantics.
-#[async_trait::async_trait]
-pub(crate) trait DesktopEngineRuntimeProvider: Send + Sync {
-    fn engine_id(&self) -> EngineId;
-
-    fn binary_selection_policy(
-        &self,
-        bundled_source: BundledBinarySource,
-    ) -> CoreBinarySelectionPolicy;
-
-    async fn create(
-        &self,
-        selection: CoreBinarySelection,
-        request: DesktopRuntimeRequest,
-    ) -> anyhow::Result<DesktopRuntimeOutcome>;
-}
-
-pub(crate) enum DesktopRuntimeRequest {
-    MihomoProduct {
-        surface: SurfaceKind,
-        config_manager: Arc<ConfigManager<DefaultCredentialStore>>,
-        preflight: ActiveProfileSelectionPreflight,
-    },
-    SingBoxProduct {
-        surface: SurfaceKind,
-        reference_store: Arc<dyn ActiveProfileReferenceStore>,
-        profile_store: Arc<dyn ProfileStore>,
-        config_path: PathBuf,
-        preflight: ActiveProfileSelectionPreflight,
-    },
-}
-
-pub(crate) enum DesktopRuntimeOutcome {
-    Product(DesktopProductBackend),
-}
-
-pub(crate) struct DesktopEngineRuntimeFactory {
-    providers: HashMap<EngineId, Arc<dyn DesktopEngineRuntimeProvider>>,
-}
-
-impl DesktopEngineRuntimeFactory {
-    fn new(
-        providers: impl IntoIterator<Item = Arc<dyn DesktopEngineRuntimeProvider>>,
-    ) -> Result<Self, PortError> {
-        let mut by_engine = HashMap::new();
-        for provider in providers {
-            let engine_id = provider.engine_id();
-            if by_engine.insert(engine_id.clone(), provider).is_some() {
-                return Err(PortError::Failed(format!(
-                    "duplicate desktop runtime provider for engine {}",
-                    engine_id.as_str()
-                )));
-            }
-        }
-        Ok(Self {
-            providers: by_engine,
-        })
-    }
-
-    pub(crate) fn provider(
-        &self,
-        engine_id: &EngineId,
-    ) -> Result<Arc<dyn DesktopEngineRuntimeProvider>, PortError> {
-        self.providers.get(engine_id).cloned().ok_or_else(|| {
-            PortError::unsupported(
-                Capability::CoreLifecycle,
-                format!(
-                    "no desktop Core runtime provider is registered for {}",
-                    engine_id.as_str()
-                ),
-            )
-        })
-    }
-}
-
-pub(crate) fn desktop_runtime_factory() -> Result<DesktopEngineRuntimeFactory, PortError> {
-    let mihomo: Arc<dyn DesktopEngineRuntimeProvider> = Arc::new(DesktopMihomoRuntimeProvider);
-    let sing_box: Arc<dyn DesktopEngineRuntimeProvider> = Arc::new(DesktopSingBoxRuntimeProvider);
-    DesktopEngineRuntimeFactory::new([mihomo, sing_box])
-}
-
-struct DesktopMihomoRuntimeProvider;
-
-#[async_trait::async_trait]
-impl DesktopEngineRuntimeProvider for DesktopMihomoRuntimeProvider {
-    fn engine_id(&self) -> EngineId {
-        MihomoVersionPort::engine_identifier()
-    }
-
-    fn binary_selection_policy(
-        &self,
-        bundled_source: BundledBinarySource,
-    ) -> CoreBinarySelectionPolicy {
-        CoreBinarySelectionPolicy::PreferBundled(bundled_source)
-    }
-
-    async fn create(
-        &self,
-        selection: CoreBinarySelection,
-        request: DesktopRuntimeRequest,
-    ) -> anyhow::Result<DesktopRuntimeOutcome> {
-        if selection.engine_id != self.engine_id() {
-            return Err(anyhow::Error::new(PortError::unsupported(
-                Capability::CoreLifecycle,
-                format!(
-                    "Mihomo desktop provider cannot own selected engine {}",
-                    selection.engine_id.as_str()
-                ),
-            )));
-        }
-
-        match request {
-            DesktopRuntimeRequest::MihomoProduct {
-                surface,
-                config_manager,
-                preflight,
-            } => {
-                let runtime = Arc::new(
-                    MihomoRuntime::prepare_offline(selection, config_manager, preflight).await?,
-                );
-                let product_setup = async {
-                    runtime.install_product_commands().await?;
-                    runtime
-                        .surface_pump(surface, Duration::from_millis(700))
-                        .await
-                }
-                .await;
-                let surface_pump = match product_setup {
-                    Ok(pump) => pump,
-                    Err(error) => {
-                        let _ = runtime.application().close().await;
-                        return Err(error);
-                    }
-                };
-                let application = runtime.application();
-                let profiles = runtime.profiles();
-                let host_runtime: Arc<dyn HostRuntime> = runtime;
-                Ok(DesktopRuntimeOutcome::Product(DesktopProductBackend {
-                    application,
-                    profiles,
-                    host_runtime,
-                    surface_pump,
-                }))
-            }
-            DesktopRuntimeRequest::SingBoxProduct { .. } => {
-                Err(anyhow::Error::new(PortError::Failed(
-                    "Mihomo runtime provider received a sing-box product request".to_owned(),
-                )))
-            }
-        }
-    }
-}
-
-struct DesktopSingBoxRuntimeProvider;
-
-#[async_trait::async_trait]
-impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
-    fn engine_id(&self) -> EngineId {
-        singbox_api::engine_id()
-    }
-
-    fn binary_selection_policy(
-        &self,
-        _bundled_source: BundledBinarySource,
-    ) -> CoreBinarySelectionPolicy {
-        CoreBinarySelectionPolicy::ManagedOnly
-    }
-
-    async fn create(
-        &self,
-        selection: CoreBinarySelection,
-        request: DesktopRuntimeRequest,
-    ) -> anyhow::Result<DesktopRuntimeOutcome> {
-        match request {
-            DesktopRuntimeRequest::SingBoxProduct {
-                surface,
-                reference_store,
-                profile_store,
-                config_path,
-                preflight,
-            } => {
-                let runtime = Arc::new(
-                    SingBoxRuntime::prepare(
-                        selection,
-                        reference_store,
-                        profile_store,
-                        config_path,
-                        preflight,
-                    )
-                    .await?,
-                );
-                let application = runtime.application();
-                let profiles = runtime.profiles();
-                let product_setup = runtime
-                    .surface_pump(surface, Duration::from_millis(700))
-                    .await;
-                let surface_pump = match product_setup {
-                    Ok(pump) => pump,
-                    Err(error) => {
-                        let _ = application.close().await;
-                        return Err(error);
-                    }
-                };
-                let host_runtime: Arc<dyn HostRuntime> = runtime;
-                Ok(DesktopRuntimeOutcome::Product(DesktopProductBackend {
-                    application,
-                    profiles,
-                    host_runtime,
-                    surface_pump,
-                }))
-            }
-            DesktopRuntimeRequest::MihomoProduct { .. } => {
-                Err(anyhow::Error::new(PortError::Failed(
-                    "sing-box runtime provider received a Mihomo product request".to_owned(),
-                )))
-            }
-        }
-    }
-}
-
 pub(crate) async fn select_product_binary(
     factory: &dyn EngineVersionBackendFactory,
     engine_id: &EngineId,
@@ -536,9 +314,7 @@ pub(crate) async fn core_application(
         // the globe. A host without the file publishes typed `Unsupported`;
         // no coordinate is fabricated.
         let geo_observation = infiltrator_composition::build_geo_observation_application(Arc::new(
-            infiltrator_core::geo_io::ConfiguredGeoObservationPort::new(
-                home_dir()?.join("geo-observations.json"),
-            ),
+            ConfiguredGeoObservationPort::new(home_dir()?.join("geo-observations.json")),
         ));
         application
             .install_geo_observation_application(geo_observation)

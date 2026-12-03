@@ -1,7 +1,6 @@
 use self::execution::closed_failure;
 use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::command_application::handler::CommandHandler;
-use crate::command_capability::validate_terminal_scope;
 use crate::core_capability_application::CoreCapabilityApplication;
 use crate::geo_observation_application::GeoObservationApplication;
 use crate::log_application::LogApplication;
@@ -42,7 +41,7 @@ use lurker_core_ports::error::PortError;
 use lurker_core_ports::outbound::OutboundPort;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{Receiver, Sender, SyncSender, sync_channel};
+use std::sync::mpsc::{Sender, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time;
 
@@ -885,63 +884,8 @@ impl CoreApplication {
     }
 }
 
-/// Inbound command client bound to one immutable scope observed by a UI
-/// surface. A new client is created when that surface accepts a newer scope.
-#[derive(Clone)]
-pub struct ScopedCoreCommandClient {
-    application: CoreApplication,
-    observed_scope: CoreScope,
-}
-
-impl ScopedCoreCommandClient {
-    pub fn new(application: CoreApplication, observed_scope: CoreScope) -> Self {
-        Self {
-            application,
-            observed_scope,
-        }
-    }
-
-    pub fn observed_scope(&self) -> &CoreScope {
-        &self.observed_scope
-    }
-
-    pub async fn execute(&self, intent: CommandIntent) -> CoreCommandOutcome {
-        let outcome = self
-            .application
-            .execute_scoped(CoreCommandRequest {
-                scope: self.observed_scope.clone(),
-                intent: intent.clone(),
-            })
-            .await;
-        validate_terminal_scope(&self.observed_scope, &intent, outcome)
-    }
-
-    pub fn dispatch_tracked(
-        &self,
-        intent: CommandIntent,
-    ) -> (RequestId, Receiver<CoreCommandOutcome>) {
-        self.application
-            .dispatch_scoped_tracked(CoreCommandRequest {
-                scope: self.observed_scope.clone(),
-                intent,
-            })
-    }
-
-    /// Read only while the owner's current scope still equals the scope this
-    /// surface observed. Lifecycle transitions that advance generation must
-    /// bind a new client from their terminal outcome or accepted snapshot.
-    pub fn snapshot(&self) -> Result<CoreSnapshot, Failure> {
-        let snapshot = self.application.snapshot();
-        if snapshot.scope().as_ref() != Some(&self.observed_scope) {
-            return Err(Failure::new(
-                ErrorCode::InvalidState,
-                "observed core scope is stale; refresh the surface snapshot",
-                false,
-            ));
-        }
-        Ok(snapshot)
-    }
-}
+#[path = "core_application/scoped_command_client.rs"]
+pub mod scoped_command_client;
 
 #[path = "core_application/editor.rs"]
 mod editor;

@@ -16,6 +16,7 @@
 //! page model publishes the active partition, and the strip's official
 //! [`SelectedTab`] is written back from it.
 
+use crate::app::FramedPageRhythm;
 use crate::pages::page_models::RulesPageModelState;
 use crate::pages::rules_json::{RulesJsonPanelRequest, RulesJsonState};
 use crate::pages::rules_statistics::RulesStatisticsState;
@@ -109,7 +110,7 @@ pub fn tab_body_scene(tab: RulesTab, content: Box<dyn Scene>) -> Box<dyn Scene> 
                 flex_direction: FlexDirection::Column,
                 row_gap: rem(space::S16),
             }
-            crate::app::FramedPageRhythm
+            FramedPageRhythm
             RulesTabBody(tab)
             Children [
                 { vec![content] }

@@ -1,4 +1,5 @@
 use super::*;
+use std::sync::mpsc::Receiver;
 
 #[cfg(test)]
 pub(crate) fn test_request_at_current_scope(

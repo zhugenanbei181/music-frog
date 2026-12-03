@@ -22,9 +22,9 @@ use crate::pages::settings::settings_page;
 use crate::pages::sync::sync_page;
 use crate::surface::LatestSurfaceSnapshot;
 use crate::surface::{
-    app_routing_projection, connections_projection, dns_projection, doctor_projection,
-    logs_projection, overview_projection, profiles_projection, proxies_projection,
-    rules_projection, settings_projection, sync_projection,
+    NavigationCapabilityMirror, app_routing_projection, connections_projection, dns_projection,
+    doctor_projection, logs_projection, overview_projection, profiles_projection,
+    proxies_projection, rules_projection, settings_projection, sync_projection,
 };
 use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::ChildOf;
@@ -183,7 +183,7 @@ pub(crate) fn page_scene(
         Route::Sync => Box::new(sync_page(&sync_projection(snapshot), palette)),
         Route::Settings => Box::new(settings_page(&settings_projection(snapshot), palette)),
         Route::Tools => {
-            let navigation = crate::surface::NavigationCapabilityMirror::from_snapshot(snapshot);
+            let navigation = NavigationCapabilityMirror::from_snapshot(snapshot);
             let entries = navigation.tool_entries_or_default();
             Box::new(tools_page_from_model(palette, &tools_page_model(&entries)))
         }

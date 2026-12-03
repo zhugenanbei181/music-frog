@@ -84,7 +84,7 @@ use infiltrator_bevy_widgets::palette::rem;
 use infiltrator_bevy_widgets::responsive::{ResponsiveContext, SafeAreaInsets};
 use infiltrator_bevy_widgets::theme::{Breakpoint, Theme, space};
 use infiltrator_contract::command::RequestId;
-use infiltrator_contract::responsive_viewport::card_spacing_px;
+use infiltrator_contract::responsive_viewport::{PAGE_PADDING_PX, SidebarForm, card_spacing_px};
 use infiltrator_contract::shell_gesture;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionCapability, SidebarExpansionIntent, SidebarExpansionPreference,
@@ -218,10 +218,10 @@ fn resolve_navigation(
     preference: SidebarExpansionPreference,
 ) -> SidebarExpansionPresentation {
     let form = match breakpoint {
-        Breakpoint::Compact => infiltrator_contract::responsive_viewport::SidebarForm::BottomNav,
-        Breakpoint::Medium => infiltrator_contract::responsive_viewport::SidebarForm::Rail,
-        Breakpoint::Expanded => infiltrator_contract::responsive_viewport::SidebarForm::Standard,
-        Breakpoint::Ultra => infiltrator_contract::responsive_viewport::SidebarForm::Wide,
+        Breakpoint::Compact => SidebarForm::BottomNav,
+        Breakpoint::Medium => SidebarForm::Rail,
+        Breakpoint::Expanded => SidebarForm::Standard,
+        Breakpoint::Ultra => SidebarForm::Wide,
     };
     resolve_sidebar_expansion(preference, SidebarExpansionCapability::from_form(form))
 }
@@ -726,7 +726,7 @@ fn sync_responsive_shell(
 
     let navigation = layout.navigation.form();
     let is_compact = !navigation.has_column();
-    let is_rail = navigation == infiltrator_contract::responsive_viewport::SidebarForm::Rail;
+    let is_rail = navigation == SidebarForm::Rail;
     for mut node in &mut sidebars {
         if is_compact {
             if node.display != Display::None {
@@ -770,9 +770,7 @@ fn sync_responsive_shell(
     // The page gutter is one contract fact (16px) at every tier. The compact
     // frame used to spend 12 here while its receipt claimed 13, so the judge
     // measured a body the shell never painted.
-    let col_pad = UiRect::all(rem(f32::from(
-        infiltrator_contract::responsive_viewport::PAGE_PADDING_PX,
-    )));
+    let col_pad = UiRect::all(rem(f32::from(PAGE_PADDING_PX)));
     let col_gap = if is_compact {
         rem(space::S12)
     } else {

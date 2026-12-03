@@ -21,12 +21,6 @@ use infiltrator_contract::connection_view_preference::ConnectionViewMode;
 use infiltrator_contract::responsive_viewport::ViewportTier;
 use infiltrator_contract::surface_snapshot::PageId;
 
-/// The page whose chrome is projected.
-///
-/// The contract's page identity is reused rather than mirrored, so a page can
-/// only join this vocabulary by gaining the contract variant first.
-pub type ChromePageId = PageId;
-
 /// The kind of a control band a page can mount.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChromeBandKind {
@@ -96,7 +90,7 @@ impl BandMount {
 /// An invalid attempt to mount one band in two places at once.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DuplicateBand {
-    pub page: ChromePageId,
+    pub page: PageId,
     pub band: ChromeBandKind,
 }
 
@@ -112,7 +106,7 @@ pub struct MountedBand {
 /// The typed chrome projection of one page at one viewport tier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageChrome {
-    pub page: ChromePageId,
+    pub page: PageId,
     pub tier: ViewportTier,
     bands: Vec<MountedBand>,
 }
@@ -123,7 +117,7 @@ impl PageChrome {
     /// A repeated band would give one widget two homes, so the owner rejects
     /// it instead of quietly dropping the later entry.
     pub fn new(
-        page: ChromePageId,
+        page: PageId,
         tier: ViewportTier,
         bands: impl IntoIterator<Item = (ChromeBandKind, BandPlacement)>,
     ) -> Result<Self, DuplicateBand> {
@@ -200,7 +194,7 @@ const fn filter_shares_the_title_band(tier: ViewportTier) -> bool {
 /// The page actions ride the title band at every tier: a title and the actions
 /// that act on the page are one row of reading, and a window narrow enough to
 /// fold the filter too is the window that would otherwise lose a row of rows.
-pub fn standard_page_chrome(page: ChromePageId, tier: ViewportTier) -> PageChrome {
+pub fn standard_page_chrome(page: PageId, tier: ViewportTier) -> PageChrome {
     let filter_placement = if filter_shares_the_title_band(tier) {
         BandPlacement::TitleBand
     } else {

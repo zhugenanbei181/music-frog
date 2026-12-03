@@ -1,4 +1,5 @@
 use super::*;
+use crate::core_application::scoped_command_client::ScopedCoreCommandClient;
 use crate::outbound_application::OutboundApplication;
 use crate::speedtest_application::tests::{
     FakeOutboundPort, ProbeGate, app_settings, id, observation, target,

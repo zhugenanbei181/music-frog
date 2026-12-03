@@ -25,6 +25,8 @@ WORKFLOWS = Path(".github/workflows")
 SKIPPED_DIRECTORIES = {".git", "target", "vendor", "node_modules", "dist"}
 FLOATING_CHANNELS = {"stable", "beta", "nightly", "master", "main"}
 ACTION_REFERENCE = re.compile(r"dtolnay/rust-toolchain@(?P<ref>[A-Za-z0-9._-]+)")
+COMMIT_PIN = re.compile(r"^[0-9a-f]{40}$")
+ACTION_INPUT_WINDOW = 8
 YAML_TOOLCHAIN_KEY = re.compile(r"^\s*toolchain:\s*(?P<ref>[^\s#]+)\s*(?:#.*)?$", re.MULTILINE)
 MANIFEST_RUST_VERSION = re.compile(
     r'^\s*rust-version\s*=\s*"(?P<version>[^"]+)"', re.MULTILINE
@@ -80,22 +82,52 @@ def manifest_pins(root: Path) -> list[tuple[str, str]]:
     return rows
 
 
-def workflow_references(root: Path) -> list[tuple[str, int, str]]:
-    """Return `(workflow, line, version)` for every toolchain reference."""
-    rows: list[tuple[str, int, str]] = []
+def _action_toolchain_input(lines: list[str], uses_line: int) -> str | None:
+    """Return the `toolchain:` input declared in the action's `with:` block.
+
+    `uses_line` is one-based, so the search starts on the line after it. A new
+    list item ends the block even when the input is missing.
+    """
+    for following in lines[uses_line : uses_line + ACTION_INPUT_WINDOW]:
+        stripped = following.strip()
+        if stripped == "-" or stripped.startswith("- "):
+            break
+        match = re.match(
+            r"^toolchain:\s*(?P<value>\"[^\"]*\"|'[^']*'|[^\s#]+)", stripped
+        )
+        if match:
+            return match.group("value").strip("\"'")
+    return None
+
+
+def workflow_references(root: Path) -> list[tuple[str, int, str, str | None]]:
+    """Return `(workflow, line, reference, declared_input)` per toolchain use.
+
+    Action rows carry the `with: toolchain:` input declared in the same step,
+    or `None` when the step omits it. Plain `toolchain:` keys carry `None`.
+    """
+    rows: list[tuple[str, int, str, str | None]] = []
     directories = [root / WORKFLOWS]
     for directory in directories:
         if not directory.is_dir():
             continue
         for path in sorted(directory.glob("*.yml")) + sorted(directory.glob("*.yaml")):
             text = path.read_text(encoding="utf-8")
+            lines = text.splitlines()
             relative = path.relative_to(root).as_posix()
             for match in ACTION_REFERENCE.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                rows.append((relative, line, match.group("ref")))
+                rows.append(
+                    (
+                        relative,
+                        line,
+                        match.group("ref"),
+                        _action_toolchain_input(lines, line),
+                    )
+                )
             for match in YAML_TOOLCHAIN_KEY.finditer(text):
                 line = text.count("\n", 0, match.start()) + 1
-                rows.append((relative, line, match.group("ref").strip("\"'")))
+                rows.append((relative, line, match.group("ref").strip("\"'"), None))
     return rows
 
 
@@ -111,7 +143,14 @@ def check(root: Path = REPO_ROOT) -> list[str]:
                 f" toolchain `{channel}`"
             )
 
-    for workflow, line, version in workflow_references(root):
+    for workflow, line, version, declared_input in workflow_references(root):
+        if COMMIT_PIN.fullmatch(version):
+            if declared_input is None:
+                problems.append(
+                    f"{workflow}:{line}: commit-pinned rust-toolchain action must"
+                    f" declare `with: toolchain: {channel}`"
+                )
+            continue
         if _normalize(version) == _normalize(channel) and version != channel:
             problems.append(
                 f"{workflow}:{line}: toolchain `{version}` must be spelled `{channel}`"
@@ -147,6 +186,40 @@ class ToolchainConsistencySelfTest(unittest.TestCase):
         ) as root:
             problems = check(root)
         self.assertTrue(any("main-gate.yml:2" in problem for problem in problems))
+
+    def test_commit_pinned_action_with_matching_input_is_accepted(self):
+        with _temporary_root(
+            {
+                "rust-toolchain.toml": '[toolchain]\nchannel = "1.99.0"\n',
+                ".github/workflows/main-gate.yml": (
+                    "steps:\n"
+                    "  - uses: dtolnay/rust-toolchain@"
+                    "df2a88e9fe4098bad09cb42c3dec7187f15861fc\n"
+                    "    with:\n"
+                    '      toolchain: "1.99.0"\n'
+                ),
+            }
+        ) as root:
+            problems = check(root)
+        self.assertEqual(problems, [])
+
+    def test_commit_pinned_action_without_toolchain_input_is_reported(self):
+        with _temporary_root(
+            {
+                "rust-toolchain.toml": '[toolchain]\nchannel = "1.99.0"\n',
+                ".github/workflows/main-gate.yml": (
+                    "steps:\n"
+                    "  - uses: dtolnay/rust-toolchain@"
+                    "df2a88e9fe4098bad09cb42c3dec7187f15861fc\n"
+                    "    with:\n"
+                    "      components: rustfmt\n"
+                ),
+            }
+        ) as root:
+            problems = check(root)
+        self.assertTrue(
+            any("must declare `with: toolchain:" in problem for problem in problems)
+        )
 
 
 class _temporary_root:

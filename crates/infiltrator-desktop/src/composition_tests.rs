@@ -1,4 +1,8 @@
 use super::*;
+use crate::composition::engine_runtime::{
+    DesktopEngineRuntimeFactory, DesktopEngineRuntimeProvider, DesktopRuntimeOutcome,
+    DesktopRuntimeRequest, desktop_runtime_factory,
+};
 use infiltrator_contract::adapter_operation_declaration::AdapterOperationOwner;
 use infiltrator_contract::core_capabilities::{
     AdapterCapabilityDecision, CoreLifecycleOperation, CoreOperation, EngineCapabilityDecision,

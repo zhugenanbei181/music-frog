@@ -42,6 +42,8 @@ use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::profile_document::DocumentValidation;
 use lurker_ui_presentation::dns_leak_actions::DnsLeakActionPhase;
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// A recording-only sink. The capture installs its own command sink; this one
 /// only keeps the shared command pump's terminal-feedback path registered.
@@ -73,6 +75,27 @@ fn capture_app(feature: FeatureId, route: Route) -> App {
 fn drive(app: &mut App, frames: usize) {
     for _ in 0..frames {
         app.update();
+    }
+}
+
+/// Drive until the scoped dispatcher's refusal reaches the failure line.
+///
+/// The command result travels the Core owner's background dispatcher, so a
+/// fixed frame count is a wall-clock race on a loaded machine; the assertion
+/// itself still requires the owner's typed text.
+fn drive_until_provider_failure(app: &mut App) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        app.update();
+        let rendered = app
+            .world_mut()
+            .query::<(&RuleProviderFailureText, &Text)>()
+            .iter(app.world())
+            .any(|(marker, text)| marker.0 == 0 && !text.0.is_empty());
+        if rendered || Instant::now() >= deadline {
+            return;
+        }
+        thread::sleep(Duration::from_millis(2));
     }
 }
 
@@ -422,6 +445,7 @@ fn capture_script_export_review_prepares_the_shared_export_review() {
 fn capture_rules_provider_refresh_error_renders_failure_line() {
     let mut app = capture_app(FeatureId::RulesProviderRefreshError, Route::Rules);
     drive(&mut app, 16);
+    drive_until_provider_failure(&mut app);
     let failures = app
         .world_mut()
         .query::<(Entity, &RuleProviderFailureText, &Text)>()

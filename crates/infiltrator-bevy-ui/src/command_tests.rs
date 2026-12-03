@@ -1,5 +1,6 @@
 use super::*;
 use infiltrator_contract::android_control::AndroidControlIntent;
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
@@ -127,11 +128,11 @@ fn business_commands_map_to_the_shared_contract() {
     );
     assert_eq!(
         UiCommand::ApplySidebarExpansion {
-            intent: infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent::Toggle,
+            intent: SidebarExpansionIntent::Toggle,
         }
         .to_intent(),
         Some(CommandIntent::ApplySidebarExpansion {
-            intent: infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent::Toggle,
+            intent: SidebarExpansionIntent::Toggle,
         })
     );
     assert_eq!(

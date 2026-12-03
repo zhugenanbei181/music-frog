@@ -6,6 +6,7 @@
 
 pub mod business;
 
+use crate::surface::action::ip_quality_refresh_action;
 use crate::surface::workbenches::{PendingBusiness, Workbenches};
 use crate::{CommandIntent, SlintAction};
 use infiltrator_contract::aggregator::AggregationDraft;
@@ -243,7 +244,7 @@ fn resolve(
     if gesture.action == IP_QUALITY_REFRESH {
         // The panel's disabled state is presentation only; the owner still
         // owns the command's runtime decision and typed terminal.
-        return Ok(Some(crate::surface::action::ip_quality_refresh_action()));
+        return Ok(Some(ip_quality_refresh_action()));
     }
     match gesture.action {
         DNS_LEAK_PROBE => Ok(Some(SlintAction::Command(CommandIntent::TestDnsLeak))),

@@ -1,4 +1,5 @@
 use super::*;
+use crate::pages::globe::GlobeObservation;
 
 #[derive(Event, Clone, Debug, PartialEq)]
 pub(super) struct SurfaceStatusChanged(pub SurfaceSnapshot);
@@ -60,9 +61,7 @@ pub(super) fn apply_surface_snapshot(
 /// same projection wiring when it replaces its initial explicit demo source.
 pub(crate) fn replay_surface_snapshot(snapshot: SurfaceSnapshot, commands: &mut Commands) {
     commands.insert_resource(LatestSurfaceSnapshot(snapshot.clone()));
-    commands.insert_resource(crate::pages::globe::GlobeObservation(
-        snapshot.geo_observation.clone(),
-    ));
+    commands.insert_resource(GlobeObservation(snapshot.geo_observation.clone()));
     commands.insert_resource(LatestCoreLifecycle(core_lifecycle_projection(&snapshot)));
     commands.insert_resource(NavigationCapabilityMirror::from_snapshot(&snapshot));
     commands.insert_resource(SystemToggleMirror(system_toggle_projection::from_surface(

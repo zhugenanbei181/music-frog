@@ -12,6 +12,7 @@
 //! and route chain derivation ([`connection_view::route_chain`]) are organized
 //! under `connections_row` to support swipe-to-action within the line budget.
 
+use crate::app::{FramedPageCard, FramedPageRhythm};
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::pages::connections_clipboard::copy_connection_host;
 use crate::pages::connections_confirm::on_confirmation_activated;
@@ -264,7 +265,7 @@ pub fn connections_page(
                     row_gap: rem(space::S16), overflow: Overflow::scroll_y(),
                 }
                 ScrollArea ConnectionsScrollArea
-                crate::app::FramedPageRhythm
+                FramedPageRhythm
                 Children [
                 @{ header_card_scene(summary, traffic, palette) }
                 --
@@ -541,7 +542,7 @@ fn connections_table_scene(
     );
     bsn! {
         @{ card }
-        crate::app::FramedPageCard
+        FramedPageCard
     }
 }
 

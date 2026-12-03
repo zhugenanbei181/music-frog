@@ -2,7 +2,8 @@
 //! surface scope. Missing observations fail closed for Core, host, and local
 //! intents alike.
 
-use infiltrator_application::core_application::{CoreApplication, ScopedCoreCommandClient};
+use infiltrator_application::core_application::CoreApplication;
+use infiltrator_application::core_application::scoped_command_client::ScopedCoreCommandClient;
 use infiltrator_application::rule_provider_runtime_application::RuleProviderRuntimeApplication;
 use infiltrator_application::settings_application::SettingsApplication;
 use infiltrator_contract::command::{CommandIntent, CommandResult};

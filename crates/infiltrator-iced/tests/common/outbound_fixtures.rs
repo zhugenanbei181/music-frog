@@ -220,6 +220,7 @@ impl OutboundFixture {
         assert!(state.apply_shared_surface_snapshot(surface));
     }
 
+    #[allow(dead_code)]
     pub fn with_group_hidden(mut self) -> Self {
         let OutboundInventoryState::Ready {
             entries,
@@ -241,6 +242,7 @@ impl OutboundFixture {
         self
     }
 
+    #[allow(dead_code)]
     pub fn with_automatic_group(mut self) -> Self {
         let OutboundInventoryState::Ready {
             entries,
@@ -263,6 +265,7 @@ impl OutboundFixture {
         self
     }
 
+    #[allow(dead_code)]
     pub fn with_preferred_member(mut self, member: &'static str) -> Self {
         let OutboundInventoryState::Ready {
             entries,
@@ -286,6 +289,7 @@ impl OutboundFixture {
         self
     }
 
+    #[allow(dead_code)]
     pub fn preference_readback_with_hidden_groups(
         &self,
         show_hidden_groups: bool,

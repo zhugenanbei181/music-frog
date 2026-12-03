@@ -30,6 +30,7 @@ use infiltrator_ports::core_capability_provider::{
     CoreCapabilityProvider, CoreCapabilityProviderError,
 };
 use lurker_core_contract::capability::Capability;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::{CoreVersion, EngineId};
 use std::sync::Arc;
 use tokio::runtime::Builder;
@@ -122,8 +123,8 @@ fn accepted_product_snapshot() -> SurfaceSnapshot {
     let mut snapshot = SurfaceSnapshot::unavailable(
         SurfaceKind::IcedDesktop,
         HostKind::Desktop,
-        lurker_core_contract::error::Failure::new(
-            lurker_core_contract::error::ErrorCode::NotReady,
+        Failure::new(
+            ErrorCode::NotReady,
             "test fixture has not installed page readers",
             true,
         ),
@@ -155,10 +156,7 @@ fn next_snapshot(state: &AppState) -> SurfaceSnapshot {
     snapshot
 }
 
-fn capable_core_application() -> (
-    CoreApplication,
-    Arc<crate::test_mounts::command_harness::RecordingHandler>,
-) {
+fn capable_core_application() -> (CoreApplication, Arc<RecordingHandler>) {
     let (application, handler) = recording_application();
     let capabilities = CommandApplication::new()
         .with_public_ip_probe(PublicIpProbeApplication::unconfigured())
@@ -174,9 +172,7 @@ fn capable_core_application() -> (
     (application, handler)
 }
 
-fn attach_capable_owner(
-    state: &mut AppState,
-) -> Arc<crate::test_mounts::command_harness::RecordingHandler> {
+fn attach_capable_owner(state: &mut AppState) -> Arc<RecordingHandler> {
     let (application, handler) = capable_core_application();
     let mut snapshot = accepted_product_snapshot();
     snapshot.core = application.snapshot();

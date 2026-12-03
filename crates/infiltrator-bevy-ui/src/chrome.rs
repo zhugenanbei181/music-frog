@@ -123,7 +123,7 @@ pub struct ChromeSearchButton;
 /// without double-scaling, and the safe-area system reads the same helper the
 /// scene paints with.
 pub const fn chrome_strip_height_px() -> f32 {
-    infiltrator_contract::window_chrome::CHROME_DRAG_STRIP_HEIGHT_PX as f32
+    CHROME_DRAG_STRIP_HEIGHT_PX as f32
 }
 
 /// The shared chrome shape this surface runs.

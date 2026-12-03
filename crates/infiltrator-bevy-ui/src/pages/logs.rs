@@ -13,6 +13,7 @@
 //! indicator — live with the stream card, so the card frame, the controls
 //! and the rows are one surface.
 
+use crate::app::{FramedPageCard, FramedPageRhythm};
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::page_chrome::{BandRow, MountedPageChrome, tag_band};
 use crate::pages::logs_export::{LogsExportPlugin, LogsExportState};
@@ -261,7 +262,7 @@ pub fn logs_page(
             PageRoot(Route::Logs)
             LogsPageRoot
             ScrollArea
-            crate::app::FramedPageRhythm
+            FramedPageRhythm
             Children [ { column } ]
     }
 }
@@ -494,7 +495,7 @@ pub fn logs_stream_scene(
     );
     bsn! {
         @{ card }
-        crate::app::FramedPageCard
+        FramedPageCard
     }
 }
 

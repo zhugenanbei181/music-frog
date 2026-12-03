@@ -1,10 +1,12 @@
 //! The shell's passive consumption of the owner-published navigation capability.
 
-use crate::support::{headless_plugins, subtree_has_text};
+use crate::support::{headless_plugins, subtree_has_text, subtree_with};
 use bevy::app::App;
+use bevy::ecs::entity::Entity;
 use bevy::ecs::hierarchy::Children;
 use bevy::ecs::message::Messages;
 use bevy::ecs::query::With;
+use bevy::ecs::world::World;
 use bevy::ui::Display;
 use bevy::ui::prelude::Node;
 use bevy::ui_widgets::Activate;
@@ -13,14 +15,17 @@ use infiltrator_bevy_ui::pages::about::{
     ToolEntryButton, ToolsPageRoot, ToolsRouteIntent, ToolsSectionMarker, ToolsUnavailableRow,
     tool_route,
 };
-use infiltrator_bevy_ui::route::{PagesPlugin, Route, RouteChanged};
-use infiltrator_bevy_ui::surface::{DemoSurfaceSource, SurfaceSnapshotUpdated};
+use infiltrator_bevy_ui::route::{ActiveRoute, PagesPlugin, Route, RouteChanged};
+use infiltrator_bevy_ui::surface::{
+    DemoSurfaceSource, LatestSurfaceSnapshot, SurfaceSnapshotUpdated,
+};
 use infiltrator_bevy_widgets::icon::IconPlate;
 use infiltrator_bevy_widgets::palette::rem;
 use infiltrator_contract::navigation_capability::{
     NavigationCapabilitySnapshot, NavigationFeatureState,
 };
 use infiltrator_contract::surface::SurfaceKind;
+use infiltrator_contract::theme::ThemePreference;
 use infiltrator_presentation::tools_page_projection::ToolsPageTarget;
 use infiltrator_presentation::tools_page_projection::ToolsSectionKind;
 use lurker_core_contract::page::PageData;
@@ -34,7 +39,7 @@ fn app_with_source(source: DemoSurfaceSource) -> App {
     headless_plugins(&mut app);
     app.add_message::<ToolsRouteIntent>();
     app.add_plugins(ShellPlugin::new_with_width(
-        infiltrator_contract::theme::ThemePreference::default(),
+        ThemePreference::default(),
         1180.0,
     ));
     app.add_plugins(PagesPlugin::new_surface(source));
@@ -55,11 +60,7 @@ fn has_row(app: &mut App, target: Route) -> bool {
 }
 
 fn set_capability(app: &mut App, features: NavigationFeatureState) {
-    let mut snapshot = app
-        .world()
-        .resource::<infiltrator_bevy_ui::surface::LatestSurfaceSnapshot>()
-        .0
-        .clone();
+    let mut snapshot = app.world().resource::<LatestSurfaceSnapshot>().0.clone();
     snapshot.revision += 1;
     snapshot.core.revision += 1;
     snapshot.navigation_capability = PageData::ready(NavigationCapabilitySnapshot::resolve(
@@ -73,12 +74,12 @@ fn set_capability(app: &mut App, features: NavigationFeatureState) {
     app.update();
 }
 
-fn section_markers(world: &mut bevy::ecs::world::World) -> Vec<ToolsSectionKind> {
+fn section_markers(world: &mut World) -> Vec<ToolsSectionKind> {
     let root_entity = world
-        .query_filtered::<bevy::ecs::entity::Entity, bevy::ecs::query::With<ToolsPageRoot>>()
+        .query_filtered::<Entity, With<ToolsPageRoot>>()
         .single(world)
         .expect("tools page mounted");
-    crate::support::subtree_with::<ToolsSectionMarker>(world, root_entity)
+    subtree_with::<ToolsSectionMarker>(world, root_entity)
         .into_iter()
         .map(|entity| {
             world
@@ -90,9 +91,9 @@ fn section_markers(world: &mut bevy::ecs::world::World) -> Vec<ToolsSectionKind>
         .collect()
 }
 
-fn tools_root(world: &mut bevy::ecs::world::World) -> bevy::ecs::entity::Entity {
+fn tools_root(world: &mut World) -> Entity {
     world
-        .query_filtered::<bevy::ecs::entity::Entity, bevy::ecs::query::With<ToolsPageRoot>>()
+        .query_filtered::<Entity, With<ToolsPageRoot>>()
         .single(world)
         .expect("tools page mounted")
 }
@@ -124,7 +125,7 @@ fn tools_mounts_typed_sections_in_owner_order_and_routes_available_rows() {
 
     let doctor_button = app
         .world_mut()
-        .query::<(bevy::ecs::entity::Entity, &ToolEntryButton)>()
+        .query::<(Entity, &ToolEntryButton)>()
         .iter(app.world())
         .find_map(|(entity, button)| (button.0 == Route::Doctor).then_some(entity))
         .expect("doctor available row");
@@ -141,12 +142,7 @@ fn tools_mounts_typed_sections_in_owner_order_and_routes_available_rows() {
             .map(|intent| intent.0),
         Some(Route::Doctor),
     );
-    assert_eq!(
-        app.world()
-            .resource::<infiltrator_bevy_ui::route::ActiveRoute>()
-            .0,
-        Some(Route::Doctor)
-    );
+    assert_eq!(app.world().resource::<ActiveRoute>().0, Some(Route::Doctor));
 }
 
 #[test]
@@ -161,8 +157,7 @@ fn unavailable_settings_rows_render_without_controls_or_intents() {
         "the typed unavailable row is visible"
     );
 
-    let unavailable_entities =
-        crate::support::subtree_with::<ToolsUnavailableRow>(app.world(), root_entity);
+    let unavailable_entities = subtree_with::<ToolsUnavailableRow>(app.world(), root_entity);
     assert_eq!(
         unavailable_entities.len(),
         4,
@@ -175,19 +170,14 @@ fn unavailable_settings_rows_render_without_controls_or_intents() {
         "unavailable rows have no typed navigation control"
     );
 
-    let before = app
-        .world()
-        .resource::<infiltrator_bevy_ui::route::ActiveRoute>()
-        .0;
+    let before = app.world().resource::<ActiveRoute>().0;
     for entity in unavailable_entities {
         app.world_mut().trigger(Activate { entity });
         app.update();
     }
     assert_eq!(
         before,
-        app.world()
-            .resource::<infiltrator_bevy_ui::route::ActiveRoute>()
-            .0,
+        app.world().resource::<ActiveRoute>().0,
         "unavailable rows dispatch no route intent"
     );
 }
@@ -218,7 +208,7 @@ fn a_capability_reduced_rail_uses_the_shared_density_owner() {
     let mut app = App::new();
     headless_plugins(&mut app);
     app.add_plugins(ShellPlugin::new_with_width(
-        infiltrator_contract::theme::ThemePreference::default(),
+        ThemePreference::default(),
         720.0,
     ));
     app.add_plugins(PagesPlugin::new_surface(mounted_source()));
@@ -287,7 +277,7 @@ fn the_dock_hides_capability_gated_rows_from_the_same_readback() {
     let mut app = App::new();
     headless_plugins(&mut app);
     app.add_plugins(ShellPlugin::new_with_width(
-        infiltrator_contract::theme::ThemePreference::default(),
+        ThemePreference::default(),
         480.0,
     ));
     app.add_plugins(PagesPlugin::new_surface(mounted_source()));
@@ -315,7 +305,7 @@ fn tools_mounts_the_owner_capability_entries_and_routes_them() {
 
     let root = app
         .world_mut()
-        .query::<(bevy::ecs::entity::Entity, &ToolsPageRoot)>()
+        .query::<(Entity, &ToolsPageRoot)>()
         .single(app.world())
         .expect("tools page mounted")
         .0;
@@ -327,16 +317,11 @@ fn tools_mounts_the_owner_capability_entries_and_routes_them() {
 
     let button = app
         .world_mut()
-        .query::<(bevy::ecs::entity::Entity, &ToolEntryButton)>()
+        .query::<(Entity, &ToolEntryButton)>()
         .iter(app.world())
         .find_map(|(entity, target)| (target.0 == Route::Doctor).then_some(entity))
         .expect("doctor has a typed Tools button");
     app.world_mut().trigger(Activate { entity: button });
     app.update();
-    assert_eq!(
-        app.world()
-            .resource::<infiltrator_bevy_ui::route::ActiveRoute>()
-            .0,
-        Some(Route::Doctor)
-    );
+    assert_eq!(app.world().resource::<ActiveRoute>().0, Some(Route::Doctor));
 }

@@ -128,7 +128,9 @@ fn composed_native_start_stop_executes_the_actual_ports_and_keeps_the_command_ow
     let result = terminal(stop);
     assert_eq!(process.stops.load(Ordering::SeqCst), 1);
     assert_eq!(state.runtime.status, RuntimeStatus::Running);
-    assert_eq!(state.update(result).units(), 0);
+    // The stop terminal also asks the persisted exit semantics whether the
+    // resident host should leave, so it carries exactly that one host task.
+    assert_eq!(state.update(result).units(), 1);
     assert_eq!(state.runtime.status, RuntimeStatus::Stopped);
     assert_eq!(
         state.core_control_projection().action,

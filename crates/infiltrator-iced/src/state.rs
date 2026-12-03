@@ -25,7 +25,7 @@ use crate::types::message::bus::Message;
 use crate::types::runtime::{RuntimeStatus, RuntimeStreamState};
 use crate::utils::sanitize_ui_text;
 use infiltrator_application::core_application::CoreApplication;
-use infiltrator_application::core_application::ScopedCoreCommandClient;
+use infiltrator_application::core_application::scoped_command_client::ScopedCoreCommandClient;
 use infiltrator_contract::command_catalogue::{CommandCatalogue, ProfileChoice};
 use infiltrator_contract::dns_form::DnsWorkbenchForm;
 use infiltrator_contract::logs::LogStreamState;

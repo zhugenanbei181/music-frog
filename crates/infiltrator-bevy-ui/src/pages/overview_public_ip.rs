@@ -3,6 +3,7 @@
 
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::pages::overview::{AccentContainerFill, SurfaceElevatedFill};
+use crate::surface::LatestSurfaceSnapshot;
 use bevy::a11y::AccessibilityNode;
 use bevy::color::Color;
 use bevy::ecs::component::Component;
@@ -307,7 +308,7 @@ pub(crate) fn on_overview_public_ip_refresh_activated(
 pub(crate) fn on_ip_quality_refresh_activated(
     activate: On<Activate>,
     buttons: Query<(&PublicIpQualityRefreshButton, Has<InteractionDisabled>)>,
-    latest: Res<crate::surface::LatestSurfaceSnapshot>,
+    latest: Res<LatestSurfaceSnapshot>,
     handle: Option<Res<CommandSinkHandle>>,
 ) {
     let Some(handle) = handle else {

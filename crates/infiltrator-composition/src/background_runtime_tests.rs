@@ -1,11 +1,12 @@
 use super::*;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+use tokio::runtime::Builder;
 use tokio::sync::oneshot::channel;
 
 #[test]
 fn runtime_can_drop_inside_an_async_context() {
-    let outer = tokio::runtime::Builder::new_current_thread()
+    let outer = Builder::new_current_thread()
         .enable_all()
         .build()
         .expect("outer runtime builds");

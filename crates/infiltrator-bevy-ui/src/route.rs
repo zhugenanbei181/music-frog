@@ -19,6 +19,7 @@ use crate::command_execution::drain_command_results;
 use crate::history::TrafficHistory;
 use crate::ime::ShellImeSet;
 use crate::localization::read_language_preference;
+use crate::pages::about::on_tool_entry_activated;
 use crate::pages::app_routing::AppRoutingProjectionUpdated;
 use crate::pages::business_panel::{BusinessPanelState, activate_panel, cancel_panel};
 use crate::pages::connections::{ConnectionsProjectionUpdated, LastConnectionsProjection};
@@ -734,7 +735,7 @@ impl Plugin for PagesPlugin {
         app.add_systems(Update, (sync_search_input, sync_search_status).chain());
         app.add_observer(surface_projection::reconcile_surface_status);
         app.add_observer(on_page_root_added);
-        app.add_observer(crate::pages::about::on_tool_entry_activated);
+        app.add_observer(on_tool_entry_activated);
         app.add_observer(on_navigate_back);
         app.add_observer(on_navigate_forward);
         app.add_observer(on_host_back);

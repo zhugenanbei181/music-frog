@@ -7,7 +7,7 @@ use infiltrator_bevy_ui::pages::overview_public_ip::{
     IpQualityTextKind, PublicIpQualityRefreshButton, PublicIpQualityRefreshText,
     PublicIpQualityText,
 };
-use infiltrator_bevy_ui::surface::{DemoSurfaceSource, SurfaceSource};
+use infiltrator_bevy_ui::surface::{DemoSurfaceSource, SurfaceSnapshotUpdated, SurfaceSource};
 use infiltrator_contract::ip_quality::{
     IpQualityRecord, IpQualitySnapshot, IpRiskLevel, IpUsageType,
 };
@@ -127,10 +127,7 @@ fn app_with_quality(quality: IpQualitySnapshot, public_ip: Option<String>) -> Ap
     snapshot.ip_quality = quality;
     snapshot.public_ip.ip = public_ip;
     let mut app = mounted_app_with(DemoSurfaceSource::with_snapshot(snapshot.clone()));
-    app.world_mut()
-        .trigger(infiltrator_bevy_ui::surface::SurfaceSnapshotUpdated(
-            snapshot,
-        ));
+    app.world_mut().trigger(SurfaceSnapshotUpdated(snapshot));
     app.update();
     app
 }

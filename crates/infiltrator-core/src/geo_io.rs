@@ -24,6 +24,8 @@ use lurker_core_contract::identity::CoreScope;
 use lurker_core_ports::error::PortError;
 use serde::Deserialize;
 use std::collections::BTreeSet;
+use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -78,9 +80,9 @@ impl ConfiguredGeoObservationPort {
     }
 
     fn read_document(&self) -> Result<ConfiguredObservationFile, PortError> {
-        let contents = match std::fs::read_to_string(&self.path) {
+        let contents = match fs::read_to_string(&self.path) {
             Ok(contents) => contents,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            Err(error) if error.kind() == ErrorKind::NotFound => {
                 return Err(PortError::Rejected(Failure::unsupported(format!(
                     "no operator geo observation file configured at {}",
                     self.path.display()
@@ -169,10 +171,13 @@ mod tests {
         GeoObservationUnknown,
     };
     use infiltrator_ports::geo_observation::GeoObservationPort;
+    use lurker_core_contract::error::ErrorCode;
     use lurker_core_contract::identity::{
         CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, CoreVersion, EngineId,
     };
     use lurker_core_ports::error::PortError;
+    use std::fs;
+    use std::path::PathBuf;
 
     fn scope() -> CoreScope {
         CoreScope {
@@ -186,10 +191,10 @@ mod tests {
         }
     }
 
-    fn write_fixture(contents: &str) -> (tempfile::TempDir, std::path::PathBuf) {
+    fn write_fixture(contents: &str) -> (tempfile::TempDir, PathBuf) {
         let dir = tempfile::tempdir().expect("temp dir");
         let path = dir.path().join("geo-observations.json");
-        std::fs::write(&path, contents).expect("write fixture");
+        fs::write(&path, contents).expect("write fixture");
         (dir, path)
     }
 
@@ -199,7 +204,7 @@ mod tests {
         let port = ConfiguredGeoObservationPort::new(dir.path().join("absent.json"));
         let error = port.observe(&scope()).await.expect_err("no file");
         assert!(
-            matches!(&error, PortError::Rejected(failure) if failure.code == lurker_core_contract::error::ErrorCode::Unsupported),
+            matches!(&error, PortError::Rejected(failure) if failure.code == ErrorCode::Unsupported),
             "{error:?}"
         );
     }

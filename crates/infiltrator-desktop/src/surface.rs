@@ -61,6 +61,7 @@ use infiltrator_ports::runtime_configuration::RuntimeConfigurationPorts;
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_ports::routing_intent::RoutingIntentPort;
+use std::env;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -262,10 +263,10 @@ pub async fn product_surface_reader(
 }
 
 pub(crate) fn ip_quality_application() -> IpQualityApplication {
-    let endpoint = std::env::var("INFILTRATOR_IP_QUALITY_ENDPOINT")
+    let endpoint = env::var("INFILTRATOR_IP_QUALITY_ENDPOINT")
         .ok()
         .and_then(|url| {
-            let token = std::env::var("INFILTRATOR_IP_QUALITY_TOKEN").ok();
+            let token = env::var("INFILTRATOR_IP_QUALITY_TOKEN").ok();
             IpQualityEndpoint::new(url, token).ok()
         });
     let probe = endpoint

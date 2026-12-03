@@ -1,11 +1,12 @@
 //! Desktop Core owner switch preflight and engine-specific candidate binding.
 
+use crate::composition::engine_runtime::desktop_runtime_factory;
 use crate::composition::mihomo_backend::{
     desktop_mihomo_backend_from_selected, desktop_mihomo_engine_provider,
 };
 use crate::composition::{
     DesktopLogStreamAdapter, DesktopProductBackend, desktop_core_capability_provider,
-    desktop_runtime_factory, select_product_binary,
+    select_product_binary,
 };
 use crate::core_owner_runtime::DesktopCoreOwnerRuntime;
 use crate::product::DesktopProductSwitchFailure;

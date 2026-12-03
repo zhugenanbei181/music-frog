@@ -9,6 +9,7 @@
 //! fires, texts and hit counts restamp in place without tree rebuilds.
 
 use crate::a11y::button_semantic_node;
+use crate::app::{FramedPageCard, FramedPageRhythm};
 use crate::command::{CommandSinkHandle, UiCommand};
 use crate::localized_widgets::localized_field_scene;
 use crate::pages::rules_builder::{
@@ -259,7 +260,7 @@ pub fn rules_page(projection: &RulesProjection, palette: &UiPalette) -> impl Sce
                     flex_direction: FlexDirection::Column,
                     row_gap: rem(space::S16),
                 }
-                crate::app::FramedPageRhythm
+                FramedPageRhythm
                 Children [
                     @{ pull_to_refresh_scene(&PullToRefreshState::default(), palette) }
                     --
@@ -309,7 +310,7 @@ fn rules_list_partition(
                 flex_direction: FlexDirection::Column,
                 row_gap: rem(space::S16),
             }
-                crate::app::FramedPageRhythm
+                FramedPageRhythm
             Children [
                 @{ rules_draft::scene(palette) }
                 --
@@ -549,7 +550,7 @@ fn rules_table_scene(
     );
     bsn! {
         @{ card }
-        crate::app::FramedPageCard
+        FramedPageCard
     }
 }
 

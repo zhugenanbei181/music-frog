@@ -54,7 +54,7 @@ use infiltrator_bevy_ui::projection::{
     DemoOverviewSource, OverviewOrigin, OverviewProjection, OverviewSource, SourceKind,
 };
 use infiltrator_bevy_ui::route::{PageRoot, PagesPlugin, Route, RouteChanged};
-use infiltrator_bevy_ui::surface::SurfaceSnapshotUpdated;
+use infiltrator_bevy_ui::surface::{LatestSurfaceSnapshot, SurfaceSnapshotUpdated};
 use infiltrator_bevy_widgets::button::ControlVisual;
 use infiltrator_bevy_widgets::chart::interaction::compute_instant_rates;
 use infiltrator_bevy_widgets::chart::topology::TopologyPlate;
@@ -73,6 +73,7 @@ use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnaps
 use infiltrator_presentation::dashboard_hero_projection::PolicyGroupGridProjection;
 use infiltrator_presentation::overview_page_model::OverviewRunState;
 use infiltrator_presentation::shell_readout::observed_rate;
+use infiltrator_shared::byte_units::format_bytes;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::routing_intent::RoutingIntent;
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
@@ -617,11 +618,7 @@ fn reactive_overview_summary_recomputes_only_on_metric_change() {
 #[test]
 fn subscription_table_rows_follow_the_owner_profile_readback() {
     let mut app = mounted_default();
-    let mut snapshot = app
-        .world()
-        .resource::<infiltrator_bevy_ui::surface::LatestSurfaceSnapshot>()
-        .0
-        .clone();
+    let mut snapshot = app.world().resource::<LatestSurfaceSnapshot>().0.clone();
     let profiles = snapshot
         .pages
         .profiles
@@ -651,16 +648,12 @@ fn subscription_table_rows_follow_the_owner_profile_readback() {
         "the table displays the profile fact the owner published"
     );
     assert!(
-        table_text(
-            app.world(),
-            table,
-            &infiltrator_shared::byte_units::format_bytes(2_000),
-        ),
+        table_text(app.world(), table, &format_bytes(2_000),),
         "the table uses the shared byte formatter for observed traffic"
     );
 }
 
-fn table_text(world: &bevy::ecs::world::World, entity: Entity, needle: &str) -> bool {
+fn table_text(world: &World, entity: Entity, needle: &str) -> bool {
     if world
         .get::<Text>(entity)
         .is_some_and(|text| text.0.contains(needle))
