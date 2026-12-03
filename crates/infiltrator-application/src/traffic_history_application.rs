@@ -4,13 +4,13 @@
 //! Hourly aggregation, local calendar boundaries, rolling retention and bar
 //! projections are owned here, so no surface keeps a second history buffer.
 
-use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Timelike};
+use chrono::{DateTime, Datelike, Local, TimeZone, Timelike};
 use infiltrator_contract::traffic_history::{
     TrafficBarSnapshot, TrafficHistorySnapshot, TrafficUsageBucket,
 };
 use std::mem::take;
 use std::sync::{Arc, Mutex};
-use std::time::Duration as StdDuration;
+use std::time::Duration;
 
 pub const TRAFFIC_HISTORY_DAYS: usize = 7;
 const NOW_SLICE: &str = "traffic history clock";
@@ -31,7 +31,7 @@ impl TrafficHistorySample {
     }
 
     /// Convert an instantaneous rate observation over `elapsed` into bytes.
-    pub fn from_rates(upload_bps: f64, download_bps: f64, elapsed: StdDuration) -> Self {
+    pub fn from_rates(upload_bps: f64, download_bps: f64, elapsed: Duration) -> Self {
         let seconds = elapsed.as_secs_f64();
         Self {
             upload_bytes: bytes_from_rate(upload_bps, seconds),
@@ -59,7 +59,7 @@ fn date_key(at: DateTime<Local>) -> String {
 }
 
 fn prune(mut buckets: Vec<TrafficUsageBucket>, now: DateTime<Local>) -> Vec<TrafficUsageBucket> {
-    let first_day = (now.date_naive() - Duration::days(TRAFFIC_HISTORY_DAYS as i64 - 1))
+    let first_day = (now.date_naive() - chrono::Duration::days(TRAFFIC_HISTORY_DAYS as i64 - 1))
         .format("%Y-%m-%d")
         .to_string();
     buckets.retain(|bucket| bucket.day.as_str() >= first_day.as_str());
@@ -135,7 +135,7 @@ impl TrafficHistoryApplication {
         &self,
         upload_bps: f64,
         download_bps: f64,
-        elapsed: StdDuration,
+        elapsed: Duration,
         now: DateTime<Local>,
     ) -> TrafficHistorySnapshot {
         self.record(
@@ -151,7 +151,7 @@ impl TrafficHistoryApplication {
         &self,
         upload_bps: f64,
         download_bps: f64,
-        elapsed: StdDuration,
+        elapsed: Duration,
         now_epoch_ms: i64,
     ) -> TrafficHistorySnapshot {
         let now = Local
@@ -338,10 +338,10 @@ mod tests {
     #[test]
     fn rate_samples_convert_over_the_caller_interval() {
         let application = TrafficHistoryApplication::new();
-        let snapshot = application.record_rates(10.0, 20.0, StdDuration::from_secs(2), at(3, 1));
+        let snapshot = application.record_rates(10.0, 20.0, Duration::from_secs(2), at(3, 1));
         assert_eq!(snapshot.today_upload_bytes, 20);
         assert_eq!(snapshot.today_download_bytes, 40);
-        let invalid = application.record_rates(f64::NAN, -1.0, StdDuration::from_secs(2), at(3, 1));
+        let invalid = application.record_rates(f64::NAN, -1.0, Duration::from_secs(2), at(3, 1));
         assert_eq!(invalid.today_upload_bytes, 20);
     }
 }

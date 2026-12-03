@@ -738,9 +738,9 @@
           "latest_reviewed": "v4.0.4"
         },
         "dtolnay/rust-toolchain": {
-          "declared": "1.100.1",
-          "lock": "1.100.1",
-          "latest_reviewed": "1.100.1"
+          "declared": "df2a88e9fe4098bad09cb42c3dec7187f15861fc",
+          "lock": "df2a88e9fe4098bad09cb42c3dec7187f15861fc",
+          "latest_reviewed": "df2a88e9fe4098bad09cb42c3dec7187f15861fc"
         },
         "gradle/actions/setup-gradle": {
           "declared": "v6.4.1",

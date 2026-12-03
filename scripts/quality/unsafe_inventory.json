@@ -1,9 +1,23 @@
 {
   "version": 1,
   "note": "Ledger of unsafe operations. `operations` must match the source exactly; `max_undocumented` is a ceiling that may only go down. New unsafe code needs an entry here plus a `SAFETY:` note at the call site.",
-  "categories": ["ffi", "jni", "env", "zeroize", "test_support"],
-  "scan_roots": ["crates", "android", "examples", "templates", "sandbox"],
-  "excluded_roots": ["crates/infiltrator-slint/lumen-source"],
+  "categories": [
+    "ffi",
+    "jni",
+    "env",
+    "zeroize",
+    "test_support"
+  ],
+  "scan_roots": [
+    "crates",
+    "android",
+    "examples",
+    "templates",
+    "sandbox"
+  ],
+  "excluded_roots": [
+    "crates/infiltrator-slint/lumen-source"
+  ],
   "unsafe_files": [
     {
       "path": "android/bevy-host/driver/src/android_jni.rs",
@@ -53,6 +67,13 @@
       "max_undocumented": 0,
       "category": "test_support",
       "rationale": "Process environment guard shared by CLI tests."
+    },
+    {
+      "path": "crates/infiltrator-composition/src/lib.rs",
+      "operations": 1,
+      "max_undocumented": 0,
+      "category": "zeroize",
+      "rationale": "ManuallyDrop::take moves the Tokio runtime out exactly once in Drop so shutdown can complete without blocking an async context."
     },
     {
       "path": "crates/infiltrator-contract/src/profile_age_credential.rs",

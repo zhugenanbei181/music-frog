@@ -199,18 +199,23 @@ pub fn finish(event: On<CommandExecutedEvent>, mut state: ResMut<RulesDraftState
         state.request = None;
     }
 }
-#[allow(clippy::type_complexity)]
+type PreviewQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Text, &'static mut Node),
+    (With<RuleListPreview>, Without<RuleListStatus>),
+>;
+type MutationQuery<'w, 's> =
+    Query<'w, 's, RuleMutationControl, (With<RuleDraftMutationButton>, Without<RuleListControl>)>;
+
 pub fn render(
     state: Res<RulesDraftState>,
     builder: Res<RulesBuilderState>,
     locale: Res<UiLocale>,
     mut controls: Query<(&RuleListControl, &mut ButtonDisabled)>,
     mut labels: Query<&mut Text, With<RuleListStatus>>,
-    mut previews: Query<(&mut Text, &mut Node), (With<RuleListPreview>, Without<RuleListStatus>)>,
-    mut mutations: Query<
-        RuleMutationControl,
-        (With<RuleDraftMutationButton>, Without<RuleListControl>),
-    >,
+    mut previews: PreviewQuery,
+    mut mutations: MutationQuery,
 ) {
     for mut control in &mut mutations {
         control.disabled.0 = !state.model.editable()

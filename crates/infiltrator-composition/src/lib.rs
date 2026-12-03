@@ -169,6 +169,8 @@ impl Drop for TokioApplicationRuntime {
         // async context. The adapter has no remaining users at this point, so
         // completing the shutdown in the background is the safe ownership
         // boundary.
+        // SAFETY: `Drop` runs exactly once and no other field or caller can
+        // observe `runtime` after this take, so the value is moved out once.
         let runtime = unsafe { ManuallyDrop::take(&mut self.runtime) };
         runtime.shutdown_background();
     }

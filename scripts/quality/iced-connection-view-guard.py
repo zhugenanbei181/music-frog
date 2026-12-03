@@ -437,7 +437,7 @@ class GuardSelfTest(unittest.TestCase):
 
     def test_a_page_that_arranges_its_own_stack_is_rejected(self) -> None:
         planted = self.live["connections_text"].replace(
-            "connection_page_chrome::connection_control_stack(state.shell.viewport.tier, view_mode)",
+            "connection_control_stack(state.shell.viewport.tier, view_mode)",
             "if state.shell.viewport.tier.is_narrow() { vec![] } else { vec![] }",
         )
         self.assertTrue(
@@ -449,7 +449,7 @@ class GuardSelfTest(unittest.TestCase):
 
     def test_a_page_that_drops_the_shared_stack_is_rejected(self) -> None:
         planted = self.live["connections_text"].replace(
-            "connection_page_chrome::connection_control_stack(state.shell.viewport.tier, view_mode)",
+            "connection_control_stack(state.shell.viewport.tier, view_mode)",
             "connection_control_stack_local(state.shell.viewport.tier, view_mode)",
         )
         self.assertTrue(

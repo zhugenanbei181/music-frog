@@ -28,6 +28,80 @@ use bevy::ui::{ComputedNode, UiGlobalTransform};
 use bevy::window::{PrimaryWindow, Window};
 use infiltrator_bevy_widgets::feathers_theme::Token;
 use infiltrator_bevy_widgets::icon::{IconPlate, IconTint};
+
+type NavItemsQuery<'w, 's> = Query<
+    'w,
+    's,
+    (&'static mut Node, &'static Children),
+    (
+        With<SidebarNavItem>,
+        Without<SidebarExpandedOnly>,
+        Without<IconPlate>,
+    ),
+>;
+type GlyphsQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<IconPlate>,
+        Without<SidebarNavItem>,
+        Without<SidebarExpandedOnly>,
+        Without<SidebarNavStack>,
+    ),
+>;
+type StacksQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<SidebarNavStack>,
+        Without<SidebarNavItem>,
+        Without<IconPlate>,
+        Without<SidebarExpandedOnly>,
+    ),
+>;
+type ExpandedOnlyQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<SidebarExpandedOnly>,
+        Without<SidebarNavItem>,
+        Without<IconPlate>,
+        Without<SidebarNavStack>,
+    ),
+>;
+type ToggleQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<SidebarExpansionToggle>,
+        Without<SidebarExpansionToggleExpandedGlyph>,
+        Without<SidebarExpansionToggleCollapsedGlyph>,
+    ),
+>;
+type ExpandedGlyphQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<SidebarExpansionToggleExpandedGlyph>,
+        Without<SidebarExpansionToggle>,
+        Without<SidebarExpansionToggleCollapsedGlyph>,
+    ),
+>;
+type CollapsedGlyphQuery<'w, 's> = Query<
+    'w,
+    's,
+    &'static mut Node,
+    (
+        With<SidebarExpansionToggleCollapsedGlyph>,
+        Without<SidebarExpansionToggle>,
+        Without<SidebarExpansionToggleExpandedGlyph>,
+    ),
+>;
 use infiltrator_bevy_widgets::motion::lerp_color;
 use infiltrator_bevy_widgets::nav::NavActive;
 use infiltrator_bevy_widgets::palette::{UiPalette, rem};
@@ -264,44 +338,12 @@ fn navigation_target_id(route: Route) -> &'static str {
 }
 
 /// Synchronize internal sidebar element morphology between 64px Rail and Standard/Wide modes.
-#[allow(clippy::type_complexity)]
 pub fn sync_sidebar_rail_morphology(
     layout: Res<ShellLayoutState>,
-    mut nav_items: Query<
-        (&mut Node, &Children),
-        (
-            With<SidebarNavItem>,
-            Without<SidebarExpandedOnly>,
-            Without<IconPlate>,
-        ),
-    >,
-    mut glyphs: Query<
-        &mut Node,
-        (
-            With<IconPlate>,
-            Without<SidebarNavItem>,
-            Without<SidebarExpandedOnly>,
-            Without<SidebarNavStack>,
-        ),
-    >,
-    mut stacks: Query<
-        &mut Node,
-        (
-            With<SidebarNavStack>,
-            Without<SidebarNavItem>,
-            Without<IconPlate>,
-            Without<SidebarExpandedOnly>,
-        ),
-    >,
-    mut expanded_only: Query<
-        &mut Node,
-        (
-            With<SidebarExpandedOnly>,
-            Without<SidebarNavItem>,
-            Without<IconPlate>,
-            Without<SidebarNavStack>,
-        ),
-    >,
+    mut nav_items: NavItemsQuery,
+    mut glyphs: GlyphsQuery,
+    mut stacks: StacksQuery,
+    mut expanded_only: ExpandedOnlyQuery,
 ) {
     let is_rail = layout.navigation.form() == SidebarForm::Rail;
     let visible_rows = nav_items
@@ -387,33 +429,11 @@ pub fn sync_sidebar_rail_morphology(
 
 /// Show the toggle only where the contract's variant offers it, and paint the
 /// chevron that names the next transition of the user-owned preference.
-#[allow(clippy::type_complexity)]
 pub fn sync_sidebar_expansion_toggle(
     layout: Res<ShellLayoutState>,
-    mut toggles: Query<
-        &mut Node,
-        (
-            With<SidebarExpansionToggle>,
-            Without<SidebarExpansionToggleExpandedGlyph>,
-            Without<SidebarExpansionToggleCollapsedGlyph>,
-        ),
-    >,
-    mut expanded: Query<
-        &mut Node,
-        (
-            With<SidebarExpansionToggleExpandedGlyph>,
-            Without<SidebarExpansionToggle>,
-            Without<SidebarExpansionToggleCollapsedGlyph>,
-        ),
-    >,
-    mut collapsed: Query<
-        &mut Node,
-        (
-            With<SidebarExpansionToggleCollapsedGlyph>,
-            Without<SidebarExpansionToggle>,
-            Without<SidebarExpansionToggleExpandedGlyph>,
-        ),
-    >,
+    mut toggles: ToggleQuery,
+    mut expanded: ExpandedGlyphQuery,
+    mut collapsed: CollapsedGlyphQuery,
 ) {
     let toggle_display = if layout.toggle_available() {
         Display::Flex
