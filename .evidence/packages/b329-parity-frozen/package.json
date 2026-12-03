@@ -113,7 +113,7 @@
       "slint"
     ]
   },
-  "generated_at": "2026-12-03T17:42:47Z",
+  "generated_at": "2026-12-03T18:33:00Z",
   "identity": {
     "capture_git_heads": [
       "7fde75b9c686"
@@ -123,7 +123,7 @@
       "iced": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9",
       "slint": "e98060b812466d02caf21876ad32d3fb40edc06044a2109a071f8b07d8224eb9"
     },
-    "packaging_git_head": "ae28d69ecbe24e644cbaf925a4872c8a29cddd35",
+    "packaging_git_head": "98e6a7630dd82f38a9b9e7bf9201e10b9798fabb",
     "packaging_worktree": "clean",
     "product_builds": {
       "bevy": "4f6d5e7139127a34fa2f1eb198eb94f85b341fe2af8ce206c995df58919c3b37",
