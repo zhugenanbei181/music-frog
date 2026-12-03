@@ -111,7 +111,9 @@ jobs:
           python-version: "3.15.2"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2.9.3
@@ -150,7 +152,9 @@ jobs:
           python-version: "3.15.2"
 
       - name: Setup Rust toolchain
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.1"
 
       - name: Rust cache
         uses: Swatinem/rust-cache@v2.9.3

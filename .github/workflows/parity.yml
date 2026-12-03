@@ -34,8 +34,9 @@ jobs:
         run: python3 -m pip install -r scripts/ci-python-requirements.txt
       - name: Enforce repository quality
         run: bash scripts/test.sh --guards-only
-      - uses: dtolnay/rust-toolchain@1.100.1
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           components: rustfmt, clippy
       - uses: taiki-e/install-action@v2.90.12
         with:

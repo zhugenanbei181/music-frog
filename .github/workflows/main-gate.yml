@@ -29,8 +29,9 @@ jobs:
         shell: bash
         run: python3 -m pip install -r scripts/ci-python-requirements.txt
       - name: Rust toolchain (rustfmt only)
-        uses: dtolnay/rust-toolchain@1.100.1
+        uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.1"
           components: rustfmt
       - name: Formatting
         run: cargo fmt --all --check
