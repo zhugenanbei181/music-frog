@@ -2550,4 +2550,4 @@ Bevy `overview-dark` 像素（139704 → 111584 B，非本批文件，实测 HEA
 `ci-trigger-guard` enforce 0、`structure-gate-guard` 0、`line-guard` 0（3134 files）。
 **诚实边界**：本批零 Rust／零 Kotlin／零像素／零 Gradle，只改 workflow 检出口径与一条 CI 守卫；
 `fetch-depth: 0` 会让这五个 job 多拉约 600 MiB 历史，归属为**必要的身份成本**而非性能回归；
-真实 CI 转绿必须由下一次 push / tag run 证明（本批不冒充 `C` 级证据）。
+**同批取得 `C` 级证据**：push `eaa9fcd7` 的 `main-gate` run `47227580416` → **completed success**（8m16s），日志里两条原红腿已真实判定：`evidence packages: 1 package(s) verified`、`semver guard: OK (0 difference(s), 0 additive)`，`structure gate: 232 legs / 0 failed / 8 skipped`、`structure gate guard: 240 legs reconciled, findings=0`——本机绿与 CI 绿首次同源。
