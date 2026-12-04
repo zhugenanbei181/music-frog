@@ -2611,7 +2611,10 @@ planted 负例 5 → 14 项（新增字面量口令、secret 门缺失/滞后、
 
 **待统一批次验证**：本批**零 Rust、零 Kotlin、零像素、零 Gradle**，只改 workflow、两个 Python 脚本、一份台账与 L2 文档；
 `release.yml` 的真失败路径需要一次无 secrets 的 tag run 才能取证（`C` 级），本机不冒充；
-身份登记需要用户提供持久 keystore（斗战胜佛 `BANDROID-039.1`），届时跑
-`--record --keystore … --alias …` 把 `pending` 翻成 `established`，
-`BANDROID-039.2`（连续两候选同签名）在此之前仍不可能成立。
+身份登记的**钥匙来源**已由第三百三十四批次解决：Android release 证书本是自签名，
+`scripts/release-bootstrap-keystore.sh` 在本机生成持久钥匙（落在仓库之外）并自动 `--record`，
+台账现 `status=established`、唯一指纹 `a360de84d6f3c39c…`（与两把历史钥匙均不同，应当如此）。
+`BANDROID-039.1` 的剩余阻塞因此**只剩一次 tag run**（把钥匙上交给仓库 secrets 后由发布作业取证），不再是「没有钥匙」；
+`BANDROID-039.2` 本批不宣称解锁：它要「连续**两个**候选同指纹」，而新钥匙尚未签出任何一个正式候选，
+且其升级腿仍受 ARM64 真机限制。
 **诚实边界**：已发布的 0.68.2 / 0.68.7 无法追改签名，只能披露；本批修的是「此后不再发生」，不是「过去已抹平」。

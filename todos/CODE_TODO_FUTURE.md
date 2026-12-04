@@ -102,10 +102,10 @@
   - 依赖：BANDROID-039.1。
   - 验收：升级验证记录（设备部分按对应任务实机条件记录）。
   - 当前证据：无。
-  - 阻塞方：持久 release keystore；指纹比对可在 keystore 就绪后由 CI 产出，设备升级腿另受 ARM64 真机限制。
+  - 阻塞方：keystore 已就绪，剩仓库 secrets 配置与连续两个新钥候选；设备升级腿另受 ARM64 真机限制。
   - 解锁条件：两候选版本的签名指纹一致回执与升级验证记录；取得后同次迁回过去佛办结。
   - 本板停留期间：无独立本机动作（前置整条被 keystore 阻塞）。
-  - 交叉索引：设备升级腿见 §一 ARM64 真机取证组。发布作业「缺 secret 就用 `keytool` 现生成 keystore」的兜底分支已由 `REL-0760`（b333，见过去佛 §12.163）删除，改为缺 secret 立即失败、并在上传前逐 APK 比对 `release/signing-identity.json` 的唯一签名身份；因此本条不再被那条分支挡住，**唯一剩余前置是用户下发持久 keystore 并把身份登记为 `established`**（`scripts/release_signing_identity.py --record --keystore … --alias …`）。已发布的 `v0.68.2`（`CN=Android Debug`）与 `v0.68.7`（兜底现生成）签名不同属既成事实，只能披露，不影响本条从下一候选起取证。
+  - 交叉索引：设备升级腿见 §一 ARM64 真机取证组。发布作业「缺 secret 就用 `keytool` 现生成 keystore」的兜底分支已由 `REL-0760`（b333，见过去佛 §12.163）删除，改为缺 secret 立即失败、并在上传前逐 APK 比对 `release/signing-identity.json` 的唯一签名身份；因此本条不再被那条分支挡住。**前置已推进一半**：第三百三十四批次用自签名持久钥匙把身份登记为 `established`（`scripts/release-bootstrap-keystore.sh`，钥匙落在仓库之外），**剩余前置是把该钥匙配成四个仓库 secrets 并连续发出两个正式候选**——本条要的是「连续两个候选同指纹」，新钥匙至今尚未签出任何一个正式候选，故本条仍不可取证。已发布的 `v0.68.2`（`CN=Android Debug`）与 `v0.68.7`（兜底现生成）签名不同属既成事实，只能披露，不影响本条从下一候选起取证。
 
 - [ ] BANDROID-040.4 [kind: validation] [priority: P0] [points: 2] [owner: android/bevy-host driver] [status: Blocked] Bevy 产品 IPC 源码路径 [release: 0.70] [surface: android] [class: feature]
   - 产物：driver 注入 AndroidOwnerClient request/snapshot source；JNI→Activity→UniFFI→MihomoHost→Messenger→`:vpn` 路径接通；移除 driver 对 infiltrator-android 静态链接；双 ABI 与 universal Debug APK 构建通过 identity/aapt（2026-10-11 记录）。

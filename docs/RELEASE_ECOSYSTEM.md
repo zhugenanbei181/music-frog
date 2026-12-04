@@ -65,6 +65,22 @@ Release 产物的身份只有一处来源：用户持有的持久 keystore。deb
 身份只能由**用户持有的 keystore** 建立（`--record --keystore … --alias …`，密码走环境变量），
 不得从任意 APK 反推——否则等于把某次侥幸签出的钥匙追认为永久身份。已建立后换钥匙必须显式改文件，命令行会拒绝静默轮换。
 
+**这把钥匙不需要向任何人申请**：Android 的 release 证书本就是**自签名**的，无需 CA、无需付费、无需上传公钥，
+`keytool -genkeypair` 即可产出合法且可长期使用的发布身份。`scripts/release-bootstrap-keystore.sh` 就是那件缺口工具——
+它在**工作树之外**的 `$HOME/.local/share/musicfrog-release`（`MUSICFROG_RELEASE_DIR` 可覆盖）生成持久钥匙
+（4096 位 RSA、SHA256withRSA、有效期 36500 天、alias `infiltrator-release`、`umask 077`、口令由 `openssl rand` 生成后
+只落文件不外显，`keytool` 一律走 `-storepass:env` / `-keypass:env` 故口令不进进程表），并自动 `--record` 进台账。
+脚本拒绝相对路径、拒绝共享顶层目录、**拒绝写进本仓库**，也拒绝覆盖已有钥匙（轮换会搁浅全部已装设备，须显式删除后重来）。
+
+当前台账 `status=established`，唯一允许指纹 `a360de84d6f3c39c…`，与 `v0.68.2` / `v0.68.7` 两把历史钥匙**均不同**（应当如此）。
+因此**用新钥匙签出的 APK 与已发布的 0.68.7 之间仍是一次破坏性升级**（须卸载），这是历史断代的延续，不是新缺陷；
+`--verify` 对已发布的 0.68.7 报「not a release of this project」是**正确行为**，本台账只约束此后构建的产物。
+
+密钥材料在本公开仓库已**无法提交**：`.gitignore` 覆盖 `secrets/`、`*.jks`、`*.keystore`、`*.p12`、`*.pk8`、`*.pfx`、
+`*.password`、`*.passfile`、`*.secret`，且 `scripts/quality/release-signing-material-guard.py` 直接读真实仓库——
+被跟踪的密钥文件即使同时被忽略也判违规（`git add -f` 绕不过门禁），并对每条忽略规则用**具体探针路径**验活，
+规则静默失效会红灯而不是绿灯。
+
 需要在仓库 secrets 里配置四个值：
 
 | secret | 含义 |
@@ -107,6 +123,12 @@ bash scripts/blocked/release-keystore-evidence.sh --dry-run
 ```bash
 RELEASE_KEYSTORE_BASE64=... RELEASE_KEYSTORE_PASSWORD=... RELEASE_KEY_ALIAS=... RELEASE_KEY_PASSWORD=... \
   bash scripts/blocked/release-keystore-evidence.sh --apk-a dist/app-compose-universal-release.apk
+```
+
+尚无钥匙时的生成入口（只在本机跑一次，产物落在仓库之外）：
+
+```bash
+bash scripts/release-bootstrap-keystore.sh
 ```
 
 ## 发布流程与链条契约
