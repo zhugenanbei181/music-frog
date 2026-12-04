@@ -105,7 +105,7 @@
   - 阻塞方：持久 release keystore；指纹比对可在 keystore 就绪后由 CI 产出，设备升级腿另受 ARM64 真机限制。
   - 解锁条件：两候选版本的签名指纹一致回执与升级验证记录；取得后同次迁回过去佛办结。
   - 本板停留期间：无独立本机动作（前置整条被 keystore 阻塞）。
-  - 交叉索引：设备升级腿见 §一 ARM64 真机取证组；发布作业的兜底签名分支（仓库内写死密码的 CI 现生成 keystore）不落地前，本条的「连续两候选指纹一致」**永远无法成立**——见现在佛 `REL-0760`。
+  - 交叉索引：设备升级腿见 §一 ARM64 真机取证组。发布作业「缺 secret 就用 `keytool` 现生成 keystore」的兜底分支已由 `REL-0760`（b333，见过去佛 §12.163）删除，改为缺 secret 立即失败、并在上传前逐 APK 比对 `release/signing-identity.json` 的唯一签名身份；因此本条不再被那条分支挡住，**唯一剩余前置是用户下发持久 keystore 并把身份登记为 `established`**（`scripts/release_signing_identity.py --record --keystore … --alias …`）。已发布的 `v0.68.2`（`CN=Android Debug`）与 `v0.68.7`（兜底现生成）签名不同属既成事实，只能披露，不影响本条从下一候选起取证。
 
 - [ ] BANDROID-040.4 [kind: validation] [priority: P0] [points: 2] [owner: android/bevy-host driver] [status: Blocked] Bevy 产品 IPC 源码路径 [release: 0.70] [surface: android] [class: feature]
   - 产物：driver 注入 AndroidOwnerClient request/snapshot source；JNI→Activity→UniFFI→MihomoHost→Messenger→`:vpn` 路径接通；移除 driver 对 infiltrator-android 静态链接；双 ABI 与 universal Debug APK 构建通过 identity/aapt（2026-10-11 记录）。

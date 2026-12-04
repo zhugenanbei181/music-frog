@@ -1444,7 +1444,8 @@ Bevy Rules Providers 的行、summary、单行/批量刷新都只消费它，旧
 **Compose 9/9、Bevy 8/8、Slint 8/8**，证据在 `target/android-emulator-evidence/b329-*`。
 **仍缺**的是三 flavor `assemble*Release`（缺持久 keystore 按设计 fail closed）与 ARM64 真机/
 真实 VPN 流量；现存 release APK 仍是 `CN=Android Debug` 的历史产物，不能充当发布证据。
-`release.yml` 在 secrets 缺失时 `keytool -genkeypair` 的兜底分支归 `REL-0760`，本条不重复。
+`release.yml` 在 secrets 缺失时 `keytool -genkeypair` 的兜底分支已由 `REL-0760`（b333，见过去佛 §12.163）
+删除，改为缺 secret 立即失败并在上传前逐 APK 比对签名身份；本条的 release 腿仍等用户 keystore 与真机，不重复计数。
 **Geo Globe 的旧空态描述已失效**：`REL-0777` 已交付 `ConfiguredGeoObservationPort` 与
 `SurfaceSnapshot.geo_observation`，Bevy `GlobeObservation` 只在无 operator 文件时发布 typed
 `Unsupported`；不得再在 Bevy 本地塞节点列表。
