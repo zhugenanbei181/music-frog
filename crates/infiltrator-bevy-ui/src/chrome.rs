@@ -77,7 +77,6 @@ use infiltrator_contract::a11y::ShellA11yNode;
 #[cfg(not(target_os = "android"))]
 use infiltrator_contract::design_resources;
 use infiltrator_contract::surface::SurfaceKind;
-#[cfg(not(target_os = "android"))]
 use infiltrator_contract::window_chrome::CHROME_DRAG_STRIP_HEIGHT_PX;
 use infiltrator_contract::window_chrome::{NativeShadow, WindowChrome, WindowChromeSupport};
 

@@ -24,7 +24,31 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-04 第三百三十四批次 = **自签名持久发布钥匙落地、签名身份登记为 `established`；密钥材料双层拦在提交之外**；零 Rust、零 Kotlin、零像素、零 Gradle；不办结、不注销、不新立条目）
+## 当前状态（2026-12-04 第三百三十五批次 = **三 flavor × 三 ABI 共 9 个真 release APK 出包并全部 `a360de84…`；修掉两处先于本批的发布阻断缺陷（Android Bevy 锁漂移 / `chrome_strip_height_px` cfg 门控错）；新增锁同步机器红线**；不办结、不注销、不新立条目）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | D | 本机九个真 APK 覆盖 arm64-v8a 与 x86_64 两 ABI（universal 含两者），签名身份一致；aarch64 Android Rust 目标经 `cargo check -p infiltrator-bevy-ui` 通过；tag CI 的 C 级回执仍缺 |
+| 2 | 部分 | L | 本批只构建 Android 产物；桌面三平台未重跑。新增的锁同步守卫是纯 Python，三平台同样生效 |
+| 3 | 部分 | D | Compose/Bevy/Slint 三 flavor 各 3 个 release APK（共 9 个）真机构建成功、全部 `a360de84…`，CI 同款三 flavor `--verify` RC=0；ARM64 真机与真实 VPN 流量仍属 `REL-0719` 剩余 |
+| 4 | 部分 | N/A | 本批不触碰任何 UI 页面/视觉；Bevy 只移除一处错误的 `cfg` 门控以恢复 Android 可编译性，不是新功能 |
+| 5 | 完整 | L | 锁同步判定唯一 owner `cargo-lock-sync-guard.py`，签名身份仍唯一 `release_signing_identity.py`；未抄第二份版本表——守卫直接读 tracked `Cargo.toml` 的 workspace 继承值 |
+| 6 | 部分 | L | 0.70 仍余 9 条 / 25 pt 未施工（另 12 条 / 26 pt 已 `Integrated` 待统一批次）；`REL-0719` 的 release 腿由本批本机取证，仍等 tag CI 与真机 |
+| 7 | 完整 | L | 生成／身份／门禁／构建四层分离；锁漂移与 cfg 门控两处修在根因，不在上层加 fallback；新守卫入结构门且变异取证抓到自身首版假绿 |
+| 8 | 完整 | L | 按受影响包定向验证（两个 Android target `cargo check` + 桌面 Clippy + 守卫），未触发全仓 nextest；结构门一次留待收尾批次 |
+
+## 最近一批问答（2026-12-04 第三百三十五批次：三 flavor 真出包与两处发布阻断根因）
+
+1. x86_64/aarch64：九个 APK 覆盖两 ABI（universal 内含两者），签名指纹全一致；Android aarch64 目标 `cargo check` 通过，但 tag CI 跨架构回执仍缺 → 部分（D）。
+2. Windows/Linux/macOS：本批只构建 Android；新增锁同步守卫为纯 Python 跨平台的仓库事实检查，与平台产物无关 → 部分（L）。
+3. Android/iOS：**把上批「重签旧 APK」升级为真构建**：三 flavor 各 3 个 ABI 共 9 个 release APK 真出包，指纹全 `a360de84…`，CI 同款 `--verify` RC=0；途中挖出两处先于本批的发布阻断——Bevy driver 独立锁仍钉 0.68.7（`ae28d69e` 0.70 发布时漏更），与 `af1101d5` 给 `use` 加 `cfg(not(android))` 却忘了函数体仍用；两处均修在根因并复验；iOS 不交付 → 部分（D）。
+4. 各 UI：本批零页面/视觉/布局改动，Bevy 只恢复一处被错误门控的常量导入以保持 Android 可编译 → 部分（N/A）。
+5. 复用：锁同步守卫直接读 tracked manifest 的 `version.workspace = true` 继承值，不维护第二份版本镜像；签名链路仍复用唯一 parser → 完整（L）。
+6. 各处界面功能接入：本批只收口发布出包；0.70 仍余 9 条 / 25 pt 未施工，另 12 条 / 26 pt 待统一批次 → 部分（L）。
+7. 模块化：新守卫自测 9/9，其中一条专钉「tomllib 把 `version.workspace = true` 读成表导致假绿」；还原旧锁后守卫报 6 处漂移 RC=1、还原后 findings=0 → 完整（L）。
+8. CI 与批次效率：只跑受影响 Android target `cargo check` 与桌面 Clippy（不触发全仓 nextest）；一次结构门留待收尾；新守卫入结构门让同类发布阻断在 guard 阶段即红 → 完整（L）。
+
+## 历史状态（2026-12-04 第三百三十四批次 = **自签名持久发布钥匙落地、签名身份登记为 `established`；密钥材料双层拦在提交之外**；零 Rust、零 Kotlin、零像素、零 Gradle；不办结、不注销、不新立条目）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +61,7 @@
 | 7 | 完整 | L | 生成脚本、身份工具、提交门禁三者职责互不重叠；脚本拒绝树内路径，身份只从 keystore 读回，门禁只判仓库事实 |
 | 8 | 完整 | L | 本批只跑受影响守卫（self-test 22／20 + enforce + `bash -n` + 两条 git 查询），未重复跑全仓 nextest/clippy；一次性批量提交四文件 |
 
-## 最近一批问答（2026-12-04 第三百三十四批次：自签名持久钥匙与签名身份建立）
+## 历史问答（2026-12-04 第三百三十四批次：自签名持久钥匙与签名身份建立）
 
 1. x86_64/aarch64：本批零编译改动，一把钥匙签所有 ABI 产物，无架构分叉 → 部分（N/A）。
 2. Windows/Linux/macOS：本批未构建任何产物；密钥不可提交的两层拦截（忽略规则 + 读真实仓库的守卫）与平台无关 → 部分（L）。

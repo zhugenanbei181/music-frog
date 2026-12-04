@@ -2,7 +2,7 @@
   "source_archive": "re-Lumen (1).zip",
   "archive_sha256": "4a5195d205b8e23e00694764e8c5d105a6ba4d43085d6b5533de42d4cfa295e4",
   "imported_files": 718,
-  "imported_bytes": 8757006,
+  "imported_bytes": 8757208,
   "files": {
     "assets/flags/ac.svg": {
       "path": "assets/flags/ac.svg",
@@ -3507,12 +3507,12 @@
     },
     "tools/ui-preview/Cargo.lock": {
       "path": "tools/ui-preview/Cargo.lock",
-      "bytes": 222002,
-      "sha256": "a449bf6a6c6b12cca19c3a82f925f2c30713dd637d3a19c0b60626b7dc22ae7f",
+      "bytes": 222204,
+      "sha256": "481808324213b64671fec16f10c807710c7a6105ab22ab70ffab849836ac7e97",
       "original_bytes": 194035,
       "original_sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211",
       "patched": true,
-      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh"
+      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh; b335 0.70.0 workspace path-dependency lock sync"
     },
     "tools/ui-preview/Cargo.toml": {
       "path": "tools/ui-preview/Cargo.toml",
