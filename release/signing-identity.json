@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "note": "Single source of truth for which key may sign a MusicFrog release APK. The value is a public certificate digest, never a secret: it is already readable from any published APK with `apksigner verify --print-certs`. `status=established` requires expected_apk_certificate_sha256 to be the SHA-256 of the user-held persistent keystore certificate, and every release build must produce APKs signed by exactly that certificate or the release job fails. `status=pending` means no persistent keystore has been handed over yet, so the release job must fail closed rather than sign with anything it invented.",
+  "status": "pending",
+  "expected_apk_certificate_sha256": null,
+  "digest_algorithm": "SHA-256",
+  "encoding": "lowercase hex, no colons",
+  "established_from": null,
+  "historical_break": [
+    {
+      "release_tag": "v0.68.2",
+      "signer_dn": "CN=Android Debug",
+      "apk_certificate_sha256": "5a66d92576b90d0a781cc6b0b3fdd4d50a4580a850ba91817cc0cd451c508e2a",
+      "cause": "fbc11307 (2026-10-23) reverted the Gradle release buildType to signingConfigs.getByName(\"debug\") when no keystore was supplied",
+      "effect": "a release-channel APK carrying the Android debug key",
+      "restored_by": "43b71ac9 (2026-10-30) made Gradle fail closed again"
+    },
+    {
+      "release_tag": "v0.68.7",
+      "signer_dn": "CN=MusicFrog Infiltrator, OU=Release, O=MusicFrog, C=US",
+      "apk_certificate_sha256": "02404fc68553922deaa8cf3849cb983e1867c6bb3b7ef5fedcb195fce7a3f876",
+      "cause": "19494879 (2026-10-23) added a release.yml branch that ran keytool -genkeypair with a repository-visible password when the four secrets were absent",
+      "effect": "a throwaway certificate that no one holds and no later release can reproduce",
+      "restored_by": "REL-0760 (b333) removed that branch outright"
+    }
+  ],
+  "upgrade_consequence": "v0.68.2 and v0.68.7 are signed by different certificates, so a device on v0.68.2 cannot `adb install -r` forward to v0.68.7: Android rejects it with INSTALL_FAILED_UPDATE_INCOMPATIBLE and the user must uninstall, losing app data. This is irreversible for those two published versions and is disclosed in the release notes rather than fixed in code."
+}

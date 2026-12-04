@@ -147,11 +147,14 @@ else
     blocked_ok "the release buildType does not use the debug signing config"
 fi
 
-if ! grep -qE "$SECRET_BASE64|$SECRET_STORE_PASSWORD|$SECRET_KEY_ALIAS|$SECRET_KEY_PASSWORD" "$WORKFLOW_FILE"; then
-    blocked_gap "$WORKFLOW_FILE carries no release keystore secret: the publish job cannot fail closed on a missing secret yet"
-else
-    blocked_ok "$WORKFLOW_FILE carries the release keystore secrets"
-fi
+# Ask the machine red line, not a hand-rolled grep. The previous check only
+# asked whether the secret *names* appeared in the workflow, which the old
+# fallback branch satisfied while doing the exact opposite of fail-closed: it
+# minted a key with a repository-visible password. The guard now rejects a
+# `keytool -genkeypair` branch, a literal signing credential, a missing early
+# gate and an identity check that runs after the upload.
+blocked_run "release-signing-material-guard enforces the fail-closed wiring" \
+    python3 scripts/quality/release-signing-material-guard.py --mode enforce || true
 
 if grep -qE 'signingConfigs\.create\("release"\)|signingConfig = signingConfigs\.(get|find)ByName\("release"\)' "$GRADLE_FILE"; then
     blocked_ok "a dedicated release signing config exists"
@@ -193,7 +196,10 @@ elif [ -n "${RELEASE_KEYSTORE_BASE64:-}" ]; then
     chmod 600 "$KEYSTORE"
     blocked_ok "keystore supplied through $SECRET_BASE64 and materialised in a private temporary directory"
 else
-    blocked_ok "no release keystore is available: the fail-closed path is verified"
+    # Saying "the fail-closed path is verified" here was false: this branch
+    # proves only that no keystore was supplied, which says nothing about what
+    # the job would do about it. The guard above is what checks the wiring.
+    blocked_skip "no release keystore supplied: the wiring contract above is what can be checked without one"
     blocked_pending "the persistent release keystore and its four CI secrets ($SECRET_BASE64, $SECRET_STORE_PASSWORD, $SECRET_KEY_ALIAS, $SECRET_KEY_PASSWORD)"
 fi
 
@@ -211,7 +217,14 @@ if [ -n "$KEYSTORE" ]; then
                 -keystore "$KEYSTORE" \
                 -alias "$RELEASE_KEY_ALIAS" \
                 -storepass "${RELEASE_KEYSTORE_PASSWORD}" > "$KEYTOOL_OUT" 2>&1; then
-                FINGERPRINT="$(grep -E 'SHA256:' "$KEYTOOL_OUT" | head -1 | sed 's/.*SHA256: *//' | tr -d '\r')"
+                # Same owner as the APK side, so both are lowercase hex and can
+                # actually be compared. `keytool` prints `02:40:4F:C6..`
+                # uppercase and colon-grouped; comparing that raw against an
+                # apksigner digest fails for every correctly signed APK. The
+                # password travels through the environment, never argv; the CLI
+                # reads RELEASE_KEYSTORE_PASSWORD itself.
+                FINGERPRINT="$(python3 scripts/release_signing_identity.py \
+                    --keystore-digest "$KEYSTORE" "$RELEASE_KEY_ALIAS" 2>/dev/null || true)"
                 if [ -n "$FINGERPRINT" ]; then
                     blocked_ok "release certificate SHA-256 fingerprint: $FINGERPRINT"
                     printf '%s\n' "$FINGERPRINT" > "$EVIDENCE/release-fingerprint.txt"
@@ -236,10 +249,14 @@ if [ -n "$SDK_ROOT" ] && [ -n "$BUILD_TOOLS" ] && [ -x "$SDK_ROOT/build-tools/$B
 fi
 
 signer_digest() {
+    # One parser owns certificate digests: scripts/release_signing_identity.py.
+    # This used to sed out `^Signer #1 certificate SHA-256 digest:`, which
+    # build-tools 37 renamed to `V2 Signer: certificate SHA-256 digest:`, so the
+    # extraction returned empty and every candidate failed as "apksigner could
+    # not read the signer certificate" - and `keytool` prints a colon-grouped
+    # uppercase digest anyway, so the two sides could never compare equal.
     local apk="$1"
-    "$APKSIGNER" verify --print-certs "$apk" 2>/dev/null \
-        | sed -n 's/^Signer #1 certificate SHA-256 digest: *//p' \
-        | head -1 | tr -d '\r' || true
+    python3 scripts/release_signing_identity.py --apk-digest "$apk" 2>/dev/null || true
 }
 
 DIGEST_A=""

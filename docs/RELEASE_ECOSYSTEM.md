@@ -59,6 +59,12 @@ python3 scripts/quality/sandbox-chaos-guard.py --mode run          # cargo nexte
 
 Release 产物的身份只有一处来源：用户持有的持久 keystore。debug key 永远不用于 release 产物，缺 secret 时发布流程**明确失败**，不会退化成未签名或 debug 签名的产物。
 
+发布身份本身另有一处真源：`release/signing-identity.json`。它记录**唯一**允许的签名证书 SHA-256（公开信息，非机密），
+`status` 是 typed 二态而非标志位：`pending` = 尚无持久 keystore，发布作业必须**拒绝发布**；
+`established` = 已登记，每个 APK 产物在上传前都必须由 `scripts/release_signing_identity.py --verify` 读回签名并与之比对。
+身份只能由**用户持有的 keystore** 建立（`--record --keystore … --alias …`，密码走环境变量），
+不得从任意 APK 反推——否则等于把某次侥幸签出的钥匙追认为永久身份。已建立后换钥匙必须显式改文件，命令行会拒绝静默轮换。
+
 需要在仓库 secrets 里配置四个值：
 
 | secret | 含义 |
@@ -70,10 +76,23 @@ Release 产物的身份只有一处来源：用户持有的持久 keystore。deb
 
 发布作业的行为：
 
-1. 先校验四个 secret 是否齐备，缺任意一个立即以明确信息失败——**在昂贵的三 flavor release 构建之前**。
+1. 先校验四个 secret 是否齐备，缺任意一个立即以明确信息失败——**在昂贵的三 flavor release 构建之前**
+   （`Require the release signing secrets` 步骤，位于 JDK/SDK/NDK 安装之前）。
 2. 把 base64 secret 物化成仓库之外（`$RUNNER_TEMP`）的私有目录里的 keystore 文件，权限 0600。
 3. 把 keystore 路径与三个凭据交给 Gradle；`android/app/build.gradle.kts` 的 release 变体用专用签名配置读取它们。
-4. 作业结束时（无论成功失败）删除该 keystore 文件。
+4. 构建出的三 flavor APK 在**上传之前**逐一读回签名证书，与 `release/signing-identity.json` 比对；
+   身份为 `pending` 或摘要不符即失败（`Verify the release signing identity` 步骤）。
+5. 作业结束时（无论成功失败）删除该 keystore 文件。
+
+**没有「缺 secret 就现生成一把」这条路**：`19494879`（2026-10-23）曾留过这样的兜底分支，用仓库里写死的密码
+`keytool -genkeypair` 现生成 keystore 继续签名。它签出的不是身份而是每次不同的随机钥匙——无人持有、无法复现、
+下一版无法覆盖升级。该分支已由 `REL-0760` 删除，并由 `scripts/quality/release-signing-material-guard.py`
+钉成机器红线（拒绝 `keytool -genkey` 兜底、拒绝字面量签名凭据、要求早期 secret 门与上传前的身份校验）。
+
+已发布产物的历史事实（不可撤回，只能披露）见 `release/signing-identity.json` 的 `historical_break`：
+`v0.68.2` 的 release APK 实为 `CN=Android Debug` 签名、`v0.68.7` 为兜底现生成的钥匙，两者不同，
+因此装有 0.68.2 的设备无法 `adb install -r` 升级到 0.68.7，必须先卸载（会丢应用数据）。
+这些版本的发布说明与升级指引必须写明这一点。
 
 Gradle 侧同样是 fail closed：release 产物的构建任务若拿不到完整材料，会在**配置期**失败并列出缺了哪一项（`RELEASE_KEYSTORE_PATH` / 密码 / alias / key 密码），不会产出未签名 APK。Debug 变体不受影响，本地 lint / ktlint / Detekt 门照常在 Debug 变体上运行。
 
@@ -108,4 +127,7 @@ cargo nextest run --locked -p lurker-sandbox     # 混沌矩阵
 python3 scripts/quality/examples-guard.py --mode compile   # 用例展厅编译门
 python3 scripts/quality/semver-compat-guard.py --mode tool  # SemVer 工具层
 bash scripts/blocked/release-keystore-evidence.sh --dry-run # release 签名契约
+python3 scripts/release_signing_identity.py --check         # 发布签名身份台账自洽
+python3 scripts/release_signing_identity.py --verify --apk compose=PATH  # 产物身份比对
+python3 scripts/quality/release-signing-material-guard.py --mode enforce # 发布作业 fail-closed 接线
 ```

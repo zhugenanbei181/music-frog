@@ -2551,3 +2551,67 @@ Bevy `overview-dark` 像素（139704 → 111584 B，非本批文件，实测 HEA
 **诚实边界**：本批零 Rust／零 Kotlin／零像素／零 Gradle，只改 workflow 检出口径与一条 CI 守卫；
 `fetch-depth: 0` 会让这五个 job 多拉约 600 MiB 历史，归属为**必要的身份成本**而非性能回归；
 **同批取得 `C` 级证据**：push `eaa9fcd7` 的 `main-gate` run `47227580416` → **completed success**（8m16s），日志里两条原红腿已真实判定：`evidence packages: 1 package(s) verified`、`semver guard: OK (0 difference(s), 0 additive)`，`structure gate: 232 legs / 0 failed / 8 skipped`、`structure gate guard: 240 legs reconciled, findings=0`——本机绿与 CI 绿首次同源。
+
+## 12.163 发布签名身份唯一化与作业 fail closed（1条待统一批次销账；b333 实现）
+
+| ID | 状态 / 优先级 | points | owner | 依赖 |
+| --- | --- | ---: | --- | --- |
+| `REL-0760` | `Integrated` / P0 | 2 | `.github/workflows/release.yml` + `scripts/release_signing_identity.py` + `release/signing-identity.json` + `scripts/quality/release-signing-material-guard.py` + `scripts/blocked/release-keystore-evidence.sh` + L2 发布生态门禁 | 无（同时是斗战胜佛 `BANDROID-039.1` 取证的前提）  [release: 0.80] [surface: infra] [class: bug] [fix-by: 0.81] [arch: yes] [arch-by: 0.83] |
+
+**b333 交付（L）**：按「底层先裁决」四阶推进，不在 workflow 里打补丁。
+
+① **底层裁决——签名身份第一次有了唯一真源与 typed 状态**。新增 `release/signing-identity.json`：
+`status` 是 `pending | established` 二态枚举（不是「有没有值」的隐式判断），唯一持有允许的签名证书 SHA-256。
+`pending` 表示尚无持久 keystore，此时发布作业**必须拒绝发布**；`established` 表示已登记，每个产物在上传前必须比对。
+证书摘要是公开信息（任何人可从已发布 APK 用 `apksigner verify --print-certs` 读出），入库不泄漏任何机密。
+
+② **工具收口——`scripts/release_signing_identity.py` 成为证书摘要的唯一 parser**。
+实测两处真缺陷：`keytool` 输出 `02:40:4F:C6…`（大写、冒号分组），`apksigner` 输出裸小写 hex；
+旧脚本直接字符串相等比较 ⇒ **恒判「未用该 keystore 签名」**，该验证从未可用。
+且 `apksigner` 的标签随 build-tools 版本变化（36.x `Signer #1 certificate SHA-256 digest:` →
+钉死的 37.0.0 变成 `V2 Signer: certificate SHA-256 digest:`），旧 `sed -n 's/^Signer #1…//p'`
+在**当前钉死版本下提取为空**，脚本改为 `[FAIL] apksigner could not read the signer certificate`。
+`extract_digest()` 只接受标签后恰好 64 位 hex，并拒绝 SHA-1(40)/MD5(32)，格式再变会显式报错而非静默错值。
+身份**只能由用户持有的 keystore 建立**（`--record --keystore … --alias …`，密码走环境变量）；
+按 APK 反推被否决——那等于把某次侥幸签出的钥匙追认为永久身份。已建立后命令行换钥匙直接拒绝，须显式改文件。
+密钥读回不再把口令放进 argv（改用 `keytool -storepass:env`，旧写法任何本地进程 `ps` 即可读到）。
+
+③ **作业侧真 fail closed**。删除 `keytool -genkeypair` 兜底分支与仓库内写死密码
+`musicfrog-release-ci`（`release.yml` 现零命中）；新增 `Require the release signing secrets`
+置于 JDK/SDK/NDK 安装**之前**（L2 §5 第 1 条原本就要求「在昂贵的构建之前」，此前并未满足），
+缺哪几项即 `::error::` 失败；新增 `Verify the release signing identity` 置于三 flavor APK
+**上传之前**，逐产物比对台账；变量未传到该步骤时显式报错，不允许空值静默放行。
+
+④ **机器红线**。`release-signing-material-guard` 从「只钉步骤顺序」扩到钉签名身份：
+拒绝 `keytool -genkey` 兜底、拒绝字面量签名口令/凭据（`${{ secrets.X }}`、`"${VAR}"` 仍合法）、
+要求 secret 门早于构建、要求身份校验晚于构建且早于 `Upload*`。
+判定**按 job 切分**——按整份文件判定会把 `Upload Desktop Artifacts`（属 `build-desktop`，
+本就应先于所有 Android 步骤）误判成违规，即把正确的 workflow 报成坏的。
+planted 负例 5 → 14 项（新增字面量口令、secret 门缺失/滞后、身份步骤缺失/晚于上传、跨 job 不误报等）。
+
+⑤ **假绿修掉**。`release-keystore-evidence.sh` 无 secret 分支不再打印
+`the fail-closed path is verified`（它当时只证明了「没提供 keystore」），改为 `blocked_skip` 并交给守卫判定；
+原「grep secret 名字出现在 workflow 里」的弱断言删除，改为直接调用上述守卫。
+
+⑥ **不可撤回的历史伤害改为披露**。`historical_break` 记录两版已发布签名
+（`v0.68.2` = `CN=Android Debug` / `5a66d92576b90d0a…`，`v0.68.7` = 兜底现生成 / `02404fc68553922d…`）；
+`--release-notes-section` 由台账**生成**发布说明段落并接进 `Write release body`，
+避免摘要出现第二份手写副本。
+
+**证据（L）**：`release_signing_identity.py --self-test` **22/22**；`release-signing-material-guard --self-test` **14/14**
+且 `--mode enforce` 对真实 workflow RC=0；把兜底原样塞回 `release.yml` → 守卫同时报
+「generates a keystore with `keytool -genkey`」与「passes a literal signing password」两条、RC=1（已还原，零残留）。
+跨工具一致性用**真产物**证明，非只靠夹具：从 `v0.68.7` APK 读回 `02404fc6…` 与台账登记值逐字符相等，
+`v0.68.2` 读回 `5a66d925…` 亦相等；另建 keystore→签合成 APK→两侧读回同一 normalized digest
+（覆盖 `Signer #1` / `V2 Signer:` / `V3.0 Signer:` 三种标签）。
+临时克隆验证：`--record` 缺口令被拒、静默轮换被拒且文件未被改写、交叉校验不符被拒、正常建立 `status=established`。
+`--verify` 在 `pending` 下对真实三 APK 返回「publish nothing rather than publish unverifiable APKs」RC=1；
+置为 `established` 后匹配通过、摘要不符报「not a release of this project」。
+结构门新增两腿（`--self-test` / `--check`），`structure-gate-guard` findings=0（240 → 242 腿）。
+
+**待统一批次验证**：本批**零 Rust、零 Kotlin、零像素、零 Gradle**，只改 workflow、两个 Python 脚本、一份台账与 L2 文档；
+`release.yml` 的真失败路径需要一次无 secrets 的 tag run 才能取证（`C` 级），本机不冒充；
+身份登记需要用户提供持久 keystore（斗战胜佛 `BANDROID-039.1`），届时跑
+`--record --keystore … --alias …` 把 `pending` 翻成 `established`，
+`BANDROID-039.2`（连续两候选同签名）在此之前仍不可能成立。
+**诚实边界**：已发布的 0.68.2 / 0.68.7 无法追改签名，只能披露；本批修的是「此后不再发生」，不是「过去已抹平」。

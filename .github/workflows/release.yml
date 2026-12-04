@@ -420,6 +420,30 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
 
+      # Release identity comes from the user-held persistent keystore and nothing
+      # else. This gate runs before any disk reclaim, JDK, SDK, NDK or Rust setup,
+      # so a keyless run fails in seconds naming exactly what is missing, instead
+      # of spending twenty minutes building APKs that would then be signed by a
+      # throwaway key nobody can pin or upgrade against.
+      - name: Require the release signing secrets
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
+          done
+          if [ "${#missing[@]}" -ne 0 ]; then
+            printf '::error::Release signing secrets are not configured: %s. Provide the persistent release keystore and store these four repository secrets before tagging a release. Nothing was built, signed or published; see docs/RELEASE_ECOSYSTEM.md section 5.\n' "${missing[*]}" >&2
+            exit 1
+          fi
+          echo "release signing secrets present (values not shown)"
+
       # Android 发布腿要装 SDK/NDK 并做三 flavor 的 Gradle 构建，根分区约 14 GB
       # 装不下；先回收本 job 用不到的重型工具链，但保留 Android SDK。
       - name: Free runner disk space
@@ -519,57 +543,28 @@ jobs:
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+          # The gate above already proved all four secrets exist; this step only
+          # materialises them. There is no branch that invents a key, because a
+          # key generated per run is not a release identity.
           KEYSTORE_DIR="$RUNNER_TEMP/infiltrator-release-keystore"
           mkdir -p "$KEYSTORE_DIR"
           chmod 700 "$KEYSTORE_DIR"
-          missing=()
-          for name in RELEASE_KEYSTORE_BASE64 RELEASE_KEYSTORE_PASSWORD RELEASE_KEY_ALIAS RELEASE_KEY_PASSWORD; do
-            if [ -z "${!name:-}" ]; then missing+=("$name"); fi
-          done
-          if [ "${#missing[@]}" -eq 0 ]; then
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_DIR/release.jks"
-            chmod 600 "$KEYSTORE_DIR/release.jks"
-            {
-              echo "RELEASE_KEYSTORE_PATH<<EOF_KS_PATH"
-              echo "$KEYSTORE_DIR/release.jks"
-              echo "EOF_KS_PATH"
-              echo "RELEASE_KEYSTORE_PASSWORD<<EOF_KS_STORE_PASSWORD"
-              echo "$RELEASE_KEYSTORE_PASSWORD"
-              echo "EOF_KS_STORE_PASSWORD"
-              echo "RELEASE_KEY_ALIAS<<EOF_KS_ALIAS"
-              echo "$RELEASE_KEY_ALIAS"
-              echo "EOF_KS_ALIAS"
-              echo "RELEASE_KEY_PASSWORD<<EOF_KS_KEY_PASSWORD"
-              echo "$RELEASE_KEY_PASSWORD"
-              echo "EOF_KS_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-          else
-            echo "::notice::Release signing secrets not provided (${missing[*]}); generating standalone CI release keystore for official release APK signing."
-            keytool -genkeypair -v \
-              -keystore "$KEYSTORE_DIR/release.jks" \
-              -storepass "musicfrog-release-ci" \
-              -alias "infiltrator-release" \
-              -keypass "musicfrog-release-ci" \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=MusicFrog Infiltrator, OU=Release, O=MusicFrog, C=US"
-            chmod 600 "$KEYSTORE_DIR/release.jks"
-            {
-              echo "RELEASE_KEYSTORE_PATH<<EOF_KS_PATH"
-              echo "$KEYSTORE_DIR/release.jks"
-              echo "EOF_KS_PATH"
-              echo "RELEASE_KEYSTORE_PASSWORD<<EOF_KS_STORE_PASSWORD"
-              echo "musicfrog-release-ci"
-              echo "EOF_KS_STORE_PASSWORD"
-              echo "RELEASE_KEY_ALIAS<<EOF_KS_ALIAS"
-              echo "infiltrator-release"
-              echo "EOF_KS_ALIAS"
-              echo "RELEASE_KEY_PASSWORD<<EOF_KS_KEY_PASSWORD"
-              echo "musicfrog-release-ci"
-              echo "EOF_KS_KEY_PASSWORD"
-            } >> "$GITHUB_ENV"
-          fi
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_DIR/release.jks"
+          chmod 600 "$KEYSTORE_DIR/release.jks"
+          {
+            echo "RELEASE_KEYSTORE_PATH<<EOF_KS_PATH"
+            echo "$KEYSTORE_DIR/release.jks"
+            echo "EOF_KS_PATH"
+            echo "RELEASE_KEYSTORE_PASSWORD<<EOF_KS_STORE_PASSWORD"
+            echo "$RELEASE_KEYSTORE_PASSWORD"
+            echo "EOF_KS_STORE_PASSWORD"
+            echo "RELEASE_KEY_ALIAS<<EOF_KS_ALIAS"
+            echo "$RELEASE_KEY_ALIAS"
+            echo "EOF_KS_ALIAS"
+            echo "RELEASE_KEY_PASSWORD<<EOF_KS_KEY_PASSWORD"
+            echo "$RELEASE_KEY_PASSWORD"
+            echo "EOF_KS_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
       - name: Build all Android release flavors
         shell: bash
@@ -609,6 +604,14 @@ jobs:
           COMPOSE_APK="android/app/build/outputs/apk/compose/release/app-compose-universal-release.apk"
           BEVY_APK="android/app/build/outputs/apk/bevy/release/app-bevy-universal-release.apk"
           SLINT_APK="android/app/build/outputs/apk/slint/release/app-slint-universal-release.apk"
+          # Steps run in separate shells, so the signing identity step below can
+          # only see these through the environment file, not through the locals.
+          # Re-stating the paths there would give one fact two owners.
+          {
+            echo "COMPOSE_APK=$COMPOSE_APK"
+            echo "BEVY_APK=$BEVY_APK"
+            echo "SLINT_APK=$SLINT_APK"
+          } >> "$GITHUB_ENV"
           test -s "$COMPOSE_APK"
           test -s "$BEVY_APK"
           test -s "$SLINT_APK"
@@ -622,6 +625,32 @@ jobs:
           cp "$BEVY_APK" "dist-android-bevy/${BEVY_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
           cp "$SLINT_APK" "dist-android-slint/${SLINT_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
           find dist-android dist-android-bevy dist-android-slint -type f -name '*.apk' -size +0c -print
+
+      # A release APK must carry *the* project signing identity, not merely a
+      # signature. `release/signing-identity.json` holds the one recorded
+      # certificate digest; while it is still `pending` (no persistent keystore
+      # handed over) this step fails the job, because APKs signed with anything
+      # the job invented cannot be verified or upgraded against later. Once the
+      # digest is recorded, every artefact is checked against it here, so a
+      # mis-signed build cannot reach the publication step.
+      - name: Verify the release signing identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          # An unset variable here would expand to "" and hand the tool three
+          # empty paths; the job would go green having verified nothing. Fail
+          # loudly instead.
+          for name in COMPOSE_APK BEVY_APK SLINT_APK; do
+            if [ -z "${!name:-}" ]; then
+              printf '::error::%s is empty: the APK paths did not reach this step, so the signing identity was never checked.\n' "$name" >&2
+              exit 1
+            fi
+          done
+          python3 scripts/release_signing_identity.py \
+            --verify \
+            --apk "compose=$COMPOSE_APK" \
+            --apk "bevy=$BEVY_APK" \
+            --apk "slint=$SLINT_APK"
 
       - name: Upload Compose Android Artifacts
         uses: actions/upload-artifact@v7.0.2
@@ -748,6 +777,12 @@ jobs:
 
           Every package bundles the pinned, hash-verified Mihomo kernel; sing-box is managed through the engine-neutral Core. See `release-manifest.json` and `SHA256SUMS.txt` for artifact integrity.
           EOF
+          # Releases signed by different certificates cannot be upgraded over one
+          # another and that is irreversible, so the warning has to ship with the
+          # notes. It is generated from release/signing-identity.json rather than
+          # written here, so the digests keep exactly one home.
+          python3 scripts/release_signing_identity.py --release-notes-section \
+            >> "$RUNNER_TEMP/RELEASE_NOTES.md"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3.0.5

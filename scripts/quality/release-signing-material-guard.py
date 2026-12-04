@@ -15,6 +15,17 @@ to the step order.
 
 This guard therefore pins the order of the three steps - resolve, build,
 remove - and requires the removal to still happen when the build fails.
+
+It also pins the two halves of the signing *identity*, because ordering alone
+was not enough: the job once carried a branch that ran `keytool -genkeypair`
+with a password committed to the repository whenever the four secrets were
+absent, so a public release was signed by a key nobody held and every run
+produced a different certificate. Now:
+
+  * the job must fail when a secret is missing, never invent a key;
+  * no password may appear literally in the workflow;
+  * the built APKs must be verified against `release/signing-identity.json`
+    before any artifact is uploaded.
 """
 
 from __future__ import annotations
@@ -31,6 +42,27 @@ WORKFLOW = Path(".github/workflows/release.yml")
 RESOLVE_STEP = "Resolve the release signing material"
 BUILD_STEP = "Build all Android release flavors"
 REMOVE_STEP = "Remove the release keystore"
+GATE_STEP = "Require the release signing secrets"
+IDENTITY_STEP = "Verify the release signing identity"
+
+# A key generated inside CI is not a release identity: it cannot be pinned by a
+# user, reproduced by the next release, or upgraded against. Any `keytool` key
+# generation in the release workflow is therefore forbidden outright, and with
+# it the repository-visible password that only ever existed to feed it.
+KEY_GENERATION = re.compile(r"keytool\b[^\n]*-genkey")
+# The fallback branch passed its password twice on one line, as two separate
+# quoted literals: `-storepass "musicfrog-release-ci" \`. Anchoring the pattern
+# to the end of the line would miss it, because the trailing ` \` follows the
+# literal, so the flag and its quoted value are matched anywhere in the line.
+LITERAL_PASSWORD_FLAG = re.compile(
+    r"(?:-storepass|-keypass|--ks-pass|--key-pass)[ \t]+[\"'][^\"'$][^\"']*[\"']"
+)
+# The `NAME: "value"` binding form. `${{ secrets.X }}` and `"${VAR}"` are
+# references and stay legal: only a literal is the defect.
+LITERAL_PASSWORD_BINDING = re.compile(
+    r"(?:RELEASE_KEYSTORE_PASSWORD|RELEASE_KEY_PASSWORD|RELEASE_KEY_ALIAS)"
+    r"[ \t]*:[ \t]*[\"'][^\"'$][^\"']*[\"']"
+)
 
 STEP_NAME = re.compile(r"^\s*-\s*name:\s*(?P<name>[^#]+?)\s*$")
 STEP_IF = re.compile(r"^\s*if:\s*(?P<condition>.+?)\s*$")
@@ -53,22 +85,79 @@ def step_order(text: str) -> list[tuple[str, str]]:
     return steps
 
 
+def steps_by_job(text: str) -> dict[str, list[tuple[str, str]]]:
+    """`(name, if-condition)` per top-level job, in file order.
+
+    Ordering is only meaningful inside one job. Reading the whole file, which an
+    earlier version of this guard did, lets a step belonging to a different job
+    decide the verdict: `Upload Desktop Artifacts` legitimately precedes every
+    Android step, so a "identity check must run before the uploads" rule applied
+    file-wide is simply wrong.
+    """
+    jobs: dict[str, list[tuple[str, str]]] = {}
+    current: str | None = None
+    for line in text.splitlines():
+        job = re.match(r"^  ([A-Za-z][A-Za-z0-9_-]*):\s*(?:#.*)?$", line)
+        if job:
+            current = job.group(1)
+            jobs.setdefault(current, [])
+            continue
+        match = STEP_NAME.match(line)
+        if match and current is not None:
+            jobs[current].append((match.group("name").strip().strip("'\""), ""))
+            continue
+        condition = STEP_IF.match(line)
+        if condition and current is not None and jobs.get(current):
+            name, _ = jobs[current][-1]
+            jobs[current][-1] = (name, condition.group("condition").strip())
+    return jobs
+
+
+def signing_job(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """The job that builds the release APKs, as `(job_name, steps)`.
+
+    Falls back to the whole file as one unnamed job when no job contains the
+    build step, so the "has no step" findings still fire instead of the guard
+    silently having nothing to check.
+    """
+    for name, steps in steps_by_job(text).items():
+        labels = [label for label, _ in steps]
+        if BUILD_STEP in labels or RESOLVE_STEP in labels:
+            return name, steps
+    return "(no job)", step_order(text)
+
+
 def workflow_problems(text: str) -> list[str]:
-    steps = step_order(text)
-    names = [name for name, _ in steps]
     problems: list[str] = []
 
-    for wanted in (RESOLVE_STEP, BUILD_STEP, REMOVE_STEP):
-        if wanted not in names:
-            problems.append(f"the release workflow has no '{wanted}' step")
+    # Whole-file: neither of these belongs anywhere in a release workflow.
+    if KEY_GENERATION.search(text):
+        problems.append(
+            "the release workflow generates a keystore with `keytool -genkey`; a "
+            "throwaway key minted per run is not a release identity, so the job must "
+            "fail closed when the persistent secrets are missing"
+        )
+    for pattern, label in (
+        (LITERAL_PASSWORD_FLAG, "passes a literal signing password as a tool flag"),
+        (LITERAL_PASSWORD_BINDING, "binds a literal signing credential"),
+    ):
+        found = pattern.search(text)
+        if found:
+            problems.append(
+                f"the release workflow {label} ({found.group(0).strip()[:70]}); release "
+                "signing credentials come from repository secrets only"
+            )
 
-    if problems:
+    job_name, steps = signing_job(text)
+    names = [label for label, _ in steps]
+    missing = [wanted for wanted in (RESOLVE_STEP, BUILD_STEP, REMOVE_STEP) if wanted not in names]
+    for wanted in missing:
+        problems.append(f"the release workflow has no '{wanted}' step")
+    if missing:
         return problems
 
-    resolve = names.index(RESOLVE_STEP)
-    build = names.index(BUILD_STEP)
-    remove = names.index(REMOVE_STEP)
-
+    conditions = dict(steps)
+    resolve, build, remove = (names.index(x) for x in (RESOLVE_STEP, BUILD_STEP, REMOVE_STEP))
     if resolve > build:
         problems.append(
             f"'{RESOLVE_STEP}' must run before '{BUILD_STEP}': the build signs with "
@@ -79,13 +168,80 @@ def workflow_problems(text: str) -> list[str]:
             f"'{REMOVE_STEP}' must run after '{BUILD_STEP}': scrubbing the keystore "
             "before the build deletes the file the release variant requires"
         )
-    condition = dict(steps)[REMOVE_STEP]
-    if "always" not in condition:
+    if "always" not in conditions[REMOVE_STEP]:
         problems.append(
             f"'{REMOVE_STEP}' must keep its `if: always()` condition so a failed "
             "build still leaves the runner without the signing material"
         )
+    problems.extend(ordering_problems(names, job_name))
     return problems
+
+
+def ordering_problems(names: list[str], job_name: str) -> list[str]:
+    """The secret gate runs before the build; the identity check before uploads.
+
+    Presence alone was not enough to keep a bad release out: the gate has to
+    precede the JDK/SDK/NDK setup or a keyless run still costs twenty minutes,
+    and the identity check has to precede the uploads or a mis-signed artifact is
+    already public by the time it is caught.
+    """
+    problems: list[str] = []
+    where = f"job '{job_name}'"
+
+    if GATE_STEP not in names:
+        problems.append(
+            f"in {where}, no '{GATE_STEP}' step: a release without the persistent "
+            "keystore must fail before the toolchain setup, not after it"
+        )
+    elif BUILD_STEP in names and names.index(GATE_STEP) > names.index(BUILD_STEP):
+        problems.append(
+            f"in {where}, '{GATE_STEP}' must run before '{BUILD_STEP}' so a missing "
+            "secret does not spend a full Android build first"
+        )
+
+    if IDENTITY_STEP not in names:
+        problems.append(
+            f"in {where}, no '{IDENTITY_STEP}' step: built APKs must be checked "
+            "against release/signing-identity.json before anything is uploaded"
+        )
+        return problems
+
+    identity = names.index(IDENTITY_STEP)
+    if BUILD_STEP in names and identity < names.index(BUILD_STEP):
+        problems.append(
+            f"in {where}, '{IDENTITY_STEP}' must run after '{BUILD_STEP}': there is "
+            "no APK to verify before the build"
+        )
+    uploads = [index for index, label in enumerate(names) if label.startswith("Upload ")]
+    if uploads and identity > min(uploads):
+        problems.append(
+            f"in {where}, '{IDENTITY_STEP}' must run before the artifact upload steps, "
+            "or a release carrying the wrong signing identity is published first"
+        )
+    return problems
+
+
+def _accepted_workflow() -> str:
+    """A whole Android release job in the exact shape this guard accepts.
+
+    The guard owns these step names, so its positive fixture spells them out
+    instead of reading production: a fixture copied from the file under test
+    cannot show that file is wrong.
+    """
+    steps = [
+        (GATE_STEP, ""),
+        (RESOLVE_STEP, ""),
+        (BUILD_STEP, ""),
+        (REMOVE_STEP, "        if: always()"),
+        (IDENTITY_STEP, ""),
+        ("Upload Compose Android Artifacts", ""),
+    ]
+    lines: list[str] = []
+    for name, extra in steps:
+        lines.append(f"      - name: {name}")
+        if extra:
+            lines.append(extra)
+    return "jobs:\n  android:\n    steps:\n" + "\n".join(lines) + "\n"
 
 
 def _workflow_with(order: list[str]) -> str:
@@ -98,6 +254,99 @@ class Fixture(unittest.TestCase):
 
     def test_the_real_workflow_passes(self) -> None:
         text = (ROOT / WORKFLOW).read_text(encoding="utf-8")
+        self.assertEqual(workflow_problems(text), [])
+
+    def test_the_accepted_shape_passes(self) -> None:
+        self.assertEqual(workflow_problems(_accepted_workflow()), [])
+
+    def test_generating_a_key_in_ci_is_rejected(self) -> None:
+        """The exact defect REL-0760 removed must not be able to come back.
+
+        This is the shape the fallback branch had: a `keytool -genkeypair` with
+        a literal password, reached when the four secrets were absent.
+        """
+        text = _accepted_workflow() + (
+            "            keytool -genkeypair -v \\\n"
+            '              -keystore "$KEYSTORE_DIR/release.jks" \\\n'
+            '              -storepass "musicfrog-release-ci" \\\n'
+        )
+        problems = workflow_problems(text)
+        self.assertTrue(any("keytool -genkey" in item for item in problems), problems)
+        self.assertTrue(
+            any("literal signing password" in item for item in problems), problems
+        )
+
+    def test_a_literal_credential_binding_is_rejected(self) -> None:
+        text = _accepted_workflow().replace(
+            f"      - name: {RESOLVE_STEP}",
+            f"      - name: {RESOLVE_STEP}\n"
+            "        env:\n"
+            f'          RELEASE_KEYSTORE_PASSWORD: "static-ci-password"\n',
+        )
+        problems = workflow_problems(text)
+        self.assertTrue(any("literal signing credential" in item for item in problems), problems)
+
+    def test_a_secret_reference_is_not_a_literal(self) -> None:
+        """`secrets.X` and `${VAR}` are the legal forms; the guard must not flag them."""
+        text = _accepted_workflow().replace(
+            f"      - name: {RESOLVE_STEP}",
+            f"      - name: {RESOLVE_STEP}\n"
+            "        env:\n"
+            "          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}\n"
+            '          RELEASE_KEY_ALIAS: "${RELEASE_KEY_ALIAS}"\n',
+        )
+        self.assertEqual(workflow_problems(text), [])
+
+    def test_a_missing_secret_gate_is_rejected(self) -> None:
+        text = _accepted_workflow().replace(
+            f"      - name: {GATE_STEP}\n", "", 1
+        )
+        problems = workflow_problems(text)
+        self.assertTrue(any(GATE_STEP in item for item in problems), problems)
+
+    def test_a_gate_that_runs_after_the_build_is_rejected(self) -> None:
+        """Ordering is the whole point: a late gate still costs a full build."""
+        text = _accepted_workflow().replace(
+            f"      - name: {GATE_STEP}\n", "", 1
+        ) + f"      - name: {GATE_STEP}\n"
+        problems = workflow_problems(text)
+        self.assertTrue(
+            any(f"'{GATE_STEP}' must run before" in item for item in problems), problems
+        )
+
+    def test_a_missing_identity_step_is_rejected(self) -> None:
+        text = _accepted_workflow().replace(f"      - name: {IDENTITY_STEP}\n", "", 1)
+        problems = workflow_problems(text)
+        self.assertTrue(any(IDENTITY_STEP in item for item in problems), problems)
+
+    def test_verifying_after_the_upload_is_rejected(self) -> None:
+        """A wrong identity caught after upload is already a published release."""
+        upload = "      - name: Upload Compose Android Artifacts\n"
+        text = _accepted_workflow().replace(f"      - name: {IDENTITY_STEP}\n", "", 1)
+        text = text.replace(upload, upload + f"      - name: {IDENTITY_STEP}\n", 1)
+        problems = workflow_problems(text)
+        self.assertTrue(
+            any("before the artifact upload" in item for item in problems), problems
+        )
+
+    def test_another_jobs_upload_does_not_trigger_the_identity_rule(self) -> None:
+        """`Upload Desktop Artifacts` legitimately precedes every Android step.
+
+        The first version of this rule scanned the whole file and so reported the
+        real, correct workflow as broken: scoping to the signing job is what makes
+        the rule usable.
+        """
+        android_steps = _accepted_workflow().partition("    steps:\n")[2]
+        text = (
+            "jobs:\n"
+            "  build-desktop:\n"
+            "    steps:\n"
+            "      - name: Build desktop\n"
+            "      - name: Upload Desktop Artifacts\n"
+            "  build-android:\n"
+            "    steps:\n"
+            + android_steps
+        )
         self.assertEqual(workflow_problems(text), [])
 
     def test_removing_before_the_build_is_rejected(self) -> None:
