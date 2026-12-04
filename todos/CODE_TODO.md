@@ -22,6 +22,7 @@
 
 <!-- POINT_LEDGER:BEGIN -->
 
+- 2026-12-04 **第三百三十二批次（b332 用已发布产物实测更正 `REL-0760` 的定性：是「发布者身份不稳定」而非「机密泄漏」；零代码、零像素、零 Cargo；不办结、不注销）**：① **本批是被自己的措辞逼出来的**：b316 把兜底签名写成「公开 APK 由公开密码保护的 key 签名 = 可伪造升级」，并把它抄进看板。这次逐条验：**该结论过头了**。② **私钥从未入库（三重核验，L）**：工作树对 `.jks`/`.keystore`/`.p12`/`.pk8` 0 命中；`git log --all --diff-filter=A` 的全部新增文件名里没有任何密钥库；`git grep -l musicfrog-release-ci` 扫 300 个可达提交，命中只有 `release.yml` 与两份看板文本（即**只有密码字面量入过库，密钥材料没有**）；keystore 只物化在 `$RUNNER_TEMP`（0600）且 `if: always()` 删除，顺序由 `release-signing-material-guard` 钉住。③ **同密码≠同钥匙**：本机用同一密码、同一 alias、同一 dname 连跑两次 `keytool -genkeypair`，指纹不同（`22:83:05:8D…` vs `0B:62:54:D8…`）——RSA 密钥对每次随机生成，所以旁观者拿到公开密码也**重建不出**任何一轮实际签过名的 key，**「可伪造升级」不成立**。④ **真实缺陷是身份不稳定，且已伤害到已发布产物**：`gh` 下载公开 release 资产读签名证书——`v0.68.2` 的 release APK 签名者是 **`CN=Android Debug`**（SHA-256 `5a66d92576b90d0a…`），`v0.68.7` 是 `CN=MusicFrog Infiltrator, OU=Release`（`02404fc68553922d…`）。两者不同 ⇒ 已装 0.68.2 的用户**无法 `adb install -r` 覆盖升级**（只能卸载、丢数据）；每轮发版换 key ⇒ 未来佛 `BANDROID-039.2` 永远无法成立。⑤ **根因时间线（比原描述更糟）**：`0031973`（10-20）建立 Gradle fail-closed → `19494879`（10-23）给作业加 `keytool` 兜底 → `fbc11307`（10-23）**同一天还把 Gradle 退回 `signingConfigs.getByName("debug")` 并删掉硬失败** → `v0.68.2`（10-25）即带着 debug 签名发布 → `43b71ac9`（10-30）才恢复 fail-closed。即「为了不发版被阻塞而留容错旁路」在**两层各发生一次**，中间 7 天发布的产物签名身份是坏的。⑥ **据此改文本**：§0.4.1 引言与 `REL-0760` 验收去掉「可推导密码签名」这种说法，改为「身份不稳定/不可核验」，验收补两条可执行判据（守卫禁止 `keytool -genkeypair` 兜底 + planted 负例、历史两版签名不一致须写进发布说明与升级指引）；斗战胜佛 `BANDROID-039.1` 的「debug key 不用于任何 release 产物」限定为**「HEAD 起」**并登记 10-23～10-30 的回归窗口与已发布产物事实。⑦ **台账**：零新立、零办结、零注销，点数与归属不变（现在佛 36 条 / 87 pt、过去佛 123 条 / 306 pt、斗战胜佛 16 条 / 52 pt、未来佛 15 条 / 26 pt、联合 190 条 / 471 pt、已归档 1,274 pt、严格交付率 73.0% 全部保持）；`todo-governance`/`todo-points-census`/`todo-status-freshness`/`doc-governance` 四道守卫 findings=0。⑧ **诚实边界**：本批只改两份看板的定性文本，零 Rust、零 Kotlin、零 workflow、零像素、零 Gradle；「不泄漏」只针对**密钥材料**——那串密码字面量确实在公开仓库里，它该随 `REL-0760` 一起删掉，但删除它不等于已发生泄漏需要轮换；已发布产物的签名不一致是既成事实，需靠发布说明与升级指引处置，不能靠改代码撤回。
 - 2026-12-04 **第三百三十一批次（b331 CI 历史身份腿的检出深度收口：新立并交付 `REL-0790`，迁入过去佛 §12.162；不办结、不注销）**：① **真正找到的问题（本机绿、CI 恒红不是产品缺陷）**：`v0.70.0` 四次 `release` run （`47169182767`/`47169403254`/`47175426344`/`47206579900`）与同期 `main-gate`（`47206570078`）全失败，最后一条仅剩 **2 条红腿**——`semver-compat-guard --mode check` 报 `tool_baseline_revision 1ec9082164a7 is not a commit in this repository`、`evidence_package.py --verify` 报 `packaged at commit 6735af37244a, which this repository does not contain`，**而同一棵树在本机两条命令均 RC=0**。根因是 `actions/checkout@v7.0.1` 默认 `fetch-depth: 1`：这两条腿问的是「该 commit 是否在我们的历史里／打包 commit 是否为 HEAD 祖先」，浅克隆根本无法回答，于是把身份守卫变成了恒定假红——`REL-0768`／`REL-0789` 交付守卫时都没有覆盖这一层。② **按事实收口（两处，不越界改产品代码）**：五个真会触达历史守卫的 job 显式 `fetch-depth: 0`（`main-gate`/`test`/`bevy`/`parity` 跑 `check-structure.sh` 或 `--guards-only`；`ecosystem-gate` 的 `semver-and-chaos` 把 `tool_baseline_revision` 交给 `--baseline-rev`）；`release.yml` 经 `uses: test.yml` 继承，`release-neutral-crates.yml`/`android*.yml` 实测不触达这两个脚本，**因此不加任何无谓克隆成本**。③ **把不变量做成机器红线**：`ci-trigger-guard.py` 新增 `shallow_checkout_problems()`——逐 job 逐 checkout step 判定，只有 `fetch-depth: 0` 算真历史，注释行先剥离（散文里提到命令不会被强制拉历史）；实测对五个 workflow 逐个摘掉 depth 都会咬、对四个不需要历史的 workflow 永不报错。④ **证据（L）**：本机 `git clone --depth 1` 精确复现两条红腿原文；同一仓库**全历史 clone** 下 `semver guard: OK (0 difference(s), 0 additive)`、`evidence packages: 1 package(s) verified`；全历史干净克隆里 `MUSICFROG_NO_COMPILE_GATE=1 bash scripts/quality/check-structure.sh` → **232 legs / 0 failed / 8 skipped**，`structure gate guard: 240 collector leg(s), reconciled, findings=0`；`test_ci_trigger_guard.py` **36/36**（29 旧 + 7 新）、`ci-trigger-guard` enforce 0、`structure-gate-guard` 0、`line-guard` 0（3134 files）、四道看板/文档守卫 0。⑤ **台账**：`REL-0790`（2 pt）入过去佛 §12.162；现在佛 **36 条 / 87 pt 保持**、过去佛 **122→123 条 / 304→306 pt**、斗战胜佛 16/52、未来佛 15/26；联合 **189→190 条 / 469→471 pt**；已归档 **1,274 pt / 469 条** 保持、累计 **1,743→1,745 pt**、严格交付率 **73.1%→73.0%**。⑥ **诚实边界**：本批零 Rust、零 Kotlin、零像素、零 Gradle；`fetch-depth: 0` 让这五个 job 多拉约 600 MiB 历史，归属为**必要的身份成本**而非性能回归；**随后取得 `C` 级证据**：push `eaa9fcd7` 的 `main-gate` run `47227580416` → completed success，两条原红腿在 CI 真实判定通过（232 腿 0 failed）；但 0.70.0 的 **release 打包与 GitHub Release 上线仍未完成**（四次 `release` run 全停在 test-gate，build 腿 `skipped`），本批不冒充发布办结。
 - 2026-12-03 **第三百二十九批次（b329 证据/工具/依赖收口；0.70 组继续填满；不办结、不注销）**：① **真正找到的问题**：`shell-keyboard-focus` 被 acceptance 生成渲染行导致 capture 拒绝；单面验收判决所有 `ready` 面导致 Iced-only 运行被 Bevy/Slint 未采集事实永久判红；`--reclassify` 重做 discovery 重编译整套测试；`dns-hosts-editor` 的 contract 锚点仍指向迁移前的 `infiltrator-domain`。依赖侧 `cargo update --dry-run` 实测 10 个兼容 patch 可升，`tray-icon 0.28.0`/`muda 0.22.1` 配套，Compose BOM `2026.12.00` 与 ledger 漂移，freshness guard 误判 Gradle BOM 托管库。Bevy 修前 190 帧空间门仍有 27 条违规。② **交付**：`REL-0783`（acceptance 工具硬门 + 锚点迁移，20/20 + 10/10 tests，Iced 子集 4/4 certified）、`REL-0784`（10 patch + tray-icon 0.28 + BOM 门禁，freshness 8/157/7/0、self-test 20/20、`cargo update --dry-run` 0）、`REL-0786`（Windows all-targets 卫生，`cargo check --target x86_64-pc-windows-gnu` RC=0）；`REL-0785`（Bevy 空间全量重采）留现在佛，Turing 已修 `FramedPageCard`/shell 几何并用 17 帧定向验证 0 违规。③ **同时登记**：Android GMD 三 flavor **9/9、8/8、8/8**；Linux 六个 deb/AppImage 最大 GLIBC **2.17**、staged install/窗口/卸载 **3/3**。④ **诚实边界**：Iced 全量 acceptance 正在跑，Bevy 必须先重采 190 帧，Slint 待跑；修前 Bevy 语料不得当新证据；零 `vendor`、零 `[patch]`。⑤ **台账**：现在佛 **39→40 条 / 100→103 pt**、过去佛 **112→115 条 / 274→280 pt**、斗战胜佛 16/52、未来佛 15/26；联合 **182→186 条 / 452→461 pt**、已归档 **1,274 pt / 469 条**、累计 **1,735 pt**、严格交付率 **73.8%→73.4%**。
 
@@ -959,15 +960,30 @@ status=pass（registry=True、discovery=True、anchors=360、cells=180）；
 
 ### 0.4.1 0.80 里程碑行的剩余面（b316 实测立项，1 条 / 2 pt）
 
-路线图 0.80 行要求「发布 job 强依赖配置，杜绝静默回退」，但 b316 实测**作业侧没有 fail closed**：
-`.github/workflows/release.yml` 在四个 secret 缺失时用 `keytool -genkeypair` 现生成一把**密码写死在仓库里**的
-keystore 并继续签名；L2 发布生态门禁 §5 明写「先校验四个 secret 是否齐备，缺任意一个立即以明确信息失败」，
-两者直接矛盾；`scripts/blocked/release-keystore-evidence.sh` 在无 secret 时却报告「the fail-closed path is verified」
-（**假绿**）。每轮新 key 也让未来佛 `BANDROID-039.2`（连续两候选签名一致）永远无法成立。
+路线图 0.80 行要求「发布 job 强依赖配置，杜绝静默回退」，但实测**作业侧没有 fail closed**：
+`.github/workflows/release.yml:548-552` 在四个 secret 缺失时用 `keytool -genkeypair` 现生成 keystore 并继续签名，
+其 store/key 密码字面量 `musicfrog-release-ci` 写在同一文件（`:550`/`:552`/`:563`/`:569`）；
+L2 发布生态门禁 §5 明写「先校验四个 secret 是否齐备，缺任意一个立即以明确信息失败」，两者直接矛盾；
+`scripts/blocked/release-keystore-evidence.sh:196` 在无 secret 时却报告「the fail-closed path is verified」（**假绿**）。
+引入点是 `19494879`（2026-10-23，提交说明即「Avoid blocking whole GitHub Release publication due to missing
+signing secrets」）——为了让发布腿变绿而留的容错旁路。
+
+**b332 用已发布产物实测，更正此前「可伪造升级」的判断**：私钥**从未入库**——全 1043 个提交的新增文件名里
+`.jks`/`.keystore`/`.p12`/`.pk8`/`.pfx` **0 个**（工作树亦 0），`19494879` 只改过 `release.yml`，keystore 只物化在
+`$RUNNER_TEMP`（0600）且由 `if: always()` 删除（顺序由 `release-signing-material-guard` 钉住）。
+仓库里只有那串密码；而同密码≠同钥匙：本机用**同一密码、同一 alias、同一 dname 连跑两次 `keytool -genkeypair`**，
+指纹不同（`22:83:05:8D…` vs `0B:62:54:D8…`）——RSA 密钥对每次随机生成，旁观者拿公开密码也**重建不出**
+任何一轮的那把 key。所以这是**身份不稳定**缺陷，不是机密泄漏。
+真实后果（读公开 release 资产的签名证书）：`v0.68.2` 的 release APK 签名者是
+`CN=Android Debug`（SHA-256 `5a66d92576b90d0a…`）——即该版**确实用 debug key 签了 release 产物**，
+与看板「debug key 不再用于任何 release 产物」相反；`v0.68.7` 是兜底现生成的
+`CN=MusicFrog Infiltrator, OU=Release`（`02404fc68553922d…`）。两者不同 ⇒ **已安装 v0.68.2 的用户
+无法 `adb install -r` 升到 v0.68.7**（`INSTALL_FAILED_UPDATE_INCOMPATIBLE`，只能卸载并丢数据）；
+每轮发版换 key ⇒ 未来佛 `BANDROID-039.2`（连续两候选签名一致）永远无法成立。
 
 | ID | 状态 / 优先级 | points | owner | 依赖 |
 | --- | --- | ---: | --- | --- |
-| `REL-0760` | `Planned` / P0 | 2 | `.github/workflows/release.yml` + `scripts/blocked/release-keystore-evidence.sh` + `scripts/quality/release-signing-material-guard.py`（发布作业对持久 keystore **硬依赖**：删除 secret 缺失时 `keytool -genkeypair` 现生成 keystore 的兜底分支（仓库内写死密码 `musicfrog-release-ci`），改为缺哪几项就明确失败，与 Gradle 侧 typed `MissingReleaseMaterial` 同一口径；本地接线契约脚本改为断言「无 secret 时工作流必须失败」并加 planted 负例；验收：无 secret 时 release 腿失败且不产出 APK、公开 APK 不由仓库内可推导密码签名） | 无（同时是斗战胜佛 `BANDROID-039.1` 取证的前提）  [release: 0.80] [surface: infra] [class: bug] [fix-by: 0.81] [arch: yes] [arch-by: 0.83] |
+| `REL-0760` | `Planned` / P0 | 2 | `.github/workflows/release.yml` + `scripts/blocked/release-keystore-evidence.sh` + `scripts/quality/release-signing-material-guard.py`（发布作业对持久 keystore **硬依赖**：删除 secret 缺失时 `keytool -genkeypair` 现生成 keystore 的兜底分支（仓库内写死密码 `musicfrog-release-ci`），改为缺哪几项就明确失败，与 Gradle 侧 typed `MissingReleaseMaterial` 同一口径；本地接线契约脚本改为断言「无 secret 时工作流必须失败」并加 planted 负例；验收：无 secret 时 release 腿失败且不产出 APK；`release-signing-material-guard` 新增「禁止 `keytool -genkeypair` 兜底」判据与 planted 负例；`release-keystore-evidence.sh` 的无 secret 分支改为断言「工作流必须失败」；历史两版签名不一致须写进发布说明与升级指引） | 无（同时是斗战胜佛 `BANDROID-039.1` 取证的前提）  [release: 0.80] [surface: infra] [class: bug] [fix-by: 0.81] [arch: yes] [arch-by: 0.83] |
 
 
 

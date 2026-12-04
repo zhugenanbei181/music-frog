@@ -126,10 +126,11 @@
   - 产物：用户/组织持有的 release keystore 与受保护 CI secrets；无 secret 时发布 job 清晰失败，禁止静默退回 debug key。
   - 依赖：用户提供并安全配置 keystore/alias/password。
   - 验收：签名产物可复现；私钥不入仓库/日志/APK 输出。
-  - 当前证据：release 变体已用专用签名配置读取 keystore 路径/store 密码/key alias/key 密码（typed sum：完整 keystore 或缺失清单）；Gradle 侧 fail closed 已实测——缺 secret 时 `:app:assembleComposeRelease` 配置期失败并列出缺失项，材料齐备时配置通过，debug key 不用于任何 release 产物（提交 `0031973`）。**诚实边界（b316 实测）**：仓库侧只有 Gradle 这一半是 fail closed，**发布作业那半不是**——`.github/workflows/release.yml` 在 secret 缺失时用 `keytool -genkeypair` 现生成一把密码写死在仓库里的 keystore 并继续签名，因此「无 secret 时发布 job 明确失败」在作业侧**尚未成立**，且每轮新 key 会让未来佛 `BANDROID-039.2` 永远无法成立；该缺口归现在佛 `REL-0760`（可本机推进），本条仍只阻塞在用户 keystore 本身。
+  - 当前证据：release 变体已用专用签名配置读取 keystore 路径/store 密码/key alias/key 密码（typed sum：完整 keystore 或缺失清单）；Gradle 侧 fail closed 已实测——缺 secret 时 `:app:assembleComposeRelease` 配置期失败并列出缺失项，材料齐备时配置通过；**HEAD 起** debug key 不用于任何 release 产物（`0031973` 建立 fail closed，`fbc11307` 于 2026-10-23 一度把 Gradle 退回 `signingConfigs.getByName("debug")` 兜底，`43b71ac9` 于 2026-10-30 恢复 fail closed）。**诚实边界（b316 实测）**：仓库侧只有 Gradle 这一半是 fail closed，**发布作业那半不是**——`.github/workflows/release.yml` 在 secret 缺失时用 `keytool -genkeypair` 现生成一把密码写死在仓库里的 keystore 并继续签名，因此「无 secret 时发布 job 明确失败」在作业侧**尚未成立**，且每轮新 key 会让未来佛 `BANDROID-039.2` 永远无法成立；该缺口归现在佛 `REL-0760`（可本机推进），本条仍只阻塞在用户 keystore 本身。
   - 阻塞方：用户提供的持久 release keystore 与 CI secrets。
   - 解锁条件：用户下发 keystore/alias/password 并完成 secret 配置后的发布 job 回执；取得后同次迁回过去佛办结。
   - 本板停留期间：Gradle 侧 fail-closed 已闭环并实测，作业侧 fail-closed 归 `REL-0760`；剩余闭环只依赖用户 secrets。
+  - 已发布产物的既有事实（b332 读公开 release 资产签名证书，L）：**`v0.68.2` 的 release APK 签名者是 `CN=Android Debug`（SHA-256 `5a66d92576b90d0a…`）**，正是 `fbc11307` 那三天 Gradle debug 兜底的产物；`v0.68.7` 是作业侧 `keytool` 现生成的 `CN=MusicFrog Infiltrator, OU=Release`（`02404fc68553922d…`）。两者不同 ⇒ 已装 0.68.2 的用户无法覆盖升级到 0.68.7。**私钥从未入库**：全 1043 个提交的新增文件名中 `.jks`/`.keystore`/`.p12`/`.pk8`/`.pfx` **0 个**，工作树亦 0 个；keystore 只在 `$RUNNER_TEMP`（0600）且由 `if: always()` 删除；同一公开密码也重建不出那把 key（本机同参数连跑两次 `keytool -genkeypair` 指纹不同），所以这是**发布者身份不稳定/不可核验**，不是机密泄漏。
 
 ## 四、crates.io 上架与发布顺序门（0 条 / 0 pt，已清空）
 
