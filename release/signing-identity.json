@@ -1,11 +1,14 @@
 {
   "schema_version": 1,
   "note": "Single source of truth for which key may sign a MusicFrog release APK. The value is a public certificate digest, never a secret: it is already readable from any published APK with `apksigner verify --print-certs`. `status=established` requires expected_apk_certificate_sha256 to be the SHA-256 of the user-held persistent keystore certificate, and every release build must produce APKs signed by exactly that certificate or the release job fails. `status=pending` means no persistent keystore has been handed over yet, so the release job must fail closed rather than sign with anything it invented.",
-  "status": "pending",
-  "expected_apk_certificate_sha256": null,
+  "status": "established",
+  "expected_apk_certificate_sha256": "a360de84d6f3c39ca5cb8271cbd9fb318326691967c94264c62f8c25a72f9eaf",
   "digest_algorithm": "SHA-256",
   "encoding": "lowercase hex, no colons",
-  "established_from": null,
+  "established_from": {
+    "recorded_at": "2026-12-04",
+    "source": "keystore certificate read with keytool"
+  },
   "historical_break": [
     {
       "release_tag": "v0.68.2",

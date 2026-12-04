@@ -31,6 +31,7 @@ produced a different certificate. Now:
 from __future__ import annotations
 
 import argparse
+import subprocess
 import re
 import sys
 import unittest
@@ -38,6 +39,39 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = Path(".github/workflows/release.yml")
+
+# The repository is public, so a tracked keystore is a leaked product identity,
+# and an identity that cannot be rotated without breaking every installed user's
+# upgrade path. These are the only file shapes that may hold key material.
+# `.password` belongs in this list and not only in `.gitignore`: the bootstrap
+# script writes the credential beside the keystore, `.gitignore` is not a
+# boundary (`git add -f` defeats it), and this guard is the boundary.
+KEY_MATERIAL_SUFFIXES = (
+    ".jks",
+    ".keystore",
+    ".p12",
+    ".pk8",
+    ".pfx",
+    ".password",
+    ".passfile",
+    ".secret",
+)
+
+# The one directory a generated keystore may be placed in locally, and which is
+# ignored outright so `git add -A` cannot pick it up.
+KEY_DIRECTORY = "secrets/"
+
+# Each entry is (what the rule protects, a path that must be ignored). Probing a
+# concrete candidate path rather than the pattern text is what proves the rule is
+# live: `.gitignore` semantics differ between `secrets/` and `*.jks`, and a
+# pattern that quietly stopped matching would otherwise read as satisfied.
+KEY_IGNORE_PROBES = (
+    ("a keystore inside `secrets/`", KEY_DIRECTORY + "probe.jks"),
+    *(
+        (f"a `*{suffix}` file outside that directory", f"probe{suffix}")
+        for suffix in KEY_MATERIAL_SUFFIXES
+    ),
+)
 
 RESOLVE_STEP = "Resolve the release signing material"
 BUILD_STEP = "Build all Android release flavors"
@@ -127,7 +161,62 @@ def signing_job(text: str) -> tuple[str, list[tuple[str, str]]]:
     return "(no job)", step_order(text)
 
 
+def key_material_problems(tracked: list[str], ignored) -> list[str]:
+    """No key material may be tracked, and the ignore rules must still hold.
+
+    `tracked` is what git actually follows; `ignored(path)` answers whether the
+    ignore rules cover a path. Both halves matter: a tracked keystore is already
+    a leak, and a silently dropped `.gitignore` entry is the leak one commit
+    away. A tracked file is reported even when it is also ignored, because
+    tracking wins over ignoring and the author believes the file is private.
+    """
+    problems: list[str] = []
+    for path in tracked:
+        lowered = path.lower()
+        if lowered.endswith(KEY_MATERIAL_SUFFIXES) or lowered.startswith(KEY_DIRECTORY):
+            problems.append(
+                f"{path} looks like release key material but is tracked in a public "
+                "repository; move it outside the working tree and rotate it if it "
+                "was ever pushed"
+            )
+    for description, probe in KEY_IGNORE_PROBES:
+        if not ignored(probe):
+            problems.append(
+                f".gitignore no longer ignores {description} (probe {probe}); a generated "
+                "keystore could be committed to a public repository"
+            )
+    return problems
+
+
+def tracked_key_problems(root: Path) -> list[str]:
+    """Read the two facts from git itself rather than from a snapshot.
+
+    `--self-test` exercises `key_material_problems` against synthetic input; this
+    is the wrapper that asks the real repository what it tracks and what it
+    ignores. Parsing `git ls-files` with NUL separation keeps unusual paths from
+    splitting a finding into noise.
+    """
+    listing = subprocess.run(
+        ["git", "ls-files", "-z"], cwd=root, capture_output=True, check=False
+    )
+    if listing.returncode != 0:
+        return ["cannot list tracked files: git ls-files failed"]
+    tracked = [name for name in listing.stdout.split(b"\0") if name]
+
+    def ignored(path: str) -> bool:
+        return subprocess.run(
+            ["git", "check-ignore", "-q", "--", path], cwd=root, check=False
+        ).returncode == 0
+
+    return key_material_problems([name.decode("utf-8", "replace") for name in tracked], ignored)
+
+
 def workflow_problems(text: str) -> list[str]:
+    """Everything the release workflow must not do, and must not track.
+
+    `text` is passed in so the ordering and literal-credential rules are testable
+    against synthetic workflows; `tracked_key_problems` reads the live repository.
+    """
     problems: list[str] = []
 
     # Whole-file: neither of these belongs anywhere in a release workflow.
@@ -297,6 +386,46 @@ class Fixture(unittest.TestCase):
         )
         self.assertEqual(workflow_problems(text), [])
 
+    def test_a_tracked_keystore_is_rejected(self) -> None:
+        """The repository is public: a tracked key file is a leaked identity."""
+        problems = key_material_problems(["release/musicfrog.jks"], lambda path: True)
+        self.assertTrue(any("tracked in a public repository" in p for p in problems), problems)
+
+    def test_a_tracked_file_under_secrets_is_rejected(self) -> None:
+        """`secrets/` being ignored does not excuse a file git already tracks."""
+        problems = key_material_problems(["secrets/release.p12"], lambda path: True)
+        self.assertTrue(any("tracked in a public repository" in p for p in problems), problems)
+
+    def test_source_files_are_not_key_material(self) -> None:
+        """`release-keystore-evidence.sh` is a procedure script, not a key."""
+        problems = key_material_problems(
+            ["scripts/blocked/release-keystore-evidence.sh",
+             "release/signing-identity.json",
+             "docs/RELEASE_ECOSYSTEM.md"],
+            lambda path: True,
+        )
+        self.assertEqual(problems, [])
+
+    def test_a_dropped_ignore_rule_is_rejected(self) -> None:
+        """A silently narrowed `.gitignore` is the leak one commit away."""
+        problems = key_material_problems([], lambda path: False)
+        self.assertEqual(len(problems), len(KEY_IGNORE_PROBES), problems)
+        self.assertTrue(all("no longer ignores" in p for p in problems), problems)
+
+    def test_the_live_repository_satisfies_both_halves(self) -> None:
+        """Real git state: nothing key-shaped tracked, and every rule active."""
+        self.assertEqual(tracked_key_problems(ROOT), [])
+
+    def test_the_bootstrap_script_never_prints_key_material(self) -> None:
+        """The helper that mints the key must not echo it into a log or terminal."""
+        script = ROOT / "scripts" / "release-bootstrap-keystore.sh"
+        self.assertTrue(script.is_file(), "scripts/release-bootstrap-keystore.sh is missing")
+        text = script.read_text(encoding="utf-8")
+        self.assertIn("-storepass:env", text)
+        self.assertIn("-keypass:env", text)
+        self.assertNotIn('-storepass "', text)
+        self.assertIn("umask 077", text)
+
     def test_a_missing_secret_gate_is_rejected(self) -> None:
         text = _accepted_workflow().replace(
             f"      - name: {GATE_STEP}\n", "", 1
@@ -395,7 +524,7 @@ def main() -> int:
         return self_test()
 
     text = (ROOT / WORKFLOW).read_text(encoding="utf-8")
-    problems = workflow_problems(text)
+    problems = workflow_problems(text) + tracked_key_problems(ROOT)
     if problems:
         print("release signing material guard: FAILED", file=sys.stderr)
         for problem in problems:
@@ -403,7 +532,8 @@ def main() -> int:
         return 1
     print(
         "release signing material guard: OK (the keystore outlives the build that "
-        "signs with it and the runner is scrubbed afterwards)"
+        "signs with it, the runner is scrubbed afterwards, and no key material is "
+        "tracked in this public repository)"
     )
     return 0
 

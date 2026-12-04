@@ -99,3 +99,25 @@ crates/infiltrator-shared/assets/fonts/ZCOOLXiaoWei-Regular.ttf
 
 # Transient Cargo.lock snapshot taken by the shared UI kit consumer verifier.
 /Cargo.lock.zhuge-verify.bak
+
+# Release signing material. The repository is public, so a keystore, an exported
+# private key or a password file must never be committable here even by accident:
+# the signing key is the product's identity, and a leaked one cannot be rotated
+# without breaking every installed user's upgrade path. `scripts/release-
+# bootstrap-keystore.sh` deliberately refuses to write it anywhere inside this
+# tree (it lives under `$HOME/.local/share/musicfrog-release`); these patterns are
+# defence in depth for a key copied in by hand, and the guard
+# `scripts/quality/release-signing-material-guard.py` fails the structure gate if
+# such a file is tracked or if these patterns stop matching.
+secrets/
+*.jks
+*.keystore
+*.p12
+*.pk8
+*.pfx
+*.passfile
+*.secret
+# The password file is the other half of the credential pair: `*.jks` alone left
+# it committable, and the tree is public.
+*.password
+musicfrog-release.*
