@@ -3,7 +3,9 @@
 > 层级：L3
 
 本目录是 `1.0.0-rc.1` 候选的**发布物料真源**，对应看板 [`REL-0722`](../todos/CODE_TODO.md)
-与 [`PUB-006.12`](../todos/CODE_TODO.md)。三件物料全部本机可生成、可复算。
+与 [`PUB-006.12`](../todos/CODE_TODO.md)。前三件物料本机可生成、可复算；
+`signing-identity.json` 是发布签名身份台账，其值只能由用户持有的持久 keystore 建立，
+本机可校验其自洽与产物一致性，但不能凭空生成。
 
 ## 物料清单
 
@@ -12,6 +14,7 @@
 | `checksums.json` | 七个中性 crate 的 `.crate` 归档 SHA-256、文件清单与发布序状态 | `python3 scripts/blocked/publish_chain.py --mode checksums --allow-dirty --json release/checksums.json` |
 | `gpg-signing-draft.md` | GPG 签名草案：签什么、用什么身份、怎么签、怎么验 | 人工登记（真实签名属用户材料） |
 | `release-notes-1.0.0-rc.1.md` | `1.0.0-rc.1` 预发布说明 | 人工登记 |
+| `signing-identity.json` | **唯一发布签名身份**：允许的签名证书 SHA-256（`pending` / `established`）与已发布版本的历史签名披露 | 身份由用户持久 keystore 登记：`RELEASE_KEYSTORE_PASSWORD=… python3 scripts/release_signing_identity.py --record --keystore PATH --alias NAME`；自洽校验 `--check`，产物比对 `--verify`，发布说明段落 `--release-notes-section` |
 
 ## 复算
 
