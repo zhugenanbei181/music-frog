@@ -1,0 +1,57 @@
+[package]
+name = "infiltrator-nsh"
+version.workspace = true
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+description = "Native Shell (NSH) surface for MusicFrog Infiltrator"
+
+[lib]
+name = "infiltrator_nsh"
+path = "src/lib.rs"
+
+[[bin]]
+name = "infiltrator-nsh"
+path = "src/main.rs"
+
+[features]
+default = ["desktop-backend"]
+desktop-backend = [
+    "dep:nsh-platform-linux",
+    "dep:nsh-platform-macos",
+    "dep:nsh-platform-windows",
+    "dep:infiltrator-application",
+    "dep:infiltrator-desktop",
+]
+
+[dependencies]
+async-trait.workspace = true
+infiltrator-contract = { path = "../infiltrator-contract" }
+infiltrator-application = { path = "../infiltrator-application", optional = true }
+infiltrator-desktop = { path = "../infiltrator-desktop", optional = true }
+infiltrator-presentation = { path = "../infiltrator-presentation" }
+infiltrator-shared = { path = "../infiltrator-shared" }
+lurker-core-contract = { path = "../lurker-core-contract" }
+lurker-core-ports = { path = "../lurker-core-ports" }
+lurker-ui-presentation = { version = "1.0.0-rc.1", path = "../lurker-ui-presentation" }
+env_logger = "0.11"
+log = { workspace = true }
+nsh-base = { version = "=0.9.0", default-features = false }
+nsh-core = { version = "=0.9.0", default-features = false }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+nsh-platform-linux = { version = "=0.9.0", default-features = false, optional = true }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+nsh-platform-macos = { version = "=0.9.0", default-features = false, optional = true }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+nsh-platform-windows = { version = "=0.9.0", default-features = false, optional = true }
+
+[dev-dependencies]
+nsh-engine = { version = "=0.9.0", default-features = false }
+nsh-testing = { version = "=0.9.0", default-features = false }
+tokio = { workspace = true }
+
+[lints]
+workspace = true

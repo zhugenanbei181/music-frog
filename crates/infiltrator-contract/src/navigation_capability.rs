@@ -172,9 +172,10 @@ impl NavigationCapabilitySnapshot {
 /// desktop answer.
 pub fn mode_for_surface(surface: SurfaceKind) -> Option<NavigationMode> {
     match surface {
-        SurfaceKind::IcedDesktop | SurfaceKind::BevyDesktop | SurfaceKind::SlintDesktop => {
-            Some(NavigationMode::Desktop)
-        }
+        SurfaceKind::IcedDesktop
+        | SurfaceKind::BevyDesktop
+        | SurfaceKind::SlintDesktop
+        | SurfaceKind::NshDesktop => Some(NavigationMode::Desktop),
         SurfaceKind::BevyAndroid
         | SurfaceKind::SlintAndroid
         | SurfaceKind::AndroidCompose

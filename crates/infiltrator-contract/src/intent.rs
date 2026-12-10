@@ -64,6 +64,7 @@ impl IntentRegistry {
             SurfaceKind::IcedDesktop,
             SurfaceKind::BevyDesktop,
             SurfaceKind::SlintDesktop,
+            SurfaceKind::NshDesktop,
             SurfaceKind::BevyAndroid,
             SurfaceKind::SlintAndroid,
             SurfaceKind::AndroidCompose,

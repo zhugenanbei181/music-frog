@@ -1,0 +1,7 @@
+{
+  "name": "Shell",
+  "id": "com.musicfrog.infiltrator.shell",
+  "appearance": "system",
+  "rust": ".",
+  "root": "App"
+}

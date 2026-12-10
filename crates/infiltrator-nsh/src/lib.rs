@@ -1,0 +1,44 @@
+//! Native Shell (NSH) surface for MusicFrog Infiltrator.
+//!
+//! This crate is the fourth desktop surface: a pure-Rust NSH app (no
+//! JavaScript VM is linked) that presents the same contract read model as
+//! Iced, Bevy and Slint and emits the same typed intents. The surface owns
+//! no business fact: it renders what the host publishes through
+//! [`store::NshHostState`] and submits what the user presses through
+//! [`store::NshHost::submit`].
+
+mod components;
+mod nav;
+mod pages;
+pub mod route;
+pub mod shell;
+pub mod store;
+
+use nsh_base::theme;
+use nsh_core::{element::desktop::window, prelude::*};
+
+/// The app's UI set (`nsh.json` `"rust"`).
+#[native_module("infiltrator/native")]
+fn native(registry: &mut Registry) {
+    registry.register::<App>();
+}
+
+/// The app's root: the whole surface, on the theme's background. On the
+/// desktops it renders in the window it declares; off them the root's view
+/// is the app's screen, as a phone's window is the app.
+#[component]
+pub fn App() -> impl IntoElement {
+    // A host queued from the main thread is installed here, on the engine
+    // thread where the signal lives, and its first snapshot is in flight
+    // before the first frame settles.
+    effect(store::install_queued_host);
+    let content = || {
+        view()
+            .flex_1()
+            .bg(move || theme().background)
+            .child(shell::shell())
+    };
+    // One declaration everywhere: off the desktops `window()` shows its
+    // content in the app's one surface.
+    window().id("main").content(content)
+}

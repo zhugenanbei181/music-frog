@@ -144,14 +144,15 @@ pub enum NavigationSurface {
 /// not be handed the row: a nav row that navigates nowhere is a lie the shell
 /// tells the user. This is the one place the pairing is stated, and it is
 /// read off [`destination_for_route`], which resolves the Slint and Iced
-/// `Traffic` routes onto this id. The Bevy desktop
+/// `Traffic` routes onto this id, and the NSH desktop route names the same
+/// destination. The Bevy desktop
 /// surface owns no traffic route — its `runtime-*` capture scenarios render
 /// its overview page — so it mounts the shared destinations alone.
 pub fn owns_surface_local(surface: SurfaceKind, id: &str) -> bool {
     match id {
         SURFACE_LOCAL_TRAFFIC => matches!(
             surface,
-            SurfaceKind::SlintDesktop | SurfaceKind::IcedDesktop
+            SurfaceKind::SlintDesktop | SurfaceKind::IcedDesktop | SurfaceKind::NshDesktop
         ),
         SURFACE_LOCAL_REQUESTS => matches!(surface, SurfaceKind::BevyDesktop),
         // An id outside the closed set owns nothing: a row that navigates
@@ -440,6 +441,7 @@ mod tests {
             SurfaceKind::BevyDesktop,
             SurfaceKind::SlintDesktop,
             SurfaceKind::IcedDesktop,
+            SurfaceKind::NshDesktop,
         ] {
             let ids: Vec<_> = desktop_items(surface)
                 .iter()
@@ -451,8 +453,8 @@ mod tests {
             );
         }
         // Bevy owns the request page and folds traffic into its overview;
-        // Slint and Iced own traffic and have no request page. Each surface
-        // therefore mounts the shared rows plus exactly one local row.
+        // Slint, Iced and NSH own traffic and have no request page. Each
+        // surface therefore mounts the shared rows plus exactly one local row.
         assert_eq!(
             desktop_items(SurfaceKind::BevyDesktop).len(),
             shared.len() + 1
@@ -469,7 +471,11 @@ mod tests {
                 .any(|item| item.id() == SURFACE_LOCAL_TRAFFIC),
             "Bevy folds traffic into its overview and must not be handed a row that navigates nowhere"
         );
-        for surface in [SurfaceKind::SlintDesktop, SurfaceKind::IcedDesktop] {
+        for surface in [
+            SurfaceKind::SlintDesktop,
+            SurfaceKind::IcedDesktop,
+            SurfaceKind::NshDesktop,
+        ] {
             assert!(
                 !desktop_items(surface)
                     .iter()
@@ -485,6 +491,14 @@ mod tests {
             desktop_items(SurfaceKind::IcedDesktop).len(),
             shared.len() + 1
         );
+        assert_eq!(
+            desktop_items(SurfaceKind::NshDesktop).len(),
+            shared.len() + 1
+        );
+        assert!(owns_surface_local(
+            SurfaceKind::NshDesktop,
+            SURFACE_LOCAL_TRAFFIC
+        ));
         assert!(owns_surface_local(
             SurfaceKind::BevyDesktop,
             SURFACE_LOCAL_REQUESTS
@@ -495,6 +509,10 @@ mod tests {
         ));
         assert!(!owns_surface_local(
             SurfaceKind::IcedDesktop,
+            SURFACE_LOCAL_REQUESTS
+        ));
+        assert!(!owns_surface_local(
+            SurfaceKind::NshDesktop,
             SURFACE_LOCAL_REQUESTS
         ));
     }
@@ -509,6 +527,7 @@ mod tests {
             SurfaceKind::BevyDesktop,
             SurfaceKind::SlintDesktop,
             SurfaceKind::IcedDesktop,
+            SurfaceKind::NshDesktop,
         ] {
             for item in desktop_items(surface) {
                 match item.target {

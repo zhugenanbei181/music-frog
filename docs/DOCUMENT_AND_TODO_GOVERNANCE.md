@@ -16,7 +16,7 @@
 
 四个看板中的每个未办结任务都必须在任务首行写出以下字段：
 
-`[release: 0.70] [surface: core|iced|bevy|slint|android|host|infra|mixed] [class: feature|bug|architecture|evidence]`
+`[release: 0.70] [surface: core|iced|bevy|slint|nsh|android|host|infra|mixed] [class: feature|bug|architecture|evidence]`
 
 `release` 是任务承诺收口的版本线。`surface` 是唯一主要归属面，Core 任务写 `core`，UI 任务写具体 UI，宿主与平台接线写 `host`，跨层任务写 `mixed` 并在 owner 字段列出 Core 与 UI。`class` 只描述任务性质，不替代 owner。
 

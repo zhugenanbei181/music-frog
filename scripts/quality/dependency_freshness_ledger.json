@@ -89,6 +89,12 @@
           "lock": "7.0.0",
           "latest_reviewed": "7.0.0"
         },
+        "env_logger": {
+          "package": "env_logger",
+          "declared": "0.11",
+          "lock": "0.11.13",
+          "latest_reviewed": "0.11.13"
+        },
         "flate2": {
           "package": "flate2",
           "declared": "1.1.11",
@@ -460,6 +466,48 @@
           "declared": "27",
           "lock": "27.0.3",
           "latest_reviewed": "30.0.2"
+        },
+        "nsh-testing": {
+          "package": "nsh-testing",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-platform-windows": {
+          "package": "nsh-platform-windows",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-platform-macos": {
+          "package": "nsh-platform-macos",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-platform-linux": {
+          "package": "nsh-platform-linux",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-engine": {
+          "package": "nsh-engine",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-core": {
+          "package": "nsh-core",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
+        },
+        "nsh-base": {
+          "package": "nsh-base",
+          "declared": "=0.9.0",
+          "lock": "0.9.0",
+          "latest_reviewed": "0.9.0"
         },
         "openssl": {
           "package": "openssl",

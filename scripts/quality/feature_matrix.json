@@ -116,6 +116,23 @@
       ]
     },
     {
+      "package": "infiltrator-nsh",
+      "features": [
+        { "name": "default", "kind": "product", "members": ["desktop-backend"] },
+        {
+          "name": "desktop-backend",
+          "kind": "platform",
+          "members": [
+            "dep:nsh-platform-linux",
+            "dep:nsh-platform-macos",
+            "dep:nsh-platform-windows",
+            "dep:infiltrator-application",
+            "dep:infiltrator-desktop"
+          ]
+        }
+      ]
+    },
+    {
       "package": "infiltrator-slint",
       "features": [
         { "name": "default", "kind": "product", "members": ["desktop-host"] },

@@ -179,6 +179,7 @@ pub(super) fn translate_workflow_en(key: &str) -> Cow<'static, str> {
         "system_proxy_status_failed" => "Failed".into(),
         "shell_rate_read_failed" => "Rate observation unavailable: {reason}".into(),
         "shell_readout_unknown" => "Not observed".into(),
+        "surface_page_not_yet_migrated" => "This page has not been migrated to this surface yet".into(),
         "core_source_demo" => "Demo data · No live core".into(),
         "overview_demo_mode" => "Demo Mode".into(),
         "overview_running_untaken" => "Core Running · Untaken".into(),

@@ -1,0 +1,45 @@
+//! One file per page of the stack.
+
+pub(crate) mod overview;
+
+use nsh_base::{nav_page, theme};
+use nsh_core::{element::NavPage, prelude::*};
+
+use crate::route::Route;
+use crate::store;
+
+/// The page a route mounts. Only Overview renders owner facts today;
+/// every other route mounts an explicit not-yet-migrated page that says
+/// so on screen instead of borrowing another page's facts.
+pub(crate) fn page(route: Route) -> NavPage {
+    match route {
+        Route::Overview => overview::overview(),
+        route => not_yet_migrated(route),
+    }
+}
+
+fn not_yet_migrated(route: Route) -> NavPage {
+    let label_key = route.navigation_target().label_key();
+    nav_page()
+        .title(store::tr(label_key))
+        .header(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .p_3()
+                .border_b_1()
+                .border_b_color(move || theme().border)
+                .child(
+                    text(move || store::tr(label_key))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            view().flex_1().gap_4().p_4().child(
+                text(move || store::tr("surface_page_not_yet_migrated"))
+                    .text_color(move || theme().muted_foreground),
+            ),
+        )
+}

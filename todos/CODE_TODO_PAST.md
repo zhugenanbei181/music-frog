@@ -2621,3 +2621,15 @@ planted 负例 5 → 14 项（新增字面量口令、secret 门缺失/滞后、
 `apksigner` 读回 `a360de84d6f3c39c…` 与台账逐字符相等，`--verify` 对该产物 RC=0、对原始 0.68.7 产物 RC=1
 （旧产物本就不是这把钥匙签的，拒判是正确语义而非回归）。Gradle 三 flavor 出包与上传前比对仍属受控 tag run 的 **C** 级面。
 **诚实边界**：已发布的 0.68.2 / 0.68.7 无法追改签名，只能披露；本批修的是「此后不再发生」，不是「过去已抹平」。
+
+## 12.164 NSH 第四桌面表面与 Overview 接线（1条待统一批次销账；b336 实现）
+
+| `NSH-001` | `Integrated` / P1 | 3 | `crates/infiltrator-nsh` + 共享契约表面/导航/意图登记 + `infiltrator-shared` 未迁移页文案键 | 无  [release: 0.92] [surface: nsh] [class: feature] |
+
+**b336 交付（L）**：NSH（Native Shell）0.9 纯 Rust 表面落地，不是演示壳。
+
+① **契约层先裁决**：共享契约新增 typed `SurfaceKind::NshDesktop`；桌面导航目的地由既有注册表按新表面回答（含 Traffic 表面本地行），意图注册表纳入新表面，任何目的地都不在 NSH 侧重声明。
+② **表面**：新 crate `infiltrator-nsh` 装配共享注册表的全量侧栏与导航栈；Overview 页渲染生命周期、路由意图、上下载速率与连接数、核心版本与启停控制，全部经既有共享投影与文案表（与 Iced 同源），未迁移页面显式呈现未迁移状态。
+③ **宿主**：二进制经共享桌面产品会话打开真实 Core owner（与其它桌面表面同一装配路径），宿主在主线程排队、由根组件在引擎线程安装并发布首个快照；会话打开失败时窗口仍开、页面如实呈现未观测。
+④ **证据（L）**：`infiltrator-nsh` nextest **8/8**（路由全量经共享导航 owner、未观测不冒充已停止、控制台不可用不冒充可启动、外表面快照被拒、typed 意图恰达宿主一次、无宿主时 Overview 如实未观测），contract 与 shared 定向全绿，Clippy `--all-targets -D warnings` RC=0，feature-matrix 守卫 12 crate 通过。
+⑤ **诚实边界**：仅 Overview 一页消费真实事实，其余页面逐页迁移归 `NSH-002`；本批无像素回执，三表面 177 格认证不受本批影响（NSH 不在 0.70 认证面内）。

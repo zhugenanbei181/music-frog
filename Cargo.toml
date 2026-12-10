@@ -1,8 +1,8 @@
 [workspace]
 resolver = "2"
-# 多路构建面：runtime/application + Iced、Bevy、Slint 原生产品线。
+# 多路构建面：runtime/application + Iced、Bevy、Slint、NSH 原生产品线。
 # - WebUI/Tauri 已退役；当前管理入口为 API-only admin server。
-# - Iced、Bevy 与 Slint UI 是独立发行的产品线。
+# - Iced、Bevy、Slint 与 NSH UI 是独立发行的产品线；Iced 逐页迁往 NSH 后退役。
 # - 前端共享 contract/presentation/application，具体 host/outbound adapter 由组合根注入。
 members = [
   "crates/mihomo-api",
@@ -36,6 +36,7 @@ members = [
   "crates/infiltrator-iced",
   "crates/infiltrator-cli",
   "crates/infiltrator-slint",
+  "crates/infiltrator-nsh",
   "crates/infiltrator-bevy-widgets",
   "crates/infiltrator-bevy-ui",
   "crates/lurker-core-contract",

@@ -179,6 +179,7 @@ pub(super) fn translate_workflow_zh(key: &str) -> Cow<'static, str> {
         "system_proxy_status_failed" => "失败".into(),
         "shell_rate_read_failed" => "速率观测不可用：{reason}".into(),
         "shell_readout_unknown" => "未观测".into(),
+        "surface_page_not_yet_migrated" => "此页面尚未在当前桌面表面迁移".into(),
         "core_source_demo" => "演示数据 · 未接实时内核".into(),
         "overview_demo_mode" => "演示模式".into(),
         "overview_running_untaken" => "内核运行 · 未接管".into(),
