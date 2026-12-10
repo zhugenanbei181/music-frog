@@ -13,6 +13,8 @@ use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::nav;
+use crate::route::Route;
 use crate::store;
 
 pub(crate) fn settings() -> NavPage {
@@ -61,8 +63,69 @@ pub(crate) fn settings() -> NavPage {
                         } = row.get_untracked();
                         setting_row(label, detail, observed, action)
                     },
+                ))
+                .child(
+                    text(store::tr("nav_tools"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(each(
+                    index_rows,
+                    |row: &IndexRow| row.key(),
+                    |row, _depth| {
+                        let IndexRow { label_key, route } = row.get_untracked();
+                        button()
+                            .on_press(move || nav::push(route))
+                            .px_3()
+                            .py_2()
+                            .rounded(move || theme().radius)
+                            .bg(move || theme().sidebar_accent)
+                            .child(
+                                text(store::tr(label_key)).text_color(move || theme().foreground),
+                            )
+                    },
                 )),
         )
+}
+
+/// One entry in the folded-destination index below the switches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct IndexRow {
+    label_key: &'static str,
+    route: Route,
+}
+
+impl IndexRow {
+    fn key(&self) -> String {
+        format!("index:{:?}", self.route)
+    }
+}
+
+/// The folded destinations Settings indexes, in registry order.
+/// These are the pages the sidebar folds under Settings; each label
+/// key comes from the shared navigation owner for that route.
+fn index_rows() -> Vec<IndexRow> {
+    [
+        Route::Dns,
+        Route::Doctor,
+        Route::AppRouting,
+        Route::Sync,
+        Route::Tools,
+        Route::About,
+        Route::Disclaimer,
+        Route::Licenses,
+    ]
+    .into_iter()
+    .map(|route| IndexRow {
+        // The folded page's own title key, not its sidebar destination
+        // (which resolves to Settings for every folded page).
+        label_key: route
+            .shell_page()
+            .map(|page| page.title_key())
+            .unwrap_or_else(|| route.navigation_target().label_key()),
+        route,
+    })
+    .collect()
 }
 
 /// What pressing a row does, as a typed fact: nothing (read-only or
@@ -344,6 +407,26 @@ mod tests {
             None,
             "an unobserved switch must not be pressable"
         );
+    }
+
+    #[test]
+    fn index_rows_cover_every_folded_destination() {
+        let rows = index_rows();
+        let routes: Vec<Route> = rows.iter().map(|row| row.route).collect();
+        assert_eq!(
+            routes,
+            vec![
+                Route::Dns,
+                Route::Doctor,
+                Route::AppRouting,
+                Route::Sync,
+                Route::Tools,
+                Route::About,
+                Route::Disclaimer,
+                Route::Licenses,
+            ]
+        );
+        assert_eq!(rows[0].label_key, "cmd_nav_dns");
     }
 
     #[test]
