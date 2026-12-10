@@ -2,6 +2,7 @@
 
 pub(crate) mod connections;
 pub(crate) mod dns;
+pub(crate) mod doctor;
 pub(crate) mod logs;
 pub(crate) mod overview;
 pub(crate) mod profiles;
@@ -23,6 +24,7 @@ pub(crate) fn page(route: Route) -> NavPage {
         Route::Overview => overview::overview(),
         Route::Connections => connections::connections(),
         Route::Dns => dns::dns(),
+        Route::Doctor => doctor::doctor(),
         Route::Logs => logs::logs(),
         Route::Profiles => profiles::profiles(),
         Route::Rules => rules::rules(),
