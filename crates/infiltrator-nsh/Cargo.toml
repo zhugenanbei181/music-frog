@@ -36,7 +36,7 @@ lurker-core-ports = { path = "../lurker-core-ports" }
 lurker-ui-presentation = { version = "1.0.0-rc.1", path = "../lurker-ui-presentation" }
 env_logger = "0.11"
 log = { workspace = true }
-nsh-base = { version = "=0.9.0", default-features = false }
+nsh-base = { version = "=0.9.0", default-features = false, features = ["editor"] }
 nsh-core = { version = "=0.9.0", default-features = false }
 
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -49,6 +49,7 @@ nsh-platform-macos = { version = "=0.9.0", default-features = false, optional = 
 nsh-platform-windows = { version = "=0.9.0", default-features = false, optional = true }
 
 [dev-dependencies]
+async-trait.workspace = true
 nsh-engine = { version = "=0.9.0", default-features = false }
 nsh-testing = { version = "=0.9.0", default-features = false }
 tokio = { workspace = true }

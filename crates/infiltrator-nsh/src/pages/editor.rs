@@ -1,14 +1,18 @@
 //! The Editor page (surface-local): pick a profile, load its stored
-//! document through the typed `LoadProfileDocument` intent, and read
-//! back the owner's published document facts. Editing and saving
-//! through the NSH code-editor widget are not wired yet and are
-//! deliberately absent; the document below is the owner's readback,
-//! rendered verbatim, never a local draft.
+//! document through the typed `LoadProfileDocument` intent, edit it
+//! in the NSH code editor, and save through the guarded
+//! `SaveProfileDocument` path fenced to the workspace identity the
+//! owner published. The draft is seeded from the readback exactly
+//! once per loaded identity; a protected (remote subscription)
+//! document renders read-only until an unlock flow exists.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::profile_document::ProfileDocumentSnapshot;
 use infiltrator_contract::profile_editor_read::ProfileReadStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
+use lurker_core_contract::profile_protection::{ProfileWriteAuthorization, ProfileWriteProtection};
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -23,7 +27,38 @@ pub(crate) fn editor() -> NavPage {
     });
     let document_rows = computed(move || {
         let snapshot = store::snapshot();
-        document_rows_for(&store::locale(), snapshot.as_ref())
+        document_rows_for(snapshot.as_ref())
+    });
+    let draft = signal(String::new());
+    let loaded_identity = signal(None::<ProfileWorkspaceIdentity>);
+    // Seed the draft exactly once per loaded workspace identity: a
+    // snapshot refresh of the same document never clobbers edits,
+    // and loading a different document reseeds from its readback.
+    effect(move || {
+        let Some(snapshot) = store::snapshot() else {
+            return;
+        };
+        let Some(document) = snapshot.profile_editor.document.as_ref() else {
+            return;
+        };
+        if loaded_identity.get().as_ref() != Some(&document.workspace_identity) {
+            loaded_identity.set(Some(document.workspace_identity.clone()));
+            draft.set(document.content.clone());
+        }
+    });
+    let can_save = computed(move || {
+        let snapshot = store::snapshot();
+        let draft_text = draft.get();
+        snapshot.is_some_and(|snapshot| {
+            snapshot
+                .profile_editor
+                .document
+                .as_ref()
+                .is_some_and(|document| {
+                    document.write_protection == ProfileWriteProtection::Editable
+                        && draft_text != document.content
+                })
+        })
     });
     nav_page()
         .title(heading.clone())
@@ -92,7 +127,52 @@ pub(crate) fn editor() -> NavPage {
                             .child(text(label).text_color(move || theme().foreground))
                             .child(text(detail).text_color(move || theme().muted_foreground))
                     },
-                )),
+                ))
+                .child(
+                    view().w(px(720.0)).h(px(420.0)).child(
+                        nsh_base::editor()
+                            .value(move || SharedString::from(draft.get()))
+                            .on_change(move |edited: &SharedString| {
+                                draft.set(edited.to_string());
+                            })
+                            .language("yaml")
+                            .size_full(),
+                    ),
+                )
+                .child(
+                    when(
+                        move || can_save.get(),
+                        move || {
+                            let mut action = button()
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().primary)
+                                .child(
+                                    text(store::tr("btn_save"))
+                                        .text_color(move || theme().primary_foreground),
+                                );
+                            action = action.on_press(move || {
+                                let snapshot = store::snapshot();
+                                let draft_text = draft.get();
+                                let Some(intent) = snapshot
+                                    .as_ref()
+                                    .and_then(|s| s.profile_editor.document.as_ref())
+                                    .and_then(|document| save_intent(document, &draft_text))
+                                else {
+                                    return;
+                                };
+                                spawn(async move {
+                                    if let Err(error) = store::dispatch(intent).await {
+                                        log::warn!("nsh editor: dispatch failed: {error}");
+                                    }
+                                });
+                            });
+                            action
+                        },
+                    )
+                    .otherwise(view),
+                ),
         )
 }
 
@@ -172,8 +252,7 @@ fn picker_rows_for(snapshot: Option<&SurfaceSnapshot>) -> Vec<PickerRow> {
 /// The loaded document's facts: profile, line count, write
 /// protection and the content verbatim. Nothing renders without a
 /// loaded document.
-fn document_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
-    let lang = Lang(locale);
+fn document_rows_for(snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
@@ -186,16 +265,25 @@ fn document_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Ro
         .profile
         .clone()
         .unwrap_or_else(|| "—".to_owned());
-    vec![
-        Row {
-            label: profile_label,
-            detail: format!("{} {:?}", document.line_count, document.write_protection),
-        },
-        Row {
-            label: lang.text("nav_editor").into_owned(),
-            detail: document.content.clone(),
-        },
-    ]
+    vec![Row {
+        label: profile_label,
+        detail: format!("{} {:?}", document.line_count, document.write_protection),
+    }]
+}
+
+/// The guarded save intent for the current draft: only an editable
+/// document may be written directly, fenced to the exact workspace
+/// identity the owner published. A protected document yields no
+/// intent until an explicit-unlock flow exists.
+fn save_intent(document: &ProfileDocumentSnapshot, draft: &str) -> Option<CommandIntent> {
+    if document.write_protection != ProfileWriteProtection::Editable {
+        return None;
+    }
+    Some(CommandIntent::SaveProfileDocument {
+        workspace_identity: document.workspace_identity.clone(),
+        content: draft.to_owned(),
+        authorization: ProfileWriteAuthorization::RequireUnlock,
+    })
 }
 
 #[cfg(test)]
@@ -292,11 +380,10 @@ mod tests {
         assert_eq!(picker.len(), 2);
         assert!(picker[0].selected);
         assert!(!picker[1].selected);
-        let rows = document_rows_for("zh-CN", Some(&snapshot));
-        assert_eq!(rows.len(), 2);
+        let rows = document_rows_for(Some(&snapshot));
+        assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].label, "Alpha");
         assert!(rows[0].detail.contains('1'), "{}", rows[0].detail);
-        assert!(rows[1].detail.contains("mixed-port"), "{}", rows[1].detail);
         assert_eq!(
             load_intent("Beta"),
             CommandIntent::LoadProfileDocument {
@@ -306,9 +393,26 @@ mod tests {
     }
 
     #[test]
+    fn save_intent_is_fenced_to_the_published_identity() {
+        let snapshot = fixture_snapshot();
+        let document = snapshot.profile_editor.document.as_ref().unwrap();
+        assert_eq!(
+            save_intent(document, "mixed-port: 7891\n"),
+            Some(CommandIntent::SaveProfileDocument {
+                workspace_identity: document.workspace_identity.clone(),
+                content: "mixed-port: 7891\n".to_owned(),
+                authorization: ProfileWriteAuthorization::RequireUnlock,
+            })
+        );
+        let mut protected = document.clone();
+        protected.write_protection = ProfileWriteProtection::RemoteSubscription;
+        assert_eq!(save_intent(&protected, "x"), None);
+    }
+
+    #[test]
     fn without_a_snapshot_the_page_is_honestly_empty() {
         assert!(picker_rows_for(None).is_empty());
-        assert!(document_rows_for("zh-CN", None).is_empty());
+        assert!(document_rows_for(None).is_empty());
         assert_eq!(
             status_line("zh-CN", None),
             Lang("zh-CN").text("editor_save_unobserved")

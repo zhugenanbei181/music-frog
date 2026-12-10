@@ -16,6 +16,8 @@ use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::nav;
+use crate::route::Route;
 use crate::store;
 
 pub(crate) fn profiles() -> NavPage {
@@ -58,12 +60,14 @@ pub(crate) fn profiles() -> NavPage {
                     |row, _depth| {
                         let Row {
                             profile_id,
+                            profile_name,
                             label,
                             detail,
                             is_active,
                         } = row.get_untracked();
                         profile_row(ProfileRowProps {
                             profile_id,
+                            profile_name,
                             label,
                             detail,
                             is_active,
@@ -79,6 +83,7 @@ pub(crate) fn profiles() -> NavPage {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
     profile_id: String,
+    profile_name: String,
     label: String,
     detail: String,
     is_active: bool,
@@ -92,6 +97,7 @@ impl Row {
 
 struct ProfileRowProps {
     profile_id: String,
+    profile_name: String,
     label: String,
     detail: String,
     is_active: bool,
@@ -100,6 +106,7 @@ struct ProfileRowProps {
 fn profile_row(props: ProfileRowProps) -> impl IntoElement {
     let ProfileRowProps {
         profile_id,
+        profile_name,
         label,
         detail,
         is_active,
@@ -129,7 +136,23 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
             });
         });
     }
-    row
+    let edit = button()
+        .on_press(move || {
+            let intent = CommandIntent::LoadProfileDocument {
+                profile: Some(profile_name.clone()),
+            };
+            spawn(async move {
+                if let Err(error) = store::dispatch(intent).await {
+                    log::warn!("nsh profiles: load dispatch failed: {error}");
+                }
+            });
+            nav::push(Route::Editor);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(store::tr("edit")).text_color(move || theme().foreground));
+    view().flex_row().gap_2().child(row).child(edit)
 }
 
 /// The summary line: catalog count and the active profile's name from
@@ -174,6 +197,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         .iter()
         .map(|profile| Row {
             profile_id: profile.id.clone(),
+            profile_name: profile.name.clone(),
             label: row_label(profile, &lang),
             detail: row_detail(profile, &lang),
             is_active: profile.is_active,
