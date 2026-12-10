@@ -1,6 +1,7 @@
 //! One file per page of the stack.
 
 pub(crate) mod overview;
+pub(crate) mod profiles;
 pub(crate) mod proxies;
 
 use nsh_base::{nav_page, theme};
@@ -15,6 +16,7 @@ use crate::store;
 pub(crate) fn page(route: Route) -> NavPage {
     match route {
         Route::Overview => overview::overview(),
+        Route::Profiles => profiles::profiles(),
         Route::Proxies => proxies::proxies(),
         route => not_yet_migrated(route),
     }
