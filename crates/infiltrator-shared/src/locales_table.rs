@@ -265,6 +265,7 @@ fn translate_zh_cn_primary(key: &str) -> Cow<'static, str> {
         "toast_sync_conflicts" => "冲突".into(),
         "toast_sync_cancelled" => "同步已取消".into(),
         "rules_title" => "规则管理".into(),
+        "rules_summary" => "{count} 条规则 · 默认动作 {default_action}".into(),
         "rules_filter_placeholder" => "搜索规则内容...".into(),
         "rules_proxy_providers" => "代理提供者".into(),
         "rules_rule_providers" => "规则提供者".into(),

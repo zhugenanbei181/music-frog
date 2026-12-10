@@ -264,6 +264,7 @@ fn translate_en_primary(key: &str) -> Cow<'static, str> {
         "toast_sync_conflicts" => "conflicts".into(),
         "toast_sync_cancelled" => "Sync cancelled".into(),
         "rules_title" => "Rules Management".into(),
+        "rules_summary" => "{count} rules · default action {default_action}".into(),
         "rules_filter_placeholder" => "Search rules...".into(),
         "rules_proxy_providers" => "Proxy Providers".into(),
         "rules_rule_providers" => "Rule Providers".into(),

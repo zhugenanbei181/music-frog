@@ -3,6 +3,7 @@
 pub(crate) mod overview;
 pub(crate) mod profiles;
 pub(crate) mod proxies;
+pub(crate) mod rules;
 
 use nsh_base::{nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -17,6 +18,7 @@ pub(crate) fn page(route: Route) -> NavPage {
     match route {
         Route::Overview => overview::overview(),
         Route::Profiles => profiles::profiles(),
+        Route::Rules => rules::rules(),
         Route::Proxies => proxies::proxies(),
         route => not_yet_migrated(route),
     }
