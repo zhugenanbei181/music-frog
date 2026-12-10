@@ -1,0 +1,317 @@
+//! The Editor page (surface-local): pick a profile, load its stored
+//! document through the typed `LoadProfileDocument` intent, and read
+//! back the owner's published document facts. Editing and saving
+//! through the NSH code-editor widget are not wired yet and are
+//! deliberately absent; the document below is the owner's readback,
+//! rendered verbatim, never a local draft.
+
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::profile_editor_read::ProfileReadStatus;
+use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_shared::locales::Lang;
+use lurker_ui_presentation::copy::TextCatalog;
+use nsh_base::{button, nav_page, theme};
+use nsh_core::{element::NavPage, prelude::*};
+
+use crate::store;
+
+pub(crate) fn editor() -> NavPage {
+    let heading = store::tr("nav_editor");
+    let picker_rows = computed(move || {
+        let snapshot = store::snapshot();
+        picker_rows_for(snapshot.as_ref())
+    });
+    let document_rows = computed(move || {
+        let snapshot = store::snapshot();
+        document_rows_for(&store::locale(), snapshot.as_ref())
+    });
+    nav_page()
+        .title(heading.clone())
+        .header(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .p_3()
+                .border_b_1()
+                .border_b_color(move || theme().border)
+                .child(
+                    text(move || store::tr("nav_editor"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            view()
+                .flex_1()
+                .gap_2()
+                .p_4()
+                .child(
+                    text(move || {
+                        let snapshot = store::snapshot();
+                        status_line(&store::locale(), snapshot.as_ref())
+                    })
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(each(
+                    move || picker_rows.get(),
+                    |row: &PickerRow| row.key(),
+                    |row, _depth| {
+                        let PickerRow {
+                            profile_name,
+                            label,
+                            selected,
+                        } = row.get_untracked();
+                        button()
+                            .selected(selected)
+                            .on_press(move || {
+                                let intent = load_intent(&profile_name);
+                                spawn(async move {
+                                    if let Err(error) = store::dispatch(intent).await {
+                                        log::warn!("nsh editor: dispatch failed: {error}");
+                                    }
+                                });
+                            })
+                            .px_3()
+                            .py_2()
+                            .rounded(move || theme().radius)
+                            .bg(move || theme().sidebar_accent)
+                            .child(text(label).text_color(move || theme().foreground))
+                    },
+                ))
+                .child(each(
+                    move || document_rows.get(),
+                    |row: &Row| row.key(),
+                    |row, _depth| {
+                        let Row { label, detail } = row.get_untracked();
+                        view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground))
+                    },
+                )),
+        )
+}
+
+/// One profile choice in the picker.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct PickerRow {
+    profile_name: String,
+    label: String,
+    selected: bool,
+}
+
+impl PickerRow {
+    fn key(&self) -> String {
+        format!("picker:{}", self.profile_name)
+    }
+}
+
+/// One readback fact about the loaded document.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Row {
+    label: String,
+    detail: String,
+}
+
+impl Row {
+    fn key(&self) -> String {
+        format!("doc:{}:{}", self.label, self.detail)
+    }
+}
+
+/// The typed intent that loads one profile's stored document.
+fn load_intent(profile_name: &str) -> CommandIntent {
+    CommandIntent::LoadProfileDocument {
+        profile: Some(profile_name.to_owned()),
+    }
+}
+
+/// Read status line: the owner's load state for the document, with
+/// the failure reason verbatim on the failed arm.
+fn status_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return lang.text("editor_save_unobserved").into_owned();
+    };
+    match &snapshot.profile_editor.read.document {
+        ProfileReadStatus::Ready => lang.text("editor_save_committed").into_owned(),
+        ProfileReadStatus::Failed(failure) => {
+            format!(
+                "{}: {}",
+                lang.text("shell_readout_unknown"),
+                failure.message
+            )
+        }
+        ProfileReadStatus::Loading => lang.text("shell_readout_unknown").into_owned(),
+        ProfileReadStatus::Unobserved => lang.text("editor_save_unobserved").into_owned(),
+    }
+}
+
+fn picker_rows_for(snapshot: Option<&SurfaceSnapshot>) -> Vec<PickerRow> {
+    let Some(snapshot) = snapshot else {
+        return Vec::new();
+    };
+    let Some(data) = snapshot.pages.profiles.data.as_ref() else {
+        return Vec::new();
+    };
+    let loaded = snapshot.profile_editor.read.profile.as_deref();
+    data.profiles
+        .iter()
+        .map(|profile| PickerRow {
+            profile_name: profile.name.clone(),
+            label: profile.name.clone(),
+            selected: loaded == Some(profile.name.as_str()),
+        })
+        .collect()
+}
+
+/// The loaded document's facts: profile, line count, write
+/// protection and the content verbatim. Nothing renders without a
+/// loaded document.
+fn document_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return Vec::new();
+    };
+    let Some(document) = snapshot.profile_editor.document.as_ref() else {
+        return Vec::new();
+    };
+    let profile_label = snapshot
+        .profile_editor
+        .read
+        .profile
+        .clone()
+        .unwrap_or_else(|| "—".to_owned());
+    vec![
+        Row {
+            label: profile_label,
+            detail: format!("{} {:?}", document.line_count, document.write_protection),
+        },
+        Row {
+            label: lang.text("nav_editor").into_owned(),
+            detail: document.content.clone(),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use infiltrator_contract::profile_document::ProfileDocumentSnapshot;
+    use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
+    use infiltrator_contract::surface::{HostKind, SurfaceKind};
+    use infiltrator_contract::surface_snapshot::{ProfileSnapshot, ProfilesPageSnapshot};
+    use lurker_core_contract::error::Failure;
+    use lurker_core_contract::identity::EngineId;
+    use lurker_core_contract::page::PageData;
+    use lurker_core_contract::page::PageStatus;
+    use lurker_core_contract::profile_document_identity::{
+        ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
+        ProfileDocumentSourceKind, ProfileFormatId, ProfileId, ProfileSchemaVersion,
+        ProfileSidecarRevision, ProfileSourceId, ProfileWorkspaceIdentity,
+    };
+    use lurker_core_contract::profile_protection::ProfileWriteProtection;
+
+    fn profile(name: &str) -> ProfileSnapshot {
+        ProfileSnapshot {
+            id: format!("id-{name}"),
+            name: name.to_owned(),
+            url: String::new(),
+            updated_at: String::new(),
+            upload_bytes: None,
+            download_bytes: None,
+            total_bytes: None,
+            is_active: false,
+            user_agent: String::new(),
+            insecure_skip_verify: false,
+            etag: None,
+            last_modified: None,
+            has_backup: false,
+            cron_expression: None,
+            auto_update_enabled: false,
+            update_interval_hours: None,
+            next_update: None,
+            auto_reload_core: true,
+            filter: SubscriptionFilterDraft::default(),
+            filter_source: Err(Failure::unsupported("test fixture")),
+            write_protection: ProfileWriteProtection::Editable,
+        }
+    }
+
+    fn fixture_snapshot() -> SurfaceSnapshot {
+        let mut snapshot = SurfaceSnapshot::unavailable(
+            SurfaceKind::NshDesktop,
+            HostKind::Desktop,
+            Failure::unsupported("test host"),
+        );
+        snapshot.pages.profiles = PageData {
+            status: PageStatus::Ready,
+            data: Some(ProfilesPageSnapshot {
+                profiles: vec![profile("Alpha"), profile("Beta")],
+                auto_update_interval_hours: 0,
+                updating: false,
+                aggregation: None,
+                aggregation_templates: Vec::new(),
+                aggregation_templates_available: false,
+                snapshot_history: None,
+                apply_transaction: None,
+                named_overrides: Default::default(),
+            }),
+        };
+        let document_identity = ProfileDocumentIdentity::new(
+            ProfileId::new("id-Alpha").unwrap(),
+            EngineId::new("mihomo").unwrap(),
+            ProfileDocumentSourceIdentity::new(
+                ProfileDocumentSourceKind::Local,
+                ProfileSourceId::new("src-1").unwrap(),
+            ),
+            ProfileDocumentRevision::new("rev-1").unwrap(),
+            ProfileFormatId::new("mihomo-yaml").unwrap(),
+            ProfileSchemaVersion::new(1).unwrap(),
+        );
+        let workspace =
+            ProfileWorkspaceIdentity::new(document_identity, ProfileSidecarRevision::Absent);
+        snapshot.profile_editor.document = Some(ProfileDocumentSnapshot::new(
+            workspace,
+            "mixed-port: 7890\n",
+            ProfileWriteProtection::Editable,
+        ));
+        snapshot.profile_editor.read.profile = Some("Alpha".to_owned());
+        snapshot.profile_editor.read.document = ProfileReadStatus::Ready;
+        snapshot
+    }
+
+    #[test]
+    fn picker_and_document_rows_carry_owner_facts() {
+        let snapshot = fixture_snapshot();
+        let picker = picker_rows_for(Some(&snapshot));
+        assert_eq!(picker.len(), 2);
+        assert!(picker[0].selected);
+        assert!(!picker[1].selected);
+        let rows = document_rows_for("zh-CN", Some(&snapshot));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].label, "Alpha");
+        assert!(rows[0].detail.contains('1'), "{}", rows[0].detail);
+        assert!(rows[1].detail.contains("mixed-port"), "{}", rows[1].detail);
+        assert_eq!(
+            load_intent("Beta"),
+            CommandIntent::LoadProfileDocument {
+                profile: Some("Beta".to_owned())
+            }
+        );
+    }
+
+    #[test]
+    fn without_a_snapshot_the_page_is_honestly_empty() {
+        assert!(picker_rows_for(None).is_empty());
+        assert!(document_rows_for("zh-CN", None).is_empty());
+        assert_eq!(
+            status_line("zh-CN", None),
+            Lang("zh-CN").text("editor_save_unobserved")
+        );
+    }
+}
