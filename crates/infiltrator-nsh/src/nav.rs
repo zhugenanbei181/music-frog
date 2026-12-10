@@ -22,6 +22,17 @@ pub(crate) fn truncate(depth: usize) {
     routes().update(|routes| routes.0.truncate(depth));
 }
 
+/// Opens `route` over the current stack; opening the route already on
+/// top opens nothing more. In-page links (Tools entries, About
+/// buttons) push so the native back action returns here.
+pub(crate) fn push(route: Route) {
+    routes().update(|routes| {
+        if routes.0.last() != Some(&route) {
+            routes.0.push(route);
+        }
+    });
+}
+
 /// Replaces the whole stack: sidebar navigation swaps the destination,
 /// it does not stack every visit.
 pub(crate) fn replace_with(route: Route) {

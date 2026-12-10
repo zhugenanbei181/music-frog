@@ -24,7 +24,31 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-11 第三百四十七批次 = **NSH Settings 页落地（系统集成片）：关闭到托盘/通知经 generic typed `UpdateSetting`、系统代理与 TUN 经专属意图切换，未观测的 Option 不冒充关闭；自启动暂只读，其余设置区未接线并明示缺席**；不办结、不注销、不新立条目）
+## 当前状态（2026-12-11 第三百四十八批次 = **NSH 折叠页四页落地：Tools 条目消费 navigation-capability 快照并 push 跳转，About/Disclaimer/Licenses 消费版本源与共享 assets 全文；Settings 索引链接未接线并明示缺席**；不办结、不注销、不新立条目）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 本机 x86_64 定向 nextest 38/38 与 Clippy 全绿；aarch64 未取交叉证据 |
+| 2 | 部分 | L | Linux 实测；Windows/macOS 平台后端仍未实机构建 |
+| 3 | 部分 | N/A | 本批纯桌面页；Android/iOS 不在范围 |
+| 4 | 部分 | L | NSH 已接入第十三至十六页（折叠页四页）；Settings 索引链接未接线，其余仅剩 Editor/Runtime |
+| 5 | 完整 | L | 工具条目、版本、声明与许可证全文全部来自共享 owner，零新键、零第二真源 |
+| 6 | 部分 | L | 四页展示与互链接入；Settings 索引、Licenses 分节折叠未接线，归 `NSH-002` 收尾子片；无像素回执 |
+| 7 | 完整 | L | 目标 id 经共享注册表解析（未知丢弃不猜测），push 入栈由 dismiss 数据流回收 |
+| 8 | 部分 | L | 只跑受影响包定向测试与对应守卫；全量结构门留统一验证批次 |
+
+## 最近一批问答（2026-12-11 第三百四十八批次：NSH 折叠页四页）
+
+1. x86_64/aarch64：本机 x86_64 nextest 38/38 通过；aarch64 未取证 → 部分（L）。
+2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 未实机构建 → 部分（L）。
+3. Android/iOS：桌面页批次，移动端不适用 → 部分（N/A）。
+4. 各 UI 接入：NSH 第十三至十六个真实页（Tools/About/Disclaimer/Licenses）。证据为定向 nextest（条目解析、版本行）与既有无头流程；Settings 索引明示缺席 → 部分（L）。
+5. 复用：工具条目来自 navigation-capability 快照，免责声明与许可证逐字来自共享 assets，版本读 workspace 唯一源；零新键 → 完整（L）。
+6. 功能接入：四页展示与互链（push）接入；Settings 到折叠页的索引链接未接线（`NSH-002` 收尾），无像素回执 → 部分（L）。
+7. 模块化：`route_for_target` 纯解析 + 单测钉住未知目标丢弃；push 恢复真实消费者后入栈语义不变 → 完整（L）。
+8. CI 与批次效率：只跑 `infiltrator-nsh` 定向测试、Clippy 与 import/line-guard 0 违规；全量结构门留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-11 第三百四十七批次 = **NSH Settings 页落地（系统集成片）：关闭到托盘/通知经 generic typed `UpdateSetting`、系统代理与 TUN 经专属意图切换，未观测的 Option 不冒充关闭；自启动暂只读，其余设置区未接线并明示缺席**；不办结、不注销、不新立条目）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +61,7 @@
 | 7 | 完整 | L | `RowAction`/`SettingKey` typed 枚举 + 纯 `press_intent(Option<bool>)`，未观测不可按压由类型+单测钉住 |
 | 8 | 部分 | L | 只跑受影响包定向测试与对应守卫；全量结构门留统一验证批次 |
 
-## 最近一批问答（2026-12-11 第三百四十七批次：NSH Settings 系统集成五开关）
+## 历史问答（2026-12-11 第三百四十七批次：NSH Settings 系统集成五开关）
 
 1. x86_64/aarch64：本机 x86_64 nextest 36/36 通过；aarch64 未取证 → 部分（L）。
 2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 未实机构建 → 部分（L）。

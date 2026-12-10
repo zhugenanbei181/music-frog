@@ -1,0 +1,91 @@
+//! The About page: product identity and version from the build, plus
+//! links into the Disclaimer, Licenses and Tools folded pages.
+
+use infiltrator_shared::locales::Lang;
+use lurker_ui_presentation::copy::TextCatalog;
+use nsh_base::{button, nav_page, theme};
+use nsh_core::{element::NavPage, prelude::*};
+
+use crate::nav;
+use crate::route::Route;
+use crate::store;
+
+pub(crate) fn about() -> NavPage {
+    let heading = store::tr("nav_about");
+    nav_page()
+        .title(heading.clone())
+        .header(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .p_3()
+                .border_b_1()
+                .border_b_color(move || theme().border)
+                .child(
+                    text(move || store::tr("nav_about"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            view()
+                .flex_1()
+                .gap_3()
+                .p_4()
+                .child(
+                    text(move || store::tr("about_version_label"))
+                        .text_color(move || theme().foreground),
+                )
+                .child(text(version_line(&store::locale())).text_color(move || theme().foreground))
+                .child(
+                    text(move || store::tr("app_description"))
+                        .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    text(move || store::tr("about_brand_note"))
+                        .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .gap_2()
+                        .child(link_button("nav_disclaimer", Route::Disclaimer))
+                        .child(link_button("nav_licenses", Route::Licenses))
+                        .child(link_button("nav_tools", Route::Tools)),
+                ),
+        )
+}
+
+fn link_button(label_key: &'static str, route: Route) -> impl IntoElement {
+    button()
+        .on_press(move || nav::push(route))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(store::tr(label_key)).text_color(move || theme().foreground))
+}
+
+/// The product version label plus the workspace version — the single
+/// version source every surface reads.
+fn version_line(locale: &str) -> String {
+    format!(
+        "{} v{}",
+        Lang(locale).text("about_version_label"),
+        env!("CARGO_PKG_VERSION")
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_line_names_the_workspace_version() {
+        let line = version_line("en-US");
+        assert!(line.contains(env!("CARGO_PKG_VERSION")), "{line}");
+        assert!(line.contains(" v"), "{line}");
+        let _ = Route::Disclaimer;
+    }
+}

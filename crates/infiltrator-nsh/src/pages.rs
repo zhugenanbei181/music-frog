@@ -1,9 +1,12 @@
 //! One file per page of the stack.
 
+pub(crate) mod about;
 pub(crate) mod app_routing;
 pub(crate) mod connections;
+pub(crate) mod disclaimer;
 pub(crate) mod dns;
 pub(crate) mod doctor;
+pub(crate) mod licenses;
 pub(crate) mod logs;
 pub(crate) mod overview;
 pub(crate) mod profiles;
@@ -11,6 +14,7 @@ pub(crate) mod proxies;
 pub(crate) mod rules;
 pub(crate) mod settings;
 pub(crate) mod sync;
+pub(crate) mod tools;
 pub(crate) mod traffic;
 
 use nsh_base::{nav_page, theme};
@@ -33,6 +37,10 @@ pub(crate) fn page(route: Route) -> NavPage {
         Route::Profiles => profiles::profiles(),
         Route::Rules => rules::rules(),
         Route::Settings => settings::settings(),
+        Route::Tools => tools::tools(),
+        Route::About => about::about(),
+        Route::Disclaimer => disclaimer::disclaimer(),
+        Route::Licenses => licenses::licenses(),
         Route::Sync => sync::sync(),
         Route::Traffic => traffic::traffic(),
         Route::Proxies => proxies::proxies(),
