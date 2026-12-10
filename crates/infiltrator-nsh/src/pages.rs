@@ -12,6 +12,7 @@ pub(crate) mod overview;
 pub(crate) mod profiles;
 pub(crate) mod proxies;
 pub(crate) mod rules;
+pub(crate) mod runtime;
 pub(crate) mod settings;
 pub(crate) mod sync;
 pub(crate) mod tools;
@@ -36,6 +37,7 @@ pub(crate) fn page(route: Route) -> NavPage {
         Route::Logs => logs::logs(),
         Route::Profiles => profiles::profiles(),
         Route::Rules => rules::rules(),
+        Route::Runtime => runtime::runtime(),
         Route::Settings => settings::settings(),
         Route::Tools => tools::tools(),
         Route::About => about::about(),
