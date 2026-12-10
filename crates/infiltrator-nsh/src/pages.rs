@@ -1,5 +1,6 @@
 //! One file per page of the stack.
 
+pub(crate) mod app_routing;
 pub(crate) mod connections;
 pub(crate) mod dns;
 pub(crate) mod doctor;
@@ -23,6 +24,7 @@ pub(crate) fn page(route: Route) -> NavPage {
     match route {
         Route::Overview => overview::overview(),
         Route::Connections => connections::connections(),
+        Route::AppRouting => app_routing::app_routing(),
         Route::Dns => dns::dns(),
         Route::Doctor => doctor::doctor(),
         Route::Logs => logs::logs(),
