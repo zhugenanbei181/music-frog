@@ -1,0 +1,281 @@
+//! The Sync page: the WebDAV sync observation from the host's sync
+//! snapshot — status, server, account, last sync, auto-sync mode,
+//! any pending conflict headline and the remote snapshot history.
+//! Status and server lines come from the shared sync projection.
+//! Editing credentials and resolving conflicts are not wired yet.
+
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_presentation::sync_projection;
+use infiltrator_shared::byte_units::format_bytes;
+use infiltrator_shared::locales::Lang;
+use lurker_core_contract::page::PageStatus;
+use lurker_ui_presentation::copy::TextCatalog;
+use nsh_base::{button, nav_page, theme};
+use nsh_core::{element::NavPage, prelude::*};
+
+use crate::store;
+
+pub(crate) fn sync() -> NavPage {
+    let heading = store::tr("nav_sync");
+    let rows = computed(move || {
+        let snapshot = store::snapshot();
+        rows_for(&store::locale(), snapshot.as_ref())
+    });
+    let has_data = computed(move || {
+        store::snapshot().is_some_and(|snapshot| snapshot.pages.sync.data.is_some())
+    });
+    nav_page()
+        .title(heading.clone())
+        .header(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .p_3()
+                .border_b_1()
+                .border_b_color(move || theme().border)
+                .child(
+                    text(move || store::tr("nav_sync"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || {
+                            let mut action = button()
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .child(
+                                    text(store::tr("sync_now"))
+                                        .text_color(move || theme().foreground),
+                                );
+                            action = action.on_press(|| {
+                                spawn(async move {
+                                    if let Err(error) = store::dispatch(sync_now_intent()).await {
+                                        log::warn!("nsh sync: dispatch failed: {error}");
+                                    }
+                                });
+                            });
+                            action
+                        },
+                    )
+                    .otherwise(view),
+                ),
+        )
+        .child(
+            view()
+                .flex_1()
+                .gap_2()
+                .p_4()
+                .child(
+                    text(move || {
+                        let snapshot = store::snapshot();
+                        summary_line(&store::locale(), snapshot.as_ref())
+                    })
+                    .text_color(move || theme().foreground),
+                )
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    |row, _depth| match row.get_untracked() {
+                        Row::Section { title } => view().child(
+                            text(title)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        ),
+                        Row::Entry { label, detail } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                    },
+                )),
+        )
+}
+
+/// One rendered line: a section header or one observed sync fact.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Row {
+    Section { title: String },
+    Entry { label: String, detail: String },
+}
+
+impl Row {
+    fn key(&self) -> String {
+        match self {
+            Self::Section { title } => format!("section:{title}"),
+            Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
+        }
+    }
+}
+
+/// The typed manual-sync intent.
+fn sync_now_intent() -> CommandIntent {
+    CommandIntent::SyncNow
+}
+
+/// Status summary plus last-sync time through the shared projection.
+fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return lang.text("shell_readout_unknown").into_owned();
+    };
+    let page = &snapshot.pages.sync;
+    let Some(data) = page.data.as_ref() else {
+        return match &page.status {
+            PageStatus::Failed { failure } => {
+                format!(
+                    "{}: {}",
+                    lang.text("shell_readout_unknown"),
+                    failure.message
+                )
+            }
+            _ => lang.text("shell_readout_unknown").into_owned(),
+        };
+    };
+    format!(
+        "{} · {}",
+        sync_projection::summary(data.status, &lang),
+        sync_projection::last_sync(data.last_sync.as_deref(), &lang)
+    )
+}
+
+/// Server/account/auto facts, the conflict headline when present,
+/// then the remote snapshot history in owner order.
+fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return Vec::new();
+    };
+    let Some(data) = snapshot.pages.sync.data.as_ref() else {
+        return Vec::new();
+    };
+    let mut rows = vec![
+        Row::Entry {
+            label: lang.text("sync_url").into_owned(),
+            detail: sync_projection::server(&data.server_url, &lang),
+        },
+        Row::Entry {
+            label: lang.text("sync_user").into_owned(),
+            detail: sync_projection::username(&data.username, &lang),
+        },
+        Row::Entry {
+            label: lang.text("sync_auto_enabled").into_owned(),
+            detail: if data.auto_sync {
+                lang.text("enabled").into_owned()
+            } else {
+                lang.text("sync_manual_only").into_owned()
+            },
+        },
+    ];
+    if let Some(conflict) = &data.conflict {
+        rows.push(Row::Section {
+            title: lang.text("sync_conflict_title").into_owned(),
+        });
+        rows.push(Row::Entry {
+            label: sync_projection::conflict(
+                &conflict.remote_device,
+                &conflict.conflict_time,
+                conflict.conflicting_keys.len(),
+                &lang,
+            ),
+            detail: String::new(),
+        });
+    }
+    if !data.snapshots.is_empty() {
+        rows.push(Row::Section {
+            title: lang.text("sync_title").into_owned(),
+        });
+        for item in &data.snapshots {
+            let size = match item.size_bytes {
+                Some(bytes) => format_bytes(bytes),
+                None => "—".to_owned(),
+            };
+            rows.push(Row::Entry {
+                label: item.profile.clone(),
+                detail: format!("{} · {} · {size}", item.timestamp, item.device),
+            });
+        }
+    }
+    rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use infiltrator_contract::surface::{HostKind, SurfaceKind};
+    use infiltrator_contract::sync::SyncStatus;
+    use infiltrator_contract::sync_snapshot::{SnapshotItemSnapshot, SyncPageSnapshot};
+    use lurker_core_contract::error::Failure;
+    use lurker_core_contract::page::PageData;
+
+    fn fixture_snapshot() -> SurfaceSnapshot {
+        let mut snapshot = SurfaceSnapshot::unavailable(
+            SurfaceKind::NshDesktop,
+            HostKind::Desktop,
+            Failure::unsupported("test host"),
+        );
+        snapshot.pages.sync = PageData {
+            status: PageStatus::Ready,
+            data: Some(SyncPageSnapshot {
+                status: SyncStatus::Connected,
+                server_url: "https://dav.example.test".to_owned(),
+                username: "alice".to_owned(),
+                last_sync: Some("2026-12-11 09:00".to_owned()),
+                auto_sync: true,
+                conflict: None,
+                snapshots: vec![SnapshotItemSnapshot {
+                    profile: "Alpha".to_owned(),
+                    id: "snap-1".to_owned(),
+                    timestamp: "2026-12-11 09:00".to_owned(),
+                    device: "desktop".to_owned(),
+                    size_bytes: Some(4096),
+                }],
+                history_status: PageStatus::Ready,
+            }),
+        };
+        snapshot
+    }
+
+    #[test]
+    fn rows_carry_server_account_and_snapshot_history() {
+        let snapshot = fixture_snapshot();
+        let rows = rows_for("zh-CN", Some(&snapshot));
+        assert_eq!(rows.len(), 5);
+        match &rows[0] {
+            Row::Entry { detail, .. } => {
+                assert!(detail.contains("dav.example.test"), "{detail}");
+            }
+            other => panic!("first row must be the server: {other:?}"),
+        }
+        match &rows[2] {
+            Row::Entry { detail, .. } => assert_eq!(detail, "已开启"),
+            other => panic!("third row must be the auto-sync mode: {other:?}"),
+        }
+        match &rows[4] {
+            Row::Entry { label, detail } => {
+                assert_eq!(label, "Alpha");
+                assert!(detail.contains("desktop"), "{detail}");
+                assert!(detail.contains("KB"), "{detail}");
+            }
+            other => panic!("last row must be the snapshot history: {other:?}"),
+        }
+        let line = summary_line("zh-CN", Some(&snapshot));
+        assert!(line.contains("2026-12-11"), "{line}");
+        assert_eq!(sync_now_intent(), CommandIntent::SyncNow);
+    }
+
+    #[test]
+    fn without_a_snapshot_the_page_is_honestly_empty() {
+        assert!(rows_for("zh-CN", None).is_empty());
+        assert_eq!(
+            summary_line("zh-CN", None),
+            Lang("zh-CN").text("shell_readout_unknown")
+        );
+    }
+}
