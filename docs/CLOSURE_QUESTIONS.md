@@ -24,7 +24,31 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-11 第三百三十六批次 = **NSH 第四桌面表面落地：共享契约登记新表面，纯 Rust NSH 0.9 crate 的侧栏与 Overview 接入真实桌面产品会话；登记过去佛 §12.164 `NSH-001` 与现在佛 `NSH-002`**；不办结、不注销）
+## 当前状态（2026-12-11 第三百三十七批次 = **NSH Proxies 页落地：组/成员列表消费 outbound inventory 与 details 快照，成员选择走 inventory revision 围栏的 typed 意图；批量测速未接线并明示缺席**；不办结、不注销、不新立条目）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 本机 x86_64 定向 nextest 11/11 与 Clippy 全绿；aarch64 未取交叉证据 |
+| 2 | 部分 | L | Linux 实测；Windows/macOS 平台后端仍未实机构建 |
+| 3 | 部分 | N/A | 本批纯桌面页；Android/iOS 不在范围 |
+| 4 | 部分 | L | NSH 已接入第二页（Proxies 列表与选择）；其余页面未迁移并明示，批量测速缺席不渲染假按钮 |
+| 5 | 完整 | L | inventory/details 快照、协议芯片投影、文案键全部复用共享 owner，零新增文案键、零第二份选择真源 |
+| 6 | 部分 | L | 选择意图按 inventory revision 围栏；搜索/过滤/排序/收藏/详情/批量测速未接线，归 `NSH-002` 后续子片；无像素回执 |
+| 7 | 完整 | L | 渲染行是 typed enum，行模型为纯函数（显式 locale + 快照引用），意图构造为纯函数并单测钉住 |
+| 8 | 部分 | L | 只跑受影响包定向测试与对应守卫；全量结构门留统一验证批次 |
+
+## 最近一批问答（2026-12-11 第三百三十七批次：NSH Proxies 页列表与选择）
+
+1. x86_64/aarch64：本机 x86_64 nextest 11/11 通过；aarch64 交叉编译未取证 → 部分（L）。
+2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 未实机构建 → 部分（L）。
+3. Android/iOS：桌面页批次，移动端不适用 → 部分（N/A）。
+4. 各 UI 接入：NSH 第二个真实页（Proxies）。编译与功能证据为定向 nextest（含快照夹具的行模型/意图测试）与既有无头流程；未迁移页与测速明示缺席 → 部分（L）。
+5. 复用：组/成员/当前选择来自 inventory 快照，协议芯片走 presentation 既有投影，文案用既有键（`proxies_summary`、`proxies_group_current`）；零新键 → 完整（L）。
+6. 功能接入：列表与选择接入；搜索、过滤、排序、布局、收藏、详情、批量测速未接线（`NSH-002` 后续），无像素回执 → 部分（L）。
+7. 模块化：`Row` typed enum、`rows_for`/`summary_line`/`selection_intent` 纯函数与单测；UI 不持有任何选择状态 → 完整（L）。
+8. CI 与批次效率：只跑 `infiltrator-nsh` 定向测试、Clippy 与 import-guard 0 违规；全量结构门留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-11 第三百三十六批次 = **NSH 第四桌面表面落地：共享契约登记新表面，纯 Rust NSH 0.9 crate 的侧栏与 Overview 接入真实桌面产品会话；登记过去佛 §12.164 `NSH-001` 与现在佛 `NSH-002`**；不办结、不注销）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +61,7 @@
 | 7 | 完整 | L | 路由为 typed enum + 信号导航栈；纯格式化函数显式 locale 入参不读信号；宿主排队装载分主线程/引擎线程两段，无第二业务真源 |
 | 8 | 部分 | L | 受影响包定向 nextest/Clippy + 免编译模式全量结构门 243 腿 0 failed（1 skipped 为 rustdoc 编译半腿，与 CI main-gate 同口径）；全仓 nextest 留统一批次 |
 
-## 最近一批问答（2026-12-11 第三百三十六批次：NSH 第四表面落地与 Overview 接线）
+## 历史问答（2026-12-11 第三百三十六批次：NSH 第四表面落地与 Overview 接线）
 
 1. x86_64/aarch64：本机 x86_64 定向 nextest 8/8、Clippy 与 feature-matrix 守卫通过；aarch64 交叉编译未取证 → 部分（L）。
 2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 平台后端为 target-gated 声明，本批未构建 → 部分（L）。
