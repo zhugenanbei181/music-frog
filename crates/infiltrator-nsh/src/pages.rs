@@ -1,5 +1,6 @@
 //! One file per page of the stack.
 
+pub(crate) mod connections;
 pub(crate) mod overview;
 pub(crate) mod profiles;
 pub(crate) mod proxies;
@@ -17,6 +18,7 @@ use crate::store;
 pub(crate) fn page(route: Route) -> NavPage {
     match route {
         Route::Overview => overview::overview(),
+        Route::Connections => connections::connections(),
         Route::Profiles => profiles::profiles(),
         Route::Rules => rules::rules(),
         Route::Proxies => proxies::proxies(),
