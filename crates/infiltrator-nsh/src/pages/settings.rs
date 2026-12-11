@@ -7,12 +7,18 @@
 //! switcher writes the owner's theme preference through the same
 //! generic path (applying the resolved palette inside the NSH
 //! engine is host integration this surface does not have yet).
+//! The sidebar switcher writes the owner's expansion preference;
+//! painting the collapsed rail in this surface's own sidebar is
+//! separate sidebar work. Palette editing is not wired yet.
 //! Autostart has no
 //! shared intent yet and renders read-only. An `Option` the owner
 //! never observed reads as unobserved, never as off.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::LanguagePreference;
+use infiltrator_contract::shell_sidebar_preference::{
+    SidebarExpansionIntent, SidebarExpansionPreference,
+};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_shared::locales::Lang;
@@ -35,6 +41,8 @@ pub(crate) fn settings() -> NavPage {
         computed(move || store::snapshot().and_then(|snapshot| published_language(&snapshot)));
     let current_theme =
         computed(move || store::snapshot().map(|snapshot| published_theme(&snapshot)));
+    let current_sidebar =
+        computed(move || store::snapshot().and_then(|snapshot| published_sidebar(&snapshot)));
     nav_page()
         .title(heading.clone())
         .header(
@@ -71,6 +79,7 @@ pub(crate) fn settings() -> NavPage {
                     .text_color(move || theme().muted_foreground),
                 )
                 .child(theme_switcher(current_theme))
+                .child(sidebar_switcher(current_sidebar))
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
@@ -328,6 +337,47 @@ fn theme_switcher(current_theme: Memo<Option<ThemePreference>>) -> impl IntoElem
             button()
                 .selected(move || current_theme.get() == Some(choice))
                 .on_press(move || dispatch_intent(theme_intent(choice)))
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
+/// The owner's published sidebar-expansion preference from the
+/// settings readback; no settings data reads as unobserved.
+fn published_sidebar(snapshot: &SurfaceSnapshot) -> Option<SidebarExpansionPreference> {
+    snapshot
+        .pages
+        .settings
+        .data
+        .as_ref()
+        .map(|data| data.sidebar_expansion)
+}
+
+/// The typed sidebar-expansion intent for one switcher press.
+fn sidebar_intent(choice: SidebarExpansionPreference) -> CommandIntent {
+    CommandIntent::ApplySidebarExpansion {
+        intent: SidebarExpansionIntent::Set(choice),
+    }
+}
+
+/// The two shared sidebar-expansion choices; the owner's published
+/// preference is selected.
+fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for choice in SidebarExpansionPreference::ALL {
+        let label_key = match choice {
+            SidebarExpansionPreference::Expanded => "nav_sidebar_toggle_expand",
+            SidebarExpansionPreference::Collapsed => "nav_sidebar_toggle_collapse",
+        };
+        switcher = switcher.child(
+            button()
+                .selected(move || current_sidebar.get() == Some(choice))
+                .on_press(move || dispatch_intent(sidebar_intent(choice)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -642,6 +692,46 @@ mod tests {
         assert_eq!(
             published_theme(&snapshot),
             ThemePreference::Fixed(ThemeSkin::Forest)
+        );
+    }
+
+    #[test]
+    fn sidebar_intent_sets_the_published_preference() {
+        match sidebar_intent(SidebarExpansionPreference::Collapsed) {
+            CommandIntent::ApplySidebarExpansion {
+                intent: SidebarExpansionIntent::Set(choice),
+            } => assert_eq!(choice, SidebarExpansionPreference::Collapsed),
+            other => panic!("expected a sidebar-expansion intent: {other:?}"),
+        }
+        match sidebar_intent(SidebarExpansionPreference::Expanded) {
+            CommandIntent::ApplySidebarExpansion {
+                intent: SidebarExpansionIntent::Set(choice),
+            } => assert_eq!(choice, SidebarExpansionPreference::Expanded),
+            other => panic!("expected a sidebar-expansion intent: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn published_sidebar_is_the_settings_readback() {
+        let mut snapshot = fixture_snapshot();
+        assert_eq!(
+            published_sidebar(&snapshot),
+            Some(SidebarExpansionPreference::Expanded)
+        );
+        if let Some(data) = snapshot.pages.settings.data.as_mut() {
+            data.sidebar_expansion = SidebarExpansionPreference::Collapsed;
+        }
+        assert_eq!(
+            published_sidebar(&snapshot),
+            Some(SidebarExpansionPreference::Collapsed)
+        );
+        assert_eq!(
+            published_sidebar(&SurfaceSnapshot::unavailable(
+                SurfaceKind::NshDesktop,
+                HostKind::Desktop,
+                Failure::unsupported("test host"),
+            )),
+            None
         );
     }
 }
