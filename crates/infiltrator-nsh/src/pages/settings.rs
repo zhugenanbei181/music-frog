@@ -17,7 +17,7 @@
 //! shared intent yet and renders read-only. An `Option` the owner
 //! never observed reads as unobserved, never as off.
 
-use infiltrator_contract::command::{CommandIntent, CoreLogLevel};
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::palette_preference::{
     PaletteStylePreference, SavePalettePreferenceCommand, SeedColorSource,
@@ -33,13 +33,16 @@ use infiltrator_presentation::palette_preference_projection::project_palette_pre
 use infiltrator_presentation::settings_status_projection::format_port_conflicts;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
-use lurker_ui_presentation::copy::{TextCatalog, interpolate};
+use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::nav;
 use crate::route::Route;
 use crate::store;
+
+#[path = "settings_switchers.rs"]
+mod switchers;
 
 pub(crate) fn settings() -> NavPage {
     let heading = store::tr("nav_settings");
@@ -60,8 +63,12 @@ pub(crate) fn settings() -> NavPage {
         computed(move || store::snapshot().map(|snapshot| published_theme(&snapshot)));
     let current_sidebar =
         computed(move || store::snapshot().and_then(|snapshot| published_sidebar(&snapshot)));
-    let current_log_level =
-        computed(move || store::snapshot().and_then(|snapshot| published_log_level_raw(&snapshot)));
+    let current_log_level = computed(move || {
+        store::snapshot().and_then(|snapshot| switchers::published_log_level_raw(&snapshot))
+    });
+    let current_tun_stack = computed(move || {
+        store::snapshot().and_then(|snapshot| switchers::published_tun_stack_raw(&snapshot))
+    });
     let draft_style = signal(PaletteStylePreference::TonalSpot);
     let draft_seed = signal(String::new());
     let seeded_revision = signal(None::<u64>);
@@ -116,7 +123,8 @@ pub(crate) fn settings() -> NavPage {
                 )
                 .child(theme_switcher(current_theme))
                 .child(sidebar_switcher(current_sidebar))
-                .child(log_level_switcher(current_log_level))
+                .child(switchers::log_level_switcher(current_log_level))
+                .child(switchers::tun_stack_switcher(current_tun_stack))
                 .child(palette_editor(draft_style, draft_seed))
                 .child(each(
                     move || rows.get(),
@@ -459,75 +467,6 @@ fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -
 
 /// The draft text of a seed source: empty for follow-theme, the
 /// six-digit hex value for a custom seed.
-/// The owner's published raw core log level from the settings
-/// readback; `None` is unobserved, never a guessed default.
-fn published_log_level_raw(snapshot: &SurfaceSnapshot) -> Option<String> {
-    snapshot
-        .pages
-        .settings
-        .data
-        .as_ref()
-        .and_then(|data| data.log_level.clone())
-}
-
-/// The typed log-level intent for one switcher press.
-fn log_level_intent(level: CoreLogLevel) -> CommandIntent {
-    CommandIntent::SetCoreLogLevel { level }
-}
-
-/// The five shared core log levels; the parsed readback is
-/// selected, and the current-value line shows the parsed level
-/// uppercased, the raw readback, or unobserved.
-fn log_level_switcher(current_level: Memo<Option<String>>) -> impl IntoElement {
-    let mut buttons = view().flex_row().gap_2();
-    for level in CoreLogLevel::ALL {
-        buttons = buttons.child(
-            button()
-                .selected(move || {
-                    current_level
-                        .get()
-                        .as_deref()
-                        .and_then(CoreLogLevel::from_key)
-                        == Some(level)
-                })
-                .on_press(move || dispatch_intent(log_level_intent(level)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(level.as_key().to_uppercase()).text_color(move || theme().foreground)),
-        );
-    }
-    view()
-        .flex_col()
-        .gap_1()
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .child(
-                    text(move || store::tr("settings_core_log_level_label"))
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    text(move || {
-                        let raw = current_level.get();
-                        let shown = match raw.as_deref().and_then(CoreLogLevel::from_key) {
-                            Some(level) => level.as_key().to_uppercase(),
-                            None => raw.unwrap_or_else(|| store::tr("shell_readout_unknown")),
-                        };
-                        interpolate(
-                            &store::tr("settings_log_level_value"),
-                            &[("level", shown.as_str())],
-                        )
-                    })
-                    .text_color(move || theme().muted_foreground),
-                ),
-        )
-        .child(buttons)
-}
-
 fn seed_text(source: SeedColorSource) -> String {
     match source {
         SeedColorSource::FollowTheme => String::new(),

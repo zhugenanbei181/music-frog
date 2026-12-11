@@ -1,4 +1,8 @@
+use super::switchers::{
+    log_level_intent, published_log_level_raw, published_tun_stack_raw, tun_stack_intent,
+};
 use super::*;
+use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::palette_preference::PalettePreferenceSnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
@@ -443,5 +447,36 @@ fn log_level_readback_parses_and_intent_carries_the_level() {
         published_log_level_raw(&snapshot).as_deref(),
         Some("bogus"),
         "an unparseable readback stays raw instead of guessing a level"
+    );
+}
+
+#[test]
+fn tun_stack_readback_passes_through_and_intent_carries_the_stack() {
+    use infiltrator_contract::tun::TunStack;
+    let mut snapshot = fixture_snapshot();
+    assert_eq!(published_tun_stack_raw(&snapshot), None);
+    if let Some(data) = snapshot.pages.settings.data.as_mut() {
+        data.tun_stack = Some("mixed".to_owned());
+    }
+    assert_eq!(
+        published_tun_stack_raw(&snapshot).as_deref(),
+        Some("mixed"),
+        "the raw readback passes through untouched"
+    );
+    assert_eq!(
+        tun_stack_intent(TunStack::Mixed),
+        CommandIntent::SetTunStack {
+            stack: TunStack::Mixed,
+        }
+    );
+    let selectable: Vec<TunStack> = TunStack::choices()
+        .into_iter()
+        .filter(|choice| choice.selectable)
+        .map(|choice| choice.stack)
+        .collect();
+    assert_eq!(
+        selectable,
+        vec![TunStack::Gvisor, TunStack::System, TunStack::Mixed],
+        "the reference-only LWIP entry is never offered as live"
     );
 }
