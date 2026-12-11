@@ -2,8 +2,10 @@
 //! snapshot. Activating a profile is the typed `SwitchProfile` intent
 //! carrying the snapshot's own profile id; traffic and schedule lines
 //! come from the shared metadata projection every surface renders.
-//! Import, editing, deletion and reordering are not wired yet and are
-//! deliberately absent rather than dead controls.
+//! Each row also carries delete and one-step move actions as typed
+//! intents over the snapshot's own catalog order. Import and rename
+//! forms are not wired yet and are deliberately absent rather than
+//! dead controls.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
@@ -64,6 +66,8 @@ pub(crate) fn profiles() -> NavPage {
                             label,
                             detail,
                             is_active,
+                            can_move_up,
+                            can_move_down,
                         } = row.get_untracked();
                         profile_row(ProfileRowProps {
                             profile_id,
@@ -71,6 +75,8 @@ pub(crate) fn profiles() -> NavPage {
                             label,
                             detail,
                             is_active,
+                            can_move_up,
+                            can_move_down,
                         })
                     },
                 )),
@@ -87,6 +93,8 @@ struct Row {
     label: String,
     detail: String,
     is_active: bool,
+    can_move_up: bool,
+    can_move_down: bool,
 }
 
 impl Row {
@@ -101,6 +109,8 @@ struct ProfileRowProps {
     label: String,
     detail: String,
     is_active: bool,
+    can_move_up: bool,
+    can_move_down: bool,
 }
 
 fn profile_row(props: ProfileRowProps) -> impl IntoElement {
@@ -110,7 +120,12 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
         label,
         detail,
         is_active,
+        can_move_up,
+        can_move_down,
     } = props;
+    let delete_id = profile_id.clone();
+    let move_id = profile_id.clone();
+    let up_id = move_id.clone();
     let mut row = button()
         .selected(is_active)
         .px_3()
@@ -152,7 +167,101 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(store::tr("edit")).text_color(move || theme().foreground));
-    view().flex_row().gap_2().child(row).child(edit)
+    view()
+        .flex_row()
+        .gap_2()
+        .child(row)
+        .child(edit)
+        .child(delete_button(delete_id))
+        .child(
+            when(
+                move || can_move_up,
+                move || move_button(up_id.clone(), true),
+            )
+            .otherwise(view),
+        )
+        .child(
+            when(
+                move || can_move_down,
+                move || move_button(move_id.clone(), false),
+            )
+            .otherwise(view),
+        )
+}
+
+/// The typed intent that deletes exactly this catalog row.
+fn delete_intent(profile_id: &str) -> CommandIntent {
+    CommandIntent::DeleteProfile {
+        profile_id: profile_id.to_owned(),
+    }
+}
+
+/// The catalog order after moving one profile one step, or `None`
+/// at either boundary (there is nowhere to move to).
+fn moved_order(ids: &[String], index: usize, up: bool) -> Option<Vec<String>> {
+    let mut order = ids.to_vec();
+    let target = if up {
+        index.checked_sub(1)?
+    } else {
+        let next = index + 1;
+        if next >= order.len() {
+            return None;
+        }
+        next
+    };
+    order.swap(index, target);
+    Some(order)
+}
+
+/// The typed reorder intent for moving one profile one step in the
+/// snapshot's current catalog order.
+fn move_intent(snapshot: &SurfaceSnapshot, profile_id: &str, up: bool) -> Option<CommandIntent> {
+    let data = snapshot.pages.profiles.data.as_ref()?;
+    let ids: Vec<String> = data
+        .profiles
+        .iter()
+        .map(|profile| profile.id.clone())
+        .collect();
+    let index = ids.iter().position(|id| id == profile_id)?;
+    moved_order(&ids, index, up).map(|order| CommandIntent::ReorderProfiles { order })
+}
+
+fn dispatch_intent(intent: CommandIntent) {
+    spawn(async move {
+        if let Err(error) = store::dispatch(intent).await {
+            log::warn!("nsh profiles: dispatch failed: {error}");
+        }
+    });
+}
+
+/// One catalog row's delete button, carrying its snapshot id.
+fn delete_button(profile_id: String) -> impl IntoElement {
+    button()
+        .on_press(move || dispatch_intent(delete_intent(&profile_id)))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(store::tr("delete")).text_color(move || theme().foreground))
+}
+
+/// One catalog row's one-step move button in the given direction.
+fn move_button(profile_id: String, up: bool) -> impl IntoElement {
+    let glyph = if up { "↑" } else { "↓" };
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| move_intent(snapshot, &profile_id, up))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(glyph).text_color(move || theme().foreground))
 }
 
 /// The summary line: catalog count and the active profile's name from
@@ -184,7 +293,8 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 }
 
 /// Every catalog row in snapshot order. The active row carries no
-/// press action; every other row switches on press.
+/// switch press action; every other row switches on press. Move
+/// bounds come from the row's own position in the catalog.
 fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -193,14 +303,18 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let Some(data) = snapshot.pages.profiles.data.as_ref() else {
         return Vec::new();
     };
+    let last_index = data.profiles.len().saturating_sub(1);
     data.profiles
         .iter()
-        .map(|profile| Row {
+        .enumerate()
+        .map(|(index, profile)| Row {
             profile_id: profile.id.clone(),
             profile_name: profile.name.clone(),
             label: row_label(profile, &lang),
             detail: row_detail(profile, &lang),
             is_active: profile.is_active,
+            can_move_up: index > 0,
+            can_move_down: index < last_index,
         })
         .collect()
 }
@@ -318,5 +432,49 @@ mod tests {
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
         );
+    }
+
+    #[test]
+    fn rows_carry_move_bounds_from_their_catalog_position() {
+        let snapshot = fixture_snapshot();
+        let rows = rows_for("zh-CN", Some(&snapshot));
+        assert!(
+            !rows[0].can_move_up,
+            "the first profile has nowhere to move up"
+        );
+        assert!(rows[0].can_move_down);
+        assert!(rows[1].can_move_up);
+        assert!(
+            !rows[1].can_move_down,
+            "the last profile has nowhere to move down"
+        );
+    }
+
+    #[test]
+    fn delete_and_move_intents_carry_snapshot_identity_and_order() {
+        match delete_intent("id-a") {
+            CommandIntent::DeleteProfile { profile_id } => assert_eq!(profile_id, "id-a"),
+            other => panic!("expected a delete intent: {other:?}"),
+        }
+        let ids: Vec<String> = vec!["a".to_owned(), "b".to_owned(), "c".to_owned()];
+        assert_eq!(
+            moved_order(&ids, 0, false),
+            Some(vec!["b".to_owned(), "a".to_owned(), "c".to_owned()])
+        );
+        assert_eq!(
+            moved_order(&ids, 1, true),
+            Some(vec!["b".to_owned(), "a".to_owned(), "c".to_owned()])
+        );
+        assert_eq!(moved_order(&ids, 0, true), None);
+        assert_eq!(moved_order(&ids, 2, false), None);
+        let snapshot = fixture_snapshot();
+        match move_intent(&snapshot, "id-b", true).unwrap() {
+            CommandIntent::ReorderProfiles { order } => {
+                assert_eq!(order, vec!["id-b".to_owned(), "id-a".to_owned()])
+            }
+            other => panic!("expected a reorder intent: {other:?}"),
+        }
+        assert_eq!(move_intent(&snapshot, "id-missing", true), None);
+        assert_eq!(move_intent(&snapshot, "id-a", true), None);
     }
 }
