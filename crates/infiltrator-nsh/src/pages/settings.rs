@@ -16,9 +16,13 @@
 //! The service-mode section renders the shared formatter's line
 //! over the owner readback and offers preparation only while the
 //! readback state is not Ready.
-//! Autostart has no
-//! shared intent yet and renders read-only. An `Option` the owner
-//! never observed reads as unobserved, never as off.
+//! Autostart renders read-only and is a known false fact: the
+//! shared reader publishes a hardcoded `false` for it instead of an
+//! owner readback, and the shared contract has no write intent for
+//! it, so this row shows a constant, not an observation. The fix
+//! belongs to the shared reader and contract, never to a UI patch.
+//! An `Option` the owner never observed reads as unobserved, never
+//! as off.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::LanguagePreference;

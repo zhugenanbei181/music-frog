@@ -6,7 +6,8 @@
 //! readback (the snapshot's entries already arrive level-filtered
 //! by the owner). Export runs the shared log-export actions state
 //! machine behind an inline panel; scroll follow is not wired yet
-//! (this surface has no viewport-offset observation to fold).
+//! (the framework exposes `on_scroll` / `scroll_to_end`, but this
+//! page has not built a scroll container to observe).
 //! Entries render in snapshot order, newest observations last
 //! exactly as the owner published them.
 

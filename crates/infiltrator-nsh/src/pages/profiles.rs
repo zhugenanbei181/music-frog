@@ -5,8 +5,8 @@
 //! Each row also carries delete and one-step move actions as typed
 //! intents over the snapshot's own catalog order, an inline rename
 //! editor, and the page carries the subscription import form
-//! (URL or local path text; the clipboard channel needs a host
-//! clipboard read this surface does not have yet).
+//! (URL or local path text; the clipboard channel is not wired
+//! yet, though the framework's clipboard read is available).
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
@@ -444,8 +444,7 @@ fn import_intent(
 /// The subscription import form: name and source drafts, the two
 /// text channels this surface can source honestly (URL or local
 /// path), and the submit button. A successful submit consumes the
-/// drafts; the clipboard channel waits for a host clipboard
-/// readback this surface does not have.
+/// drafts; the clipboard channel is not wired here yet.
 fn import_form(
     import_name: Signal<String>,
     import_source: Signal<String>,
