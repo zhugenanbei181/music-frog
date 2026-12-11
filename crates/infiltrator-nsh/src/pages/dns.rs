@@ -1,15 +1,20 @@
 //! The Dns page: the active profile's DNS facts from the host's DNS
 //! snapshot — mapping mode, the six core switches, cache size, fake-IP
-//! range and the resolver list. Read-only in this slice: editing,
-//! latency probing and self-heal actions are not wired yet and are
-//! deliberately absent.
+//! range and the resolver list. The six switches and the mapping /
+//! filter mode pills edit through the shared DNS settings patch,
+//! each press carrying only the field it changes over the latest
+//! readback. Latency probing and self-heal actions are not wired
+//! yet and are deliberately absent.
 
-use infiltrator_contract::dns::{DnsEnhancedMode, DnsSwitchField};
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::dns::{
+    DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
+};
 use infiltrator_contract::surface_snapshot::{DnsServerSnapshot, SurfaceSnapshot};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
@@ -48,6 +53,16 @@ pub(crate) fn dns() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(
+                    when(
+                        move || {
+                            store::snapshot()
+                                .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
+                        },
+                        dns_controls,
+                    )
+                    .otherwise(view),
+                )
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
@@ -64,16 +79,32 @@ pub(crate) fn dns() -> NavPage {
                             .py_1()
                             .child(text(label).text_color(move || theme().foreground))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
+                        Row::Switch {
+                            field,
+                            label,
+                            enabled,
+                        } => view().child(switch_row(field, label, enabled)),
                     },
                 )),
         )
 }
 
-/// One rendered line: a section header or one observed DNS fact.
+/// One rendered line: a section header, one observed DNS fact, or
+/// one pressable core switch carrying its readback value.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
-    Section { title: String },
-    Entry { label: String, detail: String },
+    Section {
+        title: String,
+    },
+    Entry {
+        label: String,
+        detail: String,
+    },
+    Switch {
+        field: DnsSwitchField,
+        label: String,
+        enabled: bool,
+    },
 }
 
 impl Row {
@@ -81,6 +112,7 @@ impl Row {
         match self {
             Self::Section { title } => format!("section:{title}"),
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
+            Self::Switch { field, label, .. } => format!("switch:{field:?}:{label}"),
         }
     }
 }
@@ -141,14 +173,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     };
     let mut rows = Vec::new();
     for field in DnsSwitchField::ALL {
-        let word = if data.switches.value(field) {
-            lang.text("enabled")
-        } else {
-            lang.text("disabled")
-        };
-        rows.push(Row::Entry {
+        rows.push(Row::Switch {
+            field,
             label: lang.text(switch_label_key(field)).into_owned(),
-            detail: word.into_owned(),
+            enabled: data.switches.value(field),
         });
     }
     rows.push(Row::Entry {
@@ -174,6 +202,147 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         rows.push(server_row(server));
     }
     rows
+}
+
+/// The typed patch that flips exactly one core switch over the
+/// readback switches: every other field rides along untouched
+/// because the patch struct carries the whole switches block.
+fn switch_patch_intent(switches: DnsCoreSwitches, field: DnsSwitchField) -> CommandIntent {
+    let mut switches = switches;
+    switches.set(field, !switches.value(field));
+    CommandIntent::ApplyDnsSettings {
+        patch: DnsSettingsPatch {
+            switches: Some(switches),
+            ..DnsSettingsPatch::default()
+        },
+    }
+}
+
+/// The typed patch that selects one mapping (enhanced) mode.
+fn enhanced_patch_intent(mode: DnsEnhancedMode) -> CommandIntent {
+    CommandIntent::ApplyDnsSettings {
+        patch: DnsSettingsPatch {
+            enhanced_mode: Some(mode),
+            ..DnsSettingsPatch::default()
+        },
+    }
+}
+
+/// The typed patch that selects one fake-IP filter mode.
+fn filter_patch_intent(mode: DnsFakeIpFilterMode) -> CommandIntent {
+    CommandIntent::ApplyDnsSettings {
+        patch: DnsSettingsPatch {
+            filter_mode: Some(mode),
+            ..DnsSettingsPatch::default()
+        },
+    }
+}
+
+fn dispatch_intent(intent: CommandIntent) {
+    spawn(async move {
+        if let Err(error) = store::dispatch(intent).await {
+            log::warn!("nsh dns: dispatch failed: {error}");
+        }
+    });
+}
+
+/// One pressable core-switch row: the label plus a state-word
+/// button. The press re-reads the snapshot so the flip always
+/// negates the newest observed value, never the rendered one.
+fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoElement {
+    let word = if enabled { "enabled" } else { "disabled" };
+    view()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .px_3()
+        .py_2()
+        .child(text(label).text_color(move || theme().foreground))
+        .child(
+            button()
+                .on_press(move || {
+                    let Some(snapshot) = store::snapshot() else {
+                        return;
+                    };
+                    let Some(data) = snapshot.pages.dns.data.as_ref() else {
+                        return;
+                    };
+                    dispatch_intent(switch_patch_intent(data.switches, field));
+                })
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(word)).text_color(move || theme().foreground)),
+        )
+}
+
+/// The mapping-mode and filter-mode pill rows. Selected state is
+/// the snapshot readback; a press patches only that one field.
+fn dns_controls() -> impl IntoElement {
+    let Some(snapshot) = store::snapshot() else {
+        return view();
+    };
+    let Some(data) = snapshot.pages.dns.data.as_ref() else {
+        return view();
+    };
+    let current_mode = data.enhanced_mode;
+    let current_filter = data.filter_mode;
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(pill(
+                    "dns_mode_fakeip",
+                    current_mode == DnsEnhancedMode::FakeIp,
+                    enhanced_patch_intent(DnsEnhancedMode::FakeIp),
+                ))
+                .child(pill(
+                    "dns_mode_redirhost",
+                    current_mode == DnsEnhancedMode::RedirHost,
+                    enhanced_patch_intent(DnsEnhancedMode::RedirHost),
+                )),
+        )
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(move || store::tr("dns_filter_label"))
+                        .text_color(move || theme().muted_foreground),
+                )
+                .child(pill(
+                    "dns_filter_blacklist",
+                    current_filter == DnsFakeIpFilterMode::Blacklist,
+                    filter_patch_intent(DnsFakeIpFilterMode::Blacklist),
+                ))
+                .child(pill(
+                    "dns_filter_whitelist",
+                    current_filter == DnsFakeIpFilterMode::Whitelist,
+                    filter_patch_intent(DnsFakeIpFilterMode::Whitelist),
+                ))
+                .child(pill(
+                    "dns_filter_rules",
+                    current_filter == DnsFakeIpFilterMode::Rules,
+                    filter_patch_intent(DnsFakeIpFilterMode::Rules),
+                )),
+        )
+}
+
+/// One selectable pill: selected exactly when the readback already
+/// names it; the press itself is a no-op for the owner then.
+fn pill(label_key: &'static str, selected: bool, intent: CommandIntent) -> impl IntoElement {
+    button()
+        .selected(selected)
+        .on_press(move || dispatch_intent(intent.clone()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
 }
 
 fn server_row(server: &DnsServerSnapshot) -> Row {
@@ -254,14 +423,22 @@ mod tests {
         // 6 switches + cache + fake range + section + 1 server
         assert_eq!(rows.len(), 10);
         match &rows[0] {
-            Row::Entry { label, detail } => {
+            Row::Switch {
+                field,
+                label,
+                enabled,
+            } => {
+                assert_eq!(*field, DnsSwitchField::Enable);
                 assert!(label.contains("enable"), "{label}");
-                assert_eq!(detail, "已开启");
+                assert!(*enabled, "enable switch readback is on");
             }
             other => panic!("first row must be the enable switch: {other:?}"),
         }
         match &rows[1] {
-            Row::Entry { detail, .. } => assert_eq!(detail, "已关闭"),
+            Row::Switch { field, enabled, .. } => {
+                assert_eq!(*field, DnsSwitchField::Ipv6);
+                assert!(!*enabled, "ipv6 switch readback is off");
+            }
             other => panic!("second row must be the ipv6 switch: {other:?}"),
         }
         match &rows[7] {
@@ -276,6 +453,42 @@ mod tests {
             other => panic!("last row must be the server: {other:?}"),
         }
         assert!(summary_line("zh-CN", Some(&snapshot)).contains("fake-ip"));
+    }
+
+    #[test]
+    fn patch_intents_carry_only_the_changed_field() {
+        let switches = DnsCoreSwitches {
+            enable: true,
+            ipv6: false,
+            cache: true,
+            use_hosts: false,
+            use_system_hosts: false,
+            respect_rules: true,
+        };
+        match switch_patch_intent(switches, DnsSwitchField::Ipv6) {
+            CommandIntent::ApplyDnsSettings { patch } => {
+                let flipped = patch.switches.unwrap();
+                assert!(flipped.ipv6, "only the pressed switch flips");
+                assert!(flipped.enable && flipped.cache && flipped.respect_rules);
+                assert!(!flipped.use_hosts && !flipped.use_system_hosts);
+                assert!(patch.enhanced_mode.is_none() && patch.filter_mode.is_none());
+            }
+            other => panic!("expected a dns settings patch: {other:?}"),
+        }
+        match enhanced_patch_intent(DnsEnhancedMode::RedirHost) {
+            CommandIntent::ApplyDnsSettings { patch } => {
+                assert_eq!(patch.enhanced_mode, Some(DnsEnhancedMode::RedirHost));
+                assert!(patch.switches.is_none() && patch.filter_mode.is_none());
+            }
+            other => panic!("expected a dns settings patch: {other:?}"),
+        }
+        match filter_patch_intent(DnsFakeIpFilterMode::Rules) {
+            CommandIntent::ApplyDnsSettings { patch } => {
+                assert_eq!(patch.filter_mode, Some(DnsFakeIpFilterMode::Rules));
+                assert!(patch.switches.is_none() && patch.enhanced_mode.is_none());
+            }
+            other => panic!("expected a dns settings patch: {other:?}"),
+        }
     }
 
     #[test]
