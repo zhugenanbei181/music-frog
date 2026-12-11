@@ -2,10 +2,12 @@
 //! outbound inventory and details snapshots. Selection is a typed
 //! `SelectOutbound` intent fenced to the inventory revision the user
 //! saw; nothing here derives a second selection truth. Batch latency
-//! probing is not wired yet and is deliberately absent rather than
-//! rendered as a disabled promise.
+//! probing uses the owner's published probe settings fenced to the
+//! same inventory revision, and its button appears only when that
+//! intent can be constructed.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::proxies_page_model::proxy_protocol_chip;
 use infiltrator_shared::locales::Lang;
@@ -14,7 +16,10 @@ use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
-use lurker_core_contract::outbound::probe::OutboundSelectionRequest;
+use lurker_core_contract::outbound::probe::{
+    OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
+    ProbeOutboundBatchRequest,
+};
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
@@ -27,6 +32,10 @@ pub(crate) fn proxies() -> NavPage {
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
+    });
+    let can_probe = computed(move || {
+        let snapshot = store::snapshot();
+        snapshot.as_ref().and_then(probe_all_intent).is_some()
     });
     nav_page()
         .title(heading.clone())
@@ -42,6 +51,35 @@ pub(crate) fn proxies() -> NavPage {
                     text(move || store::tr("nav_proxies"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
+                )
+                .child(
+                    when(
+                        move || can_probe.get(),
+                        move || {
+                            let mut action = button()
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .child(
+                                    text(store::tr("runtime_delay_test_all"))
+                                        .text_color(move || theme().foreground),
+                                );
+                            action = action.on_press(|| {
+                                let snapshot = store::snapshot();
+                                let Some(intent) = snapshot.as_ref().and_then(probe_all_intent)
+                                else {
+                                    return;
+                                };
+                                spawn(async move {
+                                    if let Err(error) = store::dispatch(intent).await {
+                                        log::warn!("nsh proxies: dispatch failed: {error}");
+                                    }
+                                });
+                            });
+                            action
+                        },
+                    )
+                    .otherwise(view),
                 ),
         )
         .child(
@@ -180,6 +218,27 @@ fn selection_intent(
         .map(|request| CommandIntent::SelectOutbound { request })
 }
 
+/// The typed batch-probe intent over the whole observed inventory,
+/// fenced to its revision and using the owner's published probe
+/// settings (never invented defaults). Without ready inventory or
+/// observed settings there is no intent and no button.
+fn probe_all_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    let inventory = snapshot.outbound_inventory.data.as_ref()?;
+    let RuntimeProbeSettingsState::Available { settings } = &snapshot.probe_settings else {
+        return None;
+    };
+    let concurrency = OutboundProbeConcurrency::new(snapshot.speedtest.concurrency.get()).ok()?;
+    let request = ProbeOutboundBatchRequest::new(
+        OutboundProbeBatchScope::All,
+        inventory.revision(),
+        settings.url().to_owned(),
+        u64::from(settings.timeout_ms()),
+        concurrency,
+    )
+    .ok()?;
+    Some(CommandIntent::ProbeOutboundBatch { request })
+}
+
 /// The summary line: group/node counts from the observed inventory,
 /// the page status when the inventory itself is not ready.
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
@@ -299,6 +358,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use lurker_core_contract::error::Failure;
     use lurker_core_contract::identity::{
@@ -370,6 +430,9 @@ mod tests {
             status: PageStatus::Ready,
             data: Some(inventory),
         };
+        snapshot.probe_settings = RuntimeProbeSettingsState::Available {
+            settings: RuntimeProbeSettings::new("https://probe.example.test/check", 5000).unwrap(),
+        };
         snapshot
     }
 
@@ -436,6 +499,29 @@ mod tests {
             }
             other => panic!("expected a selection intent: {other:?}"),
         }
+    }
+
+    #[test]
+    fn probe_intent_is_fenced_to_inventory_and_published_settings() {
+        let snapshot = fixture_snapshot();
+        let intent = probe_all_intent(&snapshot).unwrap();
+        match intent {
+            CommandIntent::ProbeOutboundBatch { request } => {
+                assert_eq!(request.target_scope(), &OutboundProbeBatchScope::All);
+                assert_eq!(
+                    request.expected_inventory_revision(),
+                    SnapshotRevision::new(7)
+                );
+                assert_eq!(request.test_url(), "https://probe.example.test/check");
+                assert_eq!(request.timeout_ms(), 5000);
+            }
+            other => panic!("expected a batch probe intent: {other:?}"),
+        }
+        let mut bare = fixture_snapshot();
+        bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
+            failure: Failure::unsupported("no settings"),
+        };
+        assert_eq!(probe_all_intent(&bare), None);
     }
 
     #[test]
