@@ -24,7 +24,31 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-11 第三百七十四批次 = **NSH Logs 导出流与清空落地：共享 LogExportActions 状态机驱动 show→prepare→review→save→saved（含取消/重试失败相位），面板逐字渲染共享投影，typed output 回填 finish；滚动跟随未接线并明示**；不办结、不注销、不新立条目）
+## 当前状态（2026-12-11 第三百七十五批次 = **NSH Rules tracer 面板与游戏预设落地：查询草稿驱动共享 RuleTraceActions 状态机（begin→派发→回填），状态/出处/标题/决策链逐行渲染共享投影，预设钮直填查询草稿，游戏预设钮以表单目标（trim 非空）下发；override 应用与高级参数编辑未接线并明示**；不办结、不注销、不新立条目）
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | 本机 x86_64 定向 nextest 99/99 与 presentation 477/477、Clippy 双包全绿；aarch64 未取交叉证据 |
+| 2 | 部分 | L | Linux 实测；Windows/macOS 平台后端仍未实构建 |
+| 3 | 部分 | N/A | 本批纯桌面页；Android/iOS 不在范围 |
+| 4 | 部分 | L | Rules 补 tracer 面板（查询/预设/决策链）与游戏预设钮（共享状态机+投影）；override 应用缺席明示 |
+| 5 | 完整 | L | 状态机、投影与回填折叠全走共享 owner；共享 actions 仅补 PartialEq 派生；零新键 |
+| 6 | 部分 | L | tracer 查询与决策链、游戏预设接入；override 应用与高级参数编辑未接线，归收尾；无像素回执 |
+| 7 | 完整 | L | 本页只存 actions 与查询草稿两信号，相位迁移唯一由共享机裁决，派发折叠由单测钉住 |
+| 8 | 部分 | L | 只跑受影响两包定向测试与对应守卫；全量结构门留统一验证批次 |
+
+## 最近一批问答（2026-12-11 第三百七十五批次：NSH Rules tracer 与游戏预设）
+
+1. x86_64/aarch64：本机 x86_64 nextest 99/99 通过（presentation 477/477）；aarch64 未取证 → 部分（L）。
+2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 未实构建 → 部分（L）。
+3. Android/iOS：桌面页批次，移动端不适用 → 部分（N/A）。
+4. 各 UI 接入：Rules tracer 与另外两表面同走共享状态机与投影；override 应用明示缺席 → 部分（L）。
+5. 复用：状态机/投影/回填折叠全共享，文案键全既有；零新键 → 完整（L）。
+6. 功能接入：tracer 查询/预设/决策链与游戏预设接入；override 应用、高级参数编辑未接线（收尾子片），无像素回执 → 部分（L）。
+7. 模块化：本页只存 actions 与查询草稿两信号，相位迁移唯一由共享机裁决并由单测钉住 → 完整（L）。
+8. CI 与批次效率：只跑 `infiltrator-nsh` 与 `infiltrator-presentation` 定向测试、Clippy 与 import/line/typed-state 守卫 0 违规；全量结构门留统一批次 → 部分（L）。
+
+## 历史状态（2026-12-11 第三百七十四批次 = **NSH Logs 导出流与清空落地：共享 LogExportActions 状态机驱动 show→prepare→review→save→saved（含取消/重试失败相位），面板逐字渲染共享投影，typed output 回填 finish；滚动跟随未接线并明示**；不办结、不注销、不新立条目）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -37,7 +61,7 @@
 | 7 | 完整 | L | 本页只存 actions 信号并派发 pending 意图，相位迁移唯一由共享机裁决并由单测钉住意图链 |
 | 8 | 部分 | L | 只跑受影响包定向测试与对应守卫；全量结构门留统一验证批次 |
 
-## 最近一批问答（2026-12-11 第三百七十四批次：NSH Logs 导出流与清空）
+## 历史问答（2026-12-11 第三百七十四批次：NSH Logs 导出流与清空）
 
 1. x86_64/aarch64：本机 x86_64 nextest 97/97 通过；aarch64 未取证 → 部分（L）。
 2. Windows/Linux/macOS：Linux 真实编译与无头测试通过；Windows/macOS 未实构建 → 部分（L）。

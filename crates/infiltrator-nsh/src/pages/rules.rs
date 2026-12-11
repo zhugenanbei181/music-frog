@@ -6,18 +6,25 @@
 //! unpack actions, and the page head carries refresh-all and
 //! purge-cache actions. The head also carries the hit-counter
 //! reset (only when the snapshot publishes a rule document to
-//! fence it) and the add-custom-rule form. The tracer is not
-//! wired yet and is deliberately absent rather than a dead
-//! control. The summary reports the pre-cap total from the
+//! fence it) and the add-custom-rule form. The tracer panel runs
+//! the shared trace actions model over its own query draft and
+//! renders the snapshot's decision chain. The summary reports the pre-cap total from the
 //! snapshot, never the published window length as if it were the
 //! whole document.
 
-use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
+use infiltrator_contract::rule_trace_run::{RuleTraceOperationId, RuleTraceRequest};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_presentation::rule_trace_actions::RuleTraceActions;
+use infiltrator_presentation::rule_trace_projection::{
+    present_chain, stage_text, trace_headline, trace_provenance, trace_status,
+};
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::PageStatus;
+use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -29,6 +36,20 @@ pub(crate) fn rules() -> NavPage {
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(String::new());
+    let trace_actions = signal(RuleTraceActions::default());
+    let trace_query = signal(String::new());
+    // Fold every published trace execution into the shared actions
+    // model so its phase answers (pending/readback/failure) always
+    // describe the newest owner readback.
+    effect(move || {
+        let Some(snapshot) = store::snapshot() else {
+            return;
+        };
+        let execution = snapshot.rule_trace.clone();
+        trace_actions.update(|actions| {
+            actions.observe(execution);
+        });
+    });
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
@@ -178,7 +199,14 @@ pub(crate) fn rules() -> NavPage {
                                 .otherwise(view),
                             ),
                     },
-                )),
+                ))
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || tracer_panel(trace_actions, trace_query),
+                    )
+                    .otherwise(view),
+                ),
         )
 }
 
@@ -426,8 +454,176 @@ fn add_form(
                             text(move || store::tr("rules_add_btn"))
                                 .text_color(move || theme().foreground),
                         ),
+                )
+                .child(
+                    button()
+                        .on_press(move || {
+                            let Some(intent) = game_presets_intent(&draft_target.get()) else {
+                                return;
+                            };
+                            dispatch_intent(intent);
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .child(
+                            text(move || store::tr("rules_inject_game_presets"))
+                                .text_color(move || theme().foreground),
+                        ),
                 ),
         )
+}
+
+/// The typed game-presets intent for the form's target draft: the
+/// trimmed target must be non-empty, exactly the outbound the
+/// presets prepend rules for.
+fn game_presets_intent(target: &str) -> Option<CommandIntent> {
+    let target = target.trim();
+    if target.is_empty() {
+        return None;
+    }
+    Some(CommandIntent::ApplyGameRoutingPresets {
+        target: target.to_owned(),
+    })
+}
+
+/// Fold one dispatch result into the unit result the shared trace
+/// actions machine finishes with: any produced/accepted completion
+/// is success, a typed rejection travels through, other host
+/// failures become an honest not-ready failure.
+fn trace_result(result: Result<CommandResult, PortError>) -> Result<(), Failure> {
+    match result {
+        Ok(_) => Ok(()),
+        Err(PortError::Rejected(failure)) => Err(failure),
+        Err(other) => Err(Failure::new(ErrorCode::NotReady, other.to_string(), true)),
+    }
+}
+
+/// Dispatch one begun trace operation and fold its completion back
+/// into the shared actions model.
+fn run_trace(
+    trace_actions: Signal<RuleTraceActions>,
+    operation: RuleTraceOperationId,
+    request: RuleTraceRequest,
+) {
+    spawn(async move {
+        let intent = CommandIntent::SimulateRuleTrace { operation, request };
+        let result = trace_result(store::dispatch(intent).await);
+        trace_actions.update(|actions| {
+            actions.finish(operation, result);
+        });
+    });
+}
+
+/// The tracer panel: query draft plus run button driving the
+/// shared actions model, preset shortcuts from the snapshot, the
+/// shared status/provenance lines, and the decision chain facts.
+fn tracer_panel(
+    trace_actions: Signal<RuleTraceActions>,
+    trace_query: Signal<String>,
+) -> impl IntoElement {
+    let presets: Vec<(String, String)> = store::snapshot()
+        .and_then(|snapshot| snapshot.pages.rules.data)
+        .map(|data| {
+            data.tracer
+                .presets
+                .iter()
+                .map(|preset| (preset.label.clone(), preset.query.clone()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let mut preset_row = view().flex_row().flex_wrap().gap_2();
+    for (label, preset_query) in presets {
+        preset_row = preset_row.child(
+            button()
+                .on_press(move || trace_query.set(preset_query.clone()))
+                .px_2()
+                .py_1()
+                .rounded(move || theme().radius)
+                .child(text(label).text_color(move || theme().foreground)),
+        );
+    }
+    let mut panel = view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || store::tr("rule_tracer_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    input()
+                        .value(move || trace_query.get())
+                        .on_change(move |text: &str| trace_query.set(text.to_owned()))
+                        .placeholder(store::tr("rule_tracer_placeholder"))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
+                    button()
+                        .on_press(move || {
+                            let mut pending = None;
+                            trace_actions.update(|actions| {
+                                actions.set_query(trace_query.get());
+                                pending = actions.begin().ok();
+                            });
+                            if let Some((operation, request)) = pending {
+                                run_trace(trace_actions, operation, request);
+                            }
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || store::tr("rule_tracer_btn"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
+        )
+        .child(preset_row)
+        .child(
+            text(move || {
+                let actions = trace_actions.get();
+                trace_status(&actions, &Lang(&store::locale()))
+            })
+            .text_color(move || theme().foreground),
+        )
+        .child(
+            text(move || {
+                let actions = trace_actions.get();
+                trace_provenance(&actions, &Lang(&store::locale()))
+            })
+            .text_color(move || theme().muted_foreground),
+        );
+    let chain = store::snapshot()
+        .and_then(|snapshot| snapshot.pages.rules.data)
+        .and_then(|data| data.tracer.decision_chain);
+    if let Some(chain) = chain {
+        panel = panel.child(
+            text(trace_headline(Some(&chain), &Lang(&store::locale())))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        );
+        let presented = present_chain(&chain, &Lang(&store::locale()));
+        for node in &presented.nodes {
+            panel = panel.child(
+                text(stage_text(node, &Lang(&store::locale())))
+                    .text_color(move || theme().muted_foreground),
+            );
+        }
+        if chain.is_fallback {
+            panel = panel.child(
+                text(move || store::tr("rule_tracer_fallback_desc"))
+                    .text_color(move || theme().muted_foreground),
+            );
+        }
+    }
+    panel
 }
 
 /// One provider's refresh button, present only when the owner
@@ -548,278 +744,5 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use infiltrator_contract::rule_provider_runtime::{RuleProviderId, RuleProviderRevision};
-    use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
-    use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
-    use infiltrator_contract::rule_snapshot::RuleSnapshot;
-    use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
-    use lurker_core_contract::error::Failure;
-    use lurker_core_contract::identity::EngineId;
-    use lurker_core_contract::page::PageData;
-
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::NshDesktop,
-            HostKind::Desktop,
-            Failure::unsupported("test host"),
-        );
-        snapshot.pages.rules = PageData {
-            status: PageStatus::Ready,
-            data: Some(RulesPageSnapshot {
-                document: None,
-                total_rules: 42,
-                default_action: "FINAL".to_owned(),
-                providers: vec![RuleProviderSnapshot {
-                    name: "cn".to_owned(),
-                    provider_type: String::new(),
-                    rule_count: 7,
-                    behavior: "domain".to_owned(),
-                    vehicle_type: String::new(),
-                    updated_at: String::new(),
-                    controller: None,
-                    source_url: None,
-                    refresh_interval_secs: None,
-                    cache_fingerprint: None,
-                }],
-                rules: vec![
-                    RuleSnapshot {
-                        rule_type: "DOMAIN-SUFFIX".to_owned(),
-                        payload: "example.com".to_owned(),
-                        proxy: "DIRECT".to_owned(),
-                        hit_count: Some(3),
-                        is_enabled: true,
-                        ..Default::default()
-                    },
-                    RuleSnapshot {
-                        rule_type: "IP-CIDR".to_owned(),
-                        payload: "10.0.0.0/8".to_owned(),
-                        proxy: "PROXY".to_owned(),
-                        is_enabled: false,
-                        ..Default::default()
-                    },
-                ],
-                tracer: Default::default(),
-                mrs_acceleration: Default::default(),
-                hit_audit: None,
-                rule_publish_limit: 0,
-                provider_cache: Default::default(),
-                etag_support: Default::default(),
-                json_documents: Vec::new(),
-            }),
-        };
-        snapshot
-    }
-
-    #[test]
-    fn rows_carry_rules_hits_disabled_and_providers() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
-        assert_eq!(rows.len(), 4);
-        match &rows[0] {
-            Row::Rule { label, detail, .. } => {
-                assert!(label.contains("DOMAIN-SUFFIX example.com"), "{label}");
-                assert!(detail.contains('3'), "{detail}");
-            }
-            other => panic!("first row must be the first rule: {other:?}"),
-        }
-        match &rows[1] {
-            Row::Rule { label, detail, .. } => {
-                assert!(label.contains("10.0.0.0/8"), "{label}");
-                assert!(!detail.is_empty(), "disabled fact must be shown");
-            }
-            other => panic!("second row must be the disabled rule: {other:?}"),
-        }
-        match &rows[3] {
-            Row::Provider {
-                label,
-                detail,
-                reference,
-            } => {
-                assert_eq!(label, "cn");
-                assert_eq!(detail, "7");
-                assert_eq!(*reference, None, "no published controller, no refresh");
-            }
-            other => panic!("last row must be the provider: {other:?}"),
-        }
-        let line = summary_line("zh-CN", Some(&snapshot));
-        assert!(line.contains("42"), "{line}");
-        assert!(line.contains("FINAL"), "{line}");
-    }
-
-    #[test]
-    fn rule_rows_carry_index_enabled_and_move_bounds() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
-        match &rows[0] {
-            Row::Rule {
-                index,
-                enabled,
-                can_move_up,
-                can_move_down,
-                ..
-            } => {
-                assert_eq!(*index, 0);
-                assert!(*enabled);
-                assert!(!*can_move_up, "the first rule has nowhere to move up");
-                assert!(*can_move_down);
-            }
-            other => panic!("first row must be the first rule: {other:?}"),
-        }
-        match &rows[1] {
-            Row::Rule {
-                index,
-                enabled,
-                can_move_up,
-                can_move_down,
-                ..
-            } => {
-                assert_eq!(*index, 1);
-                assert!(!*enabled);
-                assert!(*can_move_up);
-                assert!(!*can_move_down, "the last rule has nowhere to move down");
-            }
-            other => panic!("second row must be the second rule: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn toggle_and_move_intents_carry_the_row_index() {
-        match toggle_intent(3) {
-            CommandIntent::ToggleRuleEnabled { index } => assert_eq!(index, 3),
-            other => panic!("expected a toggle intent: {other:?}"),
-        }
-        match move_intent(2, RuleMoveDirection::Up) {
-            CommandIntent::MoveRule { index, direction } => {
-                assert_eq!(index, 2);
-                assert_eq!(direction, RuleMoveDirection::Up);
-            }
-            other => panic!("expected a move intent: {other:?}"),
-        }
-        match move_intent(2, RuleMoveDirection::Down) {
-            CommandIntent::MoveRule { index, direction } => {
-                assert_eq!(index, 2);
-                assert_eq!(direction, RuleMoveDirection::Down);
-            }
-            other => panic!("expected a move intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn provider_rows_carry_the_published_controller_reference() {
-        let expected = RuleProviderControllerReference {
-            id: RuleProviderId::new(EngineId::new("mihomo").unwrap(), "cn").unwrap(),
-            inventory_revision: RuleProviderRevision::new(7).unwrap(),
-        };
-        let mut snapshot = fixture_snapshot();
-        if let Some(provider) = snapshot
-            .pages
-            .rules
-            .data
-            .as_mut()
-            .map(|data| &mut data.providers[0])
-        {
-            provider.controller = Some(expected.clone());
-        }
-        let rows = rows_for("zh-CN", Some(&snapshot));
-        match &rows[3] {
-            Row::Provider { reference, .. } => {
-                assert_eq!(*reference, Some(expected), "the row fences its refresh");
-            }
-            other => panic!("last row must be the provider: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn provider_intents_carry_references_and_names() {
-        match refresh_all_intent() {
-            CommandIntent::RefreshRuleProviders => {}
-            other => panic!("expected a refresh-all intent: {other:?}"),
-        }
-        match purge_cache_intent() {
-            CommandIntent::PurgeRuleProviderCache => {}
-            other => panic!("expected a purge-cache intent: {other:?}"),
-        }
-        let reference = RuleProviderControllerReference {
-            id: RuleProviderId::new(EngineId::new("mihomo").unwrap(), "cn").unwrap(),
-            inventory_revision: RuleProviderRevision::new(7).unwrap(),
-        };
-        match refresh_one_intent(reference.clone()) {
-            CommandIntent::RefreshRuleProvider { reference: carried } => {
-                assert_eq!(carried, reference)
-            }
-            other => panic!("expected a refresh-one intent: {other:?}"),
-        }
-        match unpack_intent("cn") {
-            CommandIntent::UnpackRuleProvider { provider_name } => {
-                assert_eq!(provider_name, "cn")
-            }
-            other => panic!("expected an unpack intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None).is_empty());
-        assert_eq!(
-            summary_line("zh-CN", None),
-            Lang("zh-CN").text("shell_readout_unknown")
-        );
-    }
-
-    fn snapshot_with_document() -> SurfaceSnapshot {
-        use infiltrator_contract::rule_document::RuleDocumentSnapshot;
-        use infiltrator_contract::rule_source::RuleSourceIdentity;
-        use std::collections::BTreeMap;
-        let mut snapshot = fixture_snapshot();
-        if let Some(data) = snapshot.pages.rules.data.as_mut() {
-            data.document = Some(RuleDocumentSnapshot {
-                source: RuleSourceIdentity {
-                    profile: "main".to_owned(),
-                    document_hash: "h1".to_owned(),
-                },
-                rules: Vec::new(),
-                sub_rules: BTreeMap::new(),
-                targets: Vec::new(),
-            });
-        }
-        snapshot
-    }
-
-    #[test]
-    fn reset_hits_intent_fences_the_published_document_source() {
-        assert_eq!(
-            reset_hits_intent(&fixture_snapshot()),
-            None,
-            "no published document, no guessed fence"
-        );
-        match reset_hits_intent(&snapshot_with_document()).unwrap() {
-            CommandIntent::ResetRuleHitCounters { expected_source } => {
-                assert_eq!(expected_source.profile, "main");
-                assert_eq!(expected_source.document_hash, "h1");
-            }
-            other => panic!("expected a hit-reset intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn add_rule_intent_trims_and_requires_every_field() {
-        match add_rule_intent(" DOMAIN-SUFFIX ", " example.com ", " DIRECT ").unwrap() {
-            CommandIntent::AddCustomRule {
-                rule_type,
-                payload,
-                target,
-            } => {
-                assert_eq!(rule_type, "DOMAIN-SUFFIX");
-                assert_eq!(payload, "example.com");
-                assert_eq!(target, "DIRECT");
-            }
-            other => panic!("expected an add-rule intent: {other:?}"),
-        }
-        assert_eq!(add_rule_intent("DOMAIN", "", "DIRECT"), None);
-        assert_eq!(add_rule_intent("DOMAIN", "example.com", "  "), None);
-        assert_eq!(add_rule_intent("", "example.com", "DIRECT"), None);
-    }
-}
+#[path = "rules_tests.rs"]
+mod tests;

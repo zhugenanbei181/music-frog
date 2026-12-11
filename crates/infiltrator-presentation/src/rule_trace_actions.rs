@@ -56,7 +56,7 @@ pub enum RuleOverridePhase {
     },
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct RuleTraceActions {
     pub query: String,
     pub source_ip: String,
