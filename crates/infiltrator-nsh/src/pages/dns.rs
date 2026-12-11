@@ -11,8 +11,10 @@ use infiltrator_contract::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
 };
 use infiltrator_contract::dns_latency::DnsLatencyReport;
+use infiltrator_contract::dns_self_heal::DnsSelfHealSnapshot;
 use infiltrator_contract::stun_probe::StunProbeReport;
 use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot, SurfaceSnapshot};
+use infiltrator_presentation::dns_health_projection::project_dns_health;
 use infiltrator_presentation::dns_latency_projection::project_dns_latency;
 use infiltrator_presentation::stun_projection::project_stun;
 use infiltrator_shared::locales::Lang;
@@ -204,6 +206,37 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     }
     for server in &data.servers {
         rows.push(server_row(server));
+    }
+    rows.extend(self_heal_rows(&lang, &data.self_heal));
+    rows
+}
+
+/// The self-heal readback lines through the shared health
+/// projection: the overall state as the section title, then one
+/// entry per observed check (kind, state word, host detail and
+/// the projected suggested fix when one exists). With no checks
+/// observed the projection's empty line renders instead.
+fn self_heal_rows(lang: &Lang<'_>, snapshot: &DnsSelfHealSnapshot) -> Vec<Row> {
+    let display = project_dns_health(snapshot, lang);
+    let mut rows = vec![Row::Section {
+        title: display.overall,
+    }];
+    if display.rows.is_empty() {
+        rows.push(Row::Entry {
+            label: display.empty,
+            detail: String::new(),
+        });
+        return rows;
+    }
+    for row in &display.rows {
+        let mut detail = format!("{} \u{00b7} {}", row.state, row.detail);
+        if let Some(fix) = &row.fix {
+            detail.push_str(&format!(" \u{00b7} {fix}"));
+        }
+        rows.push(Row::Entry {
+            label: row.kind.clone(),
+            detail,
+        });
     }
     rows
 }
@@ -513,7 +546,8 @@ mod tests {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot));
         // 6 switches + cache + fake range + section + 1 server
-        assert_eq!(rows.len(), 10);
+        // + self-heal section + its empty line (no checks observed)
+        assert_eq!(rows.len(), 12);
         match &rows[0] {
             Row::Switch {
                 field,
@@ -542,9 +576,41 @@ mod tests {
                 assert!(label.contains("dns.example"), "{label}");
                 assert!(detail.contains("42 ms"), "{detail}");
             }
-            other => panic!("last row must be the server: {other:?}"),
+            other => panic!("tenth row must be the server: {other:?}"),
+        }
+        match &rows[10] {
+            Row::Section { title } => {
+                assert_eq!(
+                    *title,
+                    Lang("zh-CN").text("dns_self_heal_unknown"),
+                    "the overall state titles the self-heal section"
+                );
+            }
+            other => panic!("eleventh row must be the self-heal section: {other:?}"),
         }
         assert!(summary_line("zh-CN", Some(&snapshot)).contains("fake-ip"));
+    }
+
+    #[test]
+    fn self_heal_rows_render_each_observed_check() {
+        use infiltrator_contract::dns_self_heal::{
+            DnsSelfHealCheck, DnsSelfHealKind, DnsSelfHealState,
+        };
+        let snapshot = DnsSelfHealSnapshot::new(vec![DnsSelfHealCheck {
+            kind: DnsSelfHealKind::ListenPort,
+            state: DnsSelfHealState::Healthy,
+            detail: "listen port free".to_owned(),
+            fix: None,
+        }]);
+        let rows = self_heal_rows(&Lang("zh-CN"), &snapshot);
+        assert_eq!(rows.len(), 2);
+        match &rows[1] {
+            Row::Entry { label, detail } => {
+                assert!(!label.is_empty(), "{label}");
+                assert!(detail.contains("listen port free"), "{detail}");
+            }
+            other => panic!("second row must be the check entry: {other:?}"),
+        }
     }
 
     #[test]
