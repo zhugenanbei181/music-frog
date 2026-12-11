@@ -195,6 +195,75 @@ fn probeable_detail(id: OutboundId, health: OutboundHealthObservation) -> Outbou
     detail
 }
 
+fn snapshot_with_hidden_group() -> SurfaceSnapshot {
+    let group = outbound("group-auto");
+    let secret = outbound("group-secret");
+    let node_a = outbound("node-a");
+    let node_b = outbound("node-b");
+    let inventory = OutboundInventorySnapshot::new(
+        scope(),
+        SnapshotRevision::new(7),
+        OutboundInventoryState::Ready {
+            entries: vec![
+                OutboundSnapshot {
+                    id: group.clone(),
+                    display_name: Some("Auto".to_owned()),
+                },
+                OutboundSnapshot {
+                    id: secret.clone(),
+                    display_name: Some("Secret".to_owned()),
+                },
+                OutboundSnapshot {
+                    id: node_a.clone(),
+                    display_name: Some("Node A".to_owned()),
+                },
+                OutboundSnapshot {
+                    id: node_b,
+                    display_name: None,
+                },
+            ],
+            collections: vec![
+                OutboundSelectionSet {
+                    id: group,
+                    member_ids: vec![node_a.clone(), outbound("node-b")],
+                    hidden: Default::default(),
+                    availability: SelectionAvailability::Selectable,
+                    preferred: Default::default(),
+                    selection: OutboundSelectionState::Ready { selected: node_a },
+                },
+                OutboundSelectionSet {
+                    id: secret,
+                    member_ids: vec![outbound("node-b")],
+                    hidden: OutboundGroupVisibility::Hidden,
+                    availability: SelectionAvailability::Selectable,
+                    preferred: Default::default(),
+                    selection: OutboundSelectionState::Ready {
+                        selected: outbound("node-b"),
+                    },
+                },
+            ],
+        },
+    )
+    .unwrap();
+    let mut snapshot = fixture_snapshot();
+    snapshot.outbound_inventory = PageData {
+        status: PageStatus::Ready,
+        data: Some(inventory),
+    };
+    snapshot
+}
+
+fn showing_hidden_groups(mut snapshot: SurfaceSnapshot) -> SurfaceSnapshot {
+    let published = snapshot_with_published_sort();
+    let mut preferences = published.outbound_ui_preferences.data.unwrap();
+    preferences.show_hidden_groups = true;
+    snapshot.outbound_ui_preferences = PageData {
+        status: PageStatus::Ready,
+        data: Some(preferences),
+    };
+    snapshot
+}
+
 #[test]
 fn rows_carry_group_current_and_member_selection_facts() {
     let snapshot = fixture_snapshot();
@@ -549,4 +618,81 @@ fn rows_carry_probeable_only_where_the_detail_supports_probing() {
         }
         other => panic!("third row must be the unprobeable member: {other:?}"),
     }
+}
+
+#[test]
+fn hidden_collections_stay_out_until_the_owner_shows_them() {
+    fn titles_of(rows: &[Row]) -> Vec<&str> {
+        rows.iter()
+            .filter_map(|row| match row {
+                Row::Group { title, .. } => Some(title.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+    let hidden = snapshot_with_hidden_group();
+    let rows = rows_for("zh-CN", Some(&hidden), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    assert_eq!(titles_of(&rows), ["Auto"], "the hidden group is not listed");
+    let shown = showing_hidden_groups(snapshot_with_hidden_group());
+    let rows = rows_for("zh-CN", Some(&shown), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 5, "{rows:?}");
+    assert_eq!(titles_of(&rows), ["Auto", "Secret"]);
+}
+
+#[test]
+fn hidden_groups_intent_negates_the_published_flag() {
+    let hidden = snapshot_with_published_sort();
+    match hidden_groups_intent(&hidden).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetShowHiddenGroups(true)
+            );
+        }
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    let shown = showing_hidden_groups(fixture_snapshot());
+    match hidden_groups_intent(&shown).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetShowHiddenGroups(false)
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        hidden_groups_intent(&fixture_snapshot()),
+        None,
+        "no published preferences, no guessed intent"
+    );
+}
+
+#[test]
+fn layout_intent_negates_the_published_layout() {
+    let compact = snapshot_with_published_sort();
+    match layout_intent(&compact).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetLayout(OutboundLayout::Grid)
+            );
+        }
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    let mut grid = snapshot_with_published_sort();
+    grid.outbound_ui_preferences.data.as_mut().unwrap().layout = OutboundLayout::Grid;
+    match layout_intent(&grid).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetLayout(OutboundLayout::CompactList)
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        layout_intent(&fixture_snapshot()),
+        None,
+        "no published preferences, no guessed intent"
+    );
 }

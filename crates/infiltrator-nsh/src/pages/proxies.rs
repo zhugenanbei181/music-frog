@@ -13,6 +13,10 @@
 //! button appears only for members whose detail reports probe
 //! support, fenced to the inventory revision rendered; a group
 //! header toggle writes that group's expansion preference.
+//! Collections the profile declares hidden stay out of the list
+//! unless the owner's show-hidden preference publishes them, and
+//! the layout toggle switches the list between the compact column
+//! and the wrapping grid the preference publishes.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
@@ -28,11 +32,11 @@ use lurker_core_contract::outbound::details::{
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
+    OutboundGroupVisibility, OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
-    OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundSortOrder,
-    OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
+    OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
+    OutboundSortOrder, OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
 };
 use lurker_core_contract::outbound::probe::{
     OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
@@ -44,6 +48,9 @@ use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+
+#[path = "proxies_list.rs"]
+mod list;
 
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
@@ -66,6 +73,16 @@ pub(crate) fn proxies() -> NavPage {
         store::snapshot()
             .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
             .map(|preferences| preferences.health_filter)
+    });
+    let current_layout = computed(move || {
+        store::snapshot()
+            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
+            .map(|preferences| preferences.layout)
+    });
+    let current_show_hidden = computed(move || {
+        store::snapshot()
+            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
+            .map(|preferences| preferences.show_hidden_groups)
     });
     nav_page()
         .title(heading.clone())
@@ -127,6 +144,8 @@ pub(crate) fn proxies() -> NavPage {
                 )
                 .child(sort_switcher(current_sort))
                 .child(health_toggle(current_health))
+                .child(layout_toggle(current_layout))
+                .child(hidden_toggle(current_show_hidden))
                 .child(
                     text(move || {
                         let snapshot = store::snapshot();
@@ -134,106 +153,14 @@ pub(crate) fn proxies() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
-                        Row::Group {
-                            collection_id,
-                            title,
-                            current_line,
-                            expanded,
-                        } => view()
-                            .flex_col()
-                            .gap_1()
-                            .pt_3()
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        text(title)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(move || theme().foreground),
-                                    )
-                                    .child(group_toggle_button(collection_id, expanded)),
-                            )
-                            .child(text(current_line).text_color(move || theme().muted_foreground)),
-                        Row::Notice { text: notice } => {
-                            view().child(text(notice).text_color(move || theme().muted_foreground))
-                        }
-                        Row::Member {
-                            collection_id,
-                            outbound_id,
-                            label,
-                            selected,
-                            selectable,
-                            favorite,
-                            probeable,
-                            revision,
-                        } => view()
-                            .flex_row()
-                            .gap_2()
-                            .child(member_row(MemberRowProps {
-                                collection_id,
-                                outbound_id: outbound_id.clone(),
-                                label,
-                                selected,
-                                selectable,
-                                revision,
-                            }))
-                            .child(favorite_button(outbound_id.clone(), favorite))
-                            .child(
-                                when(
-                                    move || probeable,
-                                    move || probe_button(outbound_id.clone(), revision),
-                                )
-                                .otherwise(view),
-                            ),
-                    },
-                )),
+                .child(
+                    when(
+                        move || current_layout.get() == Some(OutboundLayout::Grid),
+                        move || list::row_list(rows, true),
+                    )
+                    .otherwise(move || list::row_list(rows, false)),
+                ),
         )
-}
-
-struct MemberRowProps {
-    collection_id: OutboundId,
-    outbound_id: OutboundId,
-    label: String,
-    selected: bool,
-    selectable: bool,
-    revision: SnapshotRevision,
-}
-
-fn member_row(props: MemberRowProps) -> impl IntoElement {
-    let MemberRowProps {
-        collection_id,
-        outbound_id,
-        label,
-        selected,
-        selectable,
-        revision,
-    } = props;
-    let mut row = button()
-        .selected(selected)
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(label).text_color(move || theme().foreground));
-    if selectable {
-        row = row.on_press(move || {
-            let Some(intent) = selection_intent(revision, &collection_id, &outbound_id) else {
-                return;
-            };
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh proxies: dispatch failed: {error}");
-                }
-            });
-        });
-    }
-    row
 }
 
 /// One rendered line of the page: a collection header or one member.
@@ -399,6 +326,78 @@ fn group_expansion_intent(
     )
 }
 
+/// The typed layout toggle intent: it negates the layout the
+/// owner's snapshot currently publishes.
+fn layout_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let next = if preferences.layout == OutboundLayout::Grid {
+        OutboundLayout::CompactList
+    } else {
+        OutboundLayout::Grid
+    };
+    preference_intent(snapshot, OutboundUiPreferenceIntent::SetLayout(next))
+}
+
+/// The typed show-hidden toggle intent: it negates the flag the
+/// owner's snapshot currently publishes.
+fn hidden_groups_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    preference_intent(
+        snapshot,
+        OutboundUiPreferenceIntent::SetShowHiddenGroups(!preferences.show_hidden_groups),
+    )
+}
+
+/// The layout toggle; selected exactly while the published layout
+/// is the grid, and its word names the rendered view.
+fn layout_toggle(current_layout: Memo<Option<OutboundLayout>>) -> impl IntoElement {
+    button()
+        .selected(move || current_layout.get() == Some(OutboundLayout::Grid))
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot.as_ref().and_then(layout_intent) else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || {
+                if current_layout.get() == Some(OutboundLayout::Grid) {
+                    store::tr("proxies_grid_view")
+                } else {
+                    store::tr("proxies_compact_view")
+                }
+            })
+            .text_color(move || theme().foreground),
+        )
+}
+
+/// The show-hidden-groups toggle; selected exactly while the
+/// published preference includes hidden collections.
+fn hidden_toggle(current_show_hidden: Memo<Option<bool>>) -> impl IntoElement {
+    button()
+        .selected(move || current_show_hidden.get() == Some(true))
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot.as_ref().and_then(hidden_groups_intent) else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("proxies_show_hidden_groups"))
+                .text_color(move || theme().foreground),
+        )
+}
+
 /// The alive-only toggle; selected exactly while the published
 /// health filter is `HealthyOnly`.
 fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl IntoElement {
@@ -420,84 +419,12 @@ fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl Int
         )
 }
 
-/// One member's favourite pin; selected exactly while the owner's
-/// snapshot lists the node as a favourite.
-fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement {
-    button()
-        .selected(favorite)
-        .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| favorite_intent(snapshot, &outbound_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
-}
-
 fn dispatch_intent(intent: CommandIntent) {
     spawn(async move {
         if let Err(error) = store::dispatch(intent).await {
             log::warn!("nsh proxies: dispatch failed: {error}");
         }
     });
-}
-
-/// One group's expand/collapse toggle; its word states the move the
-/// press makes from the rendered expansion.
-fn group_toggle_button(group_id: OutboundId, expanded: bool) -> impl IntoElement {
-    let key = if expanded {
-        "rules_collapse"
-    } else {
-        "rules_expand"
-    };
-    button()
-        .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| group_expansion_intent(snapshot, &group_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
-}
-
-/// One member's probe button, fenced to the inventory revision its
-/// row rendered.
-fn probe_button(outbound_id: OutboundId, revision: SnapshotRevision) -> impl IntoElement {
-    button()
-        .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| node_probe_intent(snapshot, revision, &outbound_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("runtime_delay_test_one"))
-                .text_color(move || theme().foreground),
-        )
 }
 
 /// The typed batch-probe intent over the whole observed inventory,
@@ -597,6 +524,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
     };
     let details = snapshot.outbound_details.data.as_ref();
     let preferences = snapshot.outbound_ui_preferences.data.as_ref();
+    // Collections the profile declares hidden stay out of the list
+    // unless the owner's published preference includes them; an
+    // unreported visibility is not hidden.
+    let show_hidden = preferences.is_some_and(|preferences| preferences.show_hidden_groups);
     let name_of = |id: &OutboundId| -> String {
         entries
             .iter()
@@ -620,6 +551,9 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
     );
     let mut rows = Vec::new();
     for collection in collections {
+        if !show_hidden && collection.hidden == OutboundGroupVisibility::Hidden {
+            continue;
+        }
         // A collapsed group renders its header only; its members
         // stay out of the list until the owner expands it again.
         let expanded = model.group_expanded(&collection.id);

@@ -1,0 +1,208 @@
+//! The Proxies page's row rendering: the compact column and the
+//! wrapping grid, one member line, and the per-row buttons. Every
+//! press fences its intent through the parent page's typed intent
+//! constructors over the snapshot it re-reads; nothing here holds a
+//! second copy of any fact.
+
+use super::{
+    Row, dispatch_intent, favorite_intent, group_expansion_intent, node_probe_intent,
+    selection_intent,
+};
+use crate::store;
+use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use nsh_base::{button, theme};
+use nsh_core::prelude::*;
+
+/// Every rendered row as one list element: the compact column, or
+/// a wrapping row of half-width members under full-width group
+/// headers when the owner's published layout is the grid.
+pub(super) fn row_list(rows: Memo<Vec<Row>>, grid: bool) -> impl IntoElement {
+    let list = if grid {
+        view().flex_row().flex_wrap()
+    } else {
+        view().flex_col().gap_2()
+    };
+    list.child(each(
+        move || rows.get(),
+        |row: &Row| row.key(),
+        move |row, _depth| match row.get_untracked() {
+            Row::Group {
+                collection_id,
+                title,
+                current_line,
+                expanded,
+            } => {
+                let mut header = view()
+                    .flex_col()
+                    .gap_1()
+                    .pt_3()
+                    .child(
+                        view()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                text(title)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme().foreground),
+                            )
+                            .child(group_toggle_button(collection_id, expanded)),
+                    )
+                    .child(text(current_line).text_color(move || theme().muted_foreground));
+                if grid {
+                    header = header.w_full();
+                }
+                header
+            }
+            Row::Notice { text: notice } => {
+                view().child(text(notice).text_color(move || theme().muted_foreground))
+            }
+            Row::Member {
+                collection_id,
+                outbound_id,
+                label,
+                selected,
+                selectable,
+                favorite,
+                probeable,
+                revision,
+            } => {
+                let mut line = view()
+                    .flex_row()
+                    .gap_2()
+                    .child(member_row(MemberRowProps {
+                        collection_id,
+                        outbound_id: outbound_id.clone(),
+                        label,
+                        selected,
+                        selectable,
+                        revision,
+                    }))
+                    .child(favorite_button(outbound_id.clone(), favorite))
+                    .child(
+                        when(
+                            move || probeable,
+                            move || probe_button(outbound_id.clone(), revision),
+                        )
+                        .otherwise(view),
+                    );
+                if grid {
+                    line = line.w(relative(0.5));
+                }
+                line
+            }
+        },
+    ))
+}
+
+struct MemberRowProps {
+    collection_id: OutboundId,
+    outbound_id: OutboundId,
+    label: String,
+    selected: bool,
+    selectable: bool,
+    revision: SnapshotRevision,
+}
+
+fn member_row(props: MemberRowProps) -> impl IntoElement {
+    let MemberRowProps {
+        collection_id,
+        outbound_id,
+        label,
+        selected,
+        selectable,
+        revision,
+    } = props;
+    let mut row = button()
+        .selected(selected)
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(label).text_color(move || theme().foreground));
+    if selectable {
+        row = row.on_press(move || {
+            let Some(intent) = selection_intent(revision, &collection_id, &outbound_id) else {
+                return;
+            };
+            spawn(async move {
+                if let Err(error) = store::dispatch(intent).await {
+                    log::warn!("nsh proxies: dispatch failed: {error}");
+                }
+            });
+        });
+    }
+    row
+}
+
+/// One group's expand/collapse toggle; its word states the move the
+/// press makes from the rendered expansion.
+fn group_toggle_button(group_id: OutboundId, expanded: bool) -> impl IntoElement {
+    let key = if expanded {
+        "rules_collapse"
+    } else {
+        "rules_expand"
+    };
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| group_expansion_intent(snapshot, &group_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+/// One member's probe button, fenced to the inventory revision its
+/// row rendered.
+fn probe_button(outbound_id: OutboundId, revision: SnapshotRevision) -> impl IntoElement {
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| node_probe_intent(snapshot, revision, &outbound_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("runtime_delay_test_one"))
+                .text_color(move || theme().foreground),
+        )
+}
+
+/// One member's favourite pin; selected exactly while the owner's
+/// snapshot lists the node as a favourite.
+fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement {
+    button()
+        .selected(favorite)
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| favorite_intent(snapshot, &outbound_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
+}
