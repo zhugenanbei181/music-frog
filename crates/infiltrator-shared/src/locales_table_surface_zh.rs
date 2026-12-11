@@ -292,6 +292,7 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "traffic_drilldown_empty" => "暂无进程流量".into(),
         "traffic_drilldown_empty_desc" => "产生流量后可按进程查看其域名、设备与出站".into(),
         "rules_reset_hit_counters" => "重置命中计数".into(),
+        "profiles_rename_action" => "重命名".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

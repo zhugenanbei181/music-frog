@@ -287,6 +287,7 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "traffic_drilldown_empty" => "No process traffic".into(),
         "traffic_drilldown_empty_desc" => "Once traffic exists, drill a process into its domains, devices and outbounds".into(),
         "rules_reset_hit_counters" => "Reset hit counters".into(),
+        "profiles_rename_action" => "Rename".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

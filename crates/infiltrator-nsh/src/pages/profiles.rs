@@ -3,11 +3,14 @@
 //! carrying the snapshot's own profile id; traffic and schedule lines
 //! come from the shared metadata projection every surface renders.
 //! Each row also carries delete and one-step move actions as typed
-//! intents over the snapshot's own catalog order. Import and rename
-//! forms are not wired yet and are deliberately absent rather than
-//! dead controls.
+//! intents over the snapshot's own catalog order, an inline rename
+//! editor, and the page carries the subscription import form
+//! (URL or local path text; the clipboard channel needs a host
+//! clipboard read this surface does not have yet).
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
+use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::{
     summary, traffic, traffic_caption, updated,
@@ -15,7 +18,7 @@ use infiltrator_presentation::profile_metadata_projection::{
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{button, nav_page, theme};
+use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::nav;
@@ -24,9 +27,18 @@ use crate::store;
 
 pub(crate) fn profiles() -> NavPage {
     let heading = store::tr("nav_profiles");
+    let editing = signal(None::<String>);
+    let rename_draft = signal(String::new());
+    let import_name = signal(String::new());
+    let import_source = signal(String::new());
+    let import_channel = signal(SubscriptionImportChannel::Url);
     let rows = computed(move || {
         let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
+        rows_for(
+            &store::locale(),
+            snapshot.as_ref(),
+            editing.get().as_deref(),
+        )
     });
     nav_page()
         .title(heading.clone())
@@ -56,10 +68,11 @@ pub(crate) fn profiles() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(import_form(import_name, import_source, import_channel))
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
-                    |row, _depth| {
+                    move |row, _depth| {
                         let Row {
                             profile_id,
                             profile_name,
@@ -68,16 +81,22 @@ pub(crate) fn profiles() -> NavPage {
                             is_active,
                             can_move_up,
                             can_move_down,
+                            is_editing,
                         } = row.get_untracked();
-                        profile_row(ProfileRowProps {
-                            profile_id,
-                            profile_name,
-                            label,
-                            detail,
-                            is_active,
-                            can_move_up,
-                            can_move_down,
-                        })
+                        profile_row(
+                            ProfileRowProps {
+                                profile_id,
+                                profile_name,
+                                label,
+                                detail,
+                                is_active,
+                                can_move_up,
+                                can_move_down,
+                                is_editing,
+                            },
+                            editing,
+                            rename_draft,
+                        )
                     },
                 )),
         )
@@ -95,6 +114,7 @@ struct Row {
     is_active: bool,
     can_move_up: bool,
     can_move_down: bool,
+    is_editing: bool,
 }
 
 impl Row {
@@ -111,9 +131,14 @@ struct ProfileRowProps {
     is_active: bool,
     can_move_up: bool,
     can_move_down: bool,
+    is_editing: bool,
 }
 
-fn profile_row(props: ProfileRowProps) -> impl IntoElement {
+fn profile_row(
+    props: ProfileRowProps,
+    editing: Signal<Option<String>>,
+    rename_draft: Signal<String>,
+) -> impl IntoElement {
     let ProfileRowProps {
         profile_id,
         profile_name,
@@ -122,10 +147,14 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
         is_active,
         can_move_up,
         can_move_down,
+        is_editing,
     } = props;
     let delete_id = profile_id.clone();
     let move_id = profile_id.clone();
     let up_id = move_id.clone();
+    let rename_id = profile_id.clone();
+    let confirm_id = profile_id.clone();
+    let rename_name = profile_name.clone();
     let mut row = button()
         .selected(is_active)
         .px_3()
@@ -167,11 +196,25 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(store::tr("edit")).text_color(move || theme().foreground));
-    view()
+    let rename = button()
+        .selected(is_editing)
+        .on_press(move || {
+            let next = toggled_editing(editing.get().as_deref(), &rename_id);
+            if next.is_some() {
+                rename_draft.set(rename_name.clone());
+            }
+            editing.set(next);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(store::tr("profiles_rename_action")).text_color(move || theme().foreground));
+    let line = view()
         .flex_row()
         .gap_2()
         .child(row)
         .child(edit)
+        .child(rename)
         .child(delete_button(delete_id))
         .child(
             when(
@@ -186,7 +229,44 @@ fn profile_row(props: ProfileRowProps) -> impl IntoElement {
                 move || move_button(move_id.clone(), false),
             )
             .otherwise(view),
-        )
+        );
+    let mut column = view().flex_col().gap_2().child(line);
+    if is_editing {
+        column = column.child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    input()
+                        .value(move || rename_draft.get())
+                        .on_change(move |text: &str| rename_draft.set(text.to_owned()))
+                        .placeholder(store::tr("profiles_rename_action"))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
+                    button()
+                        .on_press(move || {
+                            let snapshot = store::snapshot();
+                            let Some(intent) = snapshot.as_ref().and_then(|snapshot| {
+                                rename_intent(snapshot, &confirm_id, &rename_draft.get())
+                            }) else {
+                                return;
+                            };
+                            dispatch_intent(intent);
+                            editing.set(None);
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .child(
+                            text(store::tr("profiles_rename_action"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
+        );
+    }
+    column
 }
 
 /// The typed intent that deletes exactly this catalog row.
@@ -264,6 +344,172 @@ fn move_button(profile_id: String, up: bool) -> impl IntoElement {
         .child(text(glyph).text_color(move || theme().foreground))
 }
 
+/// The editing selection a rename press produces: pressing the row
+/// already being renamed closes its editor, pressing any other row
+/// edits exactly that one.
+fn toggled_editing(current: Option<&str>, profile_id: &str) -> Option<String> {
+    if current == Some(profile_id) {
+        None
+    } else {
+        Some(profile_id.to_owned())
+    }
+}
+
+/// The typed rename intent for one row. An empty name, or the name
+/// the snapshot already publishes for this profile, is no rename
+/// and builds no intent.
+fn rename_intent(
+    snapshot: &SurfaceSnapshot,
+    profile_id: &str,
+    name: &str,
+) -> Option<CommandIntent> {
+    let name = name.trim();
+    if name.is_empty() {
+        return None;
+    }
+    let data = snapshot.pages.profiles.data.as_ref()?;
+    let profile = data
+        .profiles
+        .iter()
+        .find(|profile| profile.id == profile_id)?;
+    if profile.name == name {
+        return None;
+    }
+    Some(CommandIntent::RenameProfile {
+        profile_id: profile_id.to_owned(),
+        name: name.to_owned(),
+    })
+}
+
+/// The typed import intent from the form's name, source and
+/// channel. The trimmed name doubles as the new profile's id, the
+/// same convention the other surfaces submit; the fetch is direct
+/// unless a surface explicitly asks the runtime proxy.
+fn import_intent(
+    name: &str,
+    source: &str,
+    channel: SubscriptionImportChannel,
+) -> Option<CommandIntent> {
+    let name = name.trim();
+    let source = source.trim();
+    if name.is_empty() || source.is_empty() {
+        return None;
+    }
+    Some(CommandIntent::ImportSubscription {
+        profile_id: name.to_owned(),
+        channel,
+        source: source.to_owned(),
+        network_policy: ProfileImportNetworkPolicy::Direct,
+    })
+}
+
+/// The subscription import form: name and source drafts, the two
+/// text channels this surface can source honestly (URL or local
+/// path), and the submit button. A successful submit consumes the
+/// drafts; the clipboard channel waits for a host clipboard
+/// readback this surface does not have.
+fn import_form(
+    import_name: Signal<String>,
+    import_source: Signal<String>,
+    import_channel: Signal<SubscriptionImportChannel>,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || store::tr("profiles_import_sub"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    input()
+                        .value(move || import_name.get())
+                        .on_change(move |text: &str| import_name.set(text.to_owned()))
+                        .placeholder(store::tr("profiles_import_name_placeholder"))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
+                    input()
+                        .value(move || import_source.get())
+                        .on_change(move |text: &str| import_source.set(text.to_owned()))
+                        .placeholder(move || {
+                            store::tr(match import_channel.get() {
+                                SubscriptionImportChannel::Url => "profiles_subscription_url",
+                                _ => "profiles_local_path_placeholder",
+                            })
+                        })
+                        .px_3()
+                        .py_2(),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(channel_button(
+                    SubscriptionImportChannel::Url,
+                    import_channel,
+                ))
+                .child(channel_button(
+                    SubscriptionImportChannel::LocalFile,
+                    import_channel,
+                ))
+                .child(
+                    button()
+                        .on_press(move || {
+                            let Some(intent) = import_intent(
+                                &import_name.get(),
+                                &import_source.get(),
+                                import_channel.get(),
+                            ) else {
+                                return;
+                            };
+                            dispatch_intent(intent);
+                            import_name.set(String::new());
+                            import_source.set(String::new());
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || {
+                                store::tr(match import_channel.get() {
+                                    SubscriptionImportChannel::Url => "profiles_import_btn",
+                                    _ => "profiles_import_local_btn",
+                                })
+                            })
+                            .text_color(move || theme().foreground),
+                        ),
+                ),
+        )
+}
+
+/// One import-channel choice button.
+fn channel_button(
+    channel: SubscriptionImportChannel,
+    import_channel: Signal<SubscriptionImportChannel>,
+) -> impl IntoElement {
+    let label_key = match channel {
+        SubscriptionImportChannel::Url => "profiles_import_url_action",
+        SubscriptionImportChannel::LocalFile => "profiles_import_file_action",
+        SubscriptionImportChannel::Clipboard => "profiles_import_clipboard_action",
+    };
+    button()
+        .selected(move || import_channel.get() == channel)
+        .on_press(move || import_channel.set(channel))
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+}
+
 /// The summary line: catalog count and the active profile's name from
 /// the shared projection. No snapshot reads as unobserved.
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
@@ -294,8 +540,9 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 
 /// Every catalog row in snapshot order. The active row carries no
 /// switch press action; every other row switches on press. Move
-/// bounds come from the row's own position in the catalog.
-fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
+/// bounds come from the row's own position in the catalog, and the
+/// row being renamed (if any) carries its editing fact.
+fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&str>) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return Vec::new();
@@ -315,6 +562,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             is_active: profile.is_active,
             can_move_up: index > 0,
             can_move_down: index < last_index,
+            is_editing: editing == Some(profile.id.as_str()),
         })
         .collect()
 }
@@ -412,7 +660,7 @@ mod tests {
     #[test]
     fn rows_carry_active_fact_and_traffic_caption() {
         let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
+        let rows = rows_for("zh-CN", Some(&snapshot), None);
         assert_eq!(rows.len(), 2);
         assert!(rows[0].is_active);
         assert_eq!(rows[0].profile_id, "id-a");
@@ -427,7 +675,7 @@ mod tests {
 
     #[test]
     fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None).is_empty());
+        assert!(rows_for("zh-CN", None, None).is_empty());
         assert_eq!(
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
@@ -437,7 +685,7 @@ mod tests {
     #[test]
     fn rows_carry_move_bounds_from_their_catalog_position() {
         let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
+        let rows = rows_for("zh-CN", Some(&snapshot), None);
         assert!(
             !rows[0].can_move_up,
             "the first profile has nowhere to move up"
@@ -476,5 +724,75 @@ mod tests {
         }
         assert_eq!(move_intent(&snapshot, "id-missing", true), None);
         assert_eq!(move_intent(&snapshot, "id-a", true), None);
+    }
+
+    #[test]
+    fn rename_intent_trims_and_rejects_empty_or_unchanged_names() {
+        let snapshot = fixture_snapshot();
+        match rename_intent(&snapshot, "id-a", " Alpha Two ").unwrap() {
+            CommandIntent::RenameProfile { profile_id, name } => {
+                assert_eq!(profile_id, "id-a");
+                assert_eq!(name, "Alpha Two");
+            }
+            other => panic!("expected a rename intent: {other:?}"),
+        }
+        assert_eq!(rename_intent(&snapshot, "id-a", "Alpha"), None);
+        assert_eq!(rename_intent(&snapshot, "id-a", "  "), None);
+        assert_eq!(rename_intent(&snapshot, "id-missing", "Beta"), None);
+        let rows = rows_for("zh-CN", Some(&snapshot), Some("id-b"));
+        assert!(!rows[0].is_editing);
+        assert!(rows[1].is_editing);
+    }
+
+    #[test]
+    fn editing_toggle_switches_collapses_and_replaces() {
+        assert_eq!(toggled_editing(None, "id-a"), Some("id-a".to_owned()));
+        assert_eq!(
+            toggled_editing(Some("id-b"), "id-a"),
+            Some("id-a".to_owned())
+        );
+        assert_eq!(toggled_editing(Some("id-a"), "id-a"), None);
+    }
+
+    #[test]
+    fn import_intent_uses_the_trimmed_name_as_profile_id() {
+        match import_intent(
+            " My Proxy ",
+            " https://example.test/sub ",
+            SubscriptionImportChannel::Url,
+        )
+        .unwrap()
+        {
+            CommandIntent::ImportSubscription {
+                profile_id,
+                channel,
+                source,
+                network_policy,
+            } => {
+                assert_eq!(profile_id, "My Proxy");
+                assert_eq!(channel, SubscriptionImportChannel::Url);
+                assert_eq!(source, "https://example.test/sub");
+                assert_eq!(network_policy, ProfileImportNetworkPolicy::Direct);
+            }
+            other => panic!("expected an import intent: {other:?}"),
+        }
+        match import_intent("Local", "/tmp/a.yaml", SubscriptionImportChannel::LocalFile).unwrap() {
+            CommandIntent::ImportSubscription { channel, .. } => {
+                assert_eq!(channel, SubscriptionImportChannel::LocalFile)
+            }
+            other => panic!("expected an import intent: {other:?}"),
+        }
+        assert_eq!(
+            import_intent(
+                " ",
+                "https://example.test/sub",
+                SubscriptionImportChannel::Url
+            ),
+            None
+        );
+        assert_eq!(
+            import_intent("Name", " ", SubscriptionImportChannel::Url),
+            None
+        );
     }
 }
