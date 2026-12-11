@@ -9,8 +9,10 @@
 //! is pressed. The sort switcher selects the shared model's sort key
 //! (a surface-local selection, as on the other surfaces), and the
 //! grouping switcher selects the shared model's grouping mode:
-//! flat rows, or aggregate header rows over their member rows.
-//! Pause is not wired yet and is deliberately absent.
+//! flat rows, or aggregate header rows over their member rows. The
+//! feed toggle freezes exactly what the page renders (rows plus the
+//! two summary lines) until pressed again, mirroring the other
+//! surfaces' sealed feed phase.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
@@ -37,16 +39,24 @@ pub(crate) fn connections() -> NavPage {
     let selected = signal(None::<String>);
     let sort_key = signal(ConnectionSortKey::default());
     let grouping = signal(ConnectionGroupingMode::default());
+    let phase = signal(FeedPhase::Live);
     let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(
-            &store::locale(),
-            snapshot.as_ref(),
-            &query.get(),
-            selected.get().as_deref(),
-            sort_key.get(),
-            grouping.get(),
-        )
+        let current = phase.get();
+        let live = match &current {
+            FeedPhase::Live => {
+                let snapshot = store::snapshot();
+                rows_for(
+                    &store::locale(),
+                    snapshot.as_ref(),
+                    &query.get(),
+                    selected.get().as_deref(),
+                    sort_key.get(),
+                    grouping.get(),
+                )
+            }
+            FeedPhase::Paused { .. } => Vec::new(),
+        };
+        rows_at(&current, live)
     });
     let has_data = computed(move || {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.connections.data.is_some())
@@ -92,6 +102,49 @@ pub(crate) fn connections() -> NavPage {
                         },
                     )
                     .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || {
+                            button()
+                                .selected(move || phase.get().is_paused())
+                                .on_press(move || {
+                                    let locale = store::locale();
+                                    let snapshot = store::snapshot();
+                                    let live_rows = rows_for(
+                                        &locale,
+                                        snapshot.as_ref(),
+                                        &query.get(),
+                                        selected.get().as_deref(),
+                                        sort_key.get(),
+                                        grouping.get(),
+                                    );
+                                    let next = toggled_phase(
+                                        &phase.get(),
+                                        live_rows,
+                                        summary_line(&locale, snapshot.as_ref()),
+                                        traffic_line(&locale, snapshot.as_ref()),
+                                    );
+                                    phase.set(next);
+                                })
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(
+                                    text(move || {
+                                        store::tr(if phase.get().is_paused() {
+                                            "connections_resume_action"
+                                        } else {
+                                            "connections_pause_action"
+                                        })
+                                    })
+                                    .text_color(move || theme().foreground),
+                                )
+                        },
+                    )
+                    .otherwise(view),
                 ),
         )
         .child(
@@ -100,16 +153,22 @@ pub(crate) fn connections() -> NavPage {
                 .gap_2()
                 .p_4()
                 .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
+                    text(move || match phase.get() {
+                        FeedPhase::Paused { summary, .. } => summary,
+                        FeedPhase::Live => {
+                            let snapshot = store::snapshot();
+                            summary_line(&store::locale(), snapshot.as_ref())
+                        }
                     })
                     .text_color(move || theme().muted_foreground),
                 )
                 .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        traffic_line(&store::locale(), snapshot.as_ref())
+                    text(move || match phase.get() {
+                        FeedPhase::Paused { traffic, .. } => traffic,
+                        FeedPhase::Live => {
+                            let snapshot = store::snapshot();
+                            traffic_line(&store::locale(), snapshot.as_ref())
+                        }
                     })
                     .text_color(move || theme().muted_foreground),
                 )
@@ -366,6 +425,53 @@ fn closed_delete_button(id: String) -> impl IntoElement {
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(text(move || store::tr("delete")).text_color(move || theme().foreground))
+}
+
+/// The sealed pause phase of the connections feed, mirroring the
+/// other surfaces: live rows follow the snapshot; paused rows are
+/// exactly the rows and summary lines frozen at the press.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FeedPhase {
+    Live,
+    Paused {
+        frozen: Vec<Row>,
+        summary: String,
+        traffic: String,
+    },
+}
+
+impl FeedPhase {
+    fn is_paused(&self) -> bool {
+        matches!(self, Self::Paused { .. })
+    }
+}
+
+/// The phase a feed-toggle press produces: live freezes the rows
+/// and lines just rendered; paused returns to live and the next
+/// snapshot read takes over again.
+fn toggled_phase(
+    current: &FeedPhase,
+    live_rows: Vec<Row>,
+    summary: String,
+    traffic: String,
+) -> FeedPhase {
+    match current {
+        FeedPhase::Live => FeedPhase::Paused {
+            frozen: live_rows,
+            summary,
+            traffic,
+        },
+        FeedPhase::Paused { .. } => FeedPhase::Live,
+    }
+}
+
+/// The rows to render for a phase: the frozen rows while paused,
+/// the freshly folded live rows while live.
+fn rows_at(phase: &FeedPhase, live_rows: Vec<Row>) -> Vec<Row> {
+    match phase {
+        FeedPhase::Live => live_rows,
+        FeedPhase::Paused { frozen, .. } => frozen.clone(),
+    }
 }
 
 /// The shared search fold over exactly the live list this snapshot

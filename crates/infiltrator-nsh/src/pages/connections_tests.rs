@@ -388,3 +388,44 @@ fn group_key_uses_the_shared_domain_key_functions() {
         "dest.example"
     );
 }
+
+fn sample_row(id: &str) -> Row {
+    Row::Connection {
+        connection_id: id.to_owned(),
+        label: id.to_owned(),
+        detail: String::new(),
+        expanded: false,
+        detail_lines: Vec::new(),
+    }
+}
+
+#[test]
+fn pause_freezes_the_rendered_rows_and_resume_returns_to_live() {
+    let frozen = toggled_phase(
+        &FeedPhase::Live,
+        vec![sample_row("c1")],
+        "sum".to_owned(),
+        "traf".to_owned(),
+    );
+    assert!(frozen.is_paused());
+    // Newer live rows never leak into a paused render.
+    assert_eq!(
+        rows_at(&frozen, vec![sample_row("c2"), sample_row("c3")]),
+        vec![sample_row("c1")]
+    );
+    match &frozen {
+        FeedPhase::Paused {
+            summary, traffic, ..
+        } => {
+            assert_eq!(summary, "sum");
+            assert_eq!(traffic, "traf");
+        }
+        FeedPhase::Live => panic!("the toggle from live must freeze"),
+    }
+    let resumed = toggled_phase(&frozen, vec![sample_row("c9")], "x".into(), "y".into());
+    assert_eq!(resumed, FeedPhase::Live);
+    assert_eq!(
+        rows_at(&resumed, vec![sample_row("c9")]),
+        vec![sample_row("c9")]
+    );
+}
