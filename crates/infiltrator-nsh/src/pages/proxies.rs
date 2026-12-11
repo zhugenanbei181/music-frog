@@ -183,6 +183,8 @@ enum Row {
         title: String,
         current_line: String,
         expanded: bool,
+        can_move_up: bool,
+        can_move_down: bool,
     },
     Member {
         collection_id: OutboundId,
@@ -348,6 +350,56 @@ fn group_expansion_intent(
 
 /// The typed layout toggle intent: it negates the layout the
 /// owner's snapshot currently publishes.
+/// The group order after moving one group one step, or `None` at
+/// either boundary (there is nowhere to move to).
+fn moved_group_order(
+    group_ids: &[OutboundId],
+    group_id: &OutboundId,
+    up: bool,
+) -> Option<Vec<OutboundId>> {
+    let mut order = group_ids.to_vec();
+    let index = order.iter().position(|id| id == group_id)?;
+    let target = if up {
+        index.checked_sub(1)?
+    } else {
+        let next = index + 1;
+        if next >= order.len() {
+            return None;
+        }
+        next
+    };
+    order.swap(index, target);
+    Some(order)
+}
+
+/// The typed group-move intent: the complete new order over the
+/// inventory's full collection list (built at press time so the
+/// fence always names the newest observed order), fenced to both
+/// the inventory revision it was computed against and the
+/// preferences revision the surface rendered.
+fn group_move_intent(
+    snapshot: &SurfaceSnapshot,
+    group_id: &OutboundId,
+    up: bool,
+) -> Option<CommandIntent> {
+    let inventory = snapshot.outbound_inventory.data.as_ref()?;
+    let OutboundInventoryState::Ready { collections, .. } = inventory.inventory() else {
+        return None;
+    };
+    let group_ids: Vec<OutboundId> = collections
+        .iter()
+        .map(|collection| collection.id.clone())
+        .collect();
+    let order = moved_group_order(&group_ids, group_id, up)?;
+    preference_intent(
+        snapshot,
+        OutboundUiPreferenceIntent::ReorderGroups {
+            group_ids: order,
+            inventory_revision: inventory.revision(),
+        },
+    )
+}
+
 fn layout_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
     let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
     let next = if preferences.layout == OutboundLayout::Grid {
@@ -553,6 +605,12 @@ fn rows_for(
     // unless the owner's published preference includes them; an
     // unreported visibility is not hidden.
     let show_hidden = preferences.is_some_and(|preferences| preferences.show_hidden_groups);
+    // The complete group order, hidden groups included: a move
+    // intent must reorder the whole list, never the rendered subset.
+    let group_ids: Vec<OutboundId> = collections
+        .iter()
+        .map(|collection| collection.id.clone())
+        .collect();
     let name_of = |id: &OutboundId| -> String {
         entries
             .iter()
@@ -674,11 +732,17 @@ fn rows_for(
             ),
             _ => lang.text("shell_readout_unknown").into_owned(),
         };
+        let position = group_ids
+            .iter()
+            .position(|id| id == &collection.id)
+            .unwrap_or(0);
         rows.push(Row::Group {
             collection_id: collection.id.clone(),
             title: name_of(&collection.id),
             current_line,
             expanded,
+            can_move_up: position > 0,
+            can_move_down: position + 1 < group_ids.len(),
         });
         rows.extend(member_rows);
     }

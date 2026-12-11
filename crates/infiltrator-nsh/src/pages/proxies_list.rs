@@ -5,8 +5,8 @@
 //! second copy of any fact.
 
 use super::{
-    Row, dispatch_intent, favorite_intent, group_expansion_intent, node_probe_intent,
-    selection_intent, toggled_detail,
+    Row, dispatch_intent, favorite_intent, group_expansion_intent, group_move_intent,
+    node_probe_intent, selection_intent, toggled_detail,
 };
 use crate::store;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
@@ -35,7 +35,11 @@ pub(super) fn row_list(
                 title,
                 current_line,
                 expanded,
+                can_move_up,
+                can_move_down,
             } => {
+                let move_up_id = collection_id.clone();
+                let move_down_id = collection_id.clone();
                 let mut header = view()
                     .flex_col()
                     .gap_1()
@@ -49,6 +53,20 @@ pub(super) fn row_list(
                                 text(title)
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(move || theme().foreground),
+                            )
+                            .child(
+                                when(
+                                    move || can_move_up,
+                                    move || group_move_button(move_up_id.clone(), true),
+                                )
+                                .otherwise(view),
+                            )
+                            .child(
+                                when(
+                                    move || can_move_down,
+                                    move || group_move_button(move_down_id.clone(), false),
+                                )
+                                .otherwise(view),
                             )
                             .child(group_toggle_button(collection_id, expanded)),
                     )
@@ -247,4 +265,25 @@ fn detail_toggle_button(
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+/// One group header's one-step move button in the given direction.
+fn group_move_button(group_id: OutboundId, up: bool) -> impl IntoElement {
+    let glyph = if up { "\u{2191}" } else { "\u{2193}" };
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| group_move_intent(snapshot, &group_id, up))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(glyph).text_color(move || theme().foreground))
 }
