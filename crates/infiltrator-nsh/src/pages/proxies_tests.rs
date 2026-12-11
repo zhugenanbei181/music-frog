@@ -1,0 +1,404 @@
+use super::*;
+use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
+use infiltrator_contract::surface::{HostKind, SurfaceKind};
+use lurker_core_contract::error::Failure;
+use lurker_core_contract::identity::{
+    CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, EngineId,
+};
+use lurker_core_contract::outbound::details::{
+    OutboundDetail, OutboundDetailsSnapshot, OutboundDetailsState, OutboundProbeAvailability,
+    OutboundSnapshot, OutboundUdpSupport,
+};
+use lurker_core_contract::outbound::inventory::{OutboundInventorySnapshot, OutboundSelectionSet};
+use lurker_core_contract::outbound::preferences::{
+    OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
+};
+use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
+use lurker_core_contract::page::PageData;
+
+fn engine() -> EngineId {
+    EngineId::new("mihomo").unwrap()
+}
+
+fn outbound(value: &str) -> OutboundId {
+    OutboundId::new(engine(), value).unwrap()
+}
+
+fn scope() -> CoreScope {
+    CoreScope {
+        identity: CoreIdentity::new(
+            engine(),
+            CoreInstanceId::new("test-instance").unwrap(),
+            None,
+        ),
+        generation: CoreGeneration::new(1),
+        session_token: None,
+    }
+}
+
+fn fixture_snapshot() -> SurfaceSnapshot {
+    let group = outbound("group-auto");
+    let node_a = outbound("node-a");
+    let node_b = outbound("node-b");
+    let inventory = OutboundInventorySnapshot::new(
+        scope(),
+        SnapshotRevision::new(7),
+        OutboundInventoryState::Ready {
+            entries: vec![
+                OutboundSnapshot {
+                    id: group.clone(),
+                    display_name: Some("Auto".to_owned()),
+                },
+                OutboundSnapshot {
+                    id: node_a.clone(),
+                    display_name: Some("Node A".to_owned()),
+                },
+                OutboundSnapshot {
+                    id: node_b,
+                    display_name: None,
+                },
+            ],
+            collections: vec![OutboundSelectionSet {
+                id: group,
+                member_ids: vec![node_a.clone(), outbound("node-b")],
+                hidden: Default::default(),
+                availability: SelectionAvailability::Selectable,
+                preferred: Default::default(),
+                selection: OutboundSelectionState::Ready { selected: node_a },
+            }],
+        },
+    )
+    .unwrap();
+    let mut snapshot = SurfaceSnapshot::unavailable(
+        SurfaceKind::NshDesktop,
+        HostKind::Desktop,
+        Failure::unsupported("test host"),
+    );
+    snapshot.outbound_inventory = PageData {
+        status: PageStatus::Ready,
+        data: Some(inventory),
+    };
+    snapshot.probe_settings = RuntimeProbeSettingsState::Available {
+        settings: RuntimeProbeSettings::new("https://probe.example.test/check", 5000).unwrap(),
+    };
+    snapshot
+}
+
+fn snapshot_with_published_sort() -> SurfaceSnapshot {
+    let mut snapshot = fixture_snapshot();
+    let preferences = OutboundUiPreferencesSnapshot::new(
+        scope(),
+        SnapshotRevision::new(3),
+        OutboundUiPreferencesValues {
+            favorite_outbound_ids: vec![outbound("node-b")],
+            sort_order: OutboundSortOrder::NameDescending,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    snapshot.outbound_ui_preferences = PageData {
+        status: PageStatus::Ready,
+        data: Some(preferences),
+    };
+    snapshot
+}
+
+fn snapshot_with_healthy_only() -> SurfaceSnapshot {
+    let mut snapshot = fixture_snapshot();
+    let preferences = OutboundUiPreferencesSnapshot::new(
+        scope(),
+        SnapshotRevision::new(3),
+        OutboundUiPreferencesValues {
+            health_filter: OutboundHealthFilter::HealthyOnly,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    snapshot.outbound_ui_preferences = PageData {
+        status: PageStatus::Ready,
+        data: Some(preferences),
+    };
+    snapshot
+}
+
+fn detail(id: OutboundId, health: OutboundHealthObservation) -> OutboundDetail {
+    OutboundDetail {
+        id,
+        protocol: OutboundProtocolObservation::Unknown,
+        protocol_display_name: None,
+        cipher: OutboundObservation::Unknown,
+        cipher_display_name: None,
+        collection_kind: OutboundObservation::Unknown,
+        features: OutboundObservation::Unknown,
+        endpoint: OutboundObservation::Unknown,
+        udp: OutboundUdpSupport::Unknown,
+        health,
+        current_latency_ms: OutboundObservation::Unknown,
+        latency_history: OutboundObservation::Unknown,
+        rtt: OutboundObservation::Unknown,
+        historical_egress: OutboundObservation::Unknown,
+        probe_availability: OutboundProbeAvailability::Unknown,
+    }
+}
+
+fn healthy_only_snapshot_with_details(details: Vec<OutboundDetail>) -> SurfaceSnapshot {
+    let mut snapshot = snapshot_with_healthy_only();
+    let details = OutboundDetailsSnapshot::new(
+        scope(),
+        SnapshotRevision::new(5),
+        OutboundDetailsState::Ready { details },
+    )
+    .unwrap();
+    snapshot.outbound_details = PageData {
+        status: PageStatus::Ready,
+        data: Some(details),
+    };
+    snapshot
+}
+
+#[test]
+fn rows_carry_group_current_and_member_selection_facts() {
+    let snapshot = fixture_snapshot();
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 3);
+    match &rows[0] {
+        Row::Group {
+            title,
+            current_line,
+            ..
+        } => {
+            assert_eq!(title, "Auto");
+            assert!(current_line.contains("Node A"), "{current_line}");
+        }
+        other => panic!("first row must be the group header: {other:?}"),
+    }
+    match &rows[1] {
+        Row::Member {
+            label,
+            selected,
+            selectable,
+            ..
+        } => {
+            assert!(label.starts_with("Node A"), "{label}");
+            assert!(*selected);
+            assert!(*selectable);
+        }
+        other => panic!("second row must be the selected member: {other:?}"),
+    }
+    match &rows[2] {
+        Row::Member {
+            label, selected, ..
+        } => {
+            // No display name observed: the opaque ID is the honest name.
+            assert!(label.starts_with("node-b"), "{label}");
+            assert!(!*selected);
+        }
+        other => panic!("third row must be the unselected member: {other:?}"),
+    }
+    assert!(
+        summary_line("zh-CN", Some(&snapshot)).contains('3'),
+        "summary counts all three observed entries"
+    );
+}
+
+#[test]
+fn selection_intent_is_fenced_to_the_rendered_revision() {
+    let intent = selection_intent(
+        SnapshotRevision::new(7),
+        &outbound("group-auto"),
+        &outbound("node-b"),
+    )
+    .unwrap();
+    match intent {
+        CommandIntent::SelectOutbound { request } => {
+            assert_eq!(request.collection_id(), &outbound("group-auto"));
+            assert_eq!(
+                request.intent(),
+                &OutboundSelectionIntent::Select(outbound("node-b"))
+            );
+        }
+        other => panic!("expected a selection intent: {other:?}"),
+    }
+}
+
+#[test]
+fn probe_intent_is_fenced_to_inventory_and_published_settings() {
+    let snapshot = fixture_snapshot();
+    let intent = probe_all_intent(&snapshot).unwrap();
+    match intent {
+        CommandIntent::ProbeOutboundBatch { request } => {
+            assert_eq!(request.target_scope(), &OutboundProbeBatchScope::All);
+            assert_eq!(
+                request.expected_inventory_revision(),
+                SnapshotRevision::new(7)
+            );
+            assert_eq!(request.test_url(), "https://probe.example.test/check");
+            assert_eq!(request.timeout_ms(), 5000);
+        }
+        other => panic!("expected a batch probe intent: {other:?}"),
+    }
+    let mut bare = fixture_snapshot();
+    bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
+        failure: Failure::unsupported("no settings"),
+    };
+    assert_eq!(probe_all_intent(&bare), None);
+}
+
+#[test]
+fn search_filters_members_and_reports_the_empty_result() {
+    let snapshot = fixture_snapshot();
+    let filtered = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("Node A"));
+    assert_eq!(filtered.len(), 2, "{filtered:?}");
+    assert!(matches!(filtered[1], Row::Member { .. }));
+    let none = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("zzz-nothing"));
+    assert_eq!(none.len(), 1);
+    assert!(matches!(none[0], Row::Notice { .. }), "{none:?}");
+    // A latency bound never matches an unmeasured member.
+    let bound = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("<9999"));
+    assert!(matches!(bound[0], Row::Notice { .. }), "{bound:?}");
+}
+
+#[test]
+fn without_a_snapshot_the_page_is_honestly_empty() {
+    assert!(rows_for("zh-CN", None, &FilterQuery::MatchAll).is_empty());
+    assert_eq!(
+        summary_line("zh-CN", None),
+        Lang("zh-CN").text("shell_readout_unknown")
+    );
+}
+
+#[test]
+fn published_sort_orders_favourites_first() {
+    let snapshot = snapshot_with_published_sort();
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 3);
+    match &rows[1] {
+        Row::Member {
+            label,
+            selected,
+            favorite,
+            ..
+        } => {
+            // The favourite leads even under name-descending order,
+            // where its name alone would trail the selected node.
+            assert!(label.starts_with("node-b"), "{label}");
+            assert!(!*selected);
+            assert!(*favorite, "the favourite fact rides along on its row");
+        }
+        other => panic!("second row must be the favourite member: {other:?}"),
+    }
+    match &rows[2] {
+        Row::Member {
+            label,
+            selected,
+            favorite,
+            ..
+        } => {
+            assert!(label.starts_with("Node A"), "{label}");
+            assert!(*selected, "selection facts survive reordering");
+            assert!(!*favorite);
+        }
+        other => panic!("third row must be the selected member: {other:?}"),
+    }
+}
+
+#[test]
+fn sort_intent_is_fenced_to_the_preferences_revision() {
+    let snapshot = snapshot_with_published_sort();
+    let intent = sort_intent(&snapshot, OutboundSortOrder::LatencyAscending).unwrap();
+    match intent {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetSortOrder(OutboundSortOrder::LatencyAscending)
+            );
+        }
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        sort_intent(&fixture_snapshot(), OutboundSortOrder::Default),
+        None,
+        "no published preferences, no guessed intent"
+    );
+}
+
+#[test]
+fn healthy_only_keeps_only_reported_healthy_members() {
+    let snapshot = healthy_only_snapshot_with_details(vec![
+        detail(outbound("node-a"), OutboundHealthObservation::Healthy),
+        detail(outbound("node-b"), OutboundHealthObservation::Unhealthy),
+    ]);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    match &rows[1] {
+        Row::Member { label, .. } => assert!(label.starts_with("Node A"), "{label}"),
+        other => panic!("second row must be the healthy member: {other:?}"),
+    }
+}
+
+#[test]
+fn healthy_only_without_any_report_shows_the_empty_notice() {
+    let snapshot = snapshot_with_healthy_only();
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 1);
+    assert!(matches!(rows[0], Row::Notice { .. }), "{rows:?}");
+}
+
+#[test]
+fn health_intent_negates_the_published_filter_behind_the_same_fence() {
+    let healthy = snapshot_with_healthy_only();
+    match health_intent(&healthy).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetHealthFilter(OutboundHealthFilter::All)
+            );
+        }
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    let all = snapshot_with_published_sort();
+    match health_intent(&all).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetHealthFilter(OutboundHealthFilter::HealthyOnly)
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        health_intent(&fixture_snapshot()),
+        None,
+        "no published preferences, no guessed intent"
+    );
+}
+
+#[test]
+fn favorite_intent_negates_the_published_membership() {
+    let snapshot = snapshot_with_published_sort();
+    match favorite_intent(&snapshot, &outbound("node-b")).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetFavorite {
+                outbound_id: outbound("node-b"),
+                state: OutboundFavoriteState::Unpinned,
+            }
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    match favorite_intent(&snapshot, &outbound("node-a")).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetFavorite {
+                outbound_id: outbound("node-a"),
+                state: OutboundFavoriteState::Pinned,
+            }
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        favorite_intent(&fixture_snapshot(), &outbound("node-a")),
+        None,
+        "no published preferences, no guessed intent"
+    );
+}

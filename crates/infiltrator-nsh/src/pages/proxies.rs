@@ -6,7 +6,10 @@
 //! same inventory revision, and its button appears only when that
 //! intent can be constructed. Ordering is the owner's published sort
 //! preference applied through the shared page model, and the sort
-//! switcher writes that preference back revision-fenced.
+//! switcher writes that preference back revision-fenced. The
+//! alive-only toggle and the per-node favourite pins write the same
+//! preference owner; health keeping is the shared model's rule over
+//! each member's reported health observation.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
@@ -17,15 +20,16 @@ use infiltrator_presentation::proxies_page_model::{
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::outbound::details::{
-    OutboundDetail, OutboundFeature, OutboundObservation, OutboundProtocolObservation,
-    OutboundUdpSupport,
+    OutboundDetail, OutboundFeature, OutboundHealthObservation, OutboundObservation,
+    OutboundProtocolObservation, OutboundUdpSupport,
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
-    OutboundSortOrder, OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
+    OutboundFavoriteState, OutboundHealthFilter, OutboundSortOrder, OutboundUiPreferenceIntent,
+    OutboundUiPreferenceRequest,
 };
 use lurker_core_contract::outbound::probe::{
     OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
@@ -54,6 +58,11 @@ pub(crate) fn proxies() -> NavPage {
         store::snapshot()
             .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
             .map(|preferences| preferences.sort_order)
+    });
+    let current_health = computed(move || {
+        store::snapshot()
+            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
+            .map(|preferences| preferences.health_filter)
     });
     nav_page()
         .title(heading.clone())
@@ -114,6 +123,7 @@ pub(crate) fn proxies() -> NavPage {
                         .py_2(),
                 )
                 .child(sort_switcher(current_sort))
+                .child(health_toggle(current_health))
                 .child(
                     text(move || {
                         let snapshot = store::snapshot();
@@ -148,15 +158,20 @@ pub(crate) fn proxies() -> NavPage {
                             label,
                             selected,
                             selectable,
+                            favorite,
                             revision,
-                        } => view().child(member_row(MemberRowProps {
-                            collection_id,
-                            outbound_id,
-                            label,
-                            selected,
-                            selectable,
-                            revision,
-                        })),
+                        } => view()
+                            .flex_row()
+                            .gap_2()
+                            .child(member_row(MemberRowProps {
+                                collection_id,
+                                outbound_id: outbound_id.clone(),
+                                label,
+                                selected,
+                                selectable,
+                                revision,
+                            }))
+                            .child(favorite_button(outbound_id, favorite)),
                     },
                 )),
         )
@@ -218,6 +233,7 @@ enum Row {
         label: String,
         selected: bool,
         selectable: bool,
+        favorite: bool,
         revision: SnapshotRevision,
     },
     Notice {
@@ -295,13 +311,100 @@ fn sort_switcher(current_sort: Memo<Option<OutboundSortOrder>>) -> impl IntoElem
 /// revision the surface rendered. Without a published preferences
 /// snapshot there is no intent and the press changes nothing.
 fn sort_intent(snapshot: &SurfaceSnapshot, order: OutboundSortOrder) -> Option<CommandIntent> {
+    preference_intent(snapshot, OutboundUiPreferenceIntent::SetSortOrder(order))
+}
+
+/// The one revision fence every preference write on this page shares:
+/// the request is based on exactly the preferences revision the
+/// surface rendered.
+fn preference_intent(
+    snapshot: &SurfaceSnapshot,
+    intent: OutboundUiPreferenceIntent,
+) -> Option<CommandIntent> {
     let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
-    let request = OutboundUiPreferenceRequest::new(
-        preferences.revision(),
-        OutboundUiPreferenceIntent::SetSortOrder(order),
-    )
-    .ok()?;
+    let request = OutboundUiPreferenceRequest::new(preferences.revision(), intent).ok()?;
     Some(CommandIntent::ApplyOutboundUiPreference { request })
+}
+
+/// The typed alive-only toggle intent: it negates the health filter
+/// the owner's snapshot currently publishes, nothing local.
+fn health_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let next = if preferences.health_filter == OutboundHealthFilter::HealthyOnly {
+        OutboundHealthFilter::All
+    } else {
+        OutboundHealthFilter::HealthyOnly
+    };
+    preference_intent(snapshot, OutboundUiPreferenceIntent::SetHealthFilter(next))
+}
+
+/// The typed favourite toggle intent for one member: it negates the
+/// membership the owner's snapshot currently publishes for that node.
+fn favorite_intent(snapshot: &SurfaceSnapshot, outbound_id: &OutboundId) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let state = if preferences.favorite_outbound_ids.contains(outbound_id) {
+        OutboundFavoriteState::Unpinned
+    } else {
+        OutboundFavoriteState::Pinned
+    };
+    preference_intent(
+        snapshot,
+        OutboundUiPreferenceIntent::SetFavorite {
+            outbound_id: outbound_id.clone(),
+            state,
+        },
+    )
+}
+
+/// The alive-only toggle; selected exactly while the published
+/// health filter is `HealthyOnly`.
+fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl IntoElement {
+    button()
+        .selected(move || current_health.get() == Some(OutboundHealthFilter::HealthyOnly))
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot.as_ref().and_then(health_intent) else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("proxies_filter_alive")).text_color(move || theme().foreground),
+        )
+}
+
+/// One member's favourite pin; selected exactly while the owner's
+/// snapshot lists the node as a favourite.
+fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement {
+    button()
+        .selected(favorite)
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| favorite_intent(snapshot, &outbound_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
+}
+
+fn dispatch_intent(intent: CommandIntent) {
+    spawn(async move {
+        if let Err(error) = store::dispatch(intent).await {
+            log::warn!("nsh proxies: dispatch failed: {error}");
+        }
+    });
 }
 
 /// The typed batch-probe intent over the whole observed inventory,
@@ -388,6 +491,15 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             .unwrap_or_else(|| id.value().to_owned())
     };
     let filtering = *filter != FilterQuery::MatchAll;
+    // The shared model owns the ordering rule (favourites first, then
+    // the published dimension) and the health-keeping rule; this page
+    // only adapts facts onto it. Without published preferences the
+    // model keeps the inventory's own sequence and every health.
+    let mut model = ProxiesPageModel::default();
+    if let Some(preferences) = preferences {
+        model.observe_preferences(preferences);
+    }
+    let constraining = filtering || model.healthy_only();
     let mut rows = Vec::new();
     for collection in collections {
         let selectable = collection.availability == SelectionAvailability::Selectable;
@@ -397,6 +509,12 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             let favorite = preferences
                 .is_some_and(|preferences| preferences.favorite_outbound_ids.contains(member_id));
             let facts = MemberFacts::from_detail(member_id, &name_of(member_id), detail, favorite);
+            // A member with no reported health is unknown health: the
+            // shared rule never keeps it under `HealthyOnly`.
+            let health = detail.map_or(OutboundHealthObservation::Unknown, |detail| detail.health);
+            if !model.keeps_health(health) {
+                continue;
+            }
             let chip = match detail {
                 Some(detail) => match detail
                     .protocol_display_name
@@ -427,6 +545,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
                     label: format!("{} · {chip} · {latency}", name_of(member_id)),
                     selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),
                     selectable,
+                    favorite,
                     revision: inventory.revision(),
                 },
             };
@@ -435,17 +554,9 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             }
             members.push(entry);
         }
-        // The shared model owns the ordering rule (favourites first,
-        // then the published dimension); this page only adapts facts
-        // onto it. Without published preferences the model keeps the
-        // inventory's own sequence.
-        let mut model = ProxiesPageModel::default();
-        if let Some(preferences) = preferences {
-            model.observe_preferences(preferences);
-        }
         model.sort_members(&mut members);
         let member_rows: Vec<Row> = members.into_iter().map(|member| member.row).collect();
-        if filtering && member_rows.is_empty() {
+        if constraining && member_rows.is_empty() {
             continue;
         }
         let current_line = match &collection.selection {
@@ -462,7 +573,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
         });
         rows.extend(member_rows);
     }
-    if filtering && rows.is_empty() {
+    if constraining && rows.is_empty() {
         rows.push(Row::Notice {
             text: lang.text("proxies_search_empty").into_owned(),
         });
@@ -568,267 +679,5 @@ impl ProxyFilterTarget for MemberEntry {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
-    use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use lurker_core_contract::error::Failure;
-    use lurker_core_contract::identity::{
-        CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, EngineId,
-    };
-    use lurker_core_contract::outbound::details::OutboundSnapshot;
-    use lurker_core_contract::outbound::inventory::{
-        OutboundInventorySnapshot, OutboundSelectionSet,
-    };
-    use lurker_core_contract::outbound::preferences::{
-        OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
-    };
-    use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
-    use lurker_core_contract::page::PageData;
-
-    fn engine() -> EngineId {
-        EngineId::new("mihomo").unwrap()
-    }
-
-    fn outbound(value: &str) -> OutboundId {
-        OutboundId::new(engine(), value).unwrap()
-    }
-
-    fn scope() -> CoreScope {
-        CoreScope {
-            identity: CoreIdentity::new(
-                engine(),
-                CoreInstanceId::new("test-instance").unwrap(),
-                None,
-            ),
-            generation: CoreGeneration::new(1),
-            session_token: None,
-        }
-    }
-
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let group = outbound("group-auto");
-        let node_a = outbound("node-a");
-        let node_b = outbound("node-b");
-        let inventory = OutboundInventorySnapshot::new(
-            scope(),
-            SnapshotRevision::new(7),
-            OutboundInventoryState::Ready {
-                entries: vec![
-                    OutboundSnapshot {
-                        id: group.clone(),
-                        display_name: Some("Auto".to_owned()),
-                    },
-                    OutboundSnapshot {
-                        id: node_a.clone(),
-                        display_name: Some("Node A".to_owned()),
-                    },
-                    OutboundSnapshot {
-                        id: node_b,
-                        display_name: None,
-                    },
-                ],
-                collections: vec![OutboundSelectionSet {
-                    id: group,
-                    member_ids: vec![node_a.clone(), outbound("node-b")],
-                    hidden: Default::default(),
-                    availability: SelectionAvailability::Selectable,
-                    preferred: Default::default(),
-                    selection: OutboundSelectionState::Ready { selected: node_a },
-                }],
-            },
-        )
-        .unwrap();
-        let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::NshDesktop,
-            HostKind::Desktop,
-            Failure::unsupported("test host"),
-        );
-        snapshot.outbound_inventory = PageData {
-            status: PageStatus::Ready,
-            data: Some(inventory),
-        };
-        snapshot.probe_settings = RuntimeProbeSettingsState::Available {
-            settings: RuntimeProbeSettings::new("https://probe.example.test/check", 5000).unwrap(),
-        };
-        snapshot
-    }
-
-    fn snapshot_with_published_sort() -> SurfaceSnapshot {
-        let mut snapshot = fixture_snapshot();
-        let preferences = OutboundUiPreferencesSnapshot::new(
-            scope(),
-            SnapshotRevision::new(3),
-            OutboundUiPreferencesValues {
-                favorite_outbound_ids: vec![outbound("node-b")],
-                sort_order: OutboundSortOrder::NameDescending,
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        snapshot.outbound_ui_preferences = PageData {
-            status: PageStatus::Ready,
-            data: Some(preferences),
-        };
-        snapshot
-    }
-
-    #[test]
-    fn rows_carry_group_current_and_member_selection_facts() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
-        assert_eq!(rows.len(), 3);
-        match &rows[0] {
-            Row::Group {
-                title,
-                current_line,
-                ..
-            } => {
-                assert_eq!(title, "Auto");
-                assert!(current_line.contains("Node A"), "{current_line}");
-            }
-            other => panic!("first row must be the group header: {other:?}"),
-        }
-        match &rows[1] {
-            Row::Member {
-                label,
-                selected,
-                selectable,
-                ..
-            } => {
-                assert!(label.starts_with("Node A"), "{label}");
-                assert!(*selected);
-                assert!(*selectable);
-            }
-            other => panic!("second row must be the selected member: {other:?}"),
-        }
-        match &rows[2] {
-            Row::Member {
-                label, selected, ..
-            } => {
-                // No display name observed: the opaque ID is the honest name.
-                assert!(label.starts_with("node-b"), "{label}");
-                assert!(!*selected);
-            }
-            other => panic!("third row must be the unselected member: {other:?}"),
-        }
-        assert!(
-            summary_line("zh-CN", Some(&snapshot)).contains('3'),
-            "summary counts all three observed entries"
-        );
-    }
-
-    #[test]
-    fn selection_intent_is_fenced_to_the_rendered_revision() {
-        let intent = selection_intent(
-            SnapshotRevision::new(7),
-            &outbound("group-auto"),
-            &outbound("node-b"),
-        )
-        .unwrap();
-        match intent {
-            CommandIntent::SelectOutbound { request } => {
-                assert_eq!(request.collection_id(), &outbound("group-auto"));
-                assert_eq!(
-                    request.intent(),
-                    &OutboundSelectionIntent::Select(outbound("node-b"))
-                );
-            }
-            other => panic!("expected a selection intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn probe_intent_is_fenced_to_inventory_and_published_settings() {
-        let snapshot = fixture_snapshot();
-        let intent = probe_all_intent(&snapshot).unwrap();
-        match intent {
-            CommandIntent::ProbeOutboundBatch { request } => {
-                assert_eq!(request.target_scope(), &OutboundProbeBatchScope::All);
-                assert_eq!(
-                    request.expected_inventory_revision(),
-                    SnapshotRevision::new(7)
-                );
-                assert_eq!(request.test_url(), "https://probe.example.test/check");
-                assert_eq!(request.timeout_ms(), 5000);
-            }
-            other => panic!("expected a batch probe intent: {other:?}"),
-        }
-        let mut bare = fixture_snapshot();
-        bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
-            failure: Failure::unsupported("no settings"),
-        };
-        assert_eq!(probe_all_intent(&bare), None);
-    }
-
-    #[test]
-    fn search_filters_members_and_reports_the_empty_result() {
-        let snapshot = fixture_snapshot();
-        let filtered = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("Node A"));
-        assert_eq!(filtered.len(), 2, "{filtered:?}");
-        assert!(matches!(filtered[1], Row::Member { .. }));
-        let none = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("zzz-nothing"));
-        assert_eq!(none.len(), 1);
-        assert!(matches!(none[0], Row::Notice { .. }), "{none:?}");
-        // A latency bound never matches an unmeasured member.
-        let bound = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("<9999"));
-        assert!(matches!(bound[0], Row::Notice { .. }), "{bound:?}");
-    }
-
-    #[test]
-    fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None, &FilterQuery::MatchAll).is_empty());
-        assert_eq!(
-            summary_line("zh-CN", None),
-            Lang("zh-CN").text("shell_readout_unknown")
-        );
-    }
-
-    #[test]
-    fn published_sort_orders_favourites_first() {
-        let snapshot = snapshot_with_published_sort();
-        let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
-        assert_eq!(rows.len(), 3);
-        match &rows[1] {
-            Row::Member {
-                label, selected, ..
-            } => {
-                // The favourite leads even under name-descending order,
-                // where its name alone would trail the selected node.
-                assert!(label.starts_with("node-b"), "{label}");
-                assert!(!*selected);
-            }
-            other => panic!("second row must be the favourite member: {other:?}"),
-        }
-        match &rows[2] {
-            Row::Member {
-                label, selected, ..
-            } => {
-                assert!(label.starts_with("Node A"), "{label}");
-                assert!(*selected, "selection facts survive reordering");
-            }
-            other => panic!("third row must be the selected member: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn sort_intent_is_fenced_to_the_preferences_revision() {
-        let snapshot = snapshot_with_published_sort();
-        let intent = sort_intent(&snapshot, OutboundSortOrder::LatencyAscending).unwrap();
-        match intent {
-            CommandIntent::ApplyOutboundUiPreference { request } => {
-                assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
-                assert_eq!(
-                    request.intent(),
-                    &OutboundUiPreferenceIntent::SetSortOrder(OutboundSortOrder::LatencyAscending)
-                );
-            }
-            other => panic!("expected a preference intent: {other:?}"),
-        }
-        assert_eq!(
-            sort_intent(&fixture_snapshot(), OutboundSortOrder::Default),
-            None,
-            "no published preferences, no guessed intent"
-        );
-    }
-}
+#[path = "proxies_tests.rs"]
+mod tests;
