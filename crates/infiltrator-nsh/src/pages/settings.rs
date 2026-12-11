@@ -185,12 +185,23 @@ fn index_rows() -> Vec<IndexRow> {
 
 /// What pressing a row does, as a typed fact: nothing (read-only or
 /// unobserved), or one of the owner's switch paths.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 enum RowAction {
     ReadOnly,
-    UpdateSetting { key: SettingKey },
+    UpdateSetting {
+        key: SettingKey,
+    },
     SetSystemProxy,
     ToggleTun,
+    SetLanSharing {
+        mixed_port: u16,
+        bind_address: String,
+    },
+    SetLanSecurity {
+        allowed_ips: Vec<String>,
+        disallowed_ips: Vec<String>,
+        skip_auth_prefixes: Vec<String>,
+    },
 }
 
 /// The two generic boolean settings this surface toggles, keyed by
@@ -267,6 +278,25 @@ fn press_intent(action: RowAction, observed: Option<bool>) -> Option<CommandInte
         },
         RowAction::SetSystemProxy => CommandIntent::SetSystemProxy { enabled: !enabled },
         RowAction::ToggleTun => CommandIntent::ToggleTun { enabled: !enabled },
+        RowAction::SetLanSharing {
+            mixed_port,
+            bind_address,
+        } => CommandIntent::SetLanSharing {
+            enabled: !enabled,
+            mixed_port,
+            bind_address,
+        },
+        RowAction::SetLanSecurity {
+            allowed_ips,
+            disallowed_ips,
+            skip_auth_prefixes,
+        } => CommandIntent::SetLanSecurity {
+            allowed_ips,
+            disallowed_ips,
+            skip_auth_prefixes,
+            authentication_enabled: !enabled,
+            credentials: None,
+        },
     })
 }
 
@@ -682,6 +712,47 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             detail: state_word(&lang, Some(data.autostart)),
             observed: Some(data.autostart),
             action: RowAction::ReadOnly,
+        },
+        Row {
+            label: lang.text("lan_sharing_enable").into_owned(),
+            detail: match &data.lan_sharing {
+                Some(sharing) => format!(
+                    "{} · {}:{}",
+                    state_word(&lang, Some(sharing.enabled)),
+                    sharing.bind_address,
+                    sharing.mixed_port
+                ),
+                None => state_word(&lang, None),
+            },
+            observed: data.lan_sharing.as_ref().map(|sharing| sharing.enabled),
+            action: match &data.lan_sharing {
+                Some(sharing) => RowAction::SetLanSharing {
+                    mixed_port: sharing.mixed_port,
+                    bind_address: sharing.bind_address.clone(),
+                },
+                None => RowAction::ReadOnly,
+            },
+        },
+        Row {
+            label: lang.text("lan_security_auth").into_owned(),
+            detail: state_word(
+                &lang,
+                data.lan_security
+                    .as_ref()
+                    .map(|security| security.authentication_enabled),
+            ),
+            observed: data
+                .lan_security
+                .as_ref()
+                .map(|security| security.authentication_enabled),
+            action: match &data.lan_security {
+                Some(security) => RowAction::SetLanSecurity {
+                    allowed_ips: security.allowed_ips.clone(),
+                    disallowed_ips: security.disallowed_ips.clone(),
+                    skip_auth_prefixes: security.skip_auth_prefixes.clone(),
+                },
+                None => RowAction::ReadOnly,
+            },
         },
     ]
 }

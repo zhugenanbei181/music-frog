@@ -1,4 +1,5 @@
 use super::*;
+use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::palette_preference::PalettePreferenceSnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SettingsPageSnapshot;
@@ -48,7 +49,7 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     let snapshot = fixture_snapshot();
     let rows = rows_for("zh-CN", Some(&snapshot));
-    assert_eq!(rows.len(), 5);
+    assert_eq!(rows.len(), 7);
     assert_eq!(rows[0].detail, "已开启");
     assert_eq!(
         rows[0].action,
@@ -61,6 +62,56 @@ fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     assert_eq!(rows[1].action, RowAction::ReadOnly);
     assert_eq!(rows[3].detail, "已关闭");
     assert_eq!(rows[4].action, RowAction::ReadOnly);
+    // LAN sharing and auth unobserved in the fixture: not pressable.
+    assert_eq!(rows[5].observed, None);
+    assert_eq!(rows[5].action, RowAction::ReadOnly);
+    assert_eq!(rows[6].observed, None);
+    assert_eq!(rows[6].action, RowAction::ReadOnly);
+}
+
+#[test]
+fn lan_rows_carry_the_readback_and_presses_preserve_it() {
+    let mut snapshot = fixture_snapshot();
+    if let Some(data) = snapshot.pages.settings.data.as_mut() {
+        data.lan_sharing = Some(LanSharingSnapshot {
+            enabled: false,
+            mixed_port: 7890,
+            bind_address: "0.0.0.0".to_owned(),
+            revision: 3,
+        });
+        data.lan_security = Some(LanSecuritySnapshot {
+            allowed_ips: vec!["192.168.0.0/16".to_owned()],
+            disallowed_ips: vec!["10.0.0.0/8".to_owned()],
+            skip_auth_prefixes: vec!["/healthz".to_owned()],
+            authentication_enabled: true,
+            authentication_user_count: 1,
+            authentication_username: Some("u".to_owned()),
+            revision: 4,
+        });
+    }
+    let rows = rows_for("zh-CN", Some(&snapshot));
+    assert_eq!(rows[5].observed, Some(false));
+    assert_eq!(
+        press_intent(rows[5].action.clone(), rows[5].observed),
+        Some(CommandIntent::SetLanSharing {
+            enabled: true,
+            mixed_port: 7890,
+            bind_address: "0.0.0.0".to_owned(),
+        }),
+        "sharing press negates enabled and preserves the readback listener"
+    );
+    assert_eq!(rows[6].observed, Some(true));
+    assert_eq!(
+        press_intent(rows[6].action.clone(), rows[6].observed),
+        Some(CommandIntent::SetLanSecurity {
+            allowed_ips: vec!["192.168.0.0/16".to_owned()],
+            disallowed_ips: vec!["10.0.0.0/8".to_owned()],
+            skip_auth_prefixes: vec!["/healthz".to_owned()],
+            authentication_enabled: false,
+            credentials: None,
+        }),
+        "auth press negates authentication and preserves the ACL lists untouched"
+    );
 }
 
 #[test]
