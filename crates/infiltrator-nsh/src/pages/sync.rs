@@ -8,6 +8,7 @@
 //! yet.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::snapshot_history::SNAPSHOT_DEFAULT_KEEP;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::sync_projection;
 use infiltrator_shared::byte_units::format_bytes;
@@ -118,6 +119,22 @@ pub(crate) fn sync() -> NavPage {
                         },
                     )
                     .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || {
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(header_button(
+                                    "editor_history_refresh",
+                                    load_history_intent(),
+                                ))
+                                .child(header_button("editor_prune_now", prune_intent()))
+                        },
+                    )
+                    .otherwise(view),
                 ),
         )
 }
@@ -156,6 +173,24 @@ fn keep_local_intent() -> CommandIntent {
 /// The typed conflict-resolution intent taking the remote side.
 fn take_remote_intent() -> CommandIntent {
     CommandIntent::ResolveConflictTakeRemote
+}
+
+/// The typed intent that refreshes the active profile's snapshot
+/// history at the shared default retention.
+fn load_history_intent() -> CommandIntent {
+    CommandIntent::LoadSnapshotHistory {
+        profile: None,
+        keep: SNAPSHOT_DEFAULT_KEEP,
+    }
+}
+
+/// The typed intent that runs the shared dedupe+LRU prune now at
+/// the default retention.
+fn prune_intent() -> CommandIntent {
+    CommandIntent::PruneSnapshots {
+        profile: None,
+        keep: None,
+    }
 }
 
 fn dispatch_intent(intent: CommandIntent) {
@@ -244,6 +279,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             detail: String::new(),
         });
     }
+    rows.push(Row::Entry {
+        label: sync_projection::history_notice(&data.history_status, &lang),
+        detail: String::new(),
+    });
     if !data.snapshots.is_empty() {
         rows.push(Row::Section {
             title: lang.text("sync_title").into_owned(),
@@ -303,7 +342,7 @@ mod tests {
     fn rows_carry_server_account_and_snapshot_history() {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot));
-        assert_eq!(rows.len(), 5);
+        assert_eq!(rows.len(), 6);
         match &rows[0] {
             Row::Entry { detail, .. } => {
                 assert!(detail.contains("dav.example.test"), "{detail}");
@@ -314,7 +353,17 @@ mod tests {
             Row::Entry { detail, .. } => assert_eq!(detail, "已开启"),
             other => panic!("third row must be the auto-sync mode: {other:?}"),
         }
-        match &rows[4] {
+        match &rows[3] {
+            Row::Entry { label, .. } => {
+                assert_eq!(
+                    *label,
+                    Lang("zh-CN").text("sync_observation_history_hint"),
+                    "the history notice renders the readback status"
+                );
+            }
+            other => panic!("fourth row must be the history notice: {other:?}"),
+        }
+        match &rows[5] {
             Row::Entry { label, detail } => {
                 assert_eq!(label, "Alpha");
                 assert!(detail.contains("desktop"), "{detail}");
@@ -334,6 +383,21 @@ mod tests {
         assert_eq!(
             take_remote_intent(),
             CommandIntent::ResolveConflictTakeRemote
+        );
+        assert_eq!(
+            load_history_intent(),
+            CommandIntent::LoadSnapshotHistory {
+                profile: None,
+                keep: SNAPSHOT_DEFAULT_KEEP,
+            }
+        );
+        assert_eq!(
+            prune_intent(),
+            CommandIntent::PruneSnapshots {
+                profile: None,
+                keep: None,
+            },
+            "prune without a keep keeps the default retention"
         );
     }
 
