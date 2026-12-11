@@ -4,13 +4,17 @@
 //! saw; nothing here derives a second selection truth. Batch latency
 //! probing uses the owner's published probe settings fenced to the
 //! same inventory revision, and its button appears only when that
-//! intent can be constructed.
+//! intent can be constructed. Ordering is the owner's published sort
+//! preference applied through the shared page model, and the sort
+//! switcher writes that preference back revision-fenced.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::filter_query::FilterQuery;
-use infiltrator_presentation::proxies_page_model::{ProxyFilterTarget, proxy_protocol_chip};
+use infiltrator_presentation::proxies_page_model::{
+    PROXY_SORT_OPTIONS, ProxiesPageModel, ProxyFilterTarget, proxy_protocol_chip,
+};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundFeature, OutboundObservation, OutboundProtocolObservation,
@@ -19,6 +23,9 @@ use lurker_core_contract::outbound::details::{
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
+};
+use lurker_core_contract::outbound::preferences::{
+    OutboundSortOrder, OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
 };
 use lurker_core_contract::outbound::probe::{
     OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
@@ -42,6 +49,11 @@ pub(crate) fn proxies() -> NavPage {
     let can_probe = computed(move || {
         let snapshot = store::snapshot();
         snapshot.as_ref().and_then(probe_all_intent).is_some()
+    });
+    let current_sort = computed(move || {
+        store::snapshot()
+            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
+            .map(|preferences| preferences.sort_order)
     });
     nav_page()
         .title(heading.clone())
@@ -101,6 +113,7 @@ pub(crate) fn proxies() -> NavPage {
                         .px_3()
                         .py_2(),
                 )
+                .child(sort_switcher(current_sort))
                 .child(
                     text(move || {
                         let snapshot = store::snapshot();
@@ -239,6 +252,58 @@ fn selection_intent(
         .map(|request| CommandIntent::SelectOutbound { request })
 }
 
+/// The five shared sort orders' labels, in `PROXY_SORT_OPTIONS` order.
+const SORT_LABEL_KEYS: [&str; 5] = [
+    "outbound_sort_default",
+    "outbound_sort_latency_ascending",
+    "outbound_sort_latency_descending",
+    "outbound_sort_name_ascending",
+    "outbound_sort_name_descending",
+];
+
+/// The sort choices; the owner's published order is selected and a
+/// press writes exactly that order back as a preference intent.
+fn sort_switcher(current_sort: Memo<Option<OutboundSortOrder>>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for (index, order) in PROXY_SORT_OPTIONS.iter().copied().enumerate() {
+        let key = SORT_LABEL_KEYS[index];
+        switcher = switcher.child(
+            button()
+                .selected(move || current_sort.get() == Some(order))
+                .on_press(move || {
+                    let snapshot = store::snapshot();
+                    let Some(intent) = snapshot.as_ref().and_then(|s| sort_intent(s, order)) else {
+                        return;
+                    };
+                    spawn(async move {
+                        if let Err(error) = store::dispatch(intent).await {
+                            log::warn!("nsh proxies: dispatch failed: {error}");
+                        }
+                    });
+                })
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
+/// The typed sort-preference intent, fenced to the preferences
+/// revision the surface rendered. Without a published preferences
+/// snapshot there is no intent and the press changes nothing.
+fn sort_intent(snapshot: &SurfaceSnapshot, order: OutboundSortOrder) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let request = OutboundUiPreferenceRequest::new(
+        preferences.revision(),
+        OutboundUiPreferenceIntent::SetSortOrder(order),
+    )
+    .ok()?;
+    Some(CommandIntent::ApplyOutboundUiPreference { request })
+}
+
 /// The typed batch-probe intent over the whole observed inventory,
 /// fenced to its revision and using the owner's published probe
 /// settings (never invented defaults). Without ready inventory or
@@ -314,6 +379,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
         return Vec::new();
     };
     let details = snapshot.outbound_details.data.as_ref();
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref();
     let name_of = |id: &OutboundId| -> String {
         entries
             .iter()
@@ -325,13 +391,12 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
     let mut rows = Vec::new();
     for collection in collections {
         let selectable = collection.availability == SelectionAvailability::Selectable;
-        let mut member_rows: Vec<Row> = Vec::new();
+        let mut members: Vec<MemberEntry> = Vec::new();
         for member_id in &collection.member_ids {
             let detail = details.and_then(|details| details.detail(member_id));
-            let facts = MemberFacts::from_detail(member_id, &name_of(member_id), detail);
-            if filtering && !filter.matches(&facts) {
-                continue;
-            }
+            let favorite = preferences
+                .is_some_and(|preferences| preferences.favorite_outbound_ids.contains(member_id));
+            let facts = MemberFacts::from_detail(member_id, &name_of(member_id), detail, favorite);
             let chip = match detail {
                 Some(detail) => match detail
                     .protocol_display_name
@@ -354,15 +419,32 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
                 Some(ms) => format!("{ms} ms"),
                 None => "—".to_owned(),
             };
-            member_rows.push(Row::Member {
-                collection_id: collection.id.clone(),
-                outbound_id: member_id.clone(),
-                label: format!("{} · {chip} · {latency}", name_of(member_id)),
-                selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),
-                selectable,
-                revision: inventory.revision(),
-            });
+            let entry = MemberEntry {
+                facts,
+                row: Row::Member {
+                    collection_id: collection.id.clone(),
+                    outbound_id: member_id.clone(),
+                    label: format!("{} · {chip} · {latency}", name_of(member_id)),
+                    selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),
+                    selectable,
+                    revision: inventory.revision(),
+                },
+            };
+            if filtering && !filter.matches(&entry) {
+                continue;
+            }
+            members.push(entry);
         }
+        // The shared model owns the ordering rule (favourites first,
+        // then the published dimension); this page only adapts facts
+        // onto it. Without published preferences the model keeps the
+        // inventory's own sequence.
+        let mut model = ProxiesPageModel::default();
+        if let Some(preferences) = preferences {
+            model.observe_preferences(preferences);
+        }
+        model.sort_members(&mut members);
+        let member_rows: Vec<Row> = members.into_iter().map(|member| member.row).collect();
         if filtering && member_rows.is_empty() {
             continue;
         }
@@ -398,10 +480,23 @@ struct MemberFacts {
     features: Vec<String>,
     latency_ms: Option<u32>,
     udp: bool,
+    favorite: bool,
+}
+
+/// One member ready to sort: its filter facts plus the row they
+/// render. Sorting reorders entries, rows follow their facts.
+struct MemberEntry {
+    facts: MemberFacts,
+    row: Row,
 }
 
 impl MemberFacts {
-    fn from_detail(member_id: &OutboundId, name: &str, detail: Option<&OutboundDetail>) -> Self {
+    fn from_detail(
+        member_id: &OutboundId,
+        name: &str,
+        detail: Option<&OutboundDetail>,
+        favorite: bool,
+    ) -> Self {
         let protocol = detail
             .and_then(|detail| match &detail.protocol {
                 OutboundProtocolObservation::Reported(protocol) => {
@@ -437,33 +532,38 @@ impl MemberFacts {
             features,
             latency_ms,
             udp,
+            favorite,
         }
     }
 }
 
-impl ProxyFilterTarget for MemberFacts {
+impl ProxyFilterTarget for MemberEntry {
     fn proxy_name(&self) -> &str {
-        &self.name
+        &self.facts.name
     }
 
     fn proxy_identity(&self) -> Option<&str> {
-        Some(&self.identity)
+        Some(&self.facts.identity)
     }
 
     fn proxy_protocol(&self) -> &str {
-        &self.protocol
+        &self.facts.protocol
     }
 
     fn proxy_features(&self) -> &[String] {
-        &self.features
+        &self.facts.features
     }
 
     fn proxy_latency_ms(&self) -> Option<u32> {
-        self.latency_ms
+        self.facts.latency_ms
     }
 
     fn proxy_supports_udp(&self) -> bool {
-        self.udp
+        self.facts.udp
+    }
+
+    fn proxy_favorite(&self) -> bool {
+        self.facts.favorite
     }
 }
 
@@ -480,6 +580,9 @@ mod tests {
     use lurker_core_contract::outbound::inventory::{
         OutboundInventorySnapshot, OutboundSelectionSet,
     };
+    use lurker_core_contract::outbound::preferences::{
+        OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
+    };
     use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
     use lurker_core_contract::page::PageData;
 
@@ -491,8 +594,8 @@ mod tests {
         OutboundId::new(engine(), value).unwrap()
     }
 
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let scope = CoreScope {
+    fn scope() -> CoreScope {
+        CoreScope {
             identity: CoreIdentity::new(
                 engine(),
                 CoreInstanceId::new("test-instance").unwrap(),
@@ -500,12 +603,15 @@ mod tests {
             ),
             generation: CoreGeneration::new(1),
             session_token: None,
-        };
+        }
+    }
+
+    fn fixture_snapshot() -> SurfaceSnapshot {
         let group = outbound("group-auto");
         let node_a = outbound("node-a");
         let node_b = outbound("node-b");
         let inventory = OutboundInventorySnapshot::new(
-            scope,
+            scope(),
             SnapshotRevision::new(7),
             OutboundInventoryState::Ready {
                 entries: vec![
@@ -544,6 +650,25 @@ mod tests {
         };
         snapshot.probe_settings = RuntimeProbeSettingsState::Available {
             settings: RuntimeProbeSettings::new("https://probe.example.test/check", 5000).unwrap(),
+        };
+        snapshot
+    }
+
+    fn snapshot_with_published_sort() -> SurfaceSnapshot {
+        let mut snapshot = fixture_snapshot();
+        let preferences = OutboundUiPreferencesSnapshot::new(
+            scope(),
+            SnapshotRevision::new(3),
+            OutboundUiPreferencesValues {
+                favorite_outbound_ids: vec![outbound("node-b")],
+                sort_order: OutboundSortOrder::NameDescending,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        snapshot.outbound_ui_preferences = PageData {
+            status: PageStatus::Ready,
+            data: Some(preferences),
         };
         snapshot
     }
@@ -656,6 +781,54 @@ mod tests {
         assert_eq!(
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
+        );
+    }
+
+    #[test]
+    fn published_sort_orders_favourites_first() {
+        let snapshot = snapshot_with_published_sort();
+        let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+        assert_eq!(rows.len(), 3);
+        match &rows[1] {
+            Row::Member {
+                label, selected, ..
+            } => {
+                // The favourite leads even under name-descending order,
+                // where its name alone would trail the selected node.
+                assert!(label.starts_with("node-b"), "{label}");
+                assert!(!*selected);
+            }
+            other => panic!("second row must be the favourite member: {other:?}"),
+        }
+        match &rows[2] {
+            Row::Member {
+                label, selected, ..
+            } => {
+                assert!(label.starts_with("Node A"), "{label}");
+                assert!(*selected, "selection facts survive reordering");
+            }
+            other => panic!("third row must be the selected member: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn sort_intent_is_fenced_to_the_preferences_revision() {
+        let snapshot = snapshot_with_published_sort();
+        let intent = sort_intent(&snapshot, OutboundSortOrder::LatencyAscending).unwrap();
+        match intent {
+            CommandIntent::ApplyOutboundUiPreference { request } => {
+                assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+                assert_eq!(
+                    request.intent(),
+                    &OutboundUiPreferenceIntent::SetSortOrder(OutboundSortOrder::LatencyAscending)
+                );
+            }
+            other => panic!("expected a preference intent: {other:?}"),
+        }
+        assert_eq!(
+            sort_intent(&fixture_snapshot(), OutboundSortOrder::Default),
+            None,
+            "no published preferences, no guessed intent"
         );
     }
 }
