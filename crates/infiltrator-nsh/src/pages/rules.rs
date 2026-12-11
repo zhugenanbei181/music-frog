@@ -12,24 +12,21 @@
 //! snapshot, never the published window length as if it were the
 //! whole document.
 
-use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
-use infiltrator_contract::rule_trace_run::{RuleTraceOperationId, RuleTraceRequest};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::rule_trace_actions::RuleTraceActions;
-use infiltrator_presentation::rule_trace_projection::{
-    present_chain, stage_text, trace_headline, trace_provenance, trace_status,
-};
 use infiltrator_shared::locales::Lang;
-use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::PageStatus;
-use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+
+#[path = "rules_tracer.rs"]
+mod tracer;
 
 pub(crate) fn rules() -> NavPage {
     let heading = store::tr("nav_rules");
@@ -38,6 +35,7 @@ pub(crate) fn rules() -> NavPage {
     let draft_target = signal(String::new());
     let trace_actions = signal(RuleTraceActions::default());
     let trace_query = signal(String::new());
+    let override_target = signal(String::new());
     // Fold every published trace execution into the shared actions
     // model so its phase answers (pending/readback/failure) always
     // describe the newest owner readback.
@@ -203,7 +201,7 @@ pub(crate) fn rules() -> NavPage {
                 .child(
                     when(
                         move || has_data.get(),
-                        move || tracer_panel(trace_actions, trace_query),
+                        move || tracer::tracer_panel(trace_actions, trace_query, override_target),
                     )
                     .otherwise(view),
                 ),
@@ -485,145 +483,6 @@ fn game_presets_intent(target: &str) -> Option<CommandIntent> {
     Some(CommandIntent::ApplyGameRoutingPresets {
         target: target.to_owned(),
     })
-}
-
-/// Fold one dispatch result into the unit result the shared trace
-/// actions machine finishes with: any produced/accepted completion
-/// is success, a typed rejection travels through, other host
-/// failures become an honest not-ready failure.
-fn trace_result(result: Result<CommandResult, PortError>) -> Result<(), Failure> {
-    match result {
-        Ok(_) => Ok(()),
-        Err(PortError::Rejected(failure)) => Err(failure),
-        Err(other) => Err(Failure::new(ErrorCode::NotReady, other.to_string(), true)),
-    }
-}
-
-/// Dispatch one begun trace operation and fold its completion back
-/// into the shared actions model.
-fn run_trace(
-    trace_actions: Signal<RuleTraceActions>,
-    operation: RuleTraceOperationId,
-    request: RuleTraceRequest,
-) {
-    spawn(async move {
-        let intent = CommandIntent::SimulateRuleTrace { operation, request };
-        let result = trace_result(store::dispatch(intent).await);
-        trace_actions.update(|actions| {
-            actions.finish(operation, result);
-        });
-    });
-}
-
-/// The tracer panel: query draft plus run button driving the
-/// shared actions model, preset shortcuts from the snapshot, the
-/// shared status/provenance lines, and the decision chain facts.
-fn tracer_panel(
-    trace_actions: Signal<RuleTraceActions>,
-    trace_query: Signal<String>,
-) -> impl IntoElement {
-    let presets: Vec<(String, String)> = store::snapshot()
-        .and_then(|snapshot| snapshot.pages.rules.data)
-        .map(|data| {
-            data.tracer
-                .presets
-                .iter()
-                .map(|preset| (preset.label.clone(), preset.query.clone()))
-                .collect()
-        })
-        .unwrap_or_default();
-    let mut preset_row = view().flex_row().flex_wrap().gap_2();
-    for (label, preset_query) in presets {
-        preset_row = preset_row.child(
-            button()
-                .on_press(move || trace_query.set(preset_query.clone()))
-                .px_2()
-                .py_1()
-                .rounded(move || theme().radius)
-                .child(text(label).text_color(move || theme().foreground)),
-        );
-    }
-    let mut panel = view()
-        .flex_col()
-        .gap_2()
-        .child(
-            text(move || store::tr("rule_tracer_title"))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
-        )
-        .child(
-            view()
-                .flex_row()
-                .gap_2()
-                .child(
-                    input()
-                        .value(move || trace_query.get())
-                        .on_change(move |text: &str| trace_query.set(text.to_owned()))
-                        .placeholder(store::tr("rule_tracer_placeholder"))
-                        .px_3()
-                        .py_2(),
-                )
-                .child(
-                    button()
-                        .on_press(move || {
-                            let mut pending = None;
-                            trace_actions.update(|actions| {
-                                actions.set_query(trace_query.get());
-                                pending = actions.begin().ok();
-                            });
-                            if let Some((operation, request)) = pending {
-                                run_trace(trace_actions, operation, request);
-                            }
-                        })
-                        .px_3()
-                        .py_2()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
-                        .child(
-                            text(move || store::tr("rule_tracer_btn"))
-                                .text_color(move || theme().foreground),
-                        ),
-                ),
-        )
-        .child(preset_row)
-        .child(
-            text(move || {
-                let actions = trace_actions.get();
-                trace_status(&actions, &Lang(&store::locale()))
-            })
-            .text_color(move || theme().foreground),
-        )
-        .child(
-            text(move || {
-                let actions = trace_actions.get();
-                trace_provenance(&actions, &Lang(&store::locale()))
-            })
-            .text_color(move || theme().muted_foreground),
-        );
-    let chain = store::snapshot()
-        .and_then(|snapshot| snapshot.pages.rules.data)
-        .and_then(|data| data.tracer.decision_chain);
-    if let Some(chain) = chain {
-        panel = panel.child(
-            text(trace_headline(Some(&chain), &Lang(&store::locale())))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
-        );
-        let presented = present_chain(&chain, &Lang(&store::locale()));
-        for node in &presented.nodes {
-            panel = panel.child(
-                text(stage_text(node, &Lang(&store::locale())))
-                    .text_color(move || theme().muted_foreground),
-            );
-        }
-        if chain.is_fallback {
-            panel = panel.child(
-                text(move || store::tr("rule_tracer_fallback_desc"))
-                    .text_color(move || theme().muted_foreground),
-            );
-        }
-    }
-    panel
 }
 
 /// One provider's refresh button, present only when the owner

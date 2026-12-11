@@ -1,13 +1,16 @@
+use super::tracer::{override_target_value, trace_result};
 use super::*;
+use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::rule_provider_runtime::{RuleProviderId, RuleProviderRevision};
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
-use lurker_core_contract::error::Failure;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::page::PageData;
+use lurker_core_ports::error::PortError;
 
 fn fixture_snapshot() -> SurfaceSnapshot {
     let mut snapshot = SurfaceSnapshot::unavailable(
@@ -302,4 +305,20 @@ fn trace_result_folds_accepted_rejected_and_failed_dispatches() {
         trace_result(Err(PortError::Failed("host gone".to_owned()))).is_err(),
         "other host failures fold into an is_err failure"
     );
+}
+
+#[test]
+fn override_target_value_prefers_the_trimmed_draft_then_the_suggestion() {
+    assert_eq!(
+        override_target_value(" PROXY ", Some("DIRECT")),
+        Some("PROXY".to_owned()),
+        "a typed target wins over the suggestion"
+    );
+    assert_eq!(
+        override_target_value("   ", Some(" DIRECT ")),
+        Some("DIRECT".to_owned()),
+        "an empty draft falls back to the trimmed suggestion"
+    );
+    assert_eq!(override_target_value("", None), None);
+    assert_eq!(override_target_value("  ", Some("  ")), None);
 }
