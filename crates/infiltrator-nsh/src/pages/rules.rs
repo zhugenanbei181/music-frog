@@ -1,15 +1,19 @@
 //! The Rules page: the active profile's rule rows and rule providers
-//! from the host's rules snapshot. This first slice is read-only:
-//! editing, reordering, providers refresh and the tracer are not wired
-//! yet and are deliberately absent rather than dead controls. The
-//! summary reports the pre-cap total from the snapshot, never the
-//! published window length as if it were the whole document.
+//! from the host's rules snapshot. Each rule row carries its own
+//! enable toggle and move buttons as typed intents over its index
+//! in the published window; providers refresh, the add-rule form
+//! and the tracer are not wired yet and are deliberately absent
+//! rather than dead controls. The summary reports the pre-cap
+//! total from the snapshot, never the published window length as
+//! if it were the whole document.
 
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
@@ -57,34 +61,145 @@ pub(crate) fn rules() -> NavPage {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || theme().foreground),
                         ),
-                        Row::Entry { label, detail } => view()
+                        Row::Notice { text: notice } => {
+                            view().child(text(notice).text_color(move || theme().muted_foreground))
+                        }
+                        Row::Provider { label, detail } => view()
                             .flex_col()
                             .gap_1()
                             .px_3()
                             .py_2()
                             .child(text(label).text_color(move || theme().foreground))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
+                        Row::Rule {
+                            index,
+                            label,
+                            detail,
+                            enabled,
+                            can_move_up,
+                            can_move_down,
+                        } => view()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .child(
+                                view()
+                                    .flex_col()
+                                    .gap_1()
+                                    .flex_1()
+                                    .child(text(label).text_color(move || theme().foreground))
+                                    .child(
+                                        text(detail).text_color(move || theme().muted_foreground),
+                                    ),
+                            )
+                            .child(toggle_button(index, enabled))
+                            .child(
+                                when(
+                                    move || can_move_up,
+                                    move || move_button(index, RuleMoveDirection::Up),
+                                )
+                                .otherwise(view),
+                            )
+                            .child(
+                                when(
+                                    move || can_move_down,
+                                    move || move_button(index, RuleMoveDirection::Down),
+                                )
+                                .otherwise(view),
+                            ),
                     },
                 )),
         )
 }
 
-/// One rendered line: a section header or one rule/provider entry.
-/// Entries are display facts only in this slice; no press action is
-/// attached because no rule-editing intent is wired yet.
+/// One rendered line: a section header, one rule with its row
+/// actions' facts, one provider, or a notice. A rule's index is
+/// its position in the published window, the same index the typed
+/// toggle/move intents act on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
-    Section { title: String },
-    Entry { label: String, detail: String },
+    Section {
+        title: String,
+    },
+    Rule {
+        index: usize,
+        label: String,
+        detail: String,
+        enabled: bool,
+        can_move_up: bool,
+        can_move_down: bool,
+    },
+    Provider {
+        label: String,
+        detail: String,
+    },
+    Notice {
+        text: String,
+    },
 }
 
 impl Row {
     fn key(&self) -> String {
         match self {
             Self::Section { title } => format!("section:{title}"),
-            Self::Entry { label, .. } => format!("entry:{label}"),
+            Self::Rule { index, label, .. } => format!("rule:{index}:{label}"),
+            Self::Provider { label, .. } => format!("provider:{label}"),
+            Self::Notice { text } => format!("notice:{text}"),
         }
     }
+}
+
+/// The typed enable-toggle intent for one rule row.
+fn toggle_intent(index: usize) -> CommandIntent {
+    CommandIntent::ToggleRuleEnabled { index }
+}
+
+/// The typed move intent for one rule row in one direction.
+fn move_intent(index: usize, direction: RuleMoveDirection) -> CommandIntent {
+    CommandIntent::MoveRule { index, direction }
+}
+
+fn dispatch_intent(intent: CommandIntent) {
+    spawn(async move {
+        if let Err(error) = store::dispatch(intent).await {
+            log::warn!("nsh rules: dispatch failed: {error}");
+        }
+    });
+}
+
+/// One rule's enable toggle; selected exactly while the snapshot
+/// reports the rule enabled, and its word names the press's effect.
+fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
+    let key = if enabled {
+        "overview_toggle_disable"
+    } else {
+        "overview_toggle_enable"
+    };
+    button()
+        .selected(enabled)
+        .on_press(move || dispatch_intent(toggle_intent(index)))
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+/// One rule's one-step move button in the given direction.
+fn move_button(index: usize, direction: RuleMoveDirection) -> impl IntoElement {
+    let glyph = match direction {
+        RuleMoveDirection::Up => "↑",
+        RuleMoveDirection::Down => "↓",
+    };
+    button()
+        .on_press(move || dispatch_intent(move_intent(index, direction)))
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(glyph).text_color(move || theme().foreground))
 }
 
 /// The summary line: the snapshot's own total (before the publish cap)
@@ -134,12 +249,12 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     };
     let mut rows = Vec::new();
     if data.rules.is_empty() {
-        rows.push(Row::Entry {
-            label: lang.text("rules_empty").into_owned(),
-            detail: String::new(),
+        rows.push(Row::Notice {
+            text: lang.text("rules_empty").into_owned(),
         });
     }
-    for rule in &data.rules {
+    let last_index = data.rules.len().saturating_sub(1);
+    for (index, rule) in data.rules.iter().enumerate() {
         let mut detail_parts: Vec<String> = Vec::new();
         if let Some(hits) = rule.hit_count {
             detail_parts.push(interpolate(
@@ -150,22 +265,25 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         if !rule.is_enabled {
             detail_parts.push(lang.text("disabled").into_owned());
         }
-        rows.push(Row::Entry {
+        rows.push(Row::Rule {
+            index,
             label: format!("{} {} → {}", rule.rule_type, rule.payload, rule.proxy),
             detail: detail_parts.join(" · "),
+            enabled: rule.is_enabled,
+            can_move_up: index > 0,
+            can_move_down: index < last_index,
         });
     }
     rows.push(Row::Section {
         title: lang.text("rules_rule_providers").into_owned(),
     });
     if data.providers.is_empty() {
-        rows.push(Row::Entry {
-            label: lang.text("rules_no_providers").into_owned(),
-            detail: String::new(),
+        rows.push(Row::Notice {
+            text: lang.text("rules_no_providers").into_owned(),
         });
     }
     for provider in &data.providers {
-        rows.push(Row::Entry {
+        rows.push(Row::Provider {
             label: provider.name.clone(),
             detail: provider.rule_count.to_string(),
         });
@@ -242,21 +360,21 @@ mod tests {
         let rows = rows_for("zh-CN", Some(&snapshot));
         assert_eq!(rows.len(), 4);
         match &rows[0] {
-            Row::Entry { label, detail } => {
+            Row::Rule { label, detail, .. } => {
                 assert!(label.contains("DOMAIN-SUFFIX example.com"), "{label}");
                 assert!(detail.contains('3'), "{detail}");
             }
             other => panic!("first row must be the first rule: {other:?}"),
         }
         match &rows[1] {
-            Row::Entry { label, detail } => {
+            Row::Rule { label, detail, .. } => {
                 assert!(label.contains("10.0.0.0/8"), "{label}");
                 assert!(!detail.is_empty(), "disabled fact must be shown");
             }
             other => panic!("second row must be the disabled rule: {other:?}"),
         }
         match &rows[3] {
-            Row::Entry { label, detail } => {
+            Row::Provider { label, detail } => {
                 assert_eq!(label, "cn");
                 assert_eq!(detail, "7");
             }
@@ -265,6 +383,64 @@ mod tests {
         let line = summary_line("zh-CN", Some(&snapshot));
         assert!(line.contains("42"), "{line}");
         assert!(line.contains("FINAL"), "{line}");
+    }
+
+    #[test]
+    fn rule_rows_carry_index_enabled_and_move_bounds() {
+        let snapshot = fixture_snapshot();
+        let rows = rows_for("zh-CN", Some(&snapshot));
+        match &rows[0] {
+            Row::Rule {
+                index,
+                enabled,
+                can_move_up,
+                can_move_down,
+                ..
+            } => {
+                assert_eq!(*index, 0);
+                assert!(*enabled);
+                assert!(!*can_move_up, "the first rule has nowhere to move up");
+                assert!(*can_move_down);
+            }
+            other => panic!("first row must be the first rule: {other:?}"),
+        }
+        match &rows[1] {
+            Row::Rule {
+                index,
+                enabled,
+                can_move_up,
+                can_move_down,
+                ..
+            } => {
+                assert_eq!(*index, 1);
+                assert!(!*enabled);
+                assert!(*can_move_up);
+                assert!(!*can_move_down, "the last rule has nowhere to move down");
+            }
+            other => panic!("second row must be the second rule: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn toggle_and_move_intents_carry_the_row_index() {
+        match toggle_intent(3) {
+            CommandIntent::ToggleRuleEnabled { index } => assert_eq!(index, 3),
+            other => panic!("expected a toggle intent: {other:?}"),
+        }
+        match move_intent(2, RuleMoveDirection::Up) {
+            CommandIntent::MoveRule { index, direction } => {
+                assert_eq!(index, 2);
+                assert_eq!(direction, RuleMoveDirection::Up);
+            }
+            other => panic!("expected a move intent: {other:?}"),
+        }
+        match move_intent(2, RuleMoveDirection::Down) {
+            CommandIntent::MoveRule { index, direction } => {
+                assert_eq!(index, 2);
+                assert_eq!(direction, RuleMoveDirection::Down);
+            }
+            other => panic!("expected a move intent: {other:?}"),
+        }
     }
 
     #[test]
