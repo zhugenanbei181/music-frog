@@ -2,13 +2,18 @@
 //! from the host's rules snapshot. Each rule row carries its own
 //! enable toggle and move buttons as typed intents over its index
 //! in the published window; providers refresh, the add-rule form
-//! and the tracer are not wired yet and are deliberately absent
-//! rather than dead controls. The summary reports the pre-cap
-//! total from the snapshot, never the published window length as
-//! if it were the whole document.
+//! in the published window. Provider rows carry their own refresh
+//! (only when the owner published a controller reference) and
+//! unpack actions, and the page head carries refresh-all and
+//! purge-cache actions; the add-rule form and the tracer are not
+//! wired yet and are deliberately absent rather than dead
+//! controls. The summary reports the pre-cap total from the
+//! snapshot, never the published window length as if it were the
+//! whole document.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
+use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -23,6 +28,9 @@ pub(crate) fn rules() -> NavPage {
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
+    });
+    let has_data = computed(move || {
+        store::snapshot().is_some_and(|snapshot| snapshot.pages.rules.data.is_some())
     });
     nav_page()
         .title(heading.clone())
@@ -52,6 +60,19 @@ pub(crate) fn rules() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || {
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(refresh_all_button())
+                                .child(purge_cache_button())
+                        },
+                    )
+                    .otherwise(view),
+                )
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
@@ -64,13 +85,36 @@ pub(crate) fn rules() -> NavPage {
                         Row::Notice { text: notice } => {
                             view().child(text(notice).text_color(move || theme().muted_foreground))
                         }
-                        Row::Provider { label, detail } => view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_2()
-                            .child(text(label).text_color(move || theme().foreground))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                        Row::Provider {
+                            label,
+                            detail,
+                            reference,
+                        } => {
+                            let mut line = view()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .px_3()
+                                .py_2()
+                                .child(
+                                    view()
+                                        .flex_col()
+                                        .gap_1()
+                                        .flex_1()
+                                        .child(
+                                            text(label.clone())
+                                                .text_color(move || theme().foreground),
+                                        )
+                                        .child(
+                                            text(detail)
+                                                .text_color(move || theme().muted_foreground),
+                                        ),
+                                );
+                            if let Some(reference) = reference {
+                                line = line.child(refresh_button(reference));
+                            }
+                            line.child(unpack_button(label))
+                        }
                         Row::Rule {
                             index,
                             label,
@@ -134,6 +178,7 @@ enum Row {
     Provider {
         label: String,
         detail: String,
+        reference: Option<RuleProviderControllerReference>,
     },
     Notice {
         text: String,
@@ -200,6 +245,84 @@ fn move_button(index: usize, direction: RuleMoveDirection) -> impl IntoElement {
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(text(glyph).text_color(move || theme().foreground))
+}
+
+/// The typed refresh-all intent for the page head.
+fn refresh_all_intent() -> CommandIntent {
+    CommandIntent::RefreshRuleProviders
+}
+
+/// The typed refresh intent for one provider row, carrying the
+/// exact controller reference the snapshot published for it.
+fn refresh_one_intent(reference: RuleProviderControllerReference) -> CommandIntent {
+    CommandIntent::RefreshRuleProvider { reference }
+}
+
+/// The typed unpack intent for one provider row, by its name.
+fn unpack_intent(name: &str) -> CommandIntent {
+    CommandIntent::UnpackRuleProvider {
+        provider_name: name.to_owned(),
+    }
+}
+
+/// The typed purge-cache intent for the page head.
+fn purge_cache_intent() -> CommandIntent {
+    CommandIntent::PurgeRuleProviderCache
+}
+
+/// The refresh-all page-head button.
+fn refresh_all_button() -> impl IntoElement {
+    button()
+        .on_press(|| dispatch_intent(refresh_all_intent()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("rules_refresh_providers_action"))
+                .text_color(move || theme().foreground),
+        )
+}
+
+/// The purge-cache page-head button.
+fn purge_cache_button() -> impl IntoElement {
+    button()
+        .on_press(|| dispatch_intent(purge_cache_intent()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("provider_btn_purge_cache"))
+                .text_color(move || theme().foreground),
+        )
+}
+
+/// One provider's refresh button, present only when the owner
+/// published a controller reference for that provider.
+fn refresh_button(reference: RuleProviderControllerReference) -> impl IntoElement {
+    button()
+        .on_press(move || dispatch_intent(refresh_one_intent(reference.clone())))
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr("refresh")).text_color(move || theme().foreground))
+}
+
+/// One provider's unpack button, naming the provider it unpacks.
+fn unpack_button(name: String) -> impl IntoElement {
+    let button_name = name.clone();
+    button()
+        .on_press(move || dispatch_intent(unpack_intent(&button_name)))
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || interpolate(&store::tr("provider_btn_unpack"), &[("provider", &name)]))
+                .text_color(move || theme().foreground),
+        )
 }
 
 /// The summary line: the snapshot's own total (before the publish cap)
@@ -286,6 +409,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         rows.push(Row::Provider {
             label: provider.name.clone(),
             detail: provider.rule_count.to_string(),
+            reference: provider.controller.clone(),
         });
     }
     rows
@@ -294,11 +418,14 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infiltrator_contract::rule_provider_runtime::{RuleProviderId, RuleProviderRevision};
+    use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
     use infiltrator_contract::rule_provider_snapshot::RuleProviderSnapshot;
     use infiltrator_contract::rule_snapshot::RuleSnapshot;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
     use lurker_core_contract::error::Failure;
+    use lurker_core_contract::identity::EngineId;
     use lurker_core_contract::page::PageData;
 
     fn fixture_snapshot() -> SurfaceSnapshot {
@@ -374,9 +501,14 @@ mod tests {
             other => panic!("second row must be the disabled rule: {other:?}"),
         }
         match &rows[3] {
-            Row::Provider { label, detail } => {
+            Row::Provider {
+                label,
+                detail,
+                reference,
+            } => {
                 assert_eq!(label, "cn");
                 assert_eq!(detail, "7");
+                assert_eq!(*reference, None, "no published controller, no refresh");
             }
             other => panic!("last row must be the provider: {other:?}"),
         }
@@ -440,6 +572,59 @@ mod tests {
                 assert_eq!(direction, RuleMoveDirection::Down);
             }
             other => panic!("expected a move intent: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn provider_rows_carry_the_published_controller_reference() {
+        let expected = RuleProviderControllerReference {
+            id: RuleProviderId::new(EngineId::new("mihomo").unwrap(), "cn").unwrap(),
+            inventory_revision: RuleProviderRevision::new(7).unwrap(),
+        };
+        let mut snapshot = fixture_snapshot();
+        if let Some(provider) = snapshot
+            .pages
+            .rules
+            .data
+            .as_mut()
+            .map(|data| &mut data.providers[0])
+        {
+            provider.controller = Some(expected.clone());
+        }
+        let rows = rows_for("zh-CN", Some(&snapshot));
+        match &rows[3] {
+            Row::Provider { reference, .. } => {
+                assert_eq!(*reference, Some(expected), "the row fences its refresh");
+            }
+            other => panic!("last row must be the provider: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn provider_intents_carry_references_and_names() {
+        match refresh_all_intent() {
+            CommandIntent::RefreshRuleProviders => {}
+            other => panic!("expected a refresh-all intent: {other:?}"),
+        }
+        match purge_cache_intent() {
+            CommandIntent::PurgeRuleProviderCache => {}
+            other => panic!("expected a purge-cache intent: {other:?}"),
+        }
+        let reference = RuleProviderControllerReference {
+            id: RuleProviderId::new(EngineId::new("mihomo").unwrap(), "cn").unwrap(),
+            inventory_revision: RuleProviderRevision::new(7).unwrap(),
+        };
+        match refresh_one_intent(reference.clone()) {
+            CommandIntent::RefreshRuleProvider { reference: carried } => {
+                assert_eq!(carried, reference)
+            }
+            other => panic!("expected a refresh-one intent: {other:?}"),
+        }
+        match unpack_intent("cn") {
+            CommandIntent::UnpackRuleProvider { provider_name } => {
+                assert_eq!(provider_name, "cn")
+            }
+            other => panic!("expected an unpack intent: {other:?}"),
         }
     }
 
