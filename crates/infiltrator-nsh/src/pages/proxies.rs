@@ -52,13 +52,23 @@ use crate::store;
 #[path = "proxies_list.rs"]
 mod list;
 
+#[path = "proxies_detail.rs"]
+mod detail;
+
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
     let query = signal(String::new());
+    let expanded_detail = signal(None::<OutboundId>);
     let rows = computed(move || {
         let snapshot = store::snapshot();
         let filter = FilterQuery::parse(&query.get());
-        rows_for(&store::locale(), snapshot.as_ref(), &filter)
+        let expanded = expanded_detail.get();
+        rows_for(
+            &store::locale(),
+            snapshot.as_ref(),
+            &filter,
+            expanded.as_ref(),
+        )
     });
     let can_probe = computed(move || {
         let snapshot = store::snapshot();
@@ -156,9 +166,9 @@ pub(crate) fn proxies() -> NavPage {
                 .child(
                     when(
                         move || current_layout.get() == Some(OutboundLayout::Grid),
-                        move || list::row_list(rows, true),
+                        move || list::row_list(rows, true, expanded_detail),
                     )
-                    .otherwise(move || list::row_list(rows, false)),
+                    .otherwise(move || list::row_list(rows, false, expanded_detail)),
                 ),
         )
 }
@@ -182,7 +192,13 @@ enum Row {
         selectable: bool,
         favorite: bool,
         probeable: bool,
+        detail_expanded: bool,
         revision: SnapshotRevision,
+    },
+    Detail {
+        outbound_id: OutboundId,
+        label: String,
+        detail: String,
     },
     Notice {
         text: String,
@@ -196,8 +212,12 @@ impl Row {
             Self::Member {
                 collection_id,
                 outbound_id,
+                detail_expanded,
                 ..
-            } => format!("member:{collection_id:?}:{outbound_id:?}"),
+            } => format!("member:{collection_id:?}:{outbound_id:?}:{detail_expanded}"),
+            Self::Detail {
+                outbound_id, label, ..
+            } => format!("detail:{outbound_id:?}:{label}"),
             Self::Notice { text } => format!("notice:{text}"),
         }
     }
@@ -507,7 +527,12 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 /// Every rendered row, folded purely from the snapshot's inventory and
 /// details facts. No snapshot, or no ready inventory, renders nothing
 /// beyond the summary line's honest status.
-fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQuery) -> Vec<Row> {
+fn rows_for(
+    locale: &str,
+    snapshot: Option<&SurfaceSnapshot>,
+    filter: &FilterQuery,
+    expanded_detail: Option<&OutboundId>,
+) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return Vec::new();
@@ -599,8 +624,15 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
                 Some(ms) => format!("{ms} ms"),
                 None => "—".to_owned(),
             };
+            let is_expanded = expanded_detail == Some(member_id);
             let entry = MemberEntry {
                 facts,
+                outbound_id: member_id.clone(),
+                detail_lines: if is_expanded {
+                    detail::detail_lines(&lang, detail)
+                } else {
+                    Vec::new()
+                },
                 row: Row::Member {
                     collection_id: collection.id.clone(),
                     outbound_id: member_id.clone(),
@@ -609,6 +641,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
                     selectable,
                     favorite,
                     probeable,
+                    detail_expanded: is_expanded,
                     revision: inventory.revision(),
                 },
             };
@@ -618,7 +651,19 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             members.push(entry);
         }
         model.sort_members(&mut members);
-        let member_rows: Vec<Row> = members.into_iter().map(|member| member.row).collect();
+        let mut member_rows: Vec<Row> = Vec::new();
+        for member in members {
+            let outbound_id = member.outbound_id.clone();
+            let detail_lines = member.detail_lines;
+            member_rows.push(member.row);
+            for (label, detail) in detail_lines {
+                member_rows.push(Row::Detail {
+                    outbound_id: outbound_id.clone(),
+                    label,
+                    detail,
+                });
+            }
+        }
         if constraining && member_rows.is_empty() && expanded {
             continue;
         }
@@ -645,6 +690,19 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
     rows
 }
 
+/// The expansion toggle for one member's detail lines: pressing
+/// the expanded member collapses it; pressing another member (or
+/// any member while none is open) expands exactly that one.
+pub(super) fn toggled_detail(
+    current: Option<&OutboundId>,
+    outbound_id: &OutboundId,
+) -> Option<OutboundId> {
+    match current {
+        Some(open) if open == outbound_id => None,
+        _ => Some(outbound_id.clone()),
+    }
+}
+
 /// One member's filter facts, folded from its inventory entry and
 /// details observation. The match rule itself is the shared page
 /// model's; this only adapts snapshot facts onto it.
@@ -662,6 +720,8 @@ struct MemberFacts {
 /// render. Sorting reorders entries, rows follow their facts.
 struct MemberEntry {
     facts: MemberFacts,
+    outbound_id: OutboundId,
+    detail_lines: Vec<(String, String)>,
     row: Row,
 }
 

@@ -6,7 +6,7 @@
 
 use super::{
     Row, dispatch_intent, favorite_intent, group_expansion_intent, node_probe_intent,
-    selection_intent,
+    selection_intent, toggled_detail,
 };
 use crate::store;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
@@ -16,7 +16,11 @@ use nsh_core::prelude::*;
 /// Every rendered row as one list element: the compact column, or
 /// a wrapping row of half-width members under full-width group
 /// headers when the owner's published layout is the grid.
-pub(super) fn row_list(rows: Memo<Vec<Row>>, grid: bool) -> impl IntoElement {
+pub(super) fn row_list(
+    rows: Memo<Vec<Row>>,
+    grid: bool,
+    expanded_detail: Signal<Option<OutboundId>>,
+) -> impl IntoElement {
     let list = if grid {
         view().flex_row().flex_wrap()
     } else {
@@ -57,6 +61,13 @@ pub(super) fn row_list(rows: Memo<Vec<Row>>, grid: bool) -> impl IntoElement {
             Row::Notice { text: notice } => {
                 view().child(text(notice).text_color(move || theme().muted_foreground))
             }
+            Row::Detail { label, detail, .. } => view()
+                .flex_col()
+                .gap_1()
+                .px_3()
+                .py_1()
+                .child(text(label).text_color(move || theme().foreground))
+                .child(text(detail).text_color(move || theme().muted_foreground)),
             Row::Member {
                 collection_id,
                 outbound_id,
@@ -65,6 +76,7 @@ pub(super) fn row_list(rows: Memo<Vec<Row>>, grid: bool) -> impl IntoElement {
                 selectable,
                 favorite,
                 probeable,
+                detail_expanded,
                 revision,
             } => {
                 let mut line = view()
@@ -79,6 +91,11 @@ pub(super) fn row_list(rows: Memo<Vec<Row>>, grid: bool) -> impl IntoElement {
                         revision,
                     }))
                     .child(favorite_button(outbound_id.clone(), favorite))
+                    .child(detail_toggle_button(
+                        outbound_id.clone(),
+                        detail_expanded,
+                        expanded_detail,
+                    ))
                     .child(
                         when(
                             move || probeable,
@@ -205,4 +222,29 @@ fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement 
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
+}
+
+/// One member's detail-lines toggle; its word states the move the
+/// press makes from the rendered expansion, like the group toggle.
+fn detail_toggle_button(
+    outbound_id: OutboundId,
+    expanded: bool,
+    expanded_detail: Signal<Option<OutboundId>>,
+) -> impl IntoElement {
+    let key = if expanded {
+        "rules_collapse"
+    } else {
+        "rules_expand"
+    };
+    button()
+        .selected(expanded)
+        .on_press(move || {
+            let current = expanded_detail.get();
+            expanded_detail.set(toggled_detail(current.as_ref(), &outbound_id));
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
 }

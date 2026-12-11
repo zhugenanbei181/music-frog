@@ -267,7 +267,7 @@ fn showing_hidden_groups(mut snapshot: SurfaceSnapshot) -> SurfaceSnapshot {
 #[test]
 fn rows_carry_group_current_and_member_selection_facts() {
     let snapshot = fixture_snapshot();
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 3);
     match &rows[0] {
         Row::Group {
@@ -355,20 +355,30 @@ fn probe_intent_is_fenced_to_inventory_and_published_settings() {
 #[test]
 fn search_filters_members_and_reports_the_empty_result() {
     let snapshot = fixture_snapshot();
-    let filtered = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("Node A"));
+    let filtered = rows_for(
+        "zh-CN",
+        Some(&snapshot),
+        &FilterQuery::parse("Node A"),
+        None,
+    );
     assert_eq!(filtered.len(), 2, "{filtered:?}");
     assert!(matches!(filtered[1], Row::Member { .. }));
-    let none = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("zzz-nothing"));
+    let none = rows_for(
+        "zh-CN",
+        Some(&snapshot),
+        &FilterQuery::parse("zzz-nothing"),
+        None,
+    );
     assert_eq!(none.len(), 1);
     assert!(matches!(none[0], Row::Notice { .. }), "{none:?}");
     // A latency bound never matches an unmeasured member.
-    let bound = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("<9999"));
+    let bound = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("<9999"), None);
     assert!(matches!(bound[0], Row::Notice { .. }), "{bound:?}");
 }
 
 #[test]
 fn without_a_snapshot_the_page_is_honestly_empty() {
-    assert!(rows_for("zh-CN", None, &FilterQuery::MatchAll).is_empty());
+    assert!(rows_for("zh-CN", None, &FilterQuery::MatchAll, None).is_empty());
     assert_eq!(
         summary_line("zh-CN", None),
         Lang("zh-CN").text("shell_readout_unknown")
@@ -378,7 +388,7 @@ fn without_a_snapshot_the_page_is_honestly_empty() {
 #[test]
 fn published_sort_orders_favourites_first() {
     let snapshot = snapshot_with_published_sort();
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 3);
     match &rows[1] {
         Row::Member {
@@ -437,7 +447,7 @@ fn healthy_only_keeps_only_reported_healthy_members() {
         detail(outbound("node-a"), OutboundHealthObservation::Healthy),
         detail(outbound("node-b"), OutboundHealthObservation::Unhealthy),
     ]);
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 2, "{rows:?}");
     match &rows[1] {
         Row::Member { label, .. } => assert!(label.starts_with("Node A"), "{label}"),
@@ -448,7 +458,7 @@ fn healthy_only_keeps_only_reported_healthy_members() {
 #[test]
 fn healthy_only_without_any_report_shows_the_empty_notice() {
     let snapshot = snapshot_with_healthy_only();
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 1);
     assert!(matches!(rows[0], Row::Notice { .. }), "{rows:?}");
 }
@@ -514,7 +524,7 @@ fn favorite_intent_negates_the_published_membership() {
 #[test]
 fn collapsed_group_renders_its_header_without_members() {
     let snapshot = snapshot_with_collapsed_group();
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 1, "{rows:?}");
     match &rows[0] {
         Row::Group {
@@ -595,7 +605,7 @@ fn rows_carry_probeable_only_where_the_detail_supports_probing() {
         probeable_detail(outbound("node-a"), OutboundHealthObservation::Healthy),
         detail(outbound("node-b"), OutboundHealthObservation::Healthy),
     ]);
-    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 3, "{rows:?}");
     match &rows[1] {
         Row::Member {
@@ -631,11 +641,11 @@ fn hidden_collections_stay_out_until_the_owner_shows_them() {
             .collect()
     }
     let hidden = snapshot_with_hidden_group();
-    let rows = rows_for("zh-CN", Some(&hidden), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&hidden), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 3, "{rows:?}");
     assert_eq!(titles_of(&rows), ["Auto"], "the hidden group is not listed");
     let shown = showing_hidden_groups(snapshot_with_hidden_group());
-    let rows = rows_for("zh-CN", Some(&shown), &FilterQuery::MatchAll);
+    let rows = rows_for("zh-CN", Some(&shown), &FilterQuery::MatchAll, None);
     assert_eq!(rows.len(), 5, "{rows:?}");
     assert_eq!(titles_of(&rows), ["Auto", "Secret"]);
 }
@@ -695,4 +705,57 @@ fn layout_intent_negates_the_published_layout() {
         None,
         "no published preferences, no guessed intent"
     );
+}
+
+#[test]
+fn expanded_member_renders_its_detail_lines_and_toggle_collapses() {
+    let snapshot = snapshot_with_details(vec![detail(
+        outbound("node-a"),
+        OutboundHealthObservation::Healthy,
+    )]);
+    let node_a = outbound("node-a");
+    let rows = rows_for(
+        "zh-CN",
+        Some(&snapshot),
+        &FilterQuery::MatchAll,
+        Some(&node_a),
+    );
+    let member_pos = rows
+        .iter()
+        .position(|row| matches!(row, Row::Member { outbound_id, .. } if *outbound_id == node_a))
+        .expect("node-a member row");
+    match &rows[member_pos] {
+        Row::Member {
+            detail_expanded, ..
+        } => {
+            assert!(detail_expanded, "the expanded member is marked")
+        }
+        other => panic!("expected the member row: {other:?}"),
+    }
+    let lines: Vec<&Row> = rows[member_pos + 1..]
+        .iter()
+        .take_while(|row| matches!(row, Row::Detail { .. }))
+        .collect();
+    assert_eq!(lines.len(), 12, "twelve inspection facts");
+    let find_line = |key: &str| {
+        lines.iter().find_map(|row| match row {
+            Row::Detail { label, detail, .. } if label == key => Some(detail.clone()),
+            _ => None,
+        })
+    };
+    let health_key = Lang("zh-CN").text("proxy_inspection_health").into_owned();
+    let delay_key = Lang("zh-CN").text("proxy_inspection_delay").into_owned();
+    assert_eq!(
+        find_line(&health_key).expect("health line"),
+        Lang("zh-CN").text("proxy_inspection_alive"),
+    );
+    assert_eq!(
+        find_line(&delay_key).expect("delay line"),
+        Lang("zh-CN").text("proxy_inspection_unmeasured"),
+        "an unprobed delay never reads as a measurement",
+    );
+    assert_eq!(toggled_detail(Some(&node_a), &node_a), None);
+    let node_b = outbound("node-b");
+    assert_eq!(toggled_detail(Some(&node_a), &node_b), Some(node_b));
+    assert_eq!(toggled_detail(None, &node_a), Some(node_a));
 }
