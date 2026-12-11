@@ -4,12 +4,14 @@
 //! `SaveProfileDocument` path fenced to the workspace identity the
 //! owner published. The draft is seeded from the readback exactly
 //! once per loaded identity; a protected (remote subscription)
-//! document renders read-only until an unlock flow exists.
+//! document stays read-only until the explicit-unlock toggle
+//! grants the typed write authorization for this loaded identity.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_document::ProfileDocumentSnapshot;
 use infiltrator_contract::profile_editor_read::ProfileReadStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_presentation::profile_editor_projection::protection_action;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::profile_protection::{ProfileWriteAuthorization, ProfileWriteProtection};
@@ -31,9 +33,12 @@ pub(crate) fn editor() -> NavPage {
     });
     let draft = signal(String::new());
     let loaded_identity = signal(None::<ProfileWorkspaceIdentity>);
+    let authorization = signal(ProfileWriteAuthorization::RequireUnlock);
     // Seed the draft exactly once per loaded workspace identity: a
     // snapshot refresh of the same document never clobbers edits,
     // and loading a different document reseeds from its readback.
+    // The unlock grant resets with the identity: unlocking one
+    // protected document never carries over to the next.
     effect(move || {
         let Some(snapshot) = store::snapshot() else {
             return;
@@ -44,6 +49,7 @@ pub(crate) fn editor() -> NavPage {
         if loaded_identity.get().as_ref() != Some(&document.workspace_identity) {
             loaded_identity.set(Some(document.workspace_identity.clone()));
             draft.set(document.content.clone());
+            authorization.set(ProfileWriteAuthorization::RequireUnlock);
         }
     });
     let can_save = computed(move || {
@@ -55,9 +61,21 @@ pub(crate) fn editor() -> NavPage {
                 .document
                 .as_ref()
                 .is_some_and(|document| {
-                    document.write_protection == ProfileWriteProtection::Editable
-                        && draft_text != document.content
+                    can_save_document(
+                        document.write_protection,
+                        authorization.get(),
+                        draft_text != document.content,
+                    )
                 })
+        })
+    });
+    let show_unlock = computed(move || {
+        store::snapshot().is_some_and(|snapshot| {
+            snapshot
+                .profile_editor
+                .document
+                .as_ref()
+                .is_some_and(|document| document.write_protection.is_protected())
         })
     });
     nav_page()
@@ -129,6 +147,13 @@ pub(crate) fn editor() -> NavPage {
                     },
                 ))
                 .child(
+                    when(
+                        move || show_unlock.get(),
+                        move || protection_button(authorization),
+                    )
+                    .otherwise(view),
+                )
+                .child(
                     view().w(px(720.0)).h(px(420.0)).child(
                         nsh_base::editor()
                             .value(move || SharedString::from(draft.get()))
@@ -158,7 +183,9 @@ pub(crate) fn editor() -> NavPage {
                                 let Some(intent) = snapshot
                                     .as_ref()
                                     .and_then(|s| s.profile_editor.document.as_ref())
-                                    .and_then(|document| save_intent(document, &draft_text))
+                                    .and_then(|document| {
+                                        save_intent(document, &draft_text, authorization.get())
+                                    })
                                 else {
                                     return;
                                 };
@@ -271,18 +298,70 @@ fn document_rows_for(snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     }]
 }
 
-/// The guarded save intent for the current draft: only an editable
-/// document may be written directly, fenced to the exact workspace
-/// identity the owner published. A protected document yields no
-/// intent until an explicit-unlock flow exists.
-fn save_intent(document: &ProfileDocumentSnapshot, draft: &str) -> Option<CommandIntent> {
-    if document.write_protection != ProfileWriteProtection::Editable {
+/// The explicit-unlock toggle button for a protected document: its
+/// label comes from the shared projection (unlock / restore per
+/// the current grant), and the press toggles the typed write
+/// authorization — only while the loaded document is protected.
+fn protection_button(authorization: Signal<ProfileWriteAuthorization>) -> impl IntoElement {
+    button()
+        .on_press(move || {
+            let protected = store::snapshot().is_some_and(|snapshot| {
+                snapshot
+                    .profile_editor
+                    .document
+                    .as_ref()
+                    .is_some_and(|document| document.write_protection.is_protected())
+            });
+            if protected {
+                authorization.update(|current| *current = current.toggled());
+            }
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(
+            text(move || {
+                let protection = store::snapshot()
+                    .and_then(|snapshot| snapshot.profile_editor.document)
+                    .map(|document| document.write_protection)
+                    .unwrap_or(ProfileWriteProtection::Editable);
+                protection_action(
+                    protection,
+                    authorization.get().allows_protected_write(),
+                    &Lang(&store::locale()),
+                )
+            })
+            .text_color(move || theme().foreground),
+        )
+}
+
+/// Whether the current draft may be saved: something changed, and
+/// either the document is not protected or the explicit-unlock
+/// grant is currently held.
+fn can_save_document(
+    protection: ProfileWriteProtection,
+    authorization: ProfileWriteAuthorization,
+    changed: bool,
+) -> bool {
+    changed && (!protection.is_protected() || authorization.allows_protected_write())
+}
+
+/// The guarded save intent for the current draft, fenced to the
+/// exact workspace identity the owner published. A protected
+/// document yields an intent only under the explicit-unlock
+/// grant; an editable one always carries the held authorization.
+fn save_intent(
+    document: &ProfileDocumentSnapshot,
+    draft: &str,
+    authorization: ProfileWriteAuthorization,
+) -> Option<CommandIntent> {
+    if document.write_protection.is_protected() && !authorization.allows_protected_write() {
         return None;
     }
     Some(CommandIntent::SaveProfileDocument {
         workspace_identity: document.workspace_identity.clone(),
         content: draft.to_owned(),
-        authorization: ProfileWriteAuthorization::RequireUnlock,
+        authorization,
     })
 }
 
@@ -397,7 +476,11 @@ mod tests {
         let snapshot = fixture_snapshot();
         let document = snapshot.profile_editor.document.as_ref().unwrap();
         assert_eq!(
-            save_intent(document, "mixed-port: 7891\n"),
+            save_intent(
+                document,
+                "mixed-port: 7891\n",
+                ProfileWriteAuthorization::RequireUnlock,
+            ),
             Some(CommandIntent::SaveProfileDocument {
                 workspace_identity: document.workspace_identity.clone(),
                 content: "mixed-port: 7891\n".to_owned(),
@@ -406,7 +489,41 @@ mod tests {
         );
         let mut protected = document.clone();
         protected.write_protection = ProfileWriteProtection::RemoteSubscription;
-        assert_eq!(save_intent(&protected, "x"), None);
+        assert_eq!(
+            save_intent(&protected, "x", ProfileWriteAuthorization::RequireUnlock),
+            None,
+            "a protected document refuses the default authorization"
+        );
+        assert_eq!(
+            save_intent(&protected, "x", ProfileWriteAuthorization::ExplicitUnlock),
+            Some(CommandIntent::SaveProfileDocument {
+                workspace_identity: document.workspace_identity.clone(),
+                content: "x".to_owned(),
+                authorization: ProfileWriteAuthorization::ExplicitUnlock,
+            }),
+            "the explicit unlock grants exactly this protected write"
+        );
+        // The save gate mirrors the same rule over the changed fact.
+        assert!(can_save_document(
+            ProfileWriteProtection::Editable,
+            ProfileWriteAuthorization::RequireUnlock,
+            true,
+        ));
+        assert!(!can_save_document(
+            ProfileWriteProtection::Editable,
+            ProfileWriteAuthorization::RequireUnlock,
+            false,
+        ));
+        assert!(!can_save_document(
+            ProfileWriteProtection::RemoteSubscription,
+            ProfileWriteAuthorization::RequireUnlock,
+            true,
+        ));
+        assert!(can_save_document(
+            ProfileWriteProtection::RemoteSubscription,
+            ProfileWriteAuthorization::ExplicitUnlock,
+            true,
+        ));
     }
 
     #[test]
