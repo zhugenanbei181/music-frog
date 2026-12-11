@@ -214,6 +214,8 @@ enum RowAction {
     },
     SetSystemProxy,
     ToggleTun,
+    ToggleTunAutoRoute,
+    ToggleTunStrictRoute,
     SetLanSharing {
         mixed_port: u16,
         bind_address: String,
@@ -299,6 +301,8 @@ fn press_intent(action: RowAction, observed: Option<bool>) -> Option<CommandInte
         },
         RowAction::SetSystemProxy => CommandIntent::SetSystemProxy { enabled: !enabled },
         RowAction::ToggleTun => CommandIntent::ToggleTun { enabled: !enabled },
+        RowAction::ToggleTunAutoRoute => CommandIntent::SetTunAutoRoute { enabled: !enabled },
+        RowAction::ToggleTunStrictRoute => CommandIntent::SetTunStrictRoute { enabled: !enabled },
         RowAction::SetLanSharing {
             mixed_port,
             bind_address,
@@ -824,6 +828,26 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                     skip_auth_prefixes: security.skip_auth_prefixes.clone(),
                 },
                 None => RowAction::ReadOnly,
+            },
+        },
+        Row {
+            label: lang.text("tun_auto_route").into_owned(),
+            detail: state_word(&lang, data.tun_auto_route),
+            observed: data.tun_auto_route,
+            action: if data.tun_auto_route.is_some() {
+                RowAction::ToggleTunAutoRoute
+            } else {
+                RowAction::ReadOnly
+            },
+        },
+        Row {
+            label: lang.text("tun_strict_route").into_owned(),
+            detail: state_word(&lang, data.tun_strict_route),
+            observed: data.tun_strict_route,
+            action: if data.tun_strict_route.is_some() {
+                RowAction::ToggleTunStrictRoute
+            } else {
+                RowAction::ReadOnly
             },
         },
     ]

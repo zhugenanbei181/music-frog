@@ -53,7 +53,7 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     let snapshot = fixture_snapshot();
     let rows = rows_for("zh-CN", Some(&snapshot));
-    assert_eq!(rows.len(), 7);
+    assert_eq!(rows.len(), 9);
     assert_eq!(rows[0].detail, "已开启");
     assert_eq!(
         rows[0].action,
@@ -71,6 +71,11 @@ fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     assert_eq!(rows[5].action, RowAction::ReadOnly);
     assert_eq!(rows[6].observed, None);
     assert_eq!(rows[6].action, RowAction::ReadOnly);
+    // TUN auto/strict route unobserved in the fixture: not pressable.
+    assert_eq!(rows[7].observed, None);
+    assert_eq!(rows[7].action, RowAction::ReadOnly);
+    assert_eq!(rows[8].observed, None);
+    assert_eq!(rows[8].action, RowAction::ReadOnly);
 }
 
 #[test]
@@ -479,4 +484,17 @@ fn tun_stack_readback_passes_through_and_intent_carries_the_stack() {
         vec![TunStack::Gvisor, TunStack::System, TunStack::Mixed],
         "the reference-only LWIP entry is never offered as live"
     );
+}
+
+#[test]
+fn tun_route_presses_negate_the_observed_state() {
+    assert_eq!(
+        press_intent(RowAction::ToggleTunAutoRoute, Some(true)),
+        Some(CommandIntent::SetTunAutoRoute { enabled: false })
+    );
+    assert_eq!(
+        press_intent(RowAction::ToggleTunStrictRoute, Some(false)),
+        Some(CommandIntent::SetTunStrictRoute { enabled: true })
+    );
+    assert_eq!(press_intent(RowAction::ToggleTunAutoRoute, None), None);
 }
