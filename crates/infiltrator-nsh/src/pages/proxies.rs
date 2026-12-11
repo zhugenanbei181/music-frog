@@ -9,9 +9,13 @@
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_presentation::proxies_page_model::proxy_protocol_chip;
+use infiltrator_presentation::filter_query::FilterQuery;
+use infiltrator_presentation::proxies_page_model::{ProxyFilterTarget, proxy_protocol_chip};
 use infiltrator_shared::locales::Lang;
-use lurker_core_contract::outbound::details::{OutboundObservation, OutboundProtocolObservation};
+use lurker_core_contract::outbound::details::{
+    OutboundDetail, OutboundFeature, OutboundObservation, OutboundProtocolObservation,
+    OutboundUdpSupport,
+};
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
@@ -22,16 +26,18 @@ use lurker_core_contract::outbound::probe::{
 };
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, nav_page, theme};
+use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
 
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
+    let query = signal(String::new());
     let rows = computed(move || {
         let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
+        let filter = FilterQuery::parse(&query.get());
+        rows_for(&store::locale(), snapshot.as_ref(), &filter)
     });
     let can_probe = computed(move || {
         let snapshot = store::snapshot();
@@ -88,6 +94,14 @@ pub(crate) fn proxies() -> NavPage {
                 .gap_2()
                 .p_4()
                 .child(
+                    input()
+                        .value(move || query.get())
+                        .on_change(move |text: &str| query.set(text.to_owned()))
+                        .placeholder(store::tr("proxies_search_placeholder"))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
                     text(move || {
                         let snapshot = store::snapshot();
                         summary_line(&store::locale(), snapshot.as_ref())
@@ -112,6 +126,9 @@ pub(crate) fn proxies() -> NavPage {
                                     .text_color(move || theme().foreground),
                             )
                             .child(text(current_line).text_color(move || theme().muted_foreground)),
+                        Row::Notice { text: notice } => {
+                            view().child(text(notice).text_color(move || theme().muted_foreground))
+                        }
                         Row::Member {
                             collection_id,
                             outbound_id,
@@ -190,6 +207,9 @@ enum Row {
         selectable: bool,
         revision: SnapshotRevision,
     },
+    Notice {
+        text: String,
+    },
 }
 
 impl Row {
@@ -201,6 +221,7 @@ impl Row {
                 outbound_id,
                 ..
             } => format!("member:{collection_id:?}:{outbound_id:?}"),
+            Self::Notice { text } => format!("notice:{text}"),
         }
     }
 }
@@ -277,7 +298,7 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 /// Every rendered row, folded purely from the snapshot's inventory and
 /// details facts. No snapshot, or no ready inventory, renders nothing
 /// beyond the summary line's honest status.
-fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
+fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQuery) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return Vec::new();
@@ -300,23 +321,17 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             .and_then(|entry| entry.display_name.clone())
             .unwrap_or_else(|| id.value().to_owned())
     };
+    let filtering = *filter != FilterQuery::MatchAll;
     let mut rows = Vec::new();
     for collection in collections {
-        let current_line = match &collection.selection {
-            OutboundSelectionState::Ready { selected } => interpolate(
-                lang.text("proxies_group_current").as_ref(),
-                &[("node", &name_of(selected))],
-            ),
-            _ => lang.text("shell_readout_unknown").into_owned(),
-        };
-        rows.push(Row::Group {
-            collection_id: collection.id.clone(),
-            title: name_of(&collection.id),
-            current_line,
-        });
         let selectable = collection.availability == SelectionAvailability::Selectable;
+        let mut member_rows: Vec<Row> = Vec::new();
         for member_id in &collection.member_ids {
             let detail = details.and_then(|details| details.detail(member_id));
+            let facts = MemberFacts::from_detail(member_id, &name_of(member_id), detail);
+            if filtering && !filter.matches(&facts) {
+                continue;
+            }
             let chip = match detail {
                 Some(detail) => match detail
                     .protocol_display_name
@@ -335,14 +350,11 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                 },
                 None => "—".to_owned(),
             };
-            let latency = match detail.and_then(|detail| match detail.current_latency_ms {
-                OutboundObservation::Observed(ms) if ms > 0 => Some(ms),
-                _ => None,
-            }) {
+            let latency = match facts.latency_ms {
                 Some(ms) => format!("{ms} ms"),
                 None => "—".to_owned(),
             };
-            rows.push(Row::Member {
+            member_rows.push(Row::Member {
                 collection_id: collection.id.clone(),
                 outbound_id: member_id.clone(),
                 label: format!("{} · {chip} · {latency}", name_of(member_id)),
@@ -351,8 +363,108 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                 revision: inventory.revision(),
             });
         }
+        if filtering && member_rows.is_empty() {
+            continue;
+        }
+        let current_line = match &collection.selection {
+            OutboundSelectionState::Ready { selected } => interpolate(
+                lang.text("proxies_group_current").as_ref(),
+                &[("node", &name_of(selected))],
+            ),
+            _ => lang.text("shell_readout_unknown").into_owned(),
+        };
+        rows.push(Row::Group {
+            collection_id: collection.id.clone(),
+            title: name_of(&collection.id),
+            current_line,
+        });
+        rows.extend(member_rows);
+    }
+    if filtering && rows.is_empty() {
+        rows.push(Row::Notice {
+            text: lang.text("proxies_search_empty").into_owned(),
+        });
     }
     rows
+}
+
+/// One member's filter facts, folded from its inventory entry and
+/// details observation. The match rule itself is the shared page
+/// model's; this only adapts snapshot facts onto it.
+struct MemberFacts {
+    name: String,
+    identity: String,
+    protocol: String,
+    features: Vec<String>,
+    latency_ms: Option<u32>,
+    udp: bool,
+}
+
+impl MemberFacts {
+    fn from_detail(member_id: &OutboundId, name: &str, detail: Option<&OutboundDetail>) -> Self {
+        let protocol = detail
+            .and_then(|detail| match &detail.protocol {
+                OutboundProtocolObservation::Reported(protocol) => {
+                    Some(protocol.value().to_owned())
+                }
+                OutboundProtocolObservation::Unknown | OutboundProtocolObservation::Unsupported => {
+                    None
+                }
+            })
+            .unwrap_or_default();
+        let features: Vec<String> = detail
+            .and_then(|detail| match &detail.features {
+                OutboundObservation::Observed(features)
+                    if features.contains(&OutboundFeature::Udp) =>
+                {
+                    Some(vec!["udp".to_owned()])
+                }
+                _ => None,
+            })
+            .unwrap_or_default();
+        let latency_ms = detail.and_then(|detail| match detail.current_latency_ms {
+            OutboundObservation::Observed(ms) if ms > 0 => Some(ms),
+            _ => None,
+        });
+        let udp = detail.is_some_and(|detail| {
+            detail.udp == OutboundUdpSupport::Supported
+                || matches!(&detail.features, OutboundObservation::Observed(f) if f.contains(&OutboundFeature::Udp))
+        });
+        Self {
+            name: name.to_owned(),
+            identity: member_id.value().to_owned(),
+            protocol,
+            features,
+            latency_ms,
+            udp,
+        }
+    }
+}
+
+impl ProxyFilterTarget for MemberFacts {
+    fn proxy_name(&self) -> &str {
+        &self.name
+    }
+
+    fn proxy_identity(&self) -> Option<&str> {
+        Some(&self.identity)
+    }
+
+    fn proxy_protocol(&self) -> &str {
+        &self.protocol
+    }
+
+    fn proxy_features(&self) -> &[String] {
+        &self.features
+    }
+
+    fn proxy_latency_ms(&self) -> Option<u32> {
+        self.latency_ms
+    }
+
+    fn proxy_supports_udp(&self) -> bool {
+        self.udp
+    }
 }
 
 #[cfg(test)]
@@ -439,7 +551,7 @@ mod tests {
     #[test]
     fn rows_carry_group_current_and_member_selection_facts() {
         let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
+        let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
         assert_eq!(rows.len(), 3);
         match &rows[0] {
             Row::Group {
@@ -525,8 +637,22 @@ mod tests {
     }
 
     #[test]
+    fn search_filters_members_and_reports_the_empty_result() {
+        let snapshot = fixture_snapshot();
+        let filtered = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("Node A"));
+        assert_eq!(filtered.len(), 2, "{filtered:?}");
+        assert!(matches!(filtered[1], Row::Member { .. }));
+        let none = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("zzz-nothing"));
+        assert_eq!(none.len(), 1);
+        assert!(matches!(none[0], Row::Notice { .. }), "{none:?}");
+        // A latency bound never matches an unmeasured member.
+        let bound = rows_for("zh-CN", Some(&snapshot), &FilterQuery::parse("<9999"));
+        assert!(matches!(bound[0], Row::Notice { .. }), "{bound:?}");
+    }
+
+    #[test]
     fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None).is_empty());
+        assert!(rows_for("zh-CN", None, &FilterQuery::MatchAll).is_empty());
         assert_eq!(
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
