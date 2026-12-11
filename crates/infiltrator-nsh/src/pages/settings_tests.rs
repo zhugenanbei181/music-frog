@@ -386,3 +386,34 @@ fn palette_save_intent_requires_an_unsaved_draft() {
         other => panic!("expected a palette save intent: {other:?}"),
     }
 }
+
+#[test]
+fn port_conflict_lines_render_the_shared_format_and_intent() {
+    use infiltrator_contract::port_conflict::{PortBinding, PortConflict};
+    assert_eq!(
+        port_conflict_intent(),
+        CommandIntent::RepairPortConflicts,
+        "the probe button dispatches the shared repair intent"
+    );
+    let unprobed = port_conflict_lines("zh-CN", &PortConflictSnapshot::default());
+    assert_eq!(
+        unprobed,
+        vec![Lang("zh-CN").text("core_status_not_probed").into_owned()],
+        "an unprobed snapshot says so instead of listing nothing silently"
+    );
+    let probed = PortConflictSnapshot {
+        revision: 1,
+        conflicts: vec![PortConflict {
+            binding: PortBinding::MixedProxy,
+            port: 7890,
+            available: false,
+            owner_pid: Some(4242),
+            owner_name: Some("otherapp".to_owned()),
+            can_release: false,
+        }],
+    };
+    let lines = port_conflict_lines("zh-CN", &probed);
+    assert_eq!(lines.len(), 1);
+    assert!(lines[0].contains("7890"), "{}", lines[0]);
+    assert!(lines[0].contains("4242"), "{}", lines[0]);
+}

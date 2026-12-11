@@ -23,12 +23,14 @@ use infiltrator_contract::palette_preference::{
     PaletteStylePreference, SavePalettePreferenceCommand, SeedColorSource,
     UpdatePalettePreferenceDraftCommand,
 };
+use infiltrator_contract::port_conflict::PortConflictSnapshot;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_presentation::palette_preference_projection::project_palette_preference;
+use infiltrator_presentation::settings_status_projection::format_port_conflicts;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -44,6 +46,13 @@ pub(crate) fn settings() -> NavPage {
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
+    });
+    let port_lines = computed(move || {
+        let snapshot = store::snapshot();
+        snapshot
+            .as_ref()
+            .map(|snapshot| port_conflict_lines(&store::locale(), &snapshot.port_conflicts))
+            .unwrap_or_default()
     });
     let current_language =
         computed(move || store::snapshot().and_then(|snapshot| published_language(&snapshot)));
@@ -119,6 +128,7 @@ pub(crate) fn settings() -> NavPage {
                         setting_row(label, detail, observed, action)
                     },
                 ))
+                .child(port_conflict_section(port_lines))
                 .child(
                     text(store::tr("nav_tools"))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -628,6 +638,57 @@ fn palette_editor(
             )
             .otherwise(view),
         )
+}
+
+/// The typed port-conflict probe/repair intent.
+fn port_conflict_intent() -> CommandIntent {
+    CommandIntent::RepairPortConflicts
+}
+
+/// The shared port-conflict formatter's lines: one line per
+/// probed binding, or the single not-probed line when the owner
+/// has not probed yet.
+fn port_conflict_lines(locale: &str, snapshot: &PortConflictSnapshot) -> Vec<String> {
+    format_port_conflicts(snapshot, &Lang(locale))
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The port-conflict section: title, the probe/repair button, and
+/// one line per formatted conflict from the owner readback.
+fn port_conflict_section(lines: Memo<Vec<String>>) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .child(
+                    text(move || store::tr("settings_port_conflict_title"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                )
+                .child(
+                    button()
+                        .on_press(move || dispatch_intent(port_conflict_intent()))
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || store::tr("settings_port_conflict_probe_action"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
+        )
+        .child(each(
+            move || lines.get(),
+            |line: &String| line.clone(),
+            |line, _depth| text(line.get_untracked()).text_color(move || theme().muted_foreground),
+        ))
 }
 
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
