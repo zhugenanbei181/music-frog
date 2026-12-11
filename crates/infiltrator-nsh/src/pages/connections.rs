@@ -3,9 +3,10 @@
 //! typed `CloseConnection` / `CloseAllConnections` intents carrying the
 //! snapshot's own row ids. Search visibility comes from the shared
 //! connection search fold over the live list, and the closed-history
-//! records render below with their own clear/delete intents. Pause
-//! and the detail drawer are not wired yet and are deliberately
-//! absent.
+//! records render below with their own clear/delete intents. A live
+//! row expands in place to its detail facts (matched rule, local and
+//! remote endpoints, transport, cumulative traffic) when its headline
+//! is pressed. Pause is not wired yet and is deliberately absent.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
@@ -23,9 +24,15 @@ use crate::store;
 pub(crate) fn connections() -> NavPage {
     let heading = store::tr("nav_connections");
     let query = signal(String::new());
+    let selected = signal(None::<String>);
     let rows = computed(move || {
         let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref(), &query.get())
+        rows_for(
+            &store::locale(),
+            snapshot.as_ref(),
+            &query.get(),
+            selected.get().as_deref(),
+        )
     });
     let has_data = computed(move || {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.connections.data.is_some())
@@ -128,12 +135,21 @@ pub(crate) fn connections() -> NavPage {
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
+                    move |row, _depth| match row.get_untracked() {
                         Row::Connection {
                             connection_id,
                             label,
                             detail,
-                        } => view().child(connection_row(connection_id, label, detail)),
+                            expanded,
+                            detail_lines,
+                        } => view().child(connection_row(
+                            connection_id,
+                            label,
+                            detail,
+                            expanded,
+                            detail_lines,
+                            selected,
+                        )),
                         Row::Section { title } => view().child(
                             text(title)
                                 .font_weight(FontWeight::SEMIBOLD)
@@ -170,6 +186,8 @@ enum Row {
         connection_id: String,
         label: String,
         detail: String,
+        expanded: bool,
+        detail_lines: Vec<String>,
     },
     Section {
         title: String,
@@ -193,38 +211,78 @@ impl Row {
     }
 }
 
-fn connection_row(connection_id: String, label: String, detail: String) -> impl IntoElement {
-    view()
-        .flex_row()
-        .items_center()
-        .gap_3()
-        .px_3()
-        .py_2()
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(text(label).text_color(move || theme().foreground))
-                .child(text(detail).text_color(move || theme().muted_foreground)),
-        )
-        .child(
-            button()
-                .on_press(move || {
-                    let intent = close_intent(&connection_id);
-                    spawn(async move {
-                        if let Err(error) = store::dispatch(intent).await {
-                            log::warn!("nsh connections: dispatch failed: {error}");
-                        }
-                    });
-                })
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .child(
-                    text(store::tr("connections_disconnect_action"))
-                        .text_color(move || theme().foreground),
-                ),
-        )
+/// The selection a headline press produces: pressing the expanded
+/// row collapses it, pressing any other row expands exactly that one.
+fn toggled_selection(current: Option<&str>, connection_id: &str) -> Option<String> {
+    if current == Some(connection_id) {
+        None
+    } else {
+        Some(connection_id.to_owned())
+    }
+}
+
+fn connection_row(
+    connection_id: String,
+    label: String,
+    detail: String,
+    expanded: bool,
+    detail_lines: Vec<String>,
+    selected: Signal<Option<String>>,
+) -> impl IntoElement {
+    let headline_id = connection_id.clone();
+    let mut column = view().flex_col().gap_1().child(
+        view()
+            .flex_row()
+            .items_center()
+            .gap_3()
+            .px_3()
+            .py_2()
+            .child(
+                button()
+                    .selected(expanded)
+                    .on_press(move || {
+                        let next = toggled_selection(selected.get().as_deref(), &headline_id);
+                        selected.set(next);
+                    })
+                    .px_3()
+                    .py_1()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().sidebar_accent)
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                    ),
+            )
+            .child(
+                button()
+                    .on_press(move || {
+                        let intent = close_intent(&connection_id);
+                        spawn(async move {
+                            if let Err(error) = store::dispatch(intent).await {
+                                log::warn!("nsh connections: dispatch failed: {error}");
+                            }
+                        });
+                    })
+                    .px_3()
+                    .py_1()
+                    .rounded(move || theme().radius)
+                    .child(
+                        text(store::tr("connections_disconnect_action"))
+                            .text_color(move || theme().foreground),
+                    ),
+            ),
+    );
+    if expanded {
+        let mut lines = view().flex_col().gap_1().px_3().py_1();
+        for line in detail_lines {
+            lines = lines.child(text(line).text_color(move || theme().muted_foreground));
+        }
+        column = column.child(lines);
+    }
+    column
 }
 
 /// The typed intent that closes exactly this snapshot row.
@@ -355,8 +413,14 @@ fn traffic_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 
 /// Every visible live connection row in snapshot order — the shared
 /// search fold decides visibility — followed by the closed-history
-/// section when the owner retained any records.
-fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &str) -> Vec<Row> {
+/// section when the owner retained any records. The selected live
+/// row (if any) carries its expanded detail facts.
+fn rows_for(
+    locale: &str,
+    snapshot: Option<&SurfaceSnapshot>,
+    query: &str,
+    selected: Option<&str>,
+) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return Vec::new();
@@ -369,10 +433,17 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &str) -> Ve
                 .search_row(&connection.id)
                 .is_some_and(|row| row.visible);
             if visible {
+                let expanded = selected == Some(connection.id.as_str());
                 rows.push(Row::Connection {
                     connection_id: connection.id.clone(),
                     label: row_label(connection),
                     detail: row_detail(connection),
+                    expanded,
+                    detail_lines: if expanded {
+                        detail_lines(&lang, connection)
+                    } else {
+                        Vec::new()
+                    },
                 });
             }
         }
@@ -415,6 +486,53 @@ fn closed_detail(record: &ClosedConnectionSnapshot) -> String {
         format_bytes(record.download_bytes)
     ));
     parts.join(" · ")
+}
+
+/// One expanded row's labeled detail facts. A fact line appears
+/// only when the snapshot published its value; totals are always
+/// published counters, so they always render.
+fn detail_lines(lang: &Lang<'_>, connection: &ConnectionSnapshot) -> Vec<String> {
+    let mut lines = Vec::new();
+    let labeled = |lines: &mut Vec<String>, key: &str, value: &str| {
+        let value = value.trim();
+        if !value.is_empty() {
+            lines.push(format!("{}: {value}", lang.text(key)));
+        }
+    };
+    labeled(&mut lines, "conn_drawer_matched_rule", &connection.rule);
+    labeled(
+        &mut lines,
+        "conn_drawer_rule_payload",
+        &connection.rule_payload,
+    );
+    let local = join_endpoint(&connection.source_ip, &connection.source_port);
+    labeled(&mut lines, "conn_drawer_local_addr", &local);
+    let remote = join_endpoint(&connection.destination_ip, &connection.destination_port);
+    labeled(&mut lines, "conn_drawer_remote_addr", &remote);
+    labeled(&mut lines, "conn_drawer_network", &connection.network);
+    lines.push(format!(
+        "{}: {}",
+        lang.text("conn_drawer_total_upload"),
+        format_bytes(connection.upload_total)
+    ));
+    lines.push(format!(
+        "{}: {}",
+        lang.text("conn_drawer_total_download"),
+        format_bytes(connection.download_total)
+    ));
+    lines
+}
+
+/// `ip:port` endpoint text from whichever halves were published.
+fn join_endpoint(ip: &str, port: &str) -> String {
+    let ip = ip.trim();
+    let port = port.trim();
+    match (ip.is_empty(), port.is_empty()) {
+        (true, true) => String::new(),
+        (false, true) => ip.to_owned(),
+        (true, false) => format!(":{port}"),
+        (false, false) => format!("{ip}:{port}"),
+    }
 }
 
 fn row_label(connection: &ConnectionSnapshot) -> String {
@@ -508,13 +626,14 @@ mod tests {
     #[test]
     fn rows_carry_endpoint_process_chain_and_rates() {
         let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot), "");
+        let rows = rows_for("zh-CN", Some(&snapshot), "", None);
         assert_eq!(rows.len(), 2);
         match &rows[0] {
             Row::Connection {
                 connection_id,
                 label,
                 detail,
+                ..
             } => {
                 assert_eq!(connection_id, "c1");
                 assert_eq!(label, "a.example · chrome");
@@ -545,7 +664,7 @@ mod tests {
 
     #[test]
     fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None, "").is_empty());
+        assert!(rows_for("zh-CN", None, "", None).is_empty());
         assert_eq!(
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
@@ -555,7 +674,7 @@ mod tests {
     #[test]
     fn search_keeps_only_matching_connections() {
         let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot), "chrome");
+        let rows = rows_for("zh-CN", Some(&snapshot), "chrome", None);
         assert_eq!(rows.len(), 1, "{rows:?}");
         match &rows[0] {
             Row::Connection { connection_id, .. } => assert_eq!(connection_id, "c1"),
@@ -563,8 +682,11 @@ mod tests {
         }
         // The shared fold searches the destination host, not the
         // display host this page prefers for its label.
-        assert_eq!(rows_for("zh-CN", Some(&snapshot), "dest.example").len(), 2);
-        assert!(rows_for("zh-CN", Some(&snapshot), "zzz-nothing").is_empty());
+        assert_eq!(
+            rows_for("zh-CN", Some(&snapshot), "dest.example", None).len(),
+            2
+        );
+        assert!(rows_for("zh-CN", Some(&snapshot), "zzz-nothing", None).is_empty());
         let line = search_summary_line("zh-CN", Some(&snapshot), "chrome");
         assert!(line.contains('1'), "{line}");
         assert_eq!(search_summary_line("zh-CN", Some(&snapshot), ""), "");
@@ -587,7 +709,7 @@ mod tests {
             }],
             total_closed: 1,
         };
-        let rows = rows_for("zh-CN", Some(&snapshot), "");
+        let rows = rows_for("zh-CN", Some(&snapshot), "", None);
         assert_eq!(rows.len(), 4, "{rows:?}");
         assert!(matches!(rows[2], Row::Section { .. }));
         match &rows[3] {
@@ -611,5 +733,62 @@ mod tests {
             "an identity the contract rejects cannot be deleted"
         );
         assert_eq!(clear_closed_intent(), CommandIntent::ClearClosedConnections);
+    }
+
+    #[test]
+    fn expanded_row_carries_labeled_detail_facts() {
+        let mut snapshot = fixture_snapshot();
+        if let Some(data) = snapshot.pages.connections.data.as_mut() {
+            data.connections[0].rule = "DOMAIN-SUFFIX".to_owned();
+            data.connections[0].rule_payload = "a.example".to_owned();
+            data.connections[0].source_ip = "192.168.1.2".to_owned();
+            data.connections[0].source_port = "51000".to_owned();
+            data.connections[0].destination_ip = "93.184.216.34".to_owned();
+            data.connections[0].destination_port = "443".to_owned();
+        }
+        let rows = rows_for("zh-CN", Some(&snapshot), "", Some("c1"));
+        match &rows[0] {
+            Row::Connection {
+                expanded,
+                detail_lines,
+                ..
+            } => {
+                assert!(*expanded);
+                let joined = detail_lines.join(" · ");
+                assert!(joined.contains("DOMAIN-SUFFIX"), "{joined}");
+                assert!(joined.contains("a.example"), "{joined}");
+                assert!(joined.contains("192.168.1.2:51000"), "{joined}");
+                assert!(joined.contains("93.184.216.34:443"), "{joined}");
+                assert!(joined.contains("tcp"), "{joined}");
+                assert!(joined.contains("KB"), "{joined}");
+            }
+            other => panic!("first row must be the expanded connection: {other:?}"),
+        }
+        match &rows[1] {
+            Row::Connection {
+                expanded,
+                detail_lines,
+                ..
+            } => {
+                assert!(!*expanded);
+                assert!(detail_lines.is_empty(), "collapsed rows carry no detail");
+            }
+            other => panic!("second row must stay collapsed: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn headline_press_toggles_only_the_selection() {
+        assert_eq!(toggled_selection(None, "c1"), Some("c1".to_owned()));
+        assert_eq!(toggled_selection(Some("c2"), "c1"), Some("c1".to_owned()));
+        assert_eq!(toggled_selection(Some("c1"), "c1"), None);
+    }
+
+    #[test]
+    fn endpoint_joining_keeps_whichever_half_was_published() {
+        assert_eq!(join_endpoint("10.0.0.1", "443"), "10.0.0.1:443");
+        assert_eq!(join_endpoint("10.0.0.1", ""), "10.0.0.1");
+        assert_eq!(join_endpoint("", "443"), ":443");
+        assert_eq!(join_endpoint("", ""), "");
     }
 }
