@@ -12,6 +12,6 @@ Shell：第四个桌面表面，纯 Rust NSH（Native Shell）0.9 应用，不�
 - 契约尚无共享意图或读回，本表面只能如实只读（须先在底层立项，不得在 UI 侧造第二真源）：开机自启动——共享契约无读写意图，共享 reader 把 `SettingsPageSnapshot.autostart` 硬编码为 `false`，因此本表面这一行显示的是常量而非观测值；Iced 与 Slint 各自绕过契约直接调平台自启动助手，属各表面私有旁路，不是共享真源；Settings 内核通道切换（契约无切换意图）；Sync 凭证编辑（契约无 WebDAV 凭证意图）；Sync 字段级三方合并（契约无合并意图）。
 - 宿主集成（本表面不具备，属引擎/宿主工作）：调色板视觉应用、侧栏折叠视觉、主题在 NSH 引擎内的落地。
 - 形态差异（非缺口，如实说明）：Proxies 检查为行内展开而非模态；Traffic 现为逐桶文本行；Logs 导出为内联面板而非模态覆盖层。
-- 契约意图覆盖：`CommandIntent` 共 145 个变体，本表面生产代码点名 63 个，经本页实际使用的共享模型间接下发 5 个（`LogExportActions` 的 `PrepareLogExport`/`SaveLogExport`/`CancelLogExport`、核心控制投影的 `StartCore`/`StopCore`），合计可下发 68 个，其余 77 个未消费（含脚本沙箱、测速、Overview 卡片编排、命名覆盖、聚合配置、VPN/UWP/PAC、网络漫游与路由修复、证书解析等）；是否补齐由 `NSH-002` 后续子片裁决。
+- 契约意图覆盖：`CommandIntent` 共 145 个变体，本表面生产代码点名 63 个，经本页实际使用的共享模型间接下发 5 个（`LogExportActions` 的 `PrepareLogExport`/`SaveLogExport`/`CancelLogExport`、核心控制投影的 `StartCore`/`StopCore`），合计可下发 68 个，其余 77 个未消费（含脚本沙箱、测速、Overview 卡片编排、命名覆盖、聚合配置、VPN/UWP/PAC、网络漫游与路由修复、证书解析等）；是否补齐由 `NSH-002` 后续子片裁决；77 个未消费变体的逐名清单与分组归属登记在看板 `NSH-002` 明细，不在本页复制第二份。另有一组契约缺位不在该 77 个之列（无对应变体）：开机自启动读写、内核通道切换、内核安装/激活/卸载、Sync WebDAV 凭证编辑、字段级三方合并、`default-nameserver` 写入路径。
 
 构建与运行：`cargo run -p infiltrator-nsh`；无头行为测试在 `tests/flows.rs`。`desktop-backend` 特性装配共享桌面产品会话（`infiltrator-desktop`）与各平台运行后端。
