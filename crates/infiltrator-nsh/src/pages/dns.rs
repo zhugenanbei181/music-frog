@@ -4,10 +4,11 @@
 //! filter mode pills edit through the shared DNS settings patch,
 //! each press carrying only the field it changes over the latest
 //! readback. The primary nameserver list edits through the same
-//! patch over a draft seeded from the readback servers. Latency
+//! patch over a draft seeded from the readback servers; the
+//! fallback list edits through the same patch shape. Latency
 //! probing, the STUN egress probe and the self-heal readback are
-//! rendered from the snapshot reports; fallback editing and hosts
-//! editing are not wired yet and are deliberately absent.
+//! rendered from the snapshot reports; hosts editing is not
+//! wired yet and is deliberately absent.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::dns::{
@@ -33,6 +34,8 @@ pub(crate) fn dns() -> NavPage {
     let heading = store::tr("nav_dns");
     let nameserver_draft = signal(String::new());
     let seeded_servers = signal(String::new());
+    let fallback_draft = signal(String::new());
+    let seeded_fallback = signal(String::new());
     // Seed the nameserver draft from the primary readback servers
     // exactly when that list changes: a refresh carrying the same
     // list never clobbers an in-flight edit, and an applied change
@@ -44,10 +47,15 @@ pub(crate) fn dns() -> NavPage {
         let Some(data) = snapshot.pages.dns.data.as_ref() else {
             return;
         };
-        let joined = primary_servers_text(data);
+        let joined = servers_text(data, false);
         if seeded_servers.get() != joined {
             seeded_servers.set(joined.clone());
             nameserver_draft.set(joined);
+        }
+        let joined_fallback = servers_text(data, true);
+        if seeded_fallback.get() != joined_fallback {
+            seeded_fallback.set(joined_fallback.clone());
+            fallback_draft.set(joined_fallback);
         }
     });
     let rows = computed(move || {
@@ -98,7 +106,19 @@ pub(crate) fn dns() -> NavPage {
                             store::snapshot()
                                 .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
                         },
-                        move || nameserver_editor(nameserver_draft),
+                        move || {
+                            server_list_editor("dns_nameservers_title", nameserver_draft, false)
+                        },
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || {
+                            store::snapshot()
+                                .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
+                        },
+                        move || server_list_editor("dns_fallback", fallback_draft, true),
                     )
                     .otherwise(view),
                 )
@@ -308,42 +328,50 @@ fn filter_patch_intent(mode: DnsFakeIpFilterMode) -> CommandIntent {
     }
 }
 
-/// The primary (non-fallback) readback servers joined into the
-/// canonical editor string the draft seeds from.
-fn primary_servers_text(data: &DnsPageSnapshot) -> String {
+/// The readback servers of one family (primary or fallback)
+/// joined into the canonical editor string its draft seeds from.
+fn servers_text(data: &DnsPageSnapshot, fallback: bool) -> String {
     join_server_list(
         &data
             .servers
             .iter()
-            .filter(|server| !server.is_fallback)
+            .filter(|server| server.is_fallback == fallback)
             .map(|server| server.address.clone())
             .collect::<Vec<_>>(),
     )
 }
 
-/// The typed patch that applies the nameserver draft: the shared
-/// parser splits it into normalised entries, and only the
-/// nameserver field rides along.
-fn nameserver_patch_intent(draft: &str) -> CommandIntent {
-    CommandIntent::ApplyDnsSettings {
-        patch: DnsSettingsPatch {
-            nameserver: Some(parse_server_list(draft)),
+/// The typed patch that applies one server-list draft (primary
+/// or fallback): the shared parser splits it into normalised
+/// entries, and only that family's field rides along.
+fn list_patch_intent(draft: &str, fallback: bool) -> CommandIntent {
+    let entries = parse_server_list(draft);
+    let patch = if fallback {
+        DnsSettingsPatch {
+            fallback: Some(entries),
             ..DnsSettingsPatch::default()
-        },
-    }
+        }
+    } else {
+        DnsSettingsPatch {
+            nameserver: Some(entries),
+            ..DnsSettingsPatch::default()
+        }
+    };
+    CommandIntent::ApplyDnsSettings { patch }
 }
 
-/// The primary nameserver editor row: the draft input plus the
-/// apply button dispatching the nameserver patch.
-fn nameserver_editor(draft: Signal<String>) -> impl IntoElement {
+/// One server-list editor row (primary or fallback): the draft
+/// input plus the apply button dispatching that family's patch.
+fn server_list_editor(
+    title_key: &'static str,
+    draft: Signal<String>,
+    fallback: bool,
+) -> impl IntoElement {
     view()
         .flex_row()
         .items_center()
         .gap_2()
-        .child(
-            text(move || store::tr("dns_nameservers_title"))
-                .text_color(move || theme().muted_foreground),
-        )
+        .child(text(move || store::tr(title_key)).text_color(move || theme().muted_foreground))
         .child(
             input()
                 .value(move || draft.get())
@@ -353,7 +381,7 @@ fn nameserver_editor(draft: Signal<String>) -> impl IntoElement {
         )
         .child(
             button()
-                .on_press(move || dispatch_intent(nameserver_patch_intent(&draft.get())))
+                .on_press(move || dispatch_intent(list_patch_intent(&draft.get(), fallback)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -773,7 +801,7 @@ mod tests {
         let snapshot = fixture_snapshot();
         let data = snapshot.pages.dns.data.as_ref().unwrap();
         assert_eq!(
-            primary_servers_text(data),
+            servers_text(data, false),
             "https://dns.example/dns-query",
             "fallback servers stay out of the primary draft"
         );
@@ -786,11 +814,16 @@ mod tests {
             tags: Vec::new(),
         });
         assert_eq!(
-            primary_servers_text(&with_fallback),
+            servers_text(&with_fallback, false),
             "https://dns.example/dns-query",
             "a fallback readback never enters the primary draft"
         );
-        match nameserver_patch_intent(" 1.1.1.1, https://dns.example/dns-query\n8.8.8.8,, ") {
+        assert_eq!(
+            servers_text(&with_fallback, true),
+            "9.9.9.9",
+            "the fallback draft seeds from fallback readbacks only"
+        );
+        match list_patch_intent(" 1.1.1.1, https://dns.example/dns-query\n8.8.8.8,, ", false) {
             CommandIntent::ApplyDnsSettings { patch } => {
                 assert_eq!(
                     patch.nameserver,
@@ -802,6 +835,17 @@ mod tests {
                     "the shared parser drops whitespace and empty tokens"
                 );
                 assert!(patch.switches.is_none() && patch.enhanced_mode.is_none());
+            }
+            other => panic!("expected a dns settings patch: {other:?}"),
+        }
+        match list_patch_intent("9.9.9.9, 8.8.4.4", true) {
+            CommandIntent::ApplyDnsSettings { patch } => {
+                assert_eq!(
+                    patch.fallback,
+                    Some(vec!["9.9.9.9".to_owned(), "8.8.4.4".to_owned()]),
+                    "the fallback patch carries only the fallback field"
+                );
+                assert!(patch.nameserver.is_none() && patch.switches.is_none());
             }
             other => panic!("expected a dns settings patch: {other:?}"),
         }
