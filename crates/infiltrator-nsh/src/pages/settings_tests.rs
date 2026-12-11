@@ -417,3 +417,31 @@ fn port_conflict_lines_render_the_shared_format_and_intent() {
     assert!(lines[0].contains("7890"), "{}", lines[0]);
     assert!(lines[0].contains("4242"), "{}", lines[0]);
 }
+
+#[test]
+fn log_level_readback_parses_and_intent_carries_the_level() {
+    let mut snapshot = fixture_snapshot();
+    assert_eq!(published_log_level_raw(&snapshot), None);
+    if let Some(data) = snapshot.pages.settings.data.as_mut() {
+        data.log_level = Some("warn".to_owned());
+    }
+    assert_eq!(
+        published_log_level_raw(&snapshot).as_deref(),
+        Some("warn"),
+        "the raw readback passes through untouched"
+    );
+    assert_eq!(
+        log_level_intent(CoreLogLevel::Warn),
+        CommandIntent::SetCoreLogLevel {
+            level: CoreLogLevel::Warn,
+        }
+    );
+    if let Some(data) = snapshot.pages.settings.data.as_mut() {
+        data.log_level = Some("bogus".to_owned());
+    }
+    assert_eq!(
+        published_log_level_raw(&snapshot).as_deref(),
+        Some("bogus"),
+        "an unparseable readback stays raw instead of guessing a level"
+    );
+}
