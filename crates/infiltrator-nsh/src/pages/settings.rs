@@ -3,13 +3,18 @@
 //! generic typed `UpdateSetting` path, system proxy and TUN through
 //! their dedicated intents; the language switcher reads the owner's
 //! language-settings readback and writes through `SetLanguage`
-//! only while the owner reports it can persist. Autostart has no
+//! only while the owner reports it can persist, and the theme
+//! switcher writes the owner's theme preference through the same
+//! generic path (applying the resolved palette inside the NSH
+//! engine is host integration this surface does not have yet).
+//! Autostart has no
 //! shared intent yet and renders read-only. An `Option` the owner
 //! never observed reads as unobserved, never as off.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::theme::ThemePreference;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -28,6 +33,8 @@ pub(crate) fn settings() -> NavPage {
     });
     let current_language =
         computed(move || store::snapshot().and_then(|snapshot| published_language(&snapshot)));
+    let current_theme =
+        computed(move || store::snapshot().map(|snapshot| published_theme(&snapshot)));
     nav_page()
         .title(heading.clone())
         .header(
@@ -63,6 +70,7 @@ pub(crate) fn settings() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(theme_switcher(current_theme))
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
@@ -294,6 +302,42 @@ fn language_failure_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> St
     )
 }
 
+/// The owner's published theme preference from the authoritative
+/// theme readback every surface consumes.
+fn published_theme(snapshot: &SurfaceSnapshot) -> ThemePreference {
+    snapshot.theme_readback.preference
+}
+
+/// The typed theme intent for one switcher press: the owner's
+/// generic setting path under the `theme` key, carrying the
+/// preference's canonical setting spelling.
+fn theme_intent(choice: ThemePreference) -> CommandIntent {
+    CommandIntent::UpdateSetting {
+        key: "theme".to_owned(),
+        value: choice.as_setting().to_owned(),
+    }
+}
+
+/// The five shared theme choices; the owner's published
+/// preference from the theme readback is selected.
+fn theme_switcher(current_theme: Memo<Option<ThemePreference>>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for choice in ThemePreference::ALL {
+        let label_key = choice.label_key();
+        switcher = switcher.child(
+            button()
+                .selected(move || current_theme.get() == Some(choice))
+                .on_press(move || dispatch_intent(theme_intent(choice)))
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -385,6 +429,7 @@ mod tests {
     use super::*;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::SettingsPageSnapshot;
+    use infiltrator_contract::theme::ThemeSkin;
     use lurker_core_contract::error::Failure;
     use lurker_core_contract::page::PageData;
 
@@ -569,5 +614,34 @@ mod tests {
         let line = language_failure_line("zh-CN", Some(&snapshot));
         assert!(line.contains("no durable store"), "{line}");
         assert_eq!(language_failure_line("zh-CN", None), "");
+    }
+
+    #[test]
+    fn theme_intent_carries_the_canonical_setting_spelling() {
+        match theme_intent(ThemePreference::System) {
+            CommandIntent::UpdateSetting { key, value } => {
+                assert_eq!(key, "theme");
+                assert_eq!(value, "system");
+            }
+            other => panic!("expected a theme setting intent: {other:?}"),
+        }
+        match theme_intent(ThemePreference::Fixed(ThemeSkin::Dark)) {
+            CommandIntent::UpdateSetting { key, value } => {
+                assert_eq!(key, "theme");
+                assert_eq!(value, "dark");
+            }
+            other => panic!("expected a theme setting intent: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn published_theme_is_the_readback_preference() {
+        let mut snapshot = fixture_snapshot();
+        assert_eq!(published_theme(&snapshot), ThemePreference::System);
+        snapshot.theme_readback.preference = ThemePreference::Fixed(ThemeSkin::Forest);
+        assert_eq!(
+            published_theme(&snapshot),
+            ThemePreference::Fixed(ThemeSkin::Forest)
+        );
     }
 }
