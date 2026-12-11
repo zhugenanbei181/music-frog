@@ -15,13 +15,10 @@ use infiltrator_contract::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
     join_server_list, parse_server_list,
 };
-use infiltrator_contract::dns_latency::DnsLatencyReport;
 use infiltrator_contract::dns_self_heal::DnsSelfHealSnapshot;
-use infiltrator_contract::stun_probe::StunProbeReport;
 use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot, SurfaceSnapshot};
+use infiltrator_presentation::dns_cache_actions::DnsCacheActions;
 use infiltrator_presentation::dns_health_projection::project_dns_health;
-use infiltrator_presentation::dns_latency_projection::project_dns_latency;
-use infiltrator_presentation::stun_projection::project_stun;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -29,6 +26,9 @@ use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+
+#[path = "dns_panels.rs"]
+mod panels;
 
 pub(crate) fn dns() -> NavPage {
     let heading = store::tr("nav_dns");
@@ -58,6 +58,19 @@ pub(crate) fn dns() -> NavPage {
             fallback_draft.set(joined_fallback);
         }
     });
+    let cache_actions = signal(DnsCacheActions::default());
+    // Fold every published cache execution into the shared actions
+    // model so its phase answers always describe the newest owner
+    // readback, correlated by operation id.
+    effect(move || {
+        let Some(snapshot) = store::snapshot() else {
+            return;
+        };
+        let cache_snapshot = snapshot.dns_cache.clone();
+        cache_actions.update(|actions| {
+            actions.observe(&cache_snapshot);
+        });
+    });
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
@@ -76,6 +89,19 @@ pub(crate) fn dns() -> NavPage {
                     text(move || store::tr("nav_dns"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
+                )
+                .child(
+                    button()
+                        .on_press(move || {
+                            cache_actions.update(|actions| actions.show());
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .child(
+                            text(store::tr("dns_clear_cache_action"))
+                                .text_color(move || theme().foreground),
+                        ),
                 ),
         )
         .child(
@@ -89,6 +115,13 @@ pub(crate) fn dns() -> NavPage {
                         summary_line(&store::locale(), snapshot.as_ref())
                     })
                     .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    when(
+                        move || cache_actions.get().is_open(),
+                        move || panels::cache_panel(cache_actions),
+                    )
+                    .otherwise(view),
                 )
                 .child(
                     when(
@@ -486,7 +519,7 @@ fn dns_controls() -> impl IntoElement {
                     filter_patch_intent(DnsFakeIpFilterMode::Rules),
                 )),
         );
-    controls.child(probe_section(data))
+    controls.child(panels::probe_section(data))
 }
 
 /// One selectable pill: selected exactly when the readback already
@@ -499,93 +532,6 @@ fn pill(label_key: &'static str, selected: bool, intent: CommandIntent) -> impl 
         .py_1()
         .rounded(move || theme().radius)
         .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
-}
-
-/// The typed intent that probes every configured nameserver's
-/// latency now; the per-server results land in the snapshot's
-/// latency report.
-fn latency_test_intent() -> CommandIntent {
-    CommandIntent::TestDnsLatency
-}
-
-/// The typed intent that runs the STUN egress probe now; the
-/// observation and its egress comparison land in the snapshot's
-/// STUN report.
-fn stun_probe_intent() -> CommandIntent {
-    CommandIntent::RunStunProbe
-}
-
-/// The latency report as display lines: the shared summary first,
-/// then one line per probed server, or the shared empty line when
-/// nothing was probed yet.
-fn latency_display_lines(locale: &str, report: &DnsLatencyReport) -> Vec<String> {
-    let display = project_dns_latency(report, &Lang(locale));
-    let mut lines = vec![display.summary];
-    if display.rows.is_empty() {
-        lines.push(display.empty);
-    } else {
-        lines.extend(
-            display
-                .rows
-                .iter()
-                .map(|row| format!("{} [{}] {}", row.address, row.tier, row.outcome)),
-        );
-    }
-    lines
-}
-
-/// The STUN report as display lines: the shared status first,
-/// then each non-empty fact line (server, egress comparison,
-/// boundary note) the projection published.
-fn stun_display_lines(locale: &str, report: &StunProbeReport) -> Vec<String> {
-    let display = project_stun(report, &Lang(locale));
-    let mut lines = vec![display.status];
-    for part in [display.server, display.comparison, display.boundary] {
-        if !part.is_empty() {
-            lines.push(part);
-        }
-    }
-    lines
-}
-
-/// The probe row and the latest probe readback lines: latency
-/// test and STUN egress buttons over their shared projections.
-fn probe_section(data: &DnsPageSnapshot) -> impl IntoElement {
-    let mut section = view().flex_col().gap_2().child(
-        view()
-            .flex_row()
-            .gap_2()
-            .child(
-                button()
-                    .on_press(move || dispatch_intent(latency_test_intent()))
-                    .px_3()
-                    .py_1()
-                    .rounded(move || theme().radius)
-                    .bg(move || theme().sidebar_accent)
-                    .child(
-                        text(move || store::tr("runtime_delay_test_one"))
-                            .text_color(move || theme().foreground),
-                    ),
-            )
-            .child(
-                button()
-                    .on_press(move || dispatch_intent(stun_probe_intent()))
-                    .px_3()
-                    .py_1()
-                    .rounded(move || theme().radius)
-                    .child(
-                        text(move || store::tr("dns_stun_egress_action"))
-                            .text_color(move || theme().foreground),
-                    ),
-            ),
-    );
-    for line in latency_display_lines(&store::locale(), &data.latency) {
-        section = section.child(text(line).text_color(move || theme().muted_foreground));
-    }
-    for line in stun_display_lines(&store::locale(), &data.stun) {
-        section = section.child(text(line).text_color(move || theme().muted_foreground));
-    }
-    section
 }
 
 fn server_row(server: &DnsServerSnapshot) -> Row {
@@ -610,8 +556,14 @@ fn server_row(server: &DnsServerSnapshot) -> Row {
 
 #[cfg(test)]
 mod tests {
+    use super::panels::{
+        cache_result, latency_display_lines, latency_test_intent, stun_display_lines,
+        stun_probe_intent,
+    };
     use super::*;
     use infiltrator_contract::dns::{DnsCoreSwitches, DnsFakeIpFilterMode};
+    use infiltrator_contract::dns_latency::DnsLatencyReport;
+    use infiltrator_contract::stun_probe::StunProbeReport;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::DnsPageSnapshot;
     use lurker_core_contract::error::Failure;
@@ -849,5 +801,26 @@ mod tests {
             }
             other => panic!("expected a dns settings patch: {other:?}"),
         }
+    }
+    #[test]
+    fn cache_result_folds_accepted_rejected_and_failed_dispatches() {
+        use infiltrator_contract::command::{CommandResult, RequestId};
+        use lurker_core_contract::error::{ErrorCode, Failure};
+        use lurker_core_ports::error::PortError;
+        assert!(
+            cache_result(Ok(CommandResult::Accepted {
+                request_id: RequestId::new(19),
+            }))
+            .is_ok(),
+            "any produced/accepted completion is a successful finish"
+        );
+        let rejected = Failure::new(ErrorCode::InvalidInput, "bad flush".to_owned(), false);
+        let folded = cache_result(Err(PortError::Rejected(rejected))).unwrap_err();
+        assert_eq!(folded.code, ErrorCode::InvalidInput);
+        assert_eq!(folded.message, "bad flush");
+        assert!(
+            cache_result(Err(PortError::Failed("host gone".to_owned()))).is_err(),
+            "other host failures fold into an is_err failure"
+        );
     }
 }

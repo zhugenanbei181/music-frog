@@ -48,7 +48,7 @@ pub enum DnsCachePhase {
     },
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct DnsCacheActions {
     phase: DnsCachePhase,
     pub snapshot: DnsCacheSnapshot,
