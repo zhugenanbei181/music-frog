@@ -9,22 +9,30 @@
 //! engine is host integration this surface does not have yet).
 //! The sidebar switcher writes the owner's expansion preference;
 //! painting the collapsed rail in this surface's own sidebar is
-//! separate sidebar work. Palette editing is not wired yet.
+//! separate sidebar work. The palette editor seeds its draft once
+//! per saved revision, writes style/seed edits as revision-fenced
+//! draft commands, and saves or cancels the owner's draft through
+//! its own commands.
 //! Autostart has no
 //! shared intent yet and renders read-only. An `Option` the owner
 //! never observed reads as unobserved, never as off.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::language::LanguagePreference;
+use infiltrator_contract::palette_preference::{
+    PaletteStylePreference, SavePalettePreferenceCommand, SeedColorSource,
+    UpdatePalettePreferenceDraftCommand,
+};
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::theme::ThemePreference;
+use infiltrator_presentation::palette_preference_projection::project_palette_preference;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{button, nav_page, theme};
+use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::nav;
@@ -43,6 +51,23 @@ pub(crate) fn settings() -> NavPage {
         computed(move || store::snapshot().map(|snapshot| published_theme(&snapshot)));
     let current_sidebar =
         computed(move || store::snapshot().and_then(|snapshot| published_sidebar(&snapshot)));
+    let draft_style = signal(PaletteStylePreference::TonalSpot);
+    let draft_seed = signal(String::new());
+    let seeded_revision = signal(None::<u64>);
+    // Seed the palette draft exactly once per saved revision: a
+    // snapshot refresh of the same save never clobbers edits, and a
+    // new save reseeds from its readback.
+    effect(move || {
+        let Some(snapshot) = store::snapshot() else {
+            return;
+        };
+        let preferences = snapshot.palette_preference;
+        if seeded_revision.get() != Some(preferences.revision) {
+            seeded_revision.set(Some(preferences.revision));
+            draft_style.set(preferences.style);
+            draft_seed.set(seed_text(preferences.seed));
+        }
+    });
     nav_page()
         .title(heading.clone())
         .header(
@@ -80,6 +105,7 @@ pub(crate) fn settings() -> NavPage {
                 )
                 .child(theme_switcher(current_theme))
                 .child(sidebar_switcher(current_sidebar))
+                .child(palette_editor(draft_style, draft_seed))
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
@@ -388,6 +414,192 @@ fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -
     switcher
 }
 
+/// The draft text of a seed source: empty for follow-theme, the
+/// six-digit hex value for a custom seed.
+fn seed_text(source: SeedColorSource) -> String {
+    match source {
+        SeedColorSource::FollowTheme => String::new(),
+        SeedColorSource::Custom { rgb } => format!("{rgb:06X}"),
+    }
+}
+
+/// Parse draft seed text: empty is follow-theme, up to six hex
+/// digits (optional `#`) is a custom seed. Anything else, or a
+/// value the shared validation rejects, builds no source.
+fn parse_seed(text: &str) -> Option<SeedColorSource> {
+    let digits = text.trim().trim_start_matches('#');
+    if digits.is_empty() {
+        return Some(SeedColorSource::FollowTheme);
+    }
+    if digits.len() > 6 {
+        return None;
+    }
+    let rgb = u32::from_str_radix(digits, 16).ok()?;
+    let source = SeedColorSource::Custom { rgb };
+    source.validate().ok().map(|()| source)
+}
+
+/// The typed draft-update intent for the current draft fields,
+/// fenced to the snapshot's saved revision.
+fn draft_intent(
+    snapshot: &SurfaceSnapshot,
+    seed_text: &str,
+    style: PaletteStylePreference,
+) -> Option<CommandIntent> {
+    let seed = parse_seed(seed_text)?;
+    Some(CommandIntent::UpdatePalettePreferenceDraft {
+        command: UpdatePalettePreferenceDraftCommand {
+            revision: snapshot.palette_preference.revision,
+            seed,
+            style,
+        },
+    })
+}
+
+/// The typed save intent, only while the owner publishes an
+/// unsaved draft to persist.
+fn save_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    if !snapshot.palette_preference.has_unsaved_draft {
+        return None;
+    }
+    Some(CommandIntent::SavePalettePreference {
+        command: SavePalettePreferenceCommand {
+            revision: snapshot.palette_preference.revision,
+        },
+    })
+}
+
+/// The palette editor: the saved seed readback, the style choices
+/// from the shared projection, the seed draft field, and save /
+/// cancel for the owner's draft. Style and seed edits write the
+/// whole draft back revision-fenced, like the other surfaces.
+fn palette_editor(
+    draft_style: Signal<PaletteStylePreference>,
+    draft_seed: Signal<String>,
+) -> impl IntoElement {
+    let mut styles = view().flex_row().flex_wrap().gap_2();
+    for option in PaletteStylePreference::ALL {
+        let label = option.label_zh().to_owned();
+        styles = styles.child(
+            button()
+                .selected(move || draft_style.get() == option)
+                .on_press(move || {
+                    draft_style.set(option);
+                    let snapshot = store::snapshot();
+                    let Some(intent) = snapshot
+                        .as_ref()
+                        .and_then(|s| draft_intent(s, &draft_seed.get(), option))
+                    else {
+                        return;
+                    };
+                    dispatch_intent(intent);
+                })
+                .px_2()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(label).text_color(move || theme().foreground)),
+        );
+    }
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || {
+                store::snapshot().map_or_else(String::new, |snapshot| {
+                    project_palette_preference(&snapshot.palette_preference).seed_label
+                })
+            })
+            .text_color(move || theme().muted_foreground),
+        )
+        .child(styles)
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(
+                    input()
+                        .value(move || draft_seed.get())
+                        .on_change(move |text: &str| draft_seed.set(text.to_owned()))
+                        .placeholder(move || {
+                            store::snapshot().map_or_else(String::new, |snapshot| {
+                                project_palette_preference(&snapshot.palette_preference).seed_label
+                            })
+                        })
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
+                    button()
+                        .on_press(move || {
+                            let snapshot = store::snapshot();
+                            let Some(intent) = snapshot.as_ref().and_then(|s| {
+                                draft_intent(s, &draft_seed.get(), draft_style.get())
+                            }) else {
+                                return;
+                            };
+                            dispatch_intent(intent);
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || store::tr("palette_seed_apply"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
+        )
+        .child(
+            when(
+                move || store::snapshot().is_some_and(|s| s.palette_preference.has_unsaved_draft),
+                move || {
+                    view()
+                        .flex_row()
+                        .gap_2()
+                        .child(
+                            button()
+                                .on_press(move || {
+                                    let snapshot = store::snapshot();
+                                    let Some(intent) = snapshot.as_ref().and_then(save_intent)
+                                    else {
+                                        return;
+                                    };
+                                    dispatch_intent(intent);
+                                })
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(
+                                    text(move || store::tr("palette_save_action"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            button()
+                                .on_press(move || {
+                                    dispatch_intent(CommandIntent::CancelPalettePreferenceDraft);
+                                    if let Some(snapshot) = store::snapshot() {
+                                        let saved = snapshot.palette_preference;
+                                        draft_style.set(saved.style);
+                                        draft_seed.set(seed_text(saved.seed));
+                                    }
+                                })
+                                .px_3()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .child(
+                                    text(move || store::tr("palette_cancel_action"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                },
+            )
+            .otherwise(view),
+        )
+}
+
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -475,263 +687,5 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::surface_snapshot::SettingsPageSnapshot;
-    use infiltrator_contract::theme::ThemeSkin;
-    use lurker_core_contract::error::Failure;
-    use lurker_core_contract::page::PageData;
-
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::NshDesktop,
-            HostKind::Desktop,
-            Failure::unsupported("test host"),
-        );
-        snapshot.pages.settings = PageData {
-            status: PageStatus::Ready,
-            data: Some(SettingsPageSnapshot {
-                close_to_tray: Some(true),
-                notifications_enabled: None,
-                language: "zh-CN".to_owned(),
-                theme: "system".to_owned(),
-                autostart: true,
-                system_proxy: false,
-                lan_sharing: None,
-                lan_security: None,
-                ipv6_routing: None,
-                pac: Default::default(),
-                tun_enabled: Some(false),
-                tun_stack: None,
-                tun_auto_route: None,
-                tun_strict_route: None,
-                controller_port: None,
-                controller_revision: 0,
-                log_level: None,
-                core_channel: String::new(),
-                mini_hud: Default::default(),
-                refresh_current_profile_on_start: false,
-                custom_accent_color: None,
-                tray_icon_color_mode: Default::default(),
-                sidebar_expansion: Default::default(),
-                connection_view: Default::default(),
-            }),
-        };
-        snapshot
-    }
-
-    #[test]
-    fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot));
-        assert_eq!(rows.len(), 5);
-        assert_eq!(rows[0].detail, "已开启");
-        assert_eq!(
-            rows[0].action,
-            RowAction::UpdateSetting {
-                key: SettingKey::CloseToTray
-            }
-        );
-        // Never observed: neither on nor off, and not pressable.
-        assert_eq!(rows[1].detail, Lang("zh-CN").text("shell_readout_unknown"));
-        assert_eq!(rows[1].action, RowAction::ReadOnly);
-        assert_eq!(rows[3].detail, "已关闭");
-        assert_eq!(rows[4].action, RowAction::ReadOnly);
-    }
-
-    #[test]
-    fn press_intents_negate_the_observed_state_only() {
-        assert_eq!(
-            press_intent(
-                RowAction::UpdateSetting {
-                    key: SettingKey::CloseToTray
-                },
-                Some(true)
-            ),
-            Some(CommandIntent::UpdateSetting {
-                key: "close_to_tray".to_owned(),
-                value: "false".to_owned()
-            })
-        );
-        assert_eq!(
-            press_intent(RowAction::SetSystemProxy, Some(false)),
-            Some(CommandIntent::SetSystemProxy { enabled: true })
-        );
-        assert_eq!(
-            press_intent(RowAction::ToggleTun, Some(false)),
-            Some(CommandIntent::ToggleTun { enabled: true })
-        );
-        assert_eq!(press_intent(RowAction::ReadOnly, Some(true)), None);
-        assert_eq!(
-            press_intent(
-                RowAction::UpdateSetting {
-                    key: SettingKey::CloseToTray
-                },
-                None
-            ),
-            None,
-            "an unobserved switch must not be pressable"
-        );
-    }
-
-    #[test]
-    fn index_rows_cover_every_folded_destination() {
-        let rows = index_rows();
-        let routes: Vec<Route> = rows.iter().map(|row| row.route).collect();
-        assert_eq!(
-            routes,
-            vec![
-                Route::Dns,
-                Route::Doctor,
-                Route::AppRouting,
-                Route::Sync,
-                Route::Tools,
-                Route::About,
-                Route::Disclaimer,
-                Route::Licenses,
-            ]
-        );
-        assert_eq!(rows[0].label_key, "cmd_nav_dns");
-    }
-
-    #[test]
-    fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None).is_empty());
-        assert_eq!(
-            summary_line("zh-CN", None),
-            Lang("zh-CN").text("shell_readout_unknown")
-        );
-    }
-
-    fn snapshot_with_language(
-        preference: Option<LanguagePreference>,
-        can_persist: bool,
-    ) -> SurfaceSnapshot {
-        let mut snapshot = fixture_snapshot();
-        snapshot.language_settings.preference = preference;
-        snapshot.language_settings.can_persist = can_persist;
-        snapshot
-    }
-
-    #[test]
-    fn published_language_is_the_owner_readback_untouched() {
-        assert_eq!(
-            published_language(&snapshot_with_language(
-                Some(LanguagePreference::English),
-                true
-            )),
-            Some(LanguagePreference::English)
-        );
-        assert_eq!(
-            published_language(&snapshot_with_language(None, true)),
-            None
-        );
-        assert_eq!(published_language(&fixture_snapshot()), None);
-    }
-
-    #[test]
-    fn language_intent_requires_the_owner_to_be_able_to_persist() {
-        match language_intent(
-            &snapshot_with_language(Some(LanguagePreference::English), true),
-            LanguagePreference::SimplifiedChinese,
-        )
-        .unwrap()
-        {
-            CommandIntent::SetLanguage { preference } => {
-                assert_eq!(preference, LanguagePreference::SimplifiedChinese)
-            }
-            other => panic!("expected a language intent: {other:?}"),
-        }
-        assert_eq!(
-            language_intent(
-                &snapshot_with_language(None, false),
-                LanguagePreference::System,
-            ),
-            None,
-            "an owner that cannot persist must not be asked"
-        );
-    }
-
-    #[test]
-    fn language_failure_line_surfaces_the_owner_reason() {
-        assert_eq!(
-            language_failure_line("zh-CN", Some(&fixture_snapshot())),
-            ""
-        );
-        let mut snapshot = snapshot_with_language(None, false);
-        snapshot.language_settings.failure = Some(Failure::unsupported("no durable store"));
-        let line = language_failure_line("zh-CN", Some(&snapshot));
-        assert!(line.contains("no durable store"), "{line}");
-        assert_eq!(language_failure_line("zh-CN", None), "");
-    }
-
-    #[test]
-    fn theme_intent_carries_the_canonical_setting_spelling() {
-        match theme_intent(ThemePreference::System) {
-            CommandIntent::UpdateSetting { key, value } => {
-                assert_eq!(key, "theme");
-                assert_eq!(value, "system");
-            }
-            other => panic!("expected a theme setting intent: {other:?}"),
-        }
-        match theme_intent(ThemePreference::Fixed(ThemeSkin::Dark)) {
-            CommandIntent::UpdateSetting { key, value } => {
-                assert_eq!(key, "theme");
-                assert_eq!(value, "dark");
-            }
-            other => panic!("expected a theme setting intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn published_theme_is_the_readback_preference() {
-        let mut snapshot = fixture_snapshot();
-        assert_eq!(published_theme(&snapshot), ThemePreference::System);
-        snapshot.theme_readback.preference = ThemePreference::Fixed(ThemeSkin::Forest);
-        assert_eq!(
-            published_theme(&snapshot),
-            ThemePreference::Fixed(ThemeSkin::Forest)
-        );
-    }
-
-    #[test]
-    fn sidebar_intent_sets_the_published_preference() {
-        match sidebar_intent(SidebarExpansionPreference::Collapsed) {
-            CommandIntent::ApplySidebarExpansion {
-                intent: SidebarExpansionIntent::Set(choice),
-            } => assert_eq!(choice, SidebarExpansionPreference::Collapsed),
-            other => panic!("expected a sidebar-expansion intent: {other:?}"),
-        }
-        match sidebar_intent(SidebarExpansionPreference::Expanded) {
-            CommandIntent::ApplySidebarExpansion {
-                intent: SidebarExpansionIntent::Set(choice),
-            } => assert_eq!(choice, SidebarExpansionPreference::Expanded),
-            other => panic!("expected a sidebar-expansion intent: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn published_sidebar_is_the_settings_readback() {
-        let mut snapshot = fixture_snapshot();
-        assert_eq!(
-            published_sidebar(&snapshot),
-            Some(SidebarExpansionPreference::Expanded)
-        );
-        if let Some(data) = snapshot.pages.settings.data.as_mut() {
-            data.sidebar_expansion = SidebarExpansionPreference::Collapsed;
-        }
-        assert_eq!(
-            published_sidebar(&snapshot),
-            Some(SidebarExpansionPreference::Collapsed)
-        );
-        assert_eq!(
-            published_sidebar(&SurfaceSnapshot::unavailable(
-                SurfaceKind::NshDesktop,
-                HostKind::Desktop,
-                Failure::unsupported("test host"),
-            )),
-            None
-        );
-    }
-}
+#[path = "settings_tests.rs"]
+mod tests;
