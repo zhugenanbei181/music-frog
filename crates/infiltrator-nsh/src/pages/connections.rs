@@ -6,12 +6,18 @@
 //! records render below with their own clear/delete intents. A live
 //! row expands in place to its detail facts (matched rule, local and
 //! remote endpoints, transport, cumulative traffic) when its headline
-//! is pressed. Pause is not wired yet and is deliberately absent.
+//! is pressed. The sort switcher selects the shared model's sort key
+//! (a surface-local selection, as on the other surfaces); grouping
+//! modes and pause are not wired yet and are deliberately absent.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
 use infiltrator_contract::traffic_history::ClosedConnectionSnapshot;
-use infiltrator_presentation::connection_page_model::ConnectionsPageModel;
+use infiltrator_domain::connection_view::ConnectionSortKey;
+use infiltrator_presentation::connection_grouping::sort_label_key;
+use infiltrator_presentation::connection_page_model::{
+    CONNECTION_SORT_OPTIONS, ConnectionsPageModel,
+};
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -25,6 +31,7 @@ pub(crate) fn connections() -> NavPage {
     let heading = store::tr("nav_connections");
     let query = signal(String::new());
     let selected = signal(None::<String>);
+    let sort_key = signal(ConnectionSortKey::default());
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(
@@ -32,6 +39,7 @@ pub(crate) fn connections() -> NavPage {
             snapshot.as_ref(),
             &query.get(),
             selected.get().as_deref(),
+            sort_key.get(),
         )
     });
     let has_data = computed(move || {
@@ -114,6 +122,7 @@ pub(crate) fn connections() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(sort_switcher(sort_key))
                 .child(
                     when(
                         move || has_closed.get(),
@@ -369,6 +378,26 @@ fn search_summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: 
     )
 }
 
+/// The six shared sort choices; the selected key is the surface's
+/// own selection signal, exactly as the other surfaces select it.
+fn sort_switcher(sort_key: Signal<ConnectionSortKey>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for option in CONNECTION_SORT_OPTIONS {
+        let label_key = sort_label_key(option);
+        switcher = switcher.child(
+            button()
+                .selected(move || sort_key.get() == option)
+                .on_press(move || sort_key.set(option))
+                .px_2()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -411,15 +440,16 @@ fn traffic_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     )
 }
 
-/// Every visible live connection row in snapshot order — the shared
-/// search fold decides visibility — followed by the closed-history
-/// section when the owner retained any records. The selected live
-/// row (if any) carries its expanded detail facts.
+/// Every visible live connection row in the selected shared sort
+/// order — the shared search fold decides visibility — followed by
+/// the closed-history section when the owner retained any records.
+/// The selected live row (if any) carries its expanded detail facts.
 fn rows_for(
     locale: &str,
     snapshot: Option<&SurfaceSnapshot>,
     query: &str,
     selected: Option<&str>,
+    sort: ConnectionSortKey,
 ) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -427,25 +457,24 @@ fn rows_for(
     };
     let mut rows = Vec::new();
     if let Some(data) = snapshot.pages.connections.data.as_ref() {
-        let model = folded_search(&data.connections, query);
-        for connection in &data.connections {
-            let visible = model
-                .search_row(&connection.id)
-                .is_some_and(|row| row.visible);
-            if visible {
-                let expanded = selected == Some(connection.id.as_str());
-                rows.push(Row::Connection {
-                    connection_id: connection.id.clone(),
-                    label: row_label(connection),
-                    detail: row_detail(connection),
-                    expanded,
-                    detail_lines: if expanded {
-                        detail_lines(&lang, connection)
-                    } else {
-                        Vec::new()
-                    },
-                });
-            }
+        let mut model = folded_search(&data.connections, query);
+        model.select_sort(sort);
+        let mut ordered: Vec<ConnectionSnapshot> =
+            model.visible_rows().into_iter().cloned().collect();
+        model.sort_rows(&mut ordered);
+        for connection in &ordered {
+            let expanded = selected == Some(connection.id.as_str());
+            rows.push(Row::Connection {
+                connection_id: connection.id.clone(),
+                label: row_label(connection),
+                detail: row_detail(connection),
+                expanded,
+                detail_lines: if expanded {
+                    detail_lines(&lang, connection)
+                } else {
+                    Vec::new()
+                },
+            });
         }
     }
     let closed = &snapshot.closed_connections;
@@ -568,227 +597,5 @@ fn row_detail(connection: &ConnectionSnapshot) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use infiltrator_contract::connection::ConnectionRateObservation;
-    use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::surface_snapshot::ConnectionsPageSnapshot;
-    use lurker_core_contract::error::Failure;
-    use lurker_core_contract::page::PageData;
-
-    fn connection(id: &str, host: &str, process: &str) -> ConnectionSnapshot {
-        ConnectionSnapshot {
-            id: id.to_owned(),
-            start: String::new(),
-            destination_host: "dest.example".to_owned(),
-            host: host.to_owned(),
-            process: process.to_owned(),
-            rule: String::new(),
-            rule_payload: String::new(),
-            chain: "DIRECT".to_owned(),
-            chains: vec!["PROXY".to_owned(), "DIRECT".to_owned()],
-            network: "tcp".to_owned(),
-            source_ip: String::new(),
-            source_port: String::new(),
-            destination_ip: String::new(),
-            destination_port: String::new(),
-            destination_geo_ip: None,
-            destination_ip_asn: String::new(),
-            rate_observation: ConnectionRateObservation::Measured,
-            upload_bps: 1024.0,
-            download_bps: 2048.0,
-            upload_total: 4096,
-            download_total: 8192,
-        }
-    }
-
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::NshDesktop,
-            HostKind::Desktop,
-            Failure::unsupported("test host"),
-        );
-        snapshot.pages.connections = PageData {
-            status: PageStatus::Ready,
-            data: Some(ConnectionsPageSnapshot {
-                total_connections: 2,
-                total_upload_bytes: 4096,
-                total_download_bytes: 8192,
-                connections: vec![
-                    connection("c1", "a.example", "chrome"),
-                    connection("c2", "", ""),
-                ],
-            }),
-        };
-        snapshot
-    }
-
-    #[test]
-    fn rows_carry_endpoint_process_chain_and_rates() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot), "", None);
-        assert_eq!(rows.len(), 2);
-        match &rows[0] {
-            Row::Connection {
-                connection_id,
-                label,
-                detail,
-                ..
-            } => {
-                assert_eq!(connection_id, "c1");
-                assert_eq!(label, "a.example · chrome");
-                assert!(detail.contains("PROXY → DIRECT"), "{detail}");
-                assert!(detail.contains("KB"), "{detail}");
-            }
-            other => panic!("first row must be the first connection: {other:?}"),
-        }
-        // No host and no process observed: the destination host is the label.
-        match &rows[1] {
-            Row::Connection { label, .. } => assert_eq!(label, "dest.example"),
-            other => panic!("second row must be the second connection: {other:?}"),
-        }
-        assert!(summary_line("zh-CN", Some(&snapshot)).contains('2'));
-        assert!(traffic_line("zh-CN", Some(&snapshot)).contains("KB"));
-    }
-
-    #[test]
-    fn close_intents_carry_the_snapshot_row_id() {
-        assert_eq!(
-            close_intent("c1"),
-            CommandIntent::CloseConnection {
-                id: "c1".to_owned()
-            }
-        );
-        assert_eq!(close_all_intent(), CommandIntent::CloseAllConnections);
-    }
-
-    #[test]
-    fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for("zh-CN", None, "", None).is_empty());
-        assert_eq!(
-            summary_line("zh-CN", None),
-            Lang("zh-CN").text("shell_readout_unknown")
-        );
-    }
-
-    #[test]
-    fn search_keeps_only_matching_connections() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for("zh-CN", Some(&snapshot), "chrome", None);
-        assert_eq!(rows.len(), 1, "{rows:?}");
-        match &rows[0] {
-            Row::Connection { connection_id, .. } => assert_eq!(connection_id, "c1"),
-            other => panic!("the match must be the chrome connection: {other:?}"),
-        }
-        // The shared fold searches the destination host, not the
-        // display host this page prefers for its label.
-        assert_eq!(
-            rows_for("zh-CN", Some(&snapshot), "dest.example", None).len(),
-            2
-        );
-        assert!(rows_for("zh-CN", Some(&snapshot), "zzz-nothing", None).is_empty());
-        let line = search_summary_line("zh-CN", Some(&snapshot), "chrome");
-        assert!(line.contains('1'), "{line}");
-        assert_eq!(search_summary_line("zh-CN", Some(&snapshot), ""), "");
-    }
-
-    #[test]
-    fn closed_history_renders_after_live_rows_with_its_intents() {
-        use infiltrator_contract::traffic_history::ClosedConnectionsSnapshot;
-        let mut snapshot = fixture_snapshot();
-        snapshot.closed_connections = ClosedConnectionsSnapshot {
-            records: vec![ClosedConnectionSnapshot {
-                id: "x1".to_owned(),
-                destination: "old.example".to_owned(),
-                duration_ms: 1500,
-                upload_bytes: 1024,
-                download_bytes: 2048,
-                rule: "DOMAIN-SUFFIX".to_owned(),
-                outbound: "PROXY".to_owned(),
-                closed_at: String::new(),
-            }],
-            total_closed: 1,
-        };
-        let rows = rows_for("zh-CN", Some(&snapshot), "", None);
-        assert_eq!(rows.len(), 4, "{rows:?}");
-        assert!(matches!(rows[2], Row::Section { .. }));
-        match &rows[3] {
-            Row::Closed { id, label, detail } => {
-                assert_eq!(id, "x1");
-                assert_eq!(label, "old.example");
-                assert!(detail.contains("PROXY"), "{detail}");
-                assert!(detail.contains("KB"), "{detail}");
-            }
-            other => panic!("last row must be the closed record: {other:?}"),
-        }
-        match delete_closed_intent("x1").unwrap() {
-            CommandIntent::DeleteClosedConnection { id } => {
-                assert_eq!(id, ClosedConnectionId::new("x1").unwrap())
-            }
-            other => panic!("expected a delete-closed intent: {other:?}"),
-        }
-        assert_eq!(
-            delete_closed_intent(""),
-            None,
-            "an identity the contract rejects cannot be deleted"
-        );
-        assert_eq!(clear_closed_intent(), CommandIntent::ClearClosedConnections);
-    }
-
-    #[test]
-    fn expanded_row_carries_labeled_detail_facts() {
-        let mut snapshot = fixture_snapshot();
-        if let Some(data) = snapshot.pages.connections.data.as_mut() {
-            data.connections[0].rule = "DOMAIN-SUFFIX".to_owned();
-            data.connections[0].rule_payload = "a.example".to_owned();
-            data.connections[0].source_ip = "192.168.1.2".to_owned();
-            data.connections[0].source_port = "51000".to_owned();
-            data.connections[0].destination_ip = "93.184.216.34".to_owned();
-            data.connections[0].destination_port = "443".to_owned();
-        }
-        let rows = rows_for("zh-CN", Some(&snapshot), "", Some("c1"));
-        match &rows[0] {
-            Row::Connection {
-                expanded,
-                detail_lines,
-                ..
-            } => {
-                assert!(*expanded);
-                let joined = detail_lines.join(" · ");
-                assert!(joined.contains("DOMAIN-SUFFIX"), "{joined}");
-                assert!(joined.contains("a.example"), "{joined}");
-                assert!(joined.contains("192.168.1.2:51000"), "{joined}");
-                assert!(joined.contains("93.184.216.34:443"), "{joined}");
-                assert!(joined.contains("tcp"), "{joined}");
-                assert!(joined.contains("KB"), "{joined}");
-            }
-            other => panic!("first row must be the expanded connection: {other:?}"),
-        }
-        match &rows[1] {
-            Row::Connection {
-                expanded,
-                detail_lines,
-                ..
-            } => {
-                assert!(!*expanded);
-                assert!(detail_lines.is_empty(), "collapsed rows carry no detail");
-            }
-            other => panic!("second row must stay collapsed: {other:?}"),
-        }
-    }
-
-    #[test]
-    fn headline_press_toggles_only_the_selection() {
-        assert_eq!(toggled_selection(None, "c1"), Some("c1".to_owned()));
-        assert_eq!(toggled_selection(Some("c2"), "c1"), Some("c1".to_owned()));
-        assert_eq!(toggled_selection(Some("c1"), "c1"), None);
-    }
-
-    #[test]
-    fn endpoint_joining_keeps_whichever_half_was_published() {
-        assert_eq!(join_endpoint("10.0.0.1", "443"), "10.0.0.1:443");
-        assert_eq!(join_endpoint("10.0.0.1", ""), "10.0.0.1");
-        assert_eq!(join_endpoint("", "443"), ":443");
-        assert_eq!(join_endpoint("", ""), "");
-    }
-}
+#[path = "connections_tests.rs"]
+mod tests;

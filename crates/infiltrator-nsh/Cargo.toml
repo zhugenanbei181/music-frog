@@ -27,6 +27,7 @@ desktop-backend = [
 [dependencies]
 async-trait.workspace = true
 infiltrator-contract = { path = "../infiltrator-contract" }
+infiltrator-domain = { path = "../infiltrator-domain" }
 infiltrator-application = { path = "../infiltrator-application", optional = true }
 infiltrator-desktop = { path = "../infiltrator-desktop", optional = true }
 infiltrator-presentation = { path = "../infiltrator-presentation" }

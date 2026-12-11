@@ -6841,6 +6841,7 @@ dependencies = [
  "infiltrator-application",
  "infiltrator-contract",
  "infiltrator-desktop",
+ "infiltrator-domain",
  "infiltrator-presentation",
  "infiltrator-shared",
  "log",
