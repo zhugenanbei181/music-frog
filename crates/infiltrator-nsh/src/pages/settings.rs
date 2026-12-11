@@ -13,6 +13,9 @@
 //! per saved revision, writes style/seed edits as revision-fenced
 //! draft commands, and saves or cancels the owner's draft through
 //! its own commands.
+//! The service-mode section renders the shared formatter's line
+//! over the owner readback and offers preparation only while the
+//! readback state is not Ready.
 //! Autostart has no
 //! shared intent yet and renders read-only. An `Option` the owner
 //! never observed reads as unobserved, never as off.
@@ -24,13 +27,16 @@ use infiltrator_contract::palette_preference::{
     UpdatePalettePreferenceDraftCommand,
 };
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
+use infiltrator_contract::service_mode::{ServiceModeSnapshot, ServiceModeState};
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_presentation::palette_preference_projection::project_palette_preference;
-use infiltrator_presentation::settings_status_projection::format_port_conflicts;
+use infiltrator_presentation::settings_status_projection::{
+    format_port_conflicts, format_service_mode,
+};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -140,6 +146,7 @@ pub(crate) fn settings() -> NavPage {
                     },
                 ))
                 .child(port_conflict_section(port_lines))
+                .child(service_mode_section())
                 .child(
                     text(store::tr("nav_tools"))
                         .font_weight(FontWeight::SEMIBOLD)
@@ -704,6 +711,63 @@ fn port_conflict_section(lines: Memo<Vec<String>>) -> impl IntoElement {
             |line: &String| line.clone(),
             |line, _depth| text(line.get_untracked()).text_color(move || theme().muted_foreground),
         ))
+}
+
+/// The typed service-mode preparation intent.
+fn service_mode_intent() -> CommandIntent {
+    CommandIntent::PrepareServiceMode
+}
+
+/// The shared service-mode formatter over one readback.
+fn service_mode_line(locale: &str, snapshot: &ServiceModeSnapshot) -> String {
+    format_service_mode(snapshot, &Lang(locale))
+}
+
+/// Whether the preparation action is offered: exactly while the
+/// readback state is not already Ready.
+fn service_mode_actionable(snapshot: &ServiceModeSnapshot) -> bool {
+    snapshot.state != ServiceModeState::Ready
+}
+
+/// The service-mode section: the formatted platform/state line
+/// plus the preparation button while the readback is not Ready.
+fn service_mode_section() -> impl IntoElement {
+    let line = computed(move || {
+        store::snapshot()
+            .map(|snapshot| service_mode_line(&store::locale(), &snapshot.service_mode))
+    });
+    let actionable = computed(move || {
+        store::snapshot().is_some_and(|snapshot| service_mode_actionable(&snapshot.service_mode))
+    });
+    view()
+        .flex_row()
+        .items_center()
+        .gap_3()
+        .child(
+            text(move || {
+                line.get()
+                    .unwrap_or_else(|| store::tr("shell_readout_unknown"))
+            })
+            .text_color(move || theme().muted_foreground),
+        )
+        .child(
+            when(
+                move || actionable.get(),
+                move || {
+                    button()
+                        .on_press(move || dispatch_intent(service_mode_intent()))
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || store::tr("core_prepare_service_action"))
+                                .text_color(move || theme().foreground),
+                        )
+                },
+            )
+            .otherwise(view),
+        )
 }
 
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {

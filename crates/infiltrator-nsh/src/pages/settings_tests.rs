@@ -498,3 +498,38 @@ fn tun_route_presses_negate_the_observed_state() {
     );
     assert_eq!(press_intent(RowAction::ToggleTunAutoRoute, None), None);
 }
+
+#[test]
+fn service_mode_line_and_gate_follow_the_readback() {
+    use infiltrator_contract::service_mode::{
+        ServiceModePlatform, ServiceModeSnapshot, ServiceModeState,
+    };
+    assert_eq!(
+        service_mode_intent(),
+        CommandIntent::PrepareServiceMode,
+        "the prepare button dispatches the shared intent"
+    );
+    let ready = ServiceModeSnapshot {
+        platform: ServiceModePlatform::LinuxPolkit,
+        state: ServiceModeState::Ready,
+    };
+    assert!(
+        !service_mode_actionable(&ready),
+        "a ready service mode offers no preparation"
+    );
+    let line = service_mode_line("zh-CN", &ready);
+    assert!(line.contains("Linux Polkit"), "{line}");
+    let expected = Lang("zh-CN").text("core_service_ready").into_owned();
+    assert!(
+        line.ends_with(&expected),
+        "the state word comes from the shared formatter: {line}"
+    );
+    let not_installed = ServiceModeSnapshot {
+        state: ServiceModeState::NotInstalled,
+        ..ready
+    };
+    assert!(
+        service_mode_actionable(&not_installed),
+        "a not-installed service mode is actionable"
+    );
+}
