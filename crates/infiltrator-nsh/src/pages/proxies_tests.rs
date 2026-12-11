@@ -156,6 +156,45 @@ fn healthy_only_snapshot_with_details(details: Vec<OutboundDetail>) -> SurfaceSn
     snapshot
 }
 
+fn snapshot_with_collapsed_group() -> SurfaceSnapshot {
+    let mut snapshot = fixture_snapshot();
+    let preferences = OutboundUiPreferencesSnapshot::new(
+        scope(),
+        SnapshotRevision::new(3),
+        OutboundUiPreferencesValues {
+            collapsed_group_ids: vec![outbound("group-auto")],
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    snapshot.outbound_ui_preferences = PageData {
+        status: PageStatus::Ready,
+        data: Some(preferences),
+    };
+    snapshot
+}
+
+fn snapshot_with_details(details: Vec<OutboundDetail>) -> SurfaceSnapshot {
+    let mut snapshot = fixture_snapshot();
+    let details = OutboundDetailsSnapshot::new(
+        scope(),
+        SnapshotRevision::new(5),
+        OutboundDetailsState::Ready { details },
+    )
+    .unwrap();
+    snapshot.outbound_details = PageData {
+        status: PageStatus::Ready,
+        data: Some(details),
+    };
+    snapshot
+}
+
+fn probeable_detail(id: OutboundId, health: OutboundHealthObservation) -> OutboundDetail {
+    let mut detail = detail(id, health);
+    detail.probe_availability = OutboundProbeAvailability::Supported;
+    detail
+}
+
 #[test]
 fn rows_carry_group_current_and_member_selection_facts() {
     let snapshot = fixture_snapshot();
@@ -401,4 +440,113 @@ fn favorite_intent_negates_the_published_membership() {
         None,
         "no published preferences, no guessed intent"
     );
+}
+
+#[test]
+fn collapsed_group_renders_its_header_without_members() {
+    let snapshot = snapshot_with_collapsed_group();
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    match &rows[0] {
+        Row::Group {
+            title, expanded, ..
+        } => {
+            assert_eq!(title, "Auto");
+            assert!(!*expanded, "the published collapse rides on the header row");
+        }
+        other => panic!("the only row must be the collapsed group header: {other:?}"),
+    }
+}
+
+#[test]
+fn group_expansion_intent_negates_the_published_state() {
+    let collapsed = snapshot_with_collapsed_group();
+    match group_expansion_intent(&collapsed, &outbound("group-auto")).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetGroupExpansion {
+                    group_id: outbound("group-auto"),
+                    expansion: OutboundGroupExpansion::Expanded,
+                }
+            );
+        }
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    let expanded = snapshot_with_published_sort();
+    match group_expansion_intent(&expanded, &outbound("group-auto")).unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => assert_eq!(
+            request.intent(),
+            &OutboundUiPreferenceIntent::SetGroupExpansion {
+                group_id: outbound("group-auto"),
+                expansion: OutboundGroupExpansion::Collapsed,
+            }
+        ),
+        other => panic!("expected a preference intent: {other:?}"),
+    }
+    assert_eq!(
+        group_expansion_intent(&fixture_snapshot(), &outbound("group-auto")),
+        None,
+        "no published preferences, no guessed intent"
+    );
+}
+
+#[test]
+fn node_probe_intent_is_fenced_to_inventory_and_published_settings() {
+    let snapshot = fixture_snapshot();
+    let intent =
+        node_probe_intent(&snapshot, SnapshotRevision::new(7), &outbound("node-b")).unwrap();
+    match intent {
+        CommandIntent::ProbeOutbound { request } => {
+            assert_eq!(request.outbound_id(), &outbound("node-b"));
+            assert_eq!(
+                request.expected_inventory_revision(),
+                SnapshotRevision::new(7)
+            );
+            assert_eq!(request.test_url(), "https://probe.example.test/check");
+            assert_eq!(request.timeout_ms(), 5000);
+        }
+        other => panic!("expected a per-node probe intent: {other:?}"),
+    }
+    let mut bare = fixture_snapshot();
+    bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
+        failure: Failure::unsupported("no settings"),
+    };
+    assert_eq!(
+        node_probe_intent(&bare, SnapshotRevision::new(7), &outbound("node-b")),
+        None,
+        "unobserved settings, no invented probe parameters"
+    );
+}
+
+#[test]
+fn rows_carry_probeable_only_where_the_detail_supports_probing() {
+    let snapshot = snapshot_with_details(vec![
+        probeable_detail(outbound("node-a"), OutboundHealthObservation::Healthy),
+        detail(outbound("node-b"), OutboundHealthObservation::Healthy),
+    ]);
+    let rows = rows_for("zh-CN", Some(&snapshot), &FilterQuery::MatchAll);
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    match &rows[1] {
+        Row::Member {
+            label, probeable, ..
+        } => {
+            assert!(label.starts_with("Node A"), "{label}");
+            assert!(*probeable, "a Supported detail carries the probe button");
+        }
+        other => panic!("second row must be the probeable member: {other:?}"),
+    }
+    match &rows[2] {
+        Row::Member {
+            label, probeable, ..
+        } => {
+            assert!(label.starts_with("node-b"), "{label}");
+            assert!(
+                !*probeable,
+                "an unreported probe capability hides the button"
+            );
+        }
+        other => panic!("third row must be the unprobeable member: {other:?}"),
+    }
 }

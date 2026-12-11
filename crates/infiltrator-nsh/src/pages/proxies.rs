@@ -9,7 +9,10 @@
 //! switcher writes that preference back revision-fenced. The
 //! alive-only toggle and the per-node favourite pins write the same
 //! preference owner; health keeping is the shared model's rule over
-//! each member's reported health observation.
+//! each member's reported health observation. A per-node probe
+//! button appears only for members whose detail reports probe
+//! support, fenced to the inventory revision rendered; a group
+//! header toggle writes that group's expansion preference.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
@@ -21,19 +24,19 @@ use infiltrator_presentation::proxies_page_model::{
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundFeature, OutboundHealthObservation, OutboundObservation,
-    OutboundProtocolObservation, OutboundUdpSupport,
+    OutboundProbeAvailability, OutboundProtocolObservation, OutboundUdpSupport,
 };
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
-    OutboundFavoriteState, OutboundHealthFilter, OutboundSortOrder, OutboundUiPreferenceIntent,
-    OutboundUiPreferenceRequest,
+    OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundSortOrder,
+    OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
 };
 use lurker_core_contract::outbound::probe::{
     OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
-    ProbeOutboundBatchRequest,
+    ProbeOutboundBatchRequest, ProbeOutboundRequest,
 };
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
@@ -136,17 +139,25 @@ pub(crate) fn proxies() -> NavPage {
                     |row: &Row| row.key(),
                     |row, _depth| match row.get_untracked() {
                         Row::Group {
+                            collection_id,
                             title,
                             current_line,
-                            ..
+                            expanded,
                         } => view()
                             .flex_col()
                             .gap_1()
                             .pt_3()
                             .child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || theme().foreground),
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        text(title)
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(move || theme().foreground),
+                                    )
+                                    .child(group_toggle_button(collection_id, expanded)),
                             )
                             .child(text(current_line).text_color(move || theme().muted_foreground)),
                         Row::Notice { text: notice } => {
@@ -159,6 +170,7 @@ pub(crate) fn proxies() -> NavPage {
                             selected,
                             selectable,
                             favorite,
+                            probeable,
                             revision,
                         } => view()
                             .flex_row()
@@ -171,7 +183,14 @@ pub(crate) fn proxies() -> NavPage {
                                 selectable,
                                 revision,
                             }))
-                            .child(favorite_button(outbound_id, favorite)),
+                            .child(favorite_button(outbound_id.clone(), favorite))
+                            .child(
+                                when(
+                                    move || probeable,
+                                    move || probe_button(outbound_id.clone(), revision),
+                                )
+                                .otherwise(view),
+                            ),
                     },
                 )),
         )
@@ -226,6 +245,7 @@ enum Row {
         collection_id: OutboundId,
         title: String,
         current_line: String,
+        expanded: bool,
     },
     Member {
         collection_id: OutboundId,
@@ -234,6 +254,7 @@ enum Row {
         selected: bool,
         selectable: bool,
         favorite: bool,
+        probeable: bool,
         revision: SnapshotRevision,
     },
     Notice {
@@ -356,6 +377,28 @@ fn favorite_intent(snapshot: &SurfaceSnapshot, outbound_id: &OutboundId) -> Opti
     )
 }
 
+/// The typed group-expansion toggle intent: it negates the
+/// collapsed state the owner's snapshot currently publishes for
+/// that group.
+fn group_expansion_intent(
+    snapshot: &SurfaceSnapshot,
+    group_id: &OutboundId,
+) -> Option<CommandIntent> {
+    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let expansion = if preferences.collapsed_group_ids.contains(group_id) {
+        OutboundGroupExpansion::Expanded
+    } else {
+        OutboundGroupExpansion::Collapsed
+    };
+    preference_intent(
+        snapshot,
+        OutboundUiPreferenceIntent::SetGroupExpansion {
+            group_id: group_id.clone(),
+            expansion,
+        },
+    )
+}
+
 /// The alive-only toggle; selected exactly while the published
 /// health filter is `HealthyOnly`.
 fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl IntoElement {
@@ -407,6 +450,56 @@ fn dispatch_intent(intent: CommandIntent) {
     });
 }
 
+/// One group's expand/collapse toggle; its word states the move the
+/// press makes from the rendered expansion.
+fn group_toggle_button(group_id: OutboundId, expanded: bool) -> impl IntoElement {
+    let key = if expanded {
+        "rules_collapse"
+    } else {
+        "rules_expand"
+    };
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| group_expansion_intent(snapshot, &group_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+/// One member's probe button, fenced to the inventory revision its
+/// row rendered.
+fn probe_button(outbound_id: OutboundId, revision: SnapshotRevision) -> impl IntoElement {
+    button()
+        .on_press(move || {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot
+                .as_ref()
+                .and_then(|snapshot| node_probe_intent(snapshot, revision, &outbound_id))
+            else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("runtime_delay_test_one"))
+                .text_color(move || theme().foreground),
+        )
+}
+
 /// The typed batch-probe intent over the whole observed inventory,
 /// fenced to its revision and using the owner's published probe
 /// settings (never invented defaults). Without ready inventory or
@@ -426,6 +519,27 @@ fn probe_all_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
     )
     .ok()?;
     Some(CommandIntent::ProbeOutboundBatch { request })
+}
+
+/// The typed per-node probe intent, fenced to the inventory
+/// revision the row rendered and using the owner's published probe
+/// settings. Without observed settings there is no intent.
+fn node_probe_intent(
+    snapshot: &SurfaceSnapshot,
+    revision: SnapshotRevision,
+    outbound_id: &OutboundId,
+) -> Option<CommandIntent> {
+    let RuntimeProbeSettingsState::Available { settings } = &snapshot.probe_settings else {
+        return None;
+    };
+    let request = ProbeOutboundRequest::new(
+        outbound_id.clone(),
+        revision,
+        settings.url().to_owned(),
+        u64::from(settings.timeout_ms()),
+    )
+    .ok()?;
+    Some(CommandIntent::ProbeOutbound { request })
 }
 
 /// The summary line: group/node counts from the observed inventory,
@@ -500,11 +614,21 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
         model.observe_preferences(preferences);
     }
     let constraining = filtering || model.healthy_only();
+    let probe_settings_available = matches!(
+        snapshot.probe_settings,
+        RuntimeProbeSettingsState::Available { .. }
+    );
     let mut rows = Vec::new();
     for collection in collections {
+        // A collapsed group renders its header only; its members
+        // stay out of the list until the owner expands it again.
+        let expanded = model.group_expanded(&collection.id);
         let selectable = collection.availability == SelectionAvailability::Selectable;
         let mut members: Vec<MemberEntry> = Vec::new();
         for member_id in &collection.member_ids {
+            if !expanded {
+                break;
+            }
             let detail = details.and_then(|details| details.detail(member_id));
             let favorite = preferences
                 .is_some_and(|preferences| preferences.favorite_outbound_ids.contains(member_id));
@@ -515,6 +639,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             if !model.keeps_health(health) {
                 continue;
             }
+            let probeable = probe_settings_available
+                && detail.is_some_and(|detail| {
+                    detail.probe_availability == OutboundProbeAvailability::Supported
+                });
             let chip = match detail {
                 Some(detail) => match detail
                     .protocol_display_name
@@ -546,6 +674,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
                     selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),
                     selectable,
                     favorite,
+                    probeable,
                     revision: inventory.revision(),
                 },
             };
@@ -556,7 +685,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
         }
         model.sort_members(&mut members);
         let member_rows: Vec<Row> = members.into_iter().map(|member| member.row).collect();
-        if constraining && member_rows.is_empty() {
+        if constraining && member_rows.is_empty() && expanded {
             continue;
         }
         let current_line = match &collection.selection {
@@ -570,6 +699,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, filter: &FilterQue
             collection_id: collection.id.clone(),
             title: name_of(&collection.id),
             current_line,
+            expanded,
         });
         rows.extend(member_rows);
     }
