@@ -1,5 +1,6 @@
-//! The Traffic page (surface-local): live rates from the core snapshot
-//! plus the owner's rolling traffic-history buckets as text rows.
+//! The Traffic page (surface-local): live rates through the shared
+//! traffic readout projection plus the owner's rolling
+//! traffic-history buckets as text rows.
 //! The waveform/bar charts of the other surfaces are not drawn here
 //! yet; the same bucket facts render as rows so no number is invented
 //! or hidden. Clearing history is the typed `ClearTrafficHistory`
@@ -8,6 +9,7 @@
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::traffic_history::TrafficBarSnapshot;
+use infiltrator_presentation::traffic_readout::project_traffic_readout;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -128,28 +130,38 @@ fn history_has_data(snapshot: &SurfaceSnapshot) -> bool {
         || !history.week_bars.is_empty()
 }
 
-/// Live up/down rates from the core observation, shared byte ladder.
-/// Unobserved reads as the dash, never a fabricated zero.
+/// Live up/down rates through the shared traffic readout
+/// projection over the owner's shell readout and waveform:
+/// unobserved reads as the dash, peaks and freshness status ride
+/// along when the projection publishes them.
 fn live_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
-    let (upload, download) = match snapshot {
-        None => ("—".to_owned(), "—".to_owned()),
-        Some(snapshot) => (
-            format!(
-                "{}/s",
-                format_bytes(snapshot.core.upload_bps.max(0.0) as u64)
-            ),
-            format!(
-                "{}/s",
-                format_bytes(snapshot.core.download_bps.max(0.0) as u64)
-            ),
-        ),
+    let Some(snapshot) = snapshot else {
+        return format!(
+            "{} — · {} —",
+            lang.text("overview_upload"),
+            lang.text("overview_download")
+        );
     };
-    format!(
-        "{} {upload} · {} {download}",
+    let readout =
+        project_traffic_readout(&snapshot.shell_readout, &snapshot.traffic_waveform, &lang);
+    let mut line = format!(
+        "{} {} · {} {}",
         lang.text("overview_upload"),
-        lang.text("overview_download")
-    )
+        readout.upload_display,
+        lang.text("overview_download"),
+        readout.download_display
+    );
+    if let Some(peak) = readout.upload_peak {
+        line.push_str(&format!(" · ↑ {peak}"));
+    }
+    if let Some(peak) = readout.download_peak {
+        line.push_str(&format!(" · ↓ {peak}"));
+    }
+    if !readout.status.is_empty() {
+        line.push_str(&format!(" · {}", readout.status));
+    }
+    line
 }
 
 /// Today and week sections from the owner's history bars, in order.
@@ -215,6 +227,7 @@ fn bar_row(bar: &TrafficBarSnapshot) -> Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infiltrator_contract::shell_readout::ShellObservation;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::traffic_history::{TrafficBarSnapshot, TrafficHistorySnapshot};
     use lurker_core_contract::error::Failure;
@@ -234,8 +247,8 @@ mod tests {
             HostKind::Desktop,
             Failure::unsupported("test host"),
         );
-        snapshot.core.upload_bps = 2048.0;
-        snapshot.core.download_bps = 4096.0;
+        snapshot.shell_readout.upload_bps = ShellObservation::Current(2048.0);
+        snapshot.shell_readout.download_bps = ShellObservation::Current(4096.0);
         snapshot.traffic_history = TrafficHistorySnapshot {
             today_has_data: true,
             today_upload_bytes: 1024,
