@@ -10,7 +10,11 @@ use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
 };
-use infiltrator_contract::surface_snapshot::{DnsServerSnapshot, SurfaceSnapshot};
+use infiltrator_contract::dns_latency::DnsLatencyReport;
+use infiltrator_contract::stun_probe::StunProbeReport;
+use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot, SurfaceSnapshot};
+use infiltrator_presentation::dns_latency_projection::project_dns_latency;
+use infiltrator_presentation::stun_projection::project_stun;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -288,7 +292,7 @@ fn dns_controls() -> impl IntoElement {
     };
     let current_mode = data.enhanced_mode;
     let current_filter = data.filter_mode;
-    view()
+    let controls = view()
         .flex_col()
         .gap_2()
         .child(
@@ -330,7 +334,8 @@ fn dns_controls() -> impl IntoElement {
                     current_filter == DnsFakeIpFilterMode::Rules,
                     filter_patch_intent(DnsFakeIpFilterMode::Rules),
                 )),
-        )
+        );
+    controls.child(probe_section(data))
 }
 
 /// One selectable pill: selected exactly when the readback already
@@ -343,6 +348,93 @@ fn pill(label_key: &'static str, selected: bool, intent: CommandIntent) -> impl 
         .py_1()
         .rounded(move || theme().radius)
         .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+}
+
+/// The typed intent that probes every configured nameserver's
+/// latency now; the per-server results land in the snapshot's
+/// latency report.
+fn latency_test_intent() -> CommandIntent {
+    CommandIntent::TestDnsLatency
+}
+
+/// The typed intent that runs the STUN egress probe now; the
+/// observation and its egress comparison land in the snapshot's
+/// STUN report.
+fn stun_probe_intent() -> CommandIntent {
+    CommandIntent::RunStunProbe
+}
+
+/// The latency report as display lines: the shared summary first,
+/// then one line per probed server, or the shared empty line when
+/// nothing was probed yet.
+fn latency_display_lines(locale: &str, report: &DnsLatencyReport) -> Vec<String> {
+    let display = project_dns_latency(report, &Lang(locale));
+    let mut lines = vec![display.summary];
+    if display.rows.is_empty() {
+        lines.push(display.empty);
+    } else {
+        lines.extend(
+            display
+                .rows
+                .iter()
+                .map(|row| format!("{} [{}] {}", row.address, row.tier, row.outcome)),
+        );
+    }
+    lines
+}
+
+/// The STUN report as display lines: the shared status first,
+/// then each non-empty fact line (server, egress comparison,
+/// boundary note) the projection published.
+fn stun_display_lines(locale: &str, report: &StunProbeReport) -> Vec<String> {
+    let display = project_stun(report, &Lang(locale));
+    let mut lines = vec![display.status];
+    for part in [display.server, display.comparison, display.boundary] {
+        if !part.is_empty() {
+            lines.push(part);
+        }
+    }
+    lines
+}
+
+/// The probe row and the latest probe readback lines: latency
+/// test and STUN egress buttons over their shared projections.
+fn probe_section(data: &DnsPageSnapshot) -> impl IntoElement {
+    let mut section = view().flex_col().gap_2().child(
+        view()
+            .flex_row()
+            .gap_2()
+            .child(
+                button()
+                    .on_press(move || dispatch_intent(latency_test_intent()))
+                    .px_3()
+                    .py_1()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().sidebar_accent)
+                    .child(
+                        text(move || store::tr("runtime_delay_test_one"))
+                            .text_color(move || theme().foreground),
+                    ),
+            )
+            .child(
+                button()
+                    .on_press(move || dispatch_intent(stun_probe_intent()))
+                    .px_3()
+                    .py_1()
+                    .rounded(move || theme().radius)
+                    .child(
+                        text(move || store::tr("dns_stun_egress_action"))
+                            .text_color(move || theme().foreground),
+                    ),
+            ),
+    );
+    for line in latency_display_lines(&store::locale(), &data.latency) {
+        section = section.child(text(line).text_color(move || theme().muted_foreground));
+    }
+    for line in stun_display_lines(&store::locale(), &data.stun) {
+        section = section.child(text(line).text_color(move || theme().muted_foreground));
+    }
+    section
 }
 
 fn server_row(server: &DnsServerSnapshot) -> Row {
@@ -497,6 +589,27 @@ mod tests {
         assert_eq!(
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
+        );
+    }
+
+    #[test]
+    fn probe_intents_and_unprobed_readbacks_are_honest() {
+        assert_eq!(latency_test_intent(), CommandIntent::TestDnsLatency);
+        assert_eq!(stun_probe_intent(), CommandIntent::RunStunProbe);
+        // The default reports are non-results: the latency summary
+        // names its unsupported state and the STUN status says not
+        // probed yet, instead of inventing measurements.
+        let latency_lines = latency_display_lines("zh-CN", &DnsLatencyReport::default());
+        assert!(latency_lines.len() >= 2, "{latency_lines:?}");
+        assert!(
+            latency_lines.iter().all(|line| !line.is_empty()),
+            "summary and empty lines both render: {latency_lines:?}"
+        );
+        let stun_lines = stun_display_lines("zh-CN", &StunProbeReport::default());
+        assert_eq!(
+            stun_lines[0],
+            Lang("zh-CN").text("dns_stun_unknown"),
+            "an unprobed STUN report says so instead of inventing a mapping"
         );
     }
 }
