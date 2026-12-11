@@ -7,14 +7,18 @@
 //! row expands in place to its detail facts (matched rule, local and
 //! remote endpoints, transport, cumulative traffic) when its headline
 //! is pressed. The sort switcher selects the shared model's sort key
-//! (a surface-local selection, as on the other surfaces); grouping
-//! modes and pause are not wired yet and are deliberately absent.
+//! (a surface-local selection, as on the other surfaces), and the
+//! grouping switcher selects the shared model's grouping mode:
+//! flat rows, or aggregate header rows over their member rows.
+//! Pause is not wired yet and is deliberately absent.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
 use infiltrator_contract::traffic_history::ClosedConnectionSnapshot;
-use infiltrator_domain::connection_view::ConnectionSortKey;
-use infiltrator_presentation::connection_grouping::sort_label_key;
+use infiltrator_domain::connection_view::{
+    ConnectionGroupingMode, ConnectionSortKey, connection_host, process_display_name,
+};
+use infiltrator_presentation::connection_grouping::{grouping_label_key, sort_label_key};
 use infiltrator_presentation::connection_page_model::{
     CONNECTION_SORT_OPTIONS, ConnectionsPageModel,
 };
@@ -32,6 +36,7 @@ pub(crate) fn connections() -> NavPage {
     let query = signal(String::new());
     let selected = signal(None::<String>);
     let sort_key = signal(ConnectionSortKey::default());
+    let grouping = signal(ConnectionGroupingMode::default());
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(
@@ -40,6 +45,7 @@ pub(crate) fn connections() -> NavPage {
             &query.get(),
             selected.get().as_deref(),
             sort_key.get(),
+            grouping.get(),
         )
     });
     let has_data = computed(move || {
@@ -123,6 +129,7 @@ pub(crate) fn connections() -> NavPage {
                     .text_color(move || theme().muted_foreground),
                 )
                 .child(sort_switcher(sort_key))
+                .child(grouping_switcher(grouping))
                 .child(
                     when(
                         move || has_closed.get(),
@@ -164,6 +171,17 @@ pub(crate) fn connections() -> NavPage {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(move || theme().foreground),
                         ),
+                        Row::Group { label, detail, .. } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_2()
+                            .child(
+                                text(label)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme().foreground),
+                            )
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
                         Row::Closed { id, label, detail } => view()
                             .flex_row()
                             .items_center()
@@ -201,6 +219,11 @@ enum Row {
     Section {
         title: String,
     },
+    Group {
+        key: String,
+        label: String,
+        detail: String,
+    },
     Closed {
         id: String,
         label: String,
@@ -215,6 +238,7 @@ impl Row {
                 format!("connection:{connection_id}")
             }
             Self::Section { title } => format!("section:{title}"),
+            Self::Group { key, .. } => format!("group:{key}"),
             Self::Closed { id, .. } => format!("closed:{id}"),
         }
     }
@@ -398,6 +422,26 @@ fn sort_switcher(sort_key: Signal<ConnectionSortKey>) -> impl IntoElement {
     switcher
 }
 
+/// The three shared grouping choices; the selected mode is the
+/// surface's own selection signal, exactly as the sort key is.
+fn grouping_switcher(grouping: Signal<ConnectionGroupingMode>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for mode in ConnectionGroupingMode::ALL {
+        let label_key = grouping_label_key(mode);
+        switcher = switcher.child(
+            button()
+                .selected(move || grouping.get() == mode)
+                .on_press(move || grouping.set(mode))
+                .px_2()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -440,6 +484,45 @@ fn traffic_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     )
 }
 
+/// One live connection as a renderable row, expanded exactly when
+/// it is the selected one.
+fn connection_data(
+    lang: &Lang<'_>,
+    connection: &ConnectionSnapshot,
+    selected: Option<&str>,
+) -> Row {
+    let expanded = selected == Some(connection.id.as_str());
+    Row::Connection {
+        connection_id: connection.id.clone(),
+        label: row_label(connection),
+        detail: row_detail(connection),
+        expanded,
+        detail_lines: if expanded {
+            detail_lines(lang, connection)
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+/// The aggregate bucket one connection belongs to in a grouped
+/// mode, by the shared domain key functions. Flat mode has no
+/// buckets and never asks.
+fn group_key(connection: &ConnectionSnapshot, mode: ConnectionGroupingMode) -> String {
+    match mode {
+        ConnectionGroupingMode::ByProcess => {
+            let name = process_display_name(&connection.process);
+            if name.is_empty() {
+                "unknown".to_owned()
+            } else {
+                name
+            }
+        }
+        ConnectionGroupingMode::ByHost => connection_host(connection).to_owned(),
+        ConnectionGroupingMode::Flat => String::new(),
+    }
+}
+
 /// Every visible live connection row in the selected shared sort
 /// order — the shared search fold decides visibility — followed by
 /// the closed-history section when the owner retained any records.
@@ -450,6 +533,7 @@ fn rows_for(
     query: &str,
     selected: Option<&str>,
     sort: ConnectionSortKey,
+    mode: ConnectionGroupingMode,
 ) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -459,22 +543,28 @@ fn rows_for(
     if let Some(data) = snapshot.pages.connections.data.as_ref() {
         let mut model = folded_search(&data.connections, query);
         model.select_sort(sort);
+        model.select(mode);
         let mut ordered: Vec<ConnectionSnapshot> =
             model.visible_rows().into_iter().cloned().collect();
         model.sort_rows(&mut ordered);
-        for connection in &ordered {
-            let expanded = selected == Some(connection.id.as_str());
-            rows.push(Row::Connection {
-                connection_id: connection.id.clone(),
-                label: row_label(connection),
-                detail: row_detail(connection),
-                expanded,
-                detail_lines: if expanded {
-                    detail_lines(&lang, connection)
-                } else {
-                    Vec::new()
-                },
-            });
+        if mode.is_flat() {
+            for connection in &ordered {
+                rows.push(connection_data(&lang, connection, selected));
+            }
+        } else {
+            for group in model.rows() {
+                rows.push(Row::Group {
+                    key: group.key.clone(),
+                    label: group.key.clone(),
+                    detail: format!("{} · {}", group.count, group.traffic),
+                });
+                for connection in ordered
+                    .iter()
+                    .filter(|connection| group_key(connection, mode) == group.key)
+                {
+                    rows.push(connection_data(&lang, connection, selected));
+                }
+            }
         }
     }
     let closed = &snapshot.closed_connections;

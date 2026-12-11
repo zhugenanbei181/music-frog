@@ -61,6 +61,7 @@ fn rows_carry_endpoint_process_chain_and_rates() {
         "",
         None,
         ConnectionSortKey::default(),
+        ConnectionGroupingMode::Flat,
     );
     assert_eq!(rows.len(), 2);
     match &rows[0] {
@@ -99,7 +100,17 @@ fn close_intents_carry_the_snapshot_row_id() {
 
 #[test]
 fn without_a_snapshot_the_page_is_honestly_empty() {
-    assert!(rows_for("zh-CN", None, "", None, ConnectionSortKey::default()).is_empty());
+    assert!(
+        rows_for(
+            "zh-CN",
+            None,
+            "",
+            None,
+            ConnectionSortKey::default(),
+            ConnectionGroupingMode::Flat,
+        )
+        .is_empty()
+    );
     assert_eq!(
         summary_line("zh-CN", None),
         Lang("zh-CN").text("shell_readout_unknown")
@@ -115,6 +126,7 @@ fn search_keeps_only_matching_connections() {
         "chrome",
         None,
         ConnectionSortKey::default(),
+        ConnectionGroupingMode::Flat,
     );
     assert_eq!(rows.len(), 1, "{rows:?}");
     match &rows[0] {
@@ -129,7 +141,8 @@ fn search_keeps_only_matching_connections() {
             Some(&snapshot),
             "dest.example",
             None,
-            ConnectionSortKey::default()
+            ConnectionSortKey::default(),
+            ConnectionGroupingMode::Flat,
         )
         .len(),
         2
@@ -140,7 +153,8 @@ fn search_keeps_only_matching_connections() {
             Some(&snapshot),
             "zzz-nothing",
             None,
-            ConnectionSortKey::default()
+            ConnectionSortKey::default(),
+            ConnectionGroupingMode::Flat,
         )
         .is_empty()
     );
@@ -172,6 +186,7 @@ fn closed_history_renders_after_live_rows_with_its_intents() {
         "",
         None,
         ConnectionSortKey::default(),
+        ConnectionGroupingMode::Flat,
     );
     assert_eq!(rows.len(), 4, "{rows:?}");
     assert!(matches!(rows[2], Row::Section { .. }));
@@ -215,6 +230,7 @@ fn expanded_row_carries_labeled_detail_facts() {
         "",
         Some("c1"),
         ConnectionSortKey::default(),
+        ConnectionGroupingMode::Flat,
     );
     match &rows[0] {
         Row::Connection {
@@ -285,6 +301,7 @@ fn rows_follow_the_selected_shared_sort_key() {
         "",
         None,
         ConnectionSortKey::DownloadDesc,
+        ConnectionGroupingMode::Flat,
     );
     assert_eq!(ids_of(&by_download), ["c2", "c1"]);
     let by_upload = rows_for(
@@ -293,6 +310,81 @@ fn rows_follow_the_selected_shared_sort_key() {
         "",
         None,
         ConnectionSortKey::UploadDesc,
+        ConnectionGroupingMode::Flat,
     );
     assert_eq!(ids_of(&by_upload), ["c1", "c2"]);
+}
+
+#[test]
+fn grouped_by_process_renders_headers_then_their_members() {
+    let snapshot = fixture_snapshot();
+    let rows = rows_for(
+        "zh-CN",
+        Some(&snapshot),
+        "",
+        None,
+        ConnectionSortKey::default(),
+        ConnectionGroupingMode::ByProcess,
+    );
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    match &rows[0] {
+        Row::Group { key, label, detail } => {
+            assert_eq!(key, "chrome");
+            assert_eq!(label, "chrome");
+            assert!(detail.starts_with('1'), "{detail}");
+        }
+        other => panic!("first row must be the chrome group: {other:?}"),
+    }
+    match &rows[1] {
+        Row::Connection { connection_id, .. } => assert_eq!(connection_id, "c1"),
+        other => panic!("second row must be the chrome member: {other:?}"),
+    }
+    match &rows[2] {
+        Row::Group { key, .. } => assert_eq!(key, "unknown"),
+        other => panic!("third row must be the unknown-process group: {other:?}"),
+    }
+    match &rows[3] {
+        Row::Connection { connection_id, .. } => assert_eq!(connection_id, "c2"),
+        other => panic!("fourth row must be the unknown member: {other:?}"),
+    }
+}
+
+#[test]
+fn grouped_by_host_collects_every_member_under_one_header() {
+    let snapshot = fixture_snapshot();
+    let rows = rows_for(
+        "zh-CN",
+        Some(&snapshot),
+        "",
+        None,
+        ConnectionSortKey::default(),
+        ConnectionGroupingMode::ByHost,
+    );
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    match &rows[0] {
+        Row::Group { key, detail, .. } => {
+            assert_eq!(key, "dest.example");
+            assert!(detail.starts_with('2'), "{detail}");
+        }
+        other => panic!("first row must be the shared host group: {other:?}"),
+    }
+}
+
+#[test]
+fn group_key_uses_the_shared_domain_key_functions() {
+    let mut conn = connection("c9", "a.example", "/opt/Chrome/chrome.exe");
+    assert_eq!(
+        group_key(&conn, ConnectionGroupingMode::ByProcess),
+        "chrome"
+    );
+    conn.process = String::new();
+    assert_eq!(
+        group_key(&conn, ConnectionGroupingMode::ByProcess),
+        "unknown"
+    );
+    // The fixture's destination host wins over the display host.
+    assert_eq!(
+        group_key(&conn, ConnectionGroupingMode::ByHost),
+        "dest.example"
+    );
 }
