@@ -1,11 +1,14 @@
 //! The Settings page (system-integration slice): the owner's observed
 //! shell switches. Close-to-tray and notifications go through the
 //! generic typed `UpdateSetting` path, system proxy and TUN through
-//! their dedicated intents; autostart has no shared intent yet and
-//! renders read-only. An `Option` the owner never observed reads as
-//! unobserved, never as off.
+//! their dedicated intents; the language switcher reads the owner's
+//! language-settings readback and writes through `SetLanguage`
+//! only while the owner reports it can persist. Autostart has no
+//! shared intent yet and renders read-only. An `Option` the owner
+//! never observed reads as unobserved, never as off.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -23,6 +26,8 @@ pub(crate) fn settings() -> NavPage {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
     });
+    let current_language =
+        computed(move || store::snapshot().and_then(|snapshot| published_language(&snapshot)));
     nav_page()
         .title(heading.clone())
         .header(
@@ -48,6 +53,13 @@ pub(crate) fn settings() -> NavPage {
                     text(move || {
                         let snapshot = store::snapshot();
                         summary_line(&store::locale(), snapshot.as_ref())
+                    })
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(language_switcher(current_language))
+                .child(
+                    text(move || {
+                        language_failure_line(&store::locale(), store::snapshot().as_ref())
                     })
                     .text_color(move || theme().muted_foreground),
                 )
@@ -221,6 +233,65 @@ fn dispatch_intent(intent: CommandIntent) {
             log::warn!("nsh settings: dispatch failed: {error}");
         }
     });
+}
+
+/// The owner's published language preference: the selection the
+/// switcher renders. `None` is unobserved, never a guessed default.
+fn published_language(snapshot: &SurfaceSnapshot) -> Option<LanguagePreference> {
+    snapshot.language_settings.preference
+}
+
+/// The typed language intent for one switcher press. While the
+/// owner reports it cannot persist the choice, no intent is built.
+fn language_intent(
+    snapshot: &SurfaceSnapshot,
+    choice: LanguagePreference,
+) -> Option<CommandIntent> {
+    if !snapshot.language_settings.can_persist {
+        return None;
+    }
+    Some(CommandIntent::SetLanguage { preference: choice })
+}
+
+/// The three shared language choices; the owner's published
+/// preference is selected.
+fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl IntoElement {
+    let mut switcher = view().flex_row().gap_2();
+    for choice in LanguagePreference::ALL {
+        let label_key = choice.label_key();
+        switcher = switcher.child(
+            button()
+                .selected(move || current_language.get() == Some(choice))
+                .on_press(move || {
+                    let snapshot = store::snapshot();
+                    let Some(intent) = snapshot.as_ref().and_then(|s| language_intent(s, choice))
+                    else {
+                        return;
+                    };
+                    dispatch_intent(intent);
+                })
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
+        );
+    }
+    switcher
+}
+
+/// The owner's language-settings failure line, when one is
+/// published; empty otherwise.
+fn language_failure_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    let lang = Lang(locale);
+    let Some(failure) = snapshot.and_then(|s| s.language_settings.failure.as_ref()) else {
+        return String::new();
+    };
+    format!(
+        "{}: {}",
+        lang.text("shell_readout_unknown"),
+        failure.message
+    )
 }
 
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
@@ -436,5 +507,67 @@ mod tests {
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
         );
+    }
+
+    fn snapshot_with_language(
+        preference: Option<LanguagePreference>,
+        can_persist: bool,
+    ) -> SurfaceSnapshot {
+        let mut snapshot = fixture_snapshot();
+        snapshot.language_settings.preference = preference;
+        snapshot.language_settings.can_persist = can_persist;
+        snapshot
+    }
+
+    #[test]
+    fn published_language_is_the_owner_readback_untouched() {
+        assert_eq!(
+            published_language(&snapshot_with_language(
+                Some(LanguagePreference::English),
+                true
+            )),
+            Some(LanguagePreference::English)
+        );
+        assert_eq!(
+            published_language(&snapshot_with_language(None, true)),
+            None
+        );
+        assert_eq!(published_language(&fixture_snapshot()), None);
+    }
+
+    #[test]
+    fn language_intent_requires_the_owner_to_be_able_to_persist() {
+        match language_intent(
+            &snapshot_with_language(Some(LanguagePreference::English), true),
+            LanguagePreference::SimplifiedChinese,
+        )
+        .unwrap()
+        {
+            CommandIntent::SetLanguage { preference } => {
+                assert_eq!(preference, LanguagePreference::SimplifiedChinese)
+            }
+            other => panic!("expected a language intent: {other:?}"),
+        }
+        assert_eq!(
+            language_intent(
+                &snapshot_with_language(None, false),
+                LanguagePreference::System,
+            ),
+            None,
+            "an owner that cannot persist must not be asked"
+        );
+    }
+
+    #[test]
+    fn language_failure_line_surfaces_the_owner_reason() {
+        assert_eq!(
+            language_failure_line("zh-CN", Some(&fixture_snapshot())),
+            ""
+        );
+        let mut snapshot = snapshot_with_language(None, false);
+        snapshot.language_settings.failure = Some(Failure::unsupported("no durable store"));
+        let line = language_failure_line("zh-CN", Some(&snapshot));
+        assert!(line.contains("no durable store"), "{line}");
+        assert_eq!(language_failure_line("zh-CN", None), "");
     }
 }
