@@ -2,7 +2,10 @@
 //! snapshot — status, server, account, last sync, auto-sync mode,
 //! any pending conflict headline and the remote snapshot history.
 //! Status and server lines come from the shared sync projection.
-//! Editing credentials and resolving conflicts are not wired yet.
+//! Creating a backup snapshot and resolving a pending conflict
+//! (keep local / take remote) are header and conflict-row actions
+//! dispatched as typed intents. Editing credentials is not wired
+//! yet.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -25,6 +28,16 @@ pub(crate) fn sync() -> NavPage {
     let has_data = computed(move || {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.sync.data.is_some())
     });
+    let has_conflict = computed(move || {
+        store::snapshot().is_some_and(|snapshot| {
+            snapshot
+                .pages
+                .sync
+                .data
+                .as_ref()
+                .is_some_and(|data| data.conflict.is_some())
+        })
+    });
     nav_page()
         .title(heading.clone())
         .header(
@@ -44,22 +57,14 @@ pub(crate) fn sync() -> NavPage {
                     when(
                         move || has_data.get(),
                         move || {
-                            let mut action = button()
-                                .px_3()
-                                .py_1()
-                                .rounded(move || theme().radius)
-                                .child(
-                                    text(store::tr("sync_now"))
-                                        .text_color(move || theme().foreground),
-                                );
-                            action = action.on_press(|| {
-                                spawn(async move {
-                                    if let Err(error) = store::dispatch(sync_now_intent()).await {
-                                        log::warn!("nsh sync: dispatch failed: {error}");
-                                    }
-                                });
-                            });
-                            action
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(header_button("sync_now", sync_now_intent()))
+                                .child(header_button(
+                                    "common_create_backup",
+                                    backup_snapshot_intent(),
+                                ))
                         },
                     )
                     .otherwise(view),
@@ -94,7 +99,26 @@ pub(crate) fn sync() -> NavPage {
                             .child(text(label).text_color(move || theme().foreground))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
                     },
-                )),
+                ))
+                .child(
+                    when(
+                        move || has_conflict.get(),
+                        move || {
+                            view()
+                                .flex_row()
+                                .gap_2()
+                                .child(header_button(
+                                    "sync_conflict_keep_local",
+                                    keep_local_intent(),
+                                ))
+                                .child(header_button(
+                                    "sync_conflict_take_remote",
+                                    take_remote_intent(),
+                                ))
+                        },
+                    )
+                    .otherwise(view),
+                ),
         )
 }
 
@@ -117,6 +141,39 @@ impl Row {
 /// The typed manual-sync intent.
 fn sync_now_intent() -> CommandIntent {
     CommandIntent::SyncNow
+}
+
+/// The typed backup-snapshot intent for the active profile.
+fn backup_snapshot_intent() -> CommandIntent {
+    CommandIntent::CreateBackupSnapshot { profile: None }
+}
+
+/// The typed conflict-resolution intent keeping the local side.
+fn keep_local_intent() -> CommandIntent {
+    CommandIntent::ResolveConflictKeepLocal
+}
+
+/// The typed conflict-resolution intent taking the remote side.
+fn take_remote_intent() -> CommandIntent {
+    CommandIntent::ResolveConflictTakeRemote
+}
+
+fn dispatch_intent(intent: CommandIntent) {
+    spawn(async move {
+        if let Err(error) = store::dispatch(intent).await {
+            log::warn!("nsh sync: dispatch failed: {error}");
+        }
+    });
+}
+
+/// One header/conflict-row action button over a typed intent.
+fn header_button(label_key: &'static str, intent: CommandIntent) -> impl IntoElement {
+    button()
+        .on_press(move || dispatch_intent(intent.clone()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
 }
 
 /// Status summary plus last-sync time through the shared projection.
@@ -268,6 +325,16 @@ mod tests {
         let line = summary_line("zh-CN", Some(&snapshot));
         assert!(line.contains("2026-12-11"), "{line}");
         assert_eq!(sync_now_intent(), CommandIntent::SyncNow);
+        assert_eq!(
+            backup_snapshot_intent(),
+            CommandIntent::CreateBackupSnapshot { profile: None },
+            "the backup targets the active profile"
+        );
+        assert_eq!(keep_local_intent(), CommandIntent::ResolveConflictKeepLocal);
+        assert_eq!(
+            take_remote_intent(),
+            CommandIntent::ResolveConflictTakeRemote
+        );
     }
 
     #[test]
