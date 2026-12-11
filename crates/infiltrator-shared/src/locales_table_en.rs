@@ -622,6 +622,7 @@ fn translate_en_primary(key: &str) -> Cow<'static, str> {
         "traffic_domain_rank" => "Top Domains by Traffic".into(),
         "traffic_multidim_analysis" => "Multi-dimensional Analysis".into(),
         "traffic_no_stats" => "No traffic statistics available".into(),
+        "traffic_week_average" => "7-day average".into(),
         "traffic_no_stats_desc" => "Statistics and ranking will be calculated once active traffic is generated".into(),
         "traffic_total" => "Total".into(),
         "traffic_dim_domains" => "Domains".into(),

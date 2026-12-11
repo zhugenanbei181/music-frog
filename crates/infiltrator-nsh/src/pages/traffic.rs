@@ -209,6 +209,16 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         for bar in &history.week_bars {
             rows.push(bar_row(bar));
         }
+        if history.week_has_data {
+            rows.push(Row::Entry {
+                label: lang.text("traffic_week_average").into_owned(),
+                detail: format!(
+                    "\u{2191} {} \u{00b7} \u{2193} {}",
+                    format_bytes(history.week_average_upload_bytes),
+                    format_bytes(history.week_average_download_bytes)
+                ),
+            });
+        }
     }
     rows
 }
@@ -294,5 +304,28 @@ mod tests {
         assert!(!history_has_data(&snapshot));
         assert!(rows_for("zh-CN", None).is_empty());
         assert!(live_line("zh-CN", None).contains('—'));
+    }
+
+    #[test]
+    fn week_section_appends_the_daily_average_row() {
+        let mut snapshot = fixture_snapshot();
+        snapshot.traffic_history.week_has_data = true;
+        snapshot.traffic_history.week_upload_bytes = 7000;
+        snapshot.traffic_history.week_download_bytes = 14000;
+        snapshot.traffic_history.week_average_upload_bytes = 1000;
+        snapshot.traffic_history.week_average_download_bytes = 2000;
+        snapshot.traffic_history.week_bars = vec![bar("Mon", 1000, 2000)];
+        let rows = rows_for("zh-CN", Some(&snapshot));
+        match rows.last() {
+            Some(Row::Entry { label, detail }) => {
+                assert_eq!(
+                    *label,
+                    Lang("zh-CN").text("traffic_week_average").into_owned()
+                );
+                assert!(detail.contains("1000 B"), "{detail}");
+                assert!(detail.contains("1.95 KB"), "{detail}");
+            }
+            other => panic!("last row must be the week average: {other:?}"),
+        }
     }
 }

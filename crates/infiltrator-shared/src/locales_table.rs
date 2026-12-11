@@ -619,6 +619,7 @@ fn translate_zh_cn_primary(key: &str) -> Cow<'static, str> {
         "traffic_domain_rank" => "域名流量排行".into(),
         "traffic_multidim_analysis" => "多维分析".into(),
         "traffic_no_stats" => "暂无流量分析统计".into(),
+        "traffic_week_average" => "7天日均".into(),
         "traffic_no_stats_desc" => "活跃连接产生上下行流量后将在此自动统计各维度占比与排行".into(),
         "traffic_total" => "总计".into(),
         "traffic_dim_domains" => "域名".into(),
