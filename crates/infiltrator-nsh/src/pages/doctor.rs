@@ -1,8 +1,9 @@
 //! The Doctor page: the last diagnostics run from the host's doctor
 //! snapshot. Running diagnostics and repairing a fixable check are
 //! typed intents carrying the snapshot's own check ids; the page holds
-//! no check state of its own. Bootstrap initialization is not wired
-//! yet and is deliberately absent.
+//! no check state of its own. Bootstrap initialization, like the
+//! diagnostic run beside it, is a header action dispatched as its
+//! typed intent.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::doctor::DoctorStatus;
@@ -49,6 +50,10 @@ pub(crate) fn doctor() -> NavPage {
                 .child(action_button(
                     store::tr("doctor_diagnose_action"),
                     run_intent(),
+                ))
+                .child(action_button(
+                    store::tr("doctor_btn_bootstrap"),
+                    bootstrap_intent(),
                 ))
                 .child(
                     when(
@@ -167,6 +172,11 @@ fn repair_intent(check_id: &str) -> CommandIntent {
 /// Run intent, named so tests pin the header action.
 fn run_intent() -> CommandIntent {
     CommandIntent::RunDoctorDiagnostics
+}
+
+/// Bootstrap intent, named so tests pin the header action.
+fn bootstrap_intent() -> CommandIntent {
+    CommandIntent::BootstrapDoctor
 }
 
 /// Last-run time plus pass count over the observed checks.
@@ -323,6 +333,7 @@ mod tests {
             }
         );
         assert_eq!(run_intent(), CommandIntent::RunDoctorDiagnostics);
+        assert_eq!(bootstrap_intent(), CommandIntent::BootstrapDoctor);
     }
 
     #[test]
