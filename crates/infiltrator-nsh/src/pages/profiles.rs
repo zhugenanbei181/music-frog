@@ -68,6 +68,7 @@ pub(crate) fn profiles() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(update_all_button())
                 .child(import_form(import_name, import_source, import_channel))
                 .child(each(
                     move || rows.get(),
@@ -150,6 +151,7 @@ fn profile_row(
         is_editing,
     } = props;
     let delete_id = profile_id.clone();
+    let update_id = profile_id.clone();
     let move_id = profile_id.clone();
     let up_id = move_id.clone();
     let rename_id = profile_id.clone();
@@ -215,6 +217,7 @@ fn profile_row(
         .child(row)
         .child(edit)
         .child(rename)
+        .child(update_button(update_id))
         .child(delete_button(delete_id))
         .child(
             when(
@@ -276,6 +279,21 @@ fn delete_intent(profile_id: &str) -> CommandIntent {
     }
 }
 
+/// The typed intent that refreshes exactly this subscription now;
+/// retry, backoff and the single-flight guard are the
+/// application's job.
+fn update_intent(profile_id: &str) -> CommandIntent {
+    CommandIntent::UpdateProfile {
+        profile_id: profile_id.to_owned(),
+    }
+}
+
+/// The typed intent that refreshes every subscription now,
+/// ignoring schedules, through the shared conditional batch path.
+fn update_all_intent() -> CommandIntent {
+    CommandIntent::UpdateAllSubscriptions
+}
+
 /// The catalog order after moving one profile one step, or `None`
 /// at either boundary (there is nowhere to move to).
 fn moved_order(ids: &[String], index: usize, up: bool) -> Option<Vec<String>> {
@@ -322,6 +340,26 @@ fn delete_button(profile_id: String) -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(store::tr("delete")).text_color(move || theme().foreground))
+}
+
+/// One catalog row's update-now button, carrying its snapshot id.
+fn update_button(profile_id: String) -> impl IntoElement {
+    button()
+        .on_press(move || dispatch_intent(update_intent(&profile_id)))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(store::tr("profiles_update_now")).text_color(move || theme().foreground))
+}
+
+/// The page-head update-all button.
+fn update_all_button() -> impl IntoElement {
+    button()
+        .on_press(move || dispatch_intent(update_all_intent()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .child(text(store::tr("profiles_update_all")).text_color(move || theme().foreground))
 }
 
 /// One catalog row's one-step move button in the given direction.
@@ -793,6 +831,19 @@ mod tests {
         assert_eq!(
             import_intent("Name", " ", SubscriptionImportChannel::Url),
             None
+        );
+    }
+
+    #[test]
+    fn update_intents_carry_the_profile_id_and_the_all_variant() {
+        match update_intent("id-a") {
+            CommandIntent::UpdateProfile { profile_id } => assert_eq!(profile_id, "id-a"),
+            other => panic!("expected an update intent: {other:?}"),
+        }
+        assert_eq!(
+            update_all_intent(),
+            CommandIntent::UpdateAllSubscriptions,
+            "update-all refreshes every subscription through the shared batch path"
         );
     }
 }
