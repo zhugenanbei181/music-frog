@@ -1,13 +1,14 @@
 //! The Rules page: the active profile's rule rows and rule providers
 //! from the host's rules snapshot. Each rule row carries its own
 //! enable toggle and move buttons as typed intents over its index
-//! in the published window; providers refresh, the add-rule form
 //! in the published window. Provider rows carry their own refresh
 //! (only when the owner published a controller reference) and
 //! unpack actions, and the page head carries refresh-all and
-//! purge-cache actions; the add-rule form and the tracer are not
-//! wired yet and are deliberately absent rather than dead
-//! controls. The summary reports the pre-cap total from the
+//! purge-cache actions. The head also carries the hit-counter
+//! reset (only when the snapshot publishes a rule document to
+//! fence it) and the add-custom-rule form. The tracer is not
+//! wired yet and is deliberately absent rather than a dead
+//! control. The summary reports the pre-cap total from the
 //! snapshot, never the published window length as if it were the
 //! whole document.
 
@@ -18,19 +19,32 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, nav_page, theme};
+use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
 
 pub(crate) fn rules() -> NavPage {
     let heading = store::tr("nav_rules");
+    let draft_type = signal(String::new());
+    let draft_payload = signal(String::new());
+    let draft_target = signal(String::new());
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref())
     });
     let has_data = computed(move || {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.rules.data.is_some())
+    });
+    let has_document = computed(move || {
+        store::snapshot().is_some_and(|snapshot| {
+            snapshot
+                .pages
+                .rules
+                .data
+                .as_ref()
+                .is_some_and(|data| data.document.is_some())
+        })
     });
     nav_page()
         .title(heading.clone())
@@ -65,10 +79,20 @@ pub(crate) fn rules() -> NavPage {
                         move || has_data.get(),
                         move || {
                             view()
-                                .flex_row()
+                                .flex_col()
                                 .gap_2()
-                                .child(refresh_all_button())
-                                .child(purge_cache_button())
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .gap_2()
+                                        .child(refresh_all_button())
+                                        .child(purge_cache_button())
+                                        .child(
+                                            when(move || has_document.get(), reset_hits_button)
+                                                .otherwise(view),
+                                        ),
+                                )
+                                .child(add_form(draft_type, draft_payload, draft_target))
                         },
                     )
                     .otherwise(view),
@@ -295,6 +319,114 @@ fn purge_cache_button() -> impl IntoElement {
         .child(
             text(move || store::tr("provider_btn_purge_cache"))
                 .text_color(move || theme().foreground),
+        )
+}
+
+/// The typed hit-counter reset intent, fenced to the exact rule
+/// document source the snapshot published. Without a published
+/// document there is nothing honest to fence, so no intent.
+fn reset_hits_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
+    let document = snapshot.pages.rules.data.as_ref()?.document.as_ref()?;
+    Some(CommandIntent::ResetRuleHitCounters {
+        expected_source: document.source.clone(),
+    })
+}
+
+/// The typed add-custom-rule intent from the three draft fields.
+/// Every field must be non-empty after trimming; the owner applies
+/// the shared logical-rule validation to what remains.
+fn add_rule_intent(rule_type: &str, payload: &str, target: &str) -> Option<CommandIntent> {
+    let rule_type = rule_type.trim();
+    let payload = payload.trim();
+    let target = target.trim();
+    if rule_type.is_empty() || payload.is_empty() || target.is_empty() {
+        return None;
+    }
+    Some(CommandIntent::AddCustomRule {
+        rule_type: rule_type.to_owned(),
+        payload: payload.to_owned(),
+        target: target.to_owned(),
+    })
+}
+
+/// The hit-counter reset button, present only while the snapshot
+/// publishes a rule document to fence the reset.
+fn reset_hits_button() -> impl IntoElement {
+    button()
+        .on_press(|| {
+            let snapshot = store::snapshot();
+            let Some(intent) = snapshot.as_ref().and_then(reset_hits_intent) else {
+                return;
+            };
+            dispatch_intent(intent);
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("rules_reset_hit_counters"))
+                .text_color(move || theme().foreground),
+        )
+}
+
+/// One draft text field bound to its signal.
+fn draft_input(draft: Signal<String>, placeholder_key: &'static str) -> impl IntoElement {
+    input()
+        .value(move || draft.get())
+        .on_change(move |text: &str| draft.set(text.to_owned()))
+        .placeholder(store::tr(placeholder_key))
+        .px_3()
+        .py_2()
+}
+
+/// The add-custom-rule form: three draft fields and the confirm
+/// button. A successful submit consumes the drafts; an incomplete
+/// one changes nothing.
+fn add_form(
+    draft_type: Signal<String>,
+    draft_payload: Signal<String>,
+    draft_target: Signal<String>,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || store::tr("rules_add_custom"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .gap_2()
+                .child(draft_input(draft_type, "rules_type"))
+                .child(draft_input(draft_payload, "rules_payload"))
+                .child(draft_input(draft_target, "rules_target"))
+                .child(
+                    button()
+                        .on_press(move || {
+                            let Some(intent) = add_rule_intent(
+                                &draft_type.get(),
+                                &draft_payload.get(),
+                                &draft_target.get(),
+                            ) else {
+                                return;
+                            };
+                            dispatch_intent(intent);
+                            draft_type.set(String::new());
+                            draft_payload.set(String::new());
+                            draft_target.set(String::new());
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(move || store::tr("rules_add_btn"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
         )
 }
 
@@ -635,5 +767,59 @@ mod tests {
             summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
         );
+    }
+
+    fn snapshot_with_document() -> SurfaceSnapshot {
+        use infiltrator_contract::rule_document::RuleDocumentSnapshot;
+        use infiltrator_contract::rule_source::RuleSourceIdentity;
+        use std::collections::BTreeMap;
+        let mut snapshot = fixture_snapshot();
+        if let Some(data) = snapshot.pages.rules.data.as_mut() {
+            data.document = Some(RuleDocumentSnapshot {
+                source: RuleSourceIdentity {
+                    profile: "main".to_owned(),
+                    document_hash: "h1".to_owned(),
+                },
+                rules: Vec::new(),
+                sub_rules: BTreeMap::new(),
+                targets: Vec::new(),
+            });
+        }
+        snapshot
+    }
+
+    #[test]
+    fn reset_hits_intent_fences_the_published_document_source() {
+        assert_eq!(
+            reset_hits_intent(&fixture_snapshot()),
+            None,
+            "no published document, no guessed fence"
+        );
+        match reset_hits_intent(&snapshot_with_document()).unwrap() {
+            CommandIntent::ResetRuleHitCounters { expected_source } => {
+                assert_eq!(expected_source.profile, "main");
+                assert_eq!(expected_source.document_hash, "h1");
+            }
+            other => panic!("expected a hit-reset intent: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn add_rule_intent_trims_and_requires_every_field() {
+        match add_rule_intent(" DOMAIN-SUFFIX ", " example.com ", " DIRECT ").unwrap() {
+            CommandIntent::AddCustomRule {
+                rule_type,
+                payload,
+                target,
+            } => {
+                assert_eq!(rule_type, "DOMAIN-SUFFIX");
+                assert_eq!(payload, "example.com");
+                assert_eq!(target, "DIRECT");
+            }
+            other => panic!("expected an add-rule intent: {other:?}"),
+        }
+        assert_eq!(add_rule_intent("DOMAIN", "", "DIRECT"), None);
+        assert_eq!(add_rule_intent("DOMAIN", "example.com", "  "), None);
+        assert_eq!(add_rule_intent("", "example.com", "DIRECT"), None);
     }
 }
