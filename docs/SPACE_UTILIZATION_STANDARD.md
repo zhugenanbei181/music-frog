@@ -16,7 +16,7 @@
 | --- | --- | --- | --- | --- |
 | Slint | `CAPTURE_CHROME` | `--surface slint` | 已接入 | `space_utilization_debt.json` |
 | Iced | `CAPTURE_CHROME` | `--surface iced` | 已接入 | `space_utilization_debt_iced.json` |
-| Bevy | `CAPTURE_CHROME`（b268 起随帧发布，**实测 3/3 诊断帧**；已发布 190 帧是改动前采的无回执旧批，待整批重采） | `--surface bevy` | **未接入**（本批实测四项外壳几何未达标，见 `SPACEUTIL-022` ⑤） | **未建立**（首版必须由 `--bootstrap` 从达标批次写，不得先造空表） |
+| Bevy | `CAPTURE_CHROME` | `--surface bevy` | 已接入 | `space_utilization_debt_bevy.json` |
 | Android Compose | 不适用（无桌面页身盒；三 flavor 回执另按截图认证硬门） | 不参与 | 不参与 | 不参与 |
 
 Bevy 的矩阵自 b268 起携带 `shape` 列（与 Iced 同规则：`page` 是表面自己开的选择器，
@@ -88,13 +88,8 @@ Bevy 的矩阵自 b268 起携带 `shape` 列（与 Iced 同规则：`page` 是�
    `crates/infiltrator-contract/assets/page-structure.json` 的 `tiers[]`；
    判定器与 Slint 读同一份导出（见 §3.2），因此「测量盒」「页边距」「shell 空气」
    三者不可能各自认同一个不同的窗口档。
-   **b187 追加**：回执归「谁画的谁发布」，判定按表面分账。判定器新增
-   `--surface {slint,iced}`（默认 `slint`，结构门里的裸调用口径一字不变），
-   由它选采集根；两个矩阵复用场景名（`app-routing-policy-editor-standard`
-   两边都有），而欠账台账以场景名为键，所以每个表面各有自己的台账
-   （`scripts/quality/space_utilization_debt.json` 与
-   `scripts/quality/space_utilization_debt_iced.json`），共用会让一侧替另一侧
-   背书。Iced 侧的回执由 `crates/infiltrator-iced/src/sidebar_chrome.rs` 从活的
+   回执归「谁画的谁发布」，判定按表面分账。`--surface`（默认 `slint`）同时选择采集根和表首列出的独立台账。
+   三张矩阵复用场景名（如 `app-routing-policy-editor-standard`），而台账以场景名为键，共用会让一个表面替另一个表面背书。Iced 侧的回执由 `crates/infiltrator-iced/src/sidebar_chrome.rs` 从活的
    布局量出（导航栈底、折叠钮带、底栏带），任何一格没量到，该帧就不发布：
    残缺的回执是拒绝，不是默认值。清单里的 `page` 若写了契约导出表没有的形态，
    判定器按「用了没人声明过的上限」报违规，不再静默退回档位兜底；空 `page`
@@ -614,9 +609,8 @@ b144 的一刀切版本写「页面不得把半屏以上留成地面」，并断
 
 ## 6. 门禁与欠账
 
-- `scripts/parity/space_utilization.py --enforce` 判定最新发布整批；
-  超标帧必须在 `scripts/quality/space_utilization_debt.json` 登记欠账，
-  未登记即违规。
+- `scripts/parity/space_utilization.py --self-test` 核对本文执行状态表、判定器选项、独立台账与结构门命令；即使没有本地像素，也必须核对。
+- `--enforce` 逐表面判定最新发布整批。超标帧必须在本表面对应的 `scripts/quality/` 台账登记欠账，未登记即违规。
 - 欠账台账是**精确清单，不是白名单**：`--update-debt` 只允许收紧，
   出现新登记条目直接失败；已消失的条目必须同步删除。
 - 结构门 `scripts/quality/check-structure.sh` 同时跑 self-test 与 enforce 双腿；

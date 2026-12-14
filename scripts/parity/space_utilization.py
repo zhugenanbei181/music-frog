@@ -2079,6 +2079,24 @@ class SelfTest(unittest.TestCase):
     # surface against the other's frames, or against the other's inventory,
     # is the fork this selector retires.
 
+    def test_surface_standard_matches_cli_and_structure_gate(self) -> None:
+        standard = (ROOT / "docs/SPACE_UTILIZATION_STANDARD.md").read_text(encoding="utf-8")
+        gate = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="utf-8")
+        self.assertEqual(surface_standard_findings(standard, gate), [])
+
+    def test_surface_standard_rejects_drift_without_capture_data(self) -> None:
+        standard = (ROOT / "docs/SPACE_UTILIZATION_STANDARD.md").read_text(encoding="utf-8")
+        gate = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="utf-8")
+        row = next(line for line in standard.splitlines() if line.startswith("| Bevy |"))
+        for mutation in ("", row + "\n" + row, row.replace("已接入", "未接入"),
+                         row.replace("--surface bevy", "--surface other"),
+                         row.replace("CAPTURE_CHROME", "pending"),
+                         row.replace("_bevy.json", "_iced.json")):
+            with self.subTest(row=mutation):
+                self.assertTrue(surface_standard_findings(standard.replace(row, mutation), gate))
+        self.assertTrue(surface_standard_findings(
+            standard, gate.replace("--surface bevy --enforce", "--surface bevy --report")))
+
     def test_the_default_surface_is_slint(self) -> None:
         self.assertEqual(build_parser().parse_args([]).surface, SURFACE_SLINT)
         self.assertEqual(build_parser().parse_args(["--report"]).surface, SURFACE_SLINT)
@@ -2627,6 +2645,39 @@ class SelfTest(unittest.TestCase):
                 globals()["WINDOW_CHROME_FILE"] = original
 
 
+def surface_standard_findings(standard: str, gate: str) -> list[str]:
+    """Check the L2 execution table even on CI trees without pixel batches."""
+    header = "| 表面 | 回执 | 判定器 | 结构门 enforce 腿 | 独立欠账台账 |"
+    if standard.count(header) != 1:
+        return ["expected one surface execution table in SPACE_UTILIZATION_STANDARD.md"]
+    table = standard.split(header, 1)[1].strip().split("\n\n", 1)[0]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")]
+            for line in table.splitlines()[1:]]
+    expected = [["Android Compose", "不参与", "不参与", "不参与"]]
+    problems = []
+    parser = build_parser()
+    default = parser.get_default("surface")
+    if set(CAPTURES_ROOT) != set(DEBT_FILE_BY_SURFACE):
+        problems.append("capture roots and debt files must cover the same surfaces")
+    for surface, debt in DEBT_FILE_BY_SURFACE.items():
+        if parser.parse_args(["--surface", surface]).surface != surface:
+            problems.append(f"CLI does not select {surface}")
+        expected.append([surface.title(), f"`--surface {surface}`", "已接入", f"`{debt.name}`"])
+        if not debt.is_file() or list(DEBT_FILE_BY_SURFACE.values()).count(debt) != 1:
+            problems.append(f"{surface}: missing or shared debt file: {debt}")
+        selector = "" if surface == default else f" --surface {surface}"
+        command = f"gate python3 scripts/parity/space_utilization.py{selector} --enforce"
+        if command not in gate.splitlines():
+            problems.append(f"missing structure leg: {command}")
+    for row in rows:
+        if len(row) != 5 or (row[0] != "Android Compose" and row[1] != "`CAPTURE_CHROME`"):
+            problems.append(f"invalid surface receipt: {row}")
+    actual = [[row[0], *row[2:]] for row in rows]
+    if sorted(actual) != sorted(expected):
+        problems.append(f"surface execution table differs from the CLI: {actual} != {expected}")
+    return problems
+
+
 def self_test(argv: list[str] | None = None) -> int:
     suite = unittest.TestLoader().loadTestsFromTestCase(SelfTest)
     result = unittest.TextTestRunner(verbosity=2).run(suite)
@@ -2640,7 +2691,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", type=pathlib.Path)
     parser.add_argument("--surface",
-                        choices=[SURFACE_SLINT, SURFACE_ICED, SURFACE_BEVY],
+                        choices=tuple(DEBT_FILE_BY_SURFACE),
                         default=SURFACE_SLINT,
                         help="which surface's published batch to judge "
                              "(default: slint)")
