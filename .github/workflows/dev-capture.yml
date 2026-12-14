@@ -65,11 +65,15 @@ jobs:
           # Match the offline harness environment. In particular, setup-python
           # exports pkg-config paths that otherwise invalidate the Skia build.
           mkdir -p "$PWD/target/capture-tmp"
+          # Software rendering of the large editor must still meet the same
+          # 60-frame marker and 30-second budget. Match the offline build below.
+          opt=0
+          if [ "$SURFACE" = bevy ]; then opt=1; fi
           build() {
             env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
               RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
               LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
               RUSTC_WRAPPER= TMPDIR="$PWD/target/capture-tmp" cargo build --locked "$@"
           }
@@ -104,19 +108,23 @@ jobs:
           noborder=true
           noborderrule=2
           KWIN
+          opt=0
+          if [ "$SURFACE" = bevy ]; then opt=1; fi
           capture() {
             # An empty network namespace for demo/capture processes. Never fall back to a live session.
             sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
               RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
               XDG_CONFIG_HOME="$stage/config" INFILTRATOR_CAPTURE_LARGE_OUTPUT=1 \
               CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
               INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$stage/out" \
               dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"
           }
           # Fail before the long run if the private compositor clips a large viewport.
-          capture "viewport-overview-1440x900,viewport-overview-1600x1200"
+          # Compare the existing desktop overview and both tall probes before
+          # the full matrix. All use the same native readback and size checks.
+          capture "overview-forest,viewport-overview-1440x900,viewport-overview-1600x1200"
           find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort > "$stage/before"
           capture ""
           mapfile -t runs < <(comm -13 "$stage/before" <(find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort))

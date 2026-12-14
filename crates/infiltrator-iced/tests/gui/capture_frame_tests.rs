@@ -8,11 +8,13 @@ use iced::Rectangle;
 use iced::Size;
 use image::open;
 use infiltrator_contract::responsive_viewport::ResponsiveViewportSnapshot;
+use infiltrator_contract::traffic_topology::TrafficTopologySnapshot;
 use std::env::temp_dir;
 use std::fs::{create_dir_all, read_to_string, remove_dir_all};
 use std::path::PathBuf;
 use std::process::id;
 use std::sync::atomic::AtomicU64;
+use std::time::Duration;
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 struct CaptureDirectory(PathBuf);
@@ -246,4 +248,21 @@ fn a_frame_the_surface_still_changes_never_publishes_a_receipt() {
             expected_chrome_line(&state)
         )
     );
+}
+
+#[test]
+fn tall_overview_keeps_topology_data_but_holds_motion_only_for_demo_receipts() {
+    let directory = CaptureDirectory::new();
+    let mut state = capture_state(&directory);
+    state.shell.viewport = ResponsiveViewportSnapshot::from_dimensions(1600.0, 1200.0);
+    state.runtime.traffic_topology = TrafficTopologySnapshot::demo_fixture();
+    let start = state.diag.last_frame_time;
+    for tick in 1..=10 {
+        let _ = state.update_ui(Message::TickFrame(start + Duration::from_millis(tick * 25)));
+        assert!(state.runtime.traffic_topology.is_flowing());
+        assert_eq!(state.diag.topology_flow_phase, 0.0);
+    }
+    state.shell.capture_marker = None;
+    let _ = state.update_ui(Message::TickFrame(start + Duration::from_millis(275)));
+    assert!(state.diag.topology_flow_phase > 0.0);
 }

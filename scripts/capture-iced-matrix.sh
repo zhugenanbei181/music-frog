@@ -722,6 +722,10 @@ capture_one() {
     if [ "$window_ready" -eq 0 ]; then
       action_status="failed-window (no pid+identity match via niri IPC)"
     elif [ "$marker_ready" -eq 0 ]; then
+      local readback=absent marker_state=absent
+      if [ -s "$scenario_dir/rendered-frame.png" ]; then readback=present; fi
+      if [ -s "$marker" ]; then marker_state=unmatched; fi
+      printf '  diagnostic: native_readback=%s marker=%s\n' "$readback" "$marker_state" >&2
       action_status="failed-marker (no CAPTURE_READY within ${MARKER_TIMEOUT_ITERS}x0.25s)"
     fi
   fi

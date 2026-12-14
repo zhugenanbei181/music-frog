@@ -231,7 +231,12 @@ impl AppState {
                     self.diag.fps = (1.0 / delta).round().clamp(1.0, 240.0) as u32;
                 }
                 self.diag.last_frame_time = now;
-                if self.runtime.traffic_topology.is_flowing() {
+                // Tall overview windows expose the animated topology. Hold only
+                // the motion phase for the entire demo capture (including the
+                // compositor shot after readiness); keep live flow data intact.
+                if self.shell.demo && self.shell.capture_marker.is_some() {
+                    self.diag.topology_flow_phase = 0.0;
+                } else if self.runtime.traffic_topology.is_flowing() {
                     self.diag.topology_flow_phase = (self.diag.topology_flow_phase
                         + delta * self.runtime.traffic_topology.flow_speed_hz())
                     .fract();
