@@ -42,9 +42,10 @@ use infiltrator_bevy_widgets::palette::UiPalette;
 use infiltrator_bevy_widgets::palette::rem;
 use infiltrator_bevy_widgets::responsive::TouchHitbox;
 use infiltrator_bevy_widgets::text::TextRole;
-use infiltrator_bevy_widgets::theme::space;
+use infiltrator_bevy_widgets::theme::{REM_BASE, metrics, space};
 use infiltrator_contract::a11y::ShellA11yNode;
 use infiltrator_contract::design_resources;
+use infiltrator_contract::responsive_viewport::PAGE_PADDING_PX;
 use infiltrator_contract::shell_navigation::{NavigationItem, NavigationSurface};
 
 /// The sidebar speed footer's waveform strip width in baseline pixels.
@@ -414,5 +415,45 @@ pub fn sidebar_scene(palette: &UiPalette) -> impl Scene + use<> {
             Children [
                 @{ nav::nav_column_scene(palette) }
             ]
+    }
+}
+
+/// Only compact measures the gutter from the window edge. Its fixed root
+/// hairline already occupies part of the scalable gutter. With a column the
+/// origin is the column's trailing edge, so no border is paid there.
+pub(crate) fn content_padding(compact: bool, root_px: Option<f32>) -> UiRect {
+    let gutter = f32::from(PAGE_PADDING_PX);
+    let mut padding = UiRect::all(rem(gutter));
+    if compact {
+        let root = root_px
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .unwrap_or(REM_BASE);
+        padding.left = rem((gutter - metrics::HAIRLINE * REM_BASE / root).max(0.0));
+    }
+    padding
+}
+
+#[cfg(test)]
+mod content_padding_tests {
+    use super::*;
+
+    #[test]
+    fn compact_counts_the_fixed_shell_edge_once_and_only_on_the_left() {
+        let full = UiRect::all(rem(f32::from(PAGE_PADDING_PX)));
+        for root in [REM_BASE, REM_BASE * 1.25] {
+            let mut padding = content_padding(true, Some(root));
+            let Val::Rem(left) = padding.left else {
+                panic!("expected a scalable gutter")
+            };
+            let painted = left * root + metrics::HAIRLINE;
+            assert!((painted - 16.0 * root / REM_BASE).abs() < 0.001);
+            padding.left = full.left;
+            assert_eq!(padding, full);
+            assert_eq!(content_padding(false, Some(root)), full);
+        }
+        assert_eq!(
+            content_padding(true, None),
+            content_padding(true, Some(REM_BASE))
+        );
     }
 }

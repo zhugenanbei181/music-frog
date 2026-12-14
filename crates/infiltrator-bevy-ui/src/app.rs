@@ -49,7 +49,7 @@ use crate::shell_rail::{
     sync_sidebar_rail_morphology,
 };
 use crate::shell_readout::{sync_core_status, sync_text};
-use crate::shell_scene::{shell_scene, stamp_status_dot};
+use crate::shell_scene::{content_padding, shell_scene, stamp_status_dot};
 use crate::shell_waveform;
 use crate::shortcuts::ShortcutsPlugin;
 use crate::surface::LatestSurfaceSnapshot;
@@ -84,7 +84,7 @@ use infiltrator_bevy_widgets::palette::rem;
 use infiltrator_bevy_widgets::responsive::{ResponsiveContext, SafeAreaInsets};
 use infiltrator_bevy_widgets::theme::{Breakpoint, Theme, space};
 use infiltrator_contract::command::RequestId;
-use infiltrator_contract::responsive_viewport::{PAGE_PADDING_PX, SidebarForm, card_spacing_px};
+use infiltrator_contract::responsive_viewport::{SidebarForm, card_spacing_px};
 use infiltrator_contract::shell_gesture;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionCapability, SidebarExpansionIntent, SidebarExpansionPreference,
@@ -704,6 +704,7 @@ type ContentColQuery<'w, 's> = Query<'w, 's, &'static mut Node, ContentColFilter
 
 /// Update layout mode and toggle sidebar vs bottom navigation bar display based on window width.
 fn sync_responsive_shell(
+    rem_size: Option<Res<bevy::text::RemSize>>,
     windows: Option<Query<&Window, With<PrimaryWindow>>>,
     mut layout: ResMut<ShellLayoutState>,
     mut responsive_ctx: Option<ResMut<ResponsiveContext>>,
@@ -767,10 +768,7 @@ fn sync_responsive_shell(
         }
     }
 
-    // The page gutter is one contract fact (16px) at every tier. The compact
-    // frame used to spend 12 here while its receipt claimed 13, so the judge
-    // measured a body the shell never painted.
-    let col_pad = UiRect::all(rem(f32::from(PAGE_PADDING_PX)));
+    let col_pad = content_padding(is_compact, rem_size.as_deref().map(|size| size.0));
     let col_gap = if is_compact {
         rem(space::S12)
     } else {

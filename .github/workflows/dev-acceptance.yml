@@ -29,6 +29,8 @@ jobs:
         with:
           toolchain: "1.100.1"
           components: rustfmt
+      - name: Match main formatting gate
+        run: cargo fmt --all --check
       - name: Validate version without creating a tag
         run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0
       - name: Run the full main structure gate

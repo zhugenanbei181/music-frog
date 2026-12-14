@@ -88,6 +88,8 @@ class DevAcceptanceRules(unittest.TestCase):
             ("persist-credentials: false", "persist-credentials: true"),
             ("max-parallel: 1", "max-parallel: 3"),
             ("fail-fast: false", "fail-fast: true"),
+            ("trial_viewport_coverage.py", "missing.py"),
+            ('exit "$coverage"', "exit 0"),
             ("sudo unshare --net --", "env"),
             ("CARGO_NET_OFFLINE=true", "CARGO_NET_OFFLINE=false"),
             ("INFILTRATOR_CAPTURE_MATRIX", "IGNORED"),
@@ -107,6 +109,7 @@ class DevAcceptanceRules(unittest.TestCase):
         source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source), [])
         for actual, replacement in (
+            ("cargo fmt --all --check", "echo skipped"),
             ("fetch-depth: 0", "fetch-depth: 1"),
             ("run: bash scripts/quality/check-structure.sh", "run: echo skipped"),
             ("--release-tag v0.71.0", "--release-tag v0.70.0"),

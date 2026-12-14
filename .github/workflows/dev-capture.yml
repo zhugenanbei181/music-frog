@@ -156,7 +156,12 @@ jobs:
           print(f"{len(rows)} diagnostic PNG dimensions checked; no corpus published")
           CHECK
           git diff --exit-code -- scripts/capture_*_scenarios.tsv
+          # Diagnose measured coverage on trials without replacing the canonical enforce step.
+          coverage=0
+          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
+            python3 scripts/parity/trial_viewport_coverage.py || coverage=$?
           # Print only aggregate layout metrics for the new synthetic cases.
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
             jq -c '.results[] | select(.scenario | startswith("viewport-")) | {scenario, tier, unused_pct, tail_pct, band_pct}'
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce
+          exit "$coverage"

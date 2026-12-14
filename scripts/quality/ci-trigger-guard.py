@@ -67,6 +67,8 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
             problems.append(f"{job} must have a timeout no longer than 180 minutes")
         joined = "\n".join(lines)
         if name == "structure":
+            if "        run: cargo fmt --all --check" not in lines:
+                problems.append(f"{job} requires main formatting gate")
             if "run: bash scripts/quality/check-structure.sh" not in joined or "fetch-depth: 0" not in joined:
                 problems.append(f"{job} requires a complete history and the structure gate")
             if "run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0" not in joined:
@@ -79,7 +81,8 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
                         "      matrix:\n        surface: [slint, iced, bevy]\n    env:")
             if strategy not in joined or joined.count("    strategy:") != 1:
                 problems.append(f"{job} requires one sequential desktop matrix")
-            for required in ("sudo unshare --net --", "CARGO_NET_OFFLINE=true",
+            for required in ('python3 scripts/parity/trial_viewport_coverage.py || coverage=$?',
+                             'exit "$coverage"', "sudo unshare --net --", "CARGO_NET_OFFLINE=true",
                              'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$stage/out"',
                              'dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"',
                              'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce'):
