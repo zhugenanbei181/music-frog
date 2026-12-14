@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 180
     strategy:
       max-parallel: 1
-      fail-fast: true
+      fail-fast: false
       matrix:
         surface: [slint, iced, bevy]
     env:
@@ -148,4 +148,7 @@ jobs:
           print(f"{len(rows)} diagnostic PNG dimensions checked; no corpus published")
           CHECK
           git diff --exit-code -- scripts/capture_*_scenarios.tsv
+          # Print only aggregate layout metrics for the new synthetic cases.
+          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
+            jq -c '.results[] | select(.scenario | startswith("viewport-")) | {scenario, tier, unused_pct, tail_pct, band_pct}'
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce

@@ -102,6 +102,15 @@ export component HomeDesktopGrid inherits VerticalLayout {
     property <length> policy-card-width:
         self.width - root.footer-row-gap - root.connections-card-width;
 
+    // Give the traffic plots more vertical resolution on tall desktops.
+    // Keep the compact layout and short windows at their existing minimum.
+    // Bound the plots by the card width so portrait windows cannot stretch
+    // a narrow rate card indefinitely. The shell owns the available height.
+    property <length> plot-height: root.dashboard-density == DashboardDensity.standard
+        ? max(34 * LumenUiScale.unit, min(root.card-column-width * 3 / 5,
+            LumenTheme.page-body-height / 2 - 360 * LumenUiScale.unit))
+        : 34 * LumenUiScale.unit;
+
     // Row 1: Hero Card (50%) + Upload Card (25%) + Download Card (25%)
     // A non-wrapping row paid four column-shares even in the dense tier, which
     // only declares two: at 720 wide the upload and download cards landed
@@ -233,7 +242,7 @@ export component HomeDesktopGrid inherits VerticalLayout {
             HomeWaveBand {
                 commands: root.dashboard-facts.upload-wave;
                 ink: LumenTheme.status-info;
-                min-band-height: 34 * LumenUiScale.unit;
+                min-band-height: root.plot-height;
             }
         }
 
@@ -267,7 +276,7 @@ export component HomeDesktopGrid inherits VerticalLayout {
             HomeWaveBand {
                 commands: root.dashboard-facts.download-wave;
                 ink: LumenTheme.accent;
-                min-band-height: 34 * LumenUiScale.unit;
+                min-band-height: root.plot-height;
             }
         }
     }
@@ -620,6 +629,10 @@ export component HomeDesktopGrid inherits VerticalLayout {
                 // told to take the measured width from its caller, and every
                 // other caller of this component already does. Without this the
                 // columns kept the window's width and the card clipped them.
+                // More room for each live row without adding placeholder rows.
+                data-row-height: root.dashboard-density == DashboardDensity.standard
+                    ? max(30 * LumenUiScale.unit, min(LumenTheme.page-body-height / 26, LumenTheme.min-touch-target))
+                    : 30 * LumenUiScale.unit;
                 table-content-width:
                     root.connections-card-width - 2 * LumenTheme.card-inset;
                 dashboard-facts: root.dashboard-facts;

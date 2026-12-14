@@ -75,7 +75,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
                 problems.append(f"{job} must bound parallel builds")
         elif name == "capture":
-            strategy = ("    strategy:\n      max-parallel: 1\n      fail-fast: true\n"
+            strategy = ("    strategy:\n      max-parallel: 1\n      fail-fast: false\n"
                         "      matrix:\n        surface: [slint, iced, bevy]\n    env:")
             if strategy not in joined or joined.count("    strategy:") != 1:
                 problems.append(f"{job} requires one sequential desktop matrix")

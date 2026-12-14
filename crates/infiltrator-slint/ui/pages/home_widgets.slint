@@ -274,6 +274,7 @@ export component HomeConnectionMiniTable inherits VerticalLayout {
     // its preferred width, so a 2-glyph CJK header and a long mono address
     // in the same column ended up with different column edges (measured
     // 59px drift between the header and row 1).
+    in property <length> data-row-height: 30 * LumenUiScale.unit;
     in property <length> table-content-width: 600 * LumenUiScale.unit;
     property <length> column-content-width: max(0 * LumenUiScale.unit,
         min(root.table-content-width, LumenTheme.viewport-width) - 20 * LumenUiScale.unit - 6 * LumenTheme.space-2);
@@ -403,7 +404,7 @@ export component HomeConnectionMiniTable inherits VerticalLayout {
     // job - a third separator tier next to `row-divider`. The seam is ListRule.
     ListRule {}
     for connection in root.connections: Rectangle {
-        height: 30 * LumenUiScale.unit;
+        height: root.data-row-height;
         border-radius: 6 * LumenUiScale.unit;
         background: LumenTheme.zinc-2;
         border-width: 1 * LumenUiScale.unit;

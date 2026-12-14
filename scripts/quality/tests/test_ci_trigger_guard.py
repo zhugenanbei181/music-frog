@@ -87,6 +87,7 @@ class DevAcceptanceRules(unittest.TestCase):
             ("refs/heads/dev", "refs/heads/main"),
             ("persist-credentials: false", "persist-credentials: true"),
             ("max-parallel: 1", "max-parallel: 3"),
+            ("fail-fast: false", "fail-fast: true"),
             ("sudo unshare --net --", "env"),
             ("CARGO_NET_OFFLINE=true", "CARGO_NET_OFFLINE=false"),
             ("INFILTRATOR_CAPTURE_MATRIX", "IGNORED"),
