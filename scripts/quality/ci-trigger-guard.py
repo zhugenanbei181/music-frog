@@ -16,6 +16,7 @@ from structure_gate_ownership import (  # noqa: E402  (path bootstrap above)
     SKIP_EXIT_CODE,
 )
 DEV_GATE = "dev-acceptance.yml"
+DEV_CAPTURE = "dev-capture.yml"
 DEV_CONDITION = "    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'"
 DEV_HEADER = """name: dev acceptance 0.71
 on:
@@ -34,24 +35,27 @@ jobs:"""
 DEV_RUNNERS = {"windows": "windows-latest", "android": "ubuntu-26.04", "structure": "ubuntu-26.04"}
 
 
-def dev_acceptance_problems(text: str) -> list[str]:
+def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
     """Only the reviewed dev-only path exception may allocate these runners."""
     problems = []
-    prefix = f".github/workflows/{DEV_GATE}"
-    if not text.startswith(DEV_HEADER + "\n"):
+    prefix = f".github/workflows/{filename}"
+    capture = filename == DEV_CAPTURE
+    header = DEV_HEADER.replace("acceptance", "capture") if capture else DEV_HEADER
+    runners = {"capture": "ubuntu-26.04"} if capture else DEV_RUNNERS
+    if not text.startswith(header + "\n"):
         return [f"{prefix}: expected exact dev push, self path, read-only permissions and concurrency"]
-    body = text[len(DEV_HEADER):]
+    body = text[len(header):]
     if any(line.strip() and not line.startswith("  ") for line in body.splitlines()):
         problems.append(f"{prefix}: unexpected extra top-level configuration")
     jobs = job_blocks(text)
     keys = [line for line in body.splitlines() if re.match(r"^  \S", line)]
-    if sorted(keys) != sorted(f"  {key}:" for key in DEV_RUNNERS):
-        problems.append(f"{prefix}: expected one Android, one Windows matrix and one structure job")
+    if sorted(keys) != sorted(f"  {key}:" for key in runners):
+        problems.append(f"{prefix}: expected jobs {sorted(runners)}")
     if re.search(r"(?im)^\s*(?:permissions|environment|container|services|secrets):"
                  r"|\bsecrets\b|github\.token|\bGITHUB_TOKEN\b|cargo\s+publish|gh\s+release"
                  r"|upload-artifact|git\s+push|\./\.github/workflows/", body):
         problems.append(f"{prefix}: credentials, uploads, release steps or additional privileges")
-    for name, runner in DEV_RUNNERS.items():
+    for name, runner in runners.items():
         lines = jobs.get(name, [])
         job = f"{prefix}: {name}"
         if [s for s in lines if s.startswith("    if:")] != [DEV_CONDITION]:
@@ -70,6 +74,19 @@ def dev_acceptance_problems(text: str) -> list[str]:
         if name == "windows":
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
                 problems.append(f"{job} must bound parallel builds")
+        elif name == "capture":
+            strategy = ("    strategy:\n      max-parallel: 1\n      fail-fast: true\n"
+                        "      matrix:\n        surface: [slint, iced, bevy]\n    env:")
+            if strategy not in joined or joined.count("    strategy:") != 1:
+                problems.append(f"{job} requires one sequential desktop matrix")
+            for required in ("sudo unshare --net --", "CARGO_NET_OFFLINE=true",
+                             'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$stage/out"',
+                             'dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"',
+                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce'):
+                if required not in joined:
+                    problems.append(f"{job} missing isolated capture check: {required}")
+            if "ci-free-disk" in joined or re.search(r"(?i)upload|actions/cache|gh\s+api|printenv", joined):
+                problems.append(f"{job} must not clear host tools, upload, cache or export data")
         elif "    strategy:" in lines:
             problems.append(f"{job} must not expand into a matrix")
         if joined.count("actions/checkout@") != 1 or not re.search(
@@ -81,6 +98,7 @@ def dev_acceptance_problems(text: str) -> list[str]:
 
 EXPECTED_EVENTS = {
     DEV_GATE: {"push"},
+    DEV_CAPTURE: {"push"},
     "android-device.yml": {"workflow_dispatch"},
     "android.yml": {"workflow_dispatch"},
     "bevy.yml": {"workflow_dispatch"},
@@ -357,8 +375,8 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
-        if filename == DEV_GATE:
-            problems.extend(dev_acceptance_problems(text))
+        if filename in (DEV_GATE, DEV_CAPTURE):
+            problems.extend(dev_acceptance_problems(text, filename))
             continue
         if filename == "main-gate.yml":
             if not re.search(r"(?m)^  push:\s*\n    branches:\s*\[main\]", text):

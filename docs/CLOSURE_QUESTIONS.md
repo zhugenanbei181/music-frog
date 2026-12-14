@@ -46,7 +46,7 @@
 5. 复用：按 `todos/CODE_TODO.md` 核对 REL-0754 身份守卫与 REL-0755 生成器以同一登记表为源，未据此办结（L）。
 6. 功能接入：REL-0756 已对齐路线图与平台矩阵，0.71 不交付 WiX/MSI；范围说明不是 MSI 安装验证（L）。
 7. 模块化：分支策略已记入仓库规范，收口记录由 `python3 scripts/quality/closure-questions-guard.py` 核对格式，不证明产品实现（L）。
-8. CI 与批次效率：核对 `.github/workflows/` 的 main-gate、test、release、release-neutral-crates。新增 0.71 临时验收例外：仅 dev 推送改动该工作流时触发，Windows 并发至多 2，Android 只跑 Gradle 兼容性验证；另跑完整历史结构门；触发守卫与 37 项单测通过，不代表目标平台已验收。main 轻量检查不替代全量测试；dev 达标才从验收 SHA 建版本分支。仅推版本分支不发布；版本标签会触发 GitHub Release 与 crates.io 两条独立发布链，均无本批回执（L）。
+8. CI 与批次效率：核对 `.github/workflows/` 的 main-gate、test、release、release-neutral-crates。新增 0.71 临时验收例外：仅 dev 推送改动该工作流时触发，Windows 并发至多 2，Android 只跑 Gradle 兼容性验证；另跑完整历史结构门；另设仅 dev 上改动自身才运行的断网合成夹具试采，串行且不上传像素；触发守卫与 38 项单测通过，不代表目标平台已验收。main 轻量检查不替代全量测试；dev 达标才从验收 SHA 建版本分支。仅推版本分支不发布；版本标签会触发 GitHub Release 与 crates.io 两条独立发布链，均无本批回执（L）。
 
 ## 历史状态（2026-12-11 第400批次 = **NSH 剩余缺口明细展开：`NSH-002` 明细补齐 77 个未消费变体逐名分组与六类契约缺位，README 改为指向该登记**；零业务代码、零像素、零 Cargo 调用）
 

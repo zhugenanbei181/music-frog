@@ -1,0 +1,122 @@
+name: dev capture 0.71
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/dev-capture.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-capture-071
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    strategy:
+      max-parallel: 1
+      fail-fast: true
+      matrix:
+        surface: [slint, iced, bevy]
+    env:
+      SURFACE: ${{ matrix.surface }}
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "3"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.15.2"
+      - run: python3 -m pip install -r scripts/ci-python-requirements.txt
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt
+      - name: Install build and private compositor dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libglib2.0-dev libfontconfig1-dev libwayland-dev \
+            libxkbcommon-dev libasound2-dev libudev-dev libssl-dev pkg-config \
+            libdisplay-info-dev libinput-dev libgbm-dev libseat-dev \
+            libpango1.0-dev libdbus-1-dev libsystemd-dev clang \
+            kwin-wayland dbus libegl-mesa0 mesa-vulkan-drivers jq fonts-noto-cjk \
+            libpipewire-0.3-dev libspa-0.2-dev
+      - name: Install the capture compositor
+        env:
+          PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:${{ env.PKG_CONFIG_PATH }}
+        run: cargo install --git https://github.com/niri-wm/niri --rev 8ed0da44d974c32c6877d2f4630c314da0717ecb --locked niri --bin niri
+      - name: Build one fixture product before disconnecting the capture process
+        run: |
+          set -euo pipefail
+          if (( $(df -Pk . | awk 'NR==2 {print $4}') < 8*1024*1024 )); then
+            echo "Insufficient disk for this diagnostic; no tools will be removed."
+            exit 1
+          fi
+          cargo metadata --locked --format-version 1 >/dev/null
+          case "$SURFACE" in
+            slint) cargo build --locked -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
+            iced) cargo build --locked -p infiltrator-iced --features capture-tools ;;
+            bevy) cargo build --locked --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools ;;
+            *) exit 2 ;;
+          esac
+      - name: Capture synthetic scenarios locally and check fresh pixels only
+        run: |
+          set -euo pipefail
+          stage="$(mktemp -d "$RUNNER_TEMP/viewport.XXXXXX")"
+          python3 scripts/parity/stage_viewport_matrix.py "$stage/trial"
+          matrix="$stage/trial/scripts/capture_${SURFACE}_scenarios.tsv"
+          test -s "$matrix"
+          root=".evidence/captures/$SURFACE"
+          mkdir -p "$root"
+          capture() {
+            # An empty network namespace for demo/capture processes. Never fall back to a live session.
+            sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i \
+              HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
+              RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+              CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
+              INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$stage/out" \
+              dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"
+          }
+          # Fail before the long run if the private compositor clips a large viewport.
+          capture "viewport-overview-1440x900,viewport-overview-1600x1200"
+          find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort > "$stage/before"
+          capture ""
+          mapfile -t runs < <(comm -13 "$stage/before" <(find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort))
+          test "${#runs[@]}" -eq 1
+          run="${runs[0]}"
+          python3 - "$matrix" "$run" <<'CHECK'
+          import csv, pathlib, struct, sys
+          matrix, run = map(pathlib.Path, sys.argv[1:])
+          with matrix.open(encoding="utf-8") as file:
+              rows = list(csv.DictReader(file, delimiter="\t"))
+          expected = {row["name"]: row["window_size"] for row in rows}
+          if not expected or len(expected) != len(rows):
+              raise SystemExit("empty or duplicate scenarios")
+          with (run / "capture-manifest.tsv").open(encoding="utf-8") as file:
+              manifest = csv.reader(file, delimiter="\t")
+              next(manifest)
+              for row in manifest:
+                  name = row[0]
+                  requested = expected.pop(name)
+                  with (run / name / "image.png").open("rb") as png:
+                      header = png.read(24)
+                  if header[:8] != b"\x89PNG\r\n\x1a\n" or header[12:16] != b"IHDR":
+                      raise SystemExit(f"{name}: invalid PNG")
+                  w, h = struct.unpack(">II", header[16:24])
+                  if row[10] != "ok" or requested != row[3] or requested != f"{w}x{h}" or [str(w), str(h)] != row[6:8]:
+                      raise SystemExit(f"{name}: requested={requested} measured={w}x{h} status={row[10]}")
+          if expected:
+              raise SystemExit(f"{len(expected)} missing scenarios")
+          print(f"{len(rows)} diagnostic PNG dimensions checked; no corpus published")
+          CHECK
+          git diff --exit-code -- scripts/capture_*_scenarios.tsv
+          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce

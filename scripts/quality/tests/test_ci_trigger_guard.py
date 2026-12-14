@@ -28,9 +28,10 @@ REAL_GATE = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="ut
 def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n") -> None:
     workflows = root / ".github/workflows"
     workflows.mkdir(parents=True)
-    (workflows / GUARD.DEV_GATE).write_text(
-        (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8"), encoding="utf-8"
-    )
+    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE):
+        (workflows / filename).write_text(
+            (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"), encoding="utf-8"
+        )
     (workflows / "main-gate.yml").write_text(
         "on:\n  push:\n    branches: [main]\njobs:\n  guards:\n"
         f'    env:\n      {OWNERSHIP.NO_COMPILE_GATE_ENV}: "1"\n'
@@ -76,6 +77,31 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
 
 
 class DevAcceptanceRules(unittest.TestCase):
+    def test_dev_capture_is_sequential_and_ephemeral(self):
+        source = (ROOT / ".github/workflows" / GUARD.DEV_CAPTURE).read_text(encoding="utf-8")
+        self.assertEqual(GUARD.dev_acceptance_problems(source, GUARD.DEV_CAPTURE), [])
+        for actual, replacement in (
+            ("branches: [dev]", "branches: [main]"),
+            ("paths: [.github/workflows/dev-capture.yml]", "paths: ['**']"),
+            ("contents: read", "contents: write"),
+            ("refs/heads/dev", "refs/heads/main"),
+            ("persist-credentials: false", "persist-credentials: true"),
+            ("max-parallel: 1", "max-parallel: 3"),
+            ("sudo unshare --net --", "env"),
+            ("CARGO_NET_OFFLINE=true", "CARGO_NET_OFFLINE=false"),
+            ("INFILTRATOR_CAPTURE_MATRIX", "IGNORED"),
+            ('--run "$run" --enforce', '--report'),
+            ("[slint, iced, bevy]", "[slint, iced]"),
+            ("ubuntu-26.04", "self-hosted"),
+            ("    steps:", "    steps:\n      - uses: actions/upload-artifact@v7"),
+            ("    steps:", "    steps:\n      - run: bash scripts/ci-free-disk.sh"),
+            ("    steps:", "    steps:\n      - run: echo secrets.EXAMPLE"),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertIn(actual, source)
+                mutated = source.replace(actual, replacement, 1)
+                self.assertTrue(GUARD.dev_acceptance_problems(mutated, GUARD.DEV_CAPTURE))
+
     def test_dev_exception_has_no_other_entry_points(self):
         source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source), [])
