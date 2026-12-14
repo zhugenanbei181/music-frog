@@ -56,6 +56,9 @@ DESKTOP_FIELDS = (
     "macos_icon_filename",
     "windows_nsis_script",
     "windows_installer_prefix",
+    "windows_install_dir",
+    "windows_publisher",
+    "windows_registry_id",
 )
 PACKAGE_ID = re.compile(r"^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$")
 ANDROID_APPLICATION_PLUGIN = re.compile(
@@ -71,6 +74,7 @@ BADGING_PACKAGE = re.compile(
 )
 
 sys.path.insert(0, str(ROOT / "scripts"))
+from generate_windows_installers import problems as windows_installer_problems
 from product_identity import (
     get_value,
     product_ids,
@@ -211,6 +215,7 @@ def source_problems(root: Path = ROOT) -> list[str]:
     if any(not identity.get(key) for key in required_keys):
         return problems
 
+    problems.extend(windows_installer_problems(root))
     package_ids: set[str] = set()
     for product in products:
         package_id = identity.get(f"{product}.application_id", "")
@@ -716,22 +721,6 @@ def source_problems(root: Path = ROOT) -> list[str]:
         if f"x-scheme-handler/{identity[f'{key}.url_scheme']}" not in desktop_entry.get("MimeType", ""):
             problems.append(f"{key} Linux desktop URL scheme differs from product identity")
 
-        nsis_path = root / identity[f"{key}.windows_nsis_script"]
-        try:
-            nsis = nsis_path.read_text(encoding="utf-8")
-        except OSError as error:
-            problems.append(f"{key}.windows_nsis_script cannot be read: {error}")
-            nsis = ""
-        expected_icon = identity[f"{key}.icon_ico"].replace("/", "\\")
-        for token in (
-            f'Name "{identity[f"{key}.display_name"]}"',
-            f'!define ICON_PATH "{expected_icon}"',
-            f'WriteRegStr HKLM "${{ARP_KEY}}" "DisplayName" "{identity[f"{key}.display_name"]}"',
-        ):
-            if token not in nsis:
-                problems.append(f"{key} NSIS metadata no longer matches {token}")
-        if identity[f"{key}.windows_installer_prefix"] not in release:
-            problems.append(f"{key} Windows installer filename is absent from the release workflow")
         artifact_key = identity[f"{key}.release_matrix_key"]
         if not any(
             line.strip().startswith(f"{artifact_key}:")

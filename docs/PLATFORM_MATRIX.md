@@ -46,6 +46,8 @@
 
 ## 专项规则
 
+- **Windows 0.71（`REL-0756`）不交付 WiX/MSI。** [发行工作流](../.github/workflows/release.yml)为 Iced、Bevy、Slint 构建 x86_64 NSIS 安装器和 x86_64/arm64 ZIP；[打包目录](../packaging/windows/nsis/)只有 NSIS 模板，尚无 WiX 工程和 MSI 安装、升级、卸载验证。ZIP 不替代安装器验收。
+- 若后续有明确的 MSI 部署需求，先登记维护负责人、适用产品与架构、产物命名和升级策略，再接入复用产品身份登记表的 WiX 构建与签名流程。受控 Windows CI 必须验证安装、跨版本升级、回滚和卸载，并核对与 NSIS 共存或迁移时的安装目录和卸载项，取得回执后方可将 MSI 列为发行产物。
 - 逐业务视觉与截图验收（桌面三 UI 的 standard/compact 双视口像素回执、Android 三 flavor 实际交互截图）与「五大平台 × 三大 UI × 59 条业务」的覆盖矩阵，其当前状态与收口条目登记在[现在佛](../todos/CODE_TODO.md) §二/§三；实测 parity 注册表已纳管 Iced、Bevy 与 Slint 三大桌面表面，Android 三 flavor 交互截图取证流已就位。**未取得对应真实像素或交互回执前，不得据本表宣称任何表面已通过视觉验收。**
 - 平价覆盖与全端锚点口径：全仓 60 业务 × 3 表面 × 2 层级 = 360/360 单元格已 100% anchored（0 pending，0 missing）；Slint 表面 18 条承载业务交互路径全部落地；Android 三 flavor 交互截图与行为回执已由 `PARITY-001.4` 闭环交付并通过严格验签，现在佛与过去佛全部可推条目已办结归档。
 - Android 产品与真机验收见 [Android 文档](../android/docs/README.md)。

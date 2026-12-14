@@ -57,6 +57,7 @@ def fixture_repo(root: Path) -> Path:
         "packaging/linux/appimage/build-appimage.sh",
         "packaging/linux/deb/build-deb.sh",
         "packaging/macos/Info.plist",
+        "packaging/windows/nsis/installer.nsi.in",
         "packaging/windows/nsis/infiltrator.nsi",
         "packaging/windows/nsis/infiltrator-bevy.nsi",
         "packaging/windows/nsis/infiltrator-slint.nsi",
