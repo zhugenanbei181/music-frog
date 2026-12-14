@@ -14,10 +14,17 @@ class Candidate(unittest.TestCase):
     def test_append_only_unique_and_never_overwrite(self):
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "candidate"
-            plan.candidate(target)
+            seed = Path(tmp) / "before"
             for rel in plan.CANONICAL_MATRIX.values():
-                baseline = (plan.ROOT / rel).read_bytes()
+                rows = (plan.ROOT / rel).read_bytes().splitlines(keepends=True)
+                self.assertTrue(rows[-1].startswith((plan.CANDIDATE + "\t").encode()))
+                (seed / rel).parent.mkdir(parents=True, exist_ok=True)
+                (seed / rel).write_bytes(b"".join(rows[:-1]))
+            plan.candidate(target, seed)
+            for rel in plan.CANONICAL_MATRIX.values():
+                baseline = (seed / rel).read_bytes()
                 data = (target / rel).read_bytes()
+                self.assertEqual(data, (plan.ROOT / rel).read_bytes())
                 self.assertTrue(data.startswith(baseline))
                 self.assertEqual(len(data.splitlines()), len(baseline.splitlines()) + 1)
                 row = list(csv.DictReader(data.decode().splitlines(), delimiter="\t"))[-1]
@@ -25,7 +32,7 @@ class Candidate(unittest.TestCase):
                                  (plan.CANDIDATE, "720x480", "forest", "proxies"))
                 self.assertFalse(row.get("interaction"))
             with self.assertRaises(FileExistsError):
-                plan.candidate(target)
+                plan.candidate(target, seed)
             with self.assertRaises(ValueError):
                 plan.candidate(Path(tmp) / "second", target)
 

@@ -100,6 +100,8 @@ class DevAcceptanceRules(unittest.TestCase):
             ("INFILTRATOR_CAPTURE_MATRIX", "IGNORED"),
             ('--run "$run" --enforce', '--report'),
             ("for SURFACE in slint iced bevy; do", "for SURFACE in slint iced; do"),
+            ('cmp -s "$input"', 'echo "$input"'),
+            ("git diff --exit-code --quiet HEAD", "echo ignored"),
             ("verify_formal_capture.py", "missing.py"),
             ('exit "$failed"', "exit 0"),
             ("formal.begin", "ignored"),

@@ -49,20 +49,20 @@ jobs:
         env:
           PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:${{ env.PKG_CONFIG_PATH }}
         run: cargo install --git https://github.com/niri-wm/niri --rev 8ed0da44d974c32c6877d2f4630c314da0717ecb --locked niri --bin niri
-      - name: Verify one ephemeral candidate on the same runner
+      - name: Verify committed matrices on the same runner
         run: |
           set -euo pipefail
           batch="$(mktemp -d "$RUNNER_TEMP/formal.XXXXXX")"
           git diff --quiet HEAD -- scripts/capture_*_scenarios.tsv
           python3 scripts/parity/stage_viewport_matrix.py "$batch/candidate"
-          # Install all three prospective inputs BEFORE any build or source fingerprint.
-          cp "$batch/candidate"/scripts/capture_*_scenarios.tsv scripts/
-          python3 scripts/parity/stage_proxy_layout_matrix.py --candidate "$batch/extended"
-          cp "$batch/extended"/scripts/capture_*_scenarios.tsv "$batch/candidate/scripts/"
-          cp "$batch/extended"/scripts/capture_*_scenarios.tsv scripts/
+          for input in scripts/capture_*_scenarios.tsv; do
+            cmp -s "$input" "$batch/candidate/$input"
+            grep -q '^proxies-node-grid-medium[[:space:]]' "$input"
+          done
+          git diff --exit-code --quiet HEAD -- scripts/capture_*_scenarios.tsv scripts/parity/screenshot_aliases.tsv
           mkdir .evidence/captures
           git rev-parse HEAD >.evidence/captures/formal.begin
-          echo "Ephemeral candidate, not a committed matrix or released corpus"
+          echo "Committed inputs, local-only pixels; no release"
           mkdir -p "$PWD/target"
           cache="$(mktemp -d "$PWD/target/formal.XXXXXXXX")"
           failed=0

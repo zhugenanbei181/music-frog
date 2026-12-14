@@ -189,3 +189,16 @@ about-dark	about	about	dark	1180x780
 about-light	about	about	light	1180x780
 about-forest	about	about	forest	1180x780
 about-amoled	about	about	amoled	1180x780
+viewport-overview-1440x900	overview	overview	forest	1440x900
+viewport-overview-1600x1200	overview	overview	forest	1600x1200
+viewport-proxies-1440x900	proxies	proxies	forest	1440x900
+viewport-proxies-1600x1200	proxies	proxies	forest	1600x1200
+viewport-profiles-1440x900	profiles	profiles	forest	1440x900
+viewport-profiles-1600x1200	profiles	profiles	forest	1600x1200
+viewport-settings-1440x900	settings	settings	forest	1440x900
+viewport-settings-1600x1200	settings	settings	forest	1600x1200
+viewport-connections-1440x900	connections	connections	forest	1440x900
+viewport-connections-1600x1200	connections	connections	forest	1600x1200
+viewport-rules-1440x900	rules	rules	forest	1440x900
+viewport-rules-1600x1200	rules	rules	forest	1600x1200
+proxies-node-grid-medium	proxies	proxies	forest	720x480

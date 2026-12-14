@@ -210,3 +210,16 @@ page-locale-settings-zh-standard	settings	dark	1180x780				expanded		zh-CN
 page-locale-settings-zh-compact	settings	dark	720x480				expanded		zh-CN
 page-locale-settings-en-standard	settings	dark	1180x780				expanded		en-US
 page-locale-settings-en-compact	settings	dark	720x480				expanded		en-US
+viewport-overview-1440x900	overview	forest	1440x900				expanded		zh-CN
+viewport-overview-1600x1200	overview	forest	1600x1200				expanded		zh-CN
+viewport-proxies-1440x900	proxies	forest	1440x900				expanded		zh-CN
+viewport-proxies-1600x1200	proxies	forest	1600x1200				expanded		zh-CN
+viewport-profiles-1440x900	profiles	forest	1440x900				expanded		zh-CN
+viewport-profiles-1600x1200	profiles	forest	1600x1200				expanded		zh-CN
+viewport-settings-1440x900	settings	forest	1440x900				expanded		zh-CN
+viewport-settings-1600x1200	settings	forest	1600x1200				expanded		zh-CN
+viewport-connections-1440x900	connections	forest	1440x900				expanded		zh-CN
+viewport-connections-1600x1200	connections	forest	1600x1200				expanded		zh-CN
+viewport-rules-1440x900	rules	forest	1440x900				expanded		zh-CN
+viewport-rules-1600x1200	rules	forest	1600x1200				expanded		zh-CN
+proxies-node-grid-medium	proxies	forest	720x480				expanded		zh-CN

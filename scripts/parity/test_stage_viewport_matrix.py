@@ -52,6 +52,7 @@ class StageViewportMatrixTests(unittest.TestCase):
 
     def test_collision_cannot_overwrite_a_surface_fixture(self):
         rows = read_rows(plan.ROOT / plan.CANONICAL_MATRIX["iced"])
+        rows = [r for r in rows if r["name"] != "viewport-overview-1440x900"]
         rows.append(dict(rows[0], name="viewport-overview-1440x900", page="other"))
         with self.assertRaisesRegex(ValueError, "conflicting scenario"):
             plan.staged_rows("iced", rows)
