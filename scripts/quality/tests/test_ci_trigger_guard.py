@@ -80,6 +80,9 @@ class DevAcceptanceRules(unittest.TestCase):
         source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source), [])
         for actual, replacement in (
+            ("fetch-depth: 0", "fetch-depth: 1"),
+            ("run: bash scripts/quality/check-structure.sh", "run: echo skipped"),
+            ("--release-tag v0.71.0", "--release-tag v0.70.0"),
             ("branches: [dev]", "branches: [main]"),
             ("branches: [dev]", "tags: ['v*']"),
             ("  push:", "  workflow_dispatch:\\n  push:"),

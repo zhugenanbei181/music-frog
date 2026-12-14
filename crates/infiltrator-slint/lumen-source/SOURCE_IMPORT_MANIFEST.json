@@ -3508,11 +3508,11 @@
     "tools/ui-preview/Cargo.lock": {
       "path": "tools/ui-preview/Cargo.lock",
       "bytes": 222204,
-      "sha256": "481808324213b64671fec16f10c807710c7a6105ab22ab70ffab849836ac7e97",
+      "sha256": "9825997e732c767ab3fa2a4e4cef324f8482463b0e42b2c4e06579ac64e8f58f",
       "original_bytes": 194035,
       "original_sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211",
       "patched": true,
-      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh; b335 0.70.0 workspace path-dependency lock sync"
+      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh; b335 0.70.0 workspace path-dependency lock sync; 0.71.0 workspace path-dependency lock sync"
     },
     "tools/ui-preview/Cargo.toml": {
       "path": "tools/ui-preview/Cargo.toml",

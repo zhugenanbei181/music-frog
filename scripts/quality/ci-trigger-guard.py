@@ -31,11 +31,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:"""
-DEV_RUNNERS = {"windows": "windows-latest", "android": "ubuntu-26.04"}
+DEV_RUNNERS = {"windows": "windows-latest", "android": "ubuntu-26.04", "structure": "ubuntu-26.04"}
 
 
 def dev_acceptance_problems(text: str) -> list[str]:
-    """Only the reviewed dev-only path exception may allocate these two runners."""
+    """Only the reviewed dev-only path exception may allocate these runners."""
     problems = []
     prefix = f".github/workflows/{DEV_GATE}"
     if not text.startswith(DEV_HEADER + "\n"):
@@ -46,7 +46,7 @@ def dev_acceptance_problems(text: str) -> list[str]:
     jobs = job_blocks(text)
     keys = [line for line in body.splitlines() if re.match(r"^  \S", line)]
     if sorted(keys) != sorted(f"  {key}:" for key in DEV_RUNNERS):
-        problems.append(f"{prefix}: only one Android and one Windows job are allowed")
+        problems.append(f"{prefix}: expected one Android, one Windows matrix and one structure job")
     if re.search(r"(?im)^\s*(?:permissions|environment|container|services|secrets):"
                  r"|\bsecrets\b|github\.token|\bGITHUB_TOKEN\b|cargo\s+publish|gh\s+release"
                  r"|upload-artifact|git\s+push|\./\.github/workflows/", body):
@@ -62,6 +62,11 @@ def dev_acceptance_problems(text: str) -> list[str]:
         if len(limits) != 1 or not re.fullmatch(r"    timeout-minutes: (?:[1-9]|[1-9]\d|1[0-7]\d|180)", limits[0]):
             problems.append(f"{job} must have a timeout no longer than 180 minutes")
         joined = "\n".join(lines)
+        if name == "structure":
+            if "run: bash scripts/quality/check-structure.sh" not in joined or "fetch-depth: 0" not in joined:
+                problems.append(f"{job} requires a complete history and the structure gate")
+            if "run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0" not in joined:
+                problems.append(f"{job} must check the candidate product version")
         if name == "windows":
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
                 problems.append(f"{job} must bound parallel builds")

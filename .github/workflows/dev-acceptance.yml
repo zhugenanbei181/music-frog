@@ -12,6 +12,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  structure:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.15.2"
+      - run: python3 -m pip install -r scripts/ci-python-requirements.txt
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt
+      - name: Validate version without creating a tag
+        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0
+      - name: Run the full main structure gate
+        env:
+          MUSICFROG_NO_COMPILE_GATE: "1"
+        run: bash scripts/quality/check-structure.sh
+
   android:
     name: Android Gradle compatibility (REL-0770)
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
@@ -51,6 +75,16 @@ jobs:
           sdkmanager="$(command -v sdkmanager)"
           tools="$(dirname "$(dirname "$(realpath "$sdkmanager")")")"
           grep -Fx "Pkg.Revision=$CMDLINE_VERSION" "$tools/source.properties"
+          latest="$ANDROID_HOME/cmdline-tools/latest"
+          if [[ "$(realpath -m "$latest")" != "$tools" ]]; then
+            # A hosted image can ship either a directory or a symlink.
+            # Preserve any previous installation instead of deleting it.
+            if [[ -e "$latest" || -L "$latest" ]]; then
+              mv -T "$latest" "$ANDROID_HOME/cmdline-tools/preinstalled-$GITHUB_RUN_ID"
+            fi
+            ln -s "$tools" "$latest"
+          fi
+          test "$(realpath "$latest/bin/sdkmanager")" = "$(realpath "$sdkmanager")"
           "$sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install \
             "platforms;android-$SDK_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"

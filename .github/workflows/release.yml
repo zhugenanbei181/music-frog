@@ -164,10 +164,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = $env:NSIS_VERSION
           $installer = Join-Path $env:RUNNER_TEMP "nsis-$version-setup.exe"
-          $url = "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
-          Invoke-WebRequest -Uri $url -OutFile $installer
-          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:NSIS_SHA256) {
-            throw "NSIS $version installer checksum mismatch"
+          # The unchanged hash is also pinned by Microsoft's NSIS.NSIS 3.13 manifest.
+          # Never execute an unverified mirror response, including HTML interstitials.
+          $url = "https://netactuate.dl.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --output $installer $url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download NSIS' }
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $env:NSIS_SHA256) {
+            throw "NSIS $version installer checksum mismatch ($actual)"
           }
           $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) {
@@ -469,19 +473,27 @@ jobs:
         with:
           cmdline-tools-version: ${{ steps.android-toolchain.outputs.android_cmdline_tools_revision }}
 
-      # setup-android installs the pinned build under `cmdline-tools/<version>`
-      # but leaves a preinstalled `latest` symlink pointing at the image's newer
-      # tools. Repoint `latest` so every sdkmanager call and the toolchain check
-      # use the registered version.
       - name: Pin Android command-line tools
         shell: bash
+        env:
+          CMDLINE_VERSION: ${{ steps.android-toolchain.outputs.android_cmdline_tools_version }}
         run: |
           set -euo pipefail
-          TOOLS="$ANDROID_HOME/cmdline-tools/${{ steps.android-toolchain.outputs.android_cmdline_tools_version }}"
-          test -d "$TOOLS"
-          rm -rf "$ANDROID_HOME/cmdline-tools/latest"
-          ln -s "$TOOLS" "$ANDROID_HOME/cmdline-tools/latest"
-          cat "$ANDROID_HOME/cmdline-tools/latest/source.properties"
+          # setup-android adds its own installation to PATH; newer builds
+          # can live under a revision number rather than a version directory.
+          sdkmanager="$(command -v sdkmanager)"
+          tools="$(dirname "$(dirname "$(realpath "$sdkmanager")")")"
+          grep -Fx "Pkg.Revision=$CMDLINE_VERSION" "$tools/source.properties"
+          latest="$ANDROID_HOME/cmdline-tools/latest"
+          if [[ "$(realpath -m "$latest")" != "$tools" ]]; then
+            # A hosted image can ship either a directory or a symlink.
+            # Preserve any previous installation instead of deleting it.
+            if [[ -e "$latest" || -L "$latest" ]]; then
+              mv -T "$latest" "$ANDROID_HOME/cmdline-tools/preinstalled-$GITHUB_RUN_ID"
+            fi
+            ln -s "$tools" "$latest"
+          fi
+          test "$(realpath "$latest/bin/sdkmanager")" = "$(realpath "$sdkmanager")"
 
       # Install the registered Android platform and build-tools explicitly.
       - name: Install Android platform and SDK tools
