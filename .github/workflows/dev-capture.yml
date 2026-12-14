@@ -88,12 +88,29 @@ jobs:
           test -s "$matrix"
           root=".evidence/captures/$SURFACE"
           mkdir -p "$root"
+          # The private KWin host has a single client: nested niri. Request a
+          # native-sized winit canvas without scaling or changing product pixels.
+          mkdir -m 700 "$stage/config"
+          cat > "$stage/config/kwinrulesrc" <<'KWIN'
+          [General]
+          count=1
+          rules=1
+
+          [1]
+          Description=Private nested capture canvas
+          wmclassmatch=0
+          size=1920,1440
+          sizerule=2
+          noborder=true
+          noborderrule=2
+          KWIN
           capture() {
             # An empty network namespace for demo/capture processes. Never fall back to a live session.
             sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
               RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
               CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+              XDG_CONFIG_HOME="$stage/config" INFILTRATOR_CAPTURE_LARGE_OUTPUT=1 \
               CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
               INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$stage/out" \
               dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"

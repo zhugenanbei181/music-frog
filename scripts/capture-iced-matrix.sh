@@ -419,9 +419,14 @@ start_capture_host() {
   KWIN_DISPLAY="$KWIN_RUNTIME/wayland-outer"
   chmod 700 "$KWIN_RUNTIME"
   local kwin_log="$RUN_DIR/kwin-wayland.log"
+  # Only the isolated large-viewport rig needs more than the normal host height.
+  local host_height=1080
+  if [ "${INFILTRATOR_CAPTURE_LARGE_OUTPUT:-0}" = 1 ]; then
+    host_height=1600
+  fi
   XDG_RUNTIME_DIR="$KWIN_RUNTIME" WAYLAND_DISPLAY= DISPLAY= \
     QT_QPA_PLATFORM=wayland setsid timeout --foreground --kill-after=10s 50m \
-    kwin_wayland --virtual --socket=wayland-outer --width=1920 --height=1080 \
+    kwin_wayland --virtual --socket=wayland-outer --width=1920 --height="$host_height" \
       --scale=1 --no-global-shortcuts --no-lockscreen \
     &>"$kwin_log" & KWIN_PID=$!
   KWIN_PGID=""
