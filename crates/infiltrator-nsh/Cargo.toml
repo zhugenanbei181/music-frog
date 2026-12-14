@@ -13,6 +13,7 @@ path = "src/lib.rs"
 [[bin]]
 name = "infiltrator-nsh"
 path = "src/main.rs"
+required-features = ["desktop-backend"]
 
 [features]
 default = ["desktop-backend"]

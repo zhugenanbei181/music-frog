@@ -5,9 +5,8 @@
 //! intent and reads the selection from the owner's active-level
 //! readback (the snapshot's entries already arrive level-filtered
 //! by the owner). Export runs the shared log-export actions state
-//! machine behind an inline panel; scroll follow is not wired yet
-//! (the framework exposes `on_scroll` / `scroll_to_end`, but this
-//! page has not built a scroll container to observe).
+//! machine behind an inline panel. The shared follow policy drives
+//! the scroll viewport on content or viewport size changes.
 //! Entries render in snapshot order, newest observations last
 //! exactly as the owner published them.
 
@@ -24,6 +23,7 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::PageStatus;
 use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
+use lurker_ui_presentation::log_follow::LogFollowState;
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 use std::collections::HashSet;
@@ -32,6 +32,8 @@ use crate::store;
 
 pub(crate) fn logs() -> NavPage {
     let heading = store::tr("nav_logs");
+    let viewport = element_ref();
+    let follow = signal_with(LogFollowState::default(), SignalEquals::Never);
     let query = signal(String::new());
     let export = signal(LogExportActions::default());
     let rows = computed(move || {
@@ -104,6 +106,23 @@ pub(crate) fn logs() -> NavPage {
                                 .child(
                                     button()
                                         .on_press(move || {
+                                            follow.update(LogFollowState::toggle_follow);
+                                            follow_tail(viewport, follow);
+                                        })
+                                        .px_3()
+                                        .py_1()
+                                        .rounded(move || theme().radius)
+                                        .bg(move || theme().sidebar_accent)
+                                        .child(
+                                            text(move || {
+                                                store::tr(follow.with(LogFollowState::label_key))
+                                            })
+                                            .text_color(move || theme().foreground),
+                                        ),
+                                )
+                                .child(
+                                    button()
+                                        .on_press(move || {
                                             transition(export, LogExportActions::show)
                                         })
                                         .px_3()
@@ -135,34 +154,68 @@ pub(crate) fn logs() -> NavPage {
                     when(move || export.get().is_open(), move || export_panel(export))
                         .otherwise(view),
                 )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| {
-                        let Row { label, detail } = row.get_untracked();
-                        view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_1()
-                            .child(text(label).text_color(move || theme().muted_foreground))
-                            .child(text(detail).text_color(move || theme().foreground))
-                    },
-                )),
+                .child(
+                    scroll()
+                        .element_ref(&viewport)
+                        .test_id("log-viewport")
+                        .flex_1()
+                        .on_scroll(move |event: &ScrollEvent| {
+                            follow.update(|state| {
+                                state.observe_viewport(
+                                    event.offset.y.0,
+                                    event.content_size.height.0,
+                                    event.size.height.0,
+                                )
+                            });
+                        })
+                        .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_2()
+                                .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                                .child(each(
+                                    move || rows.get(),
+                                    |row: &Row| row.key(),
+                                    |row, _depth| {
+                                        let Row { label, detail, .. } = row.get_untracked();
+                                        view()
+                                            .flex_col()
+                                            .gap_1()
+                                            .px_3()
+                                            .py_1()
+                                            .child(
+                                                text(label)
+                                                    .text_color(move || theme().muted_foreground),
+                                            )
+                                            .child(
+                                                text(detail).text_color(move || theme().foreground),
+                                            )
+                                    },
+                                )),
+                        ),
+                ),
         )
+}
+
+fn follow_tail(viewport: ElementRef, follow: Signal<LogFollowState>) {
+    if follow.with_untracked(LogFollowState::should_follow) {
+        viewport.scroll_to_end(false);
+    }
 }
 
 /// One log entry line: time/level/tag header plus the message (or the
 /// retained raw line when the owner published no parsed message).
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
+    id: Option<u64>,
     label: String,
     detail: String,
 }
 
 impl Row {
     fn key(&self) -> String {
-        format!("log:{}:{}", self.label, self.detail)
+        format!("log:{:?}:{}:{}", self.id, self.label, self.detail)
     }
 }
 
@@ -460,6 +513,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &str) -> Ve
     if data.entries.is_empty() {
         return if query.trim().is_empty() {
             vec![Row {
+                id: None,
                 label: lang.text("logs_no_realtime_records").into_owned(),
                 detail: String::new(),
             }]
@@ -494,6 +548,7 @@ fn row_for(entry: &LogSnapshot) -> Row {
         entry.raw.clone().unwrap_or_default()
     };
     Row {
+        id: Some(entry.id),
         label: header_parts.join(" "),
         detail,
     }
