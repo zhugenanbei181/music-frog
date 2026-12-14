@@ -20,6 +20,9 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "parity"))
+from matrix_size import matrix_scenario_count
+from stage_viewport_matrix import PAGES
+from stage_proxy_layout_matrix import CANDIDATE
 from page_structure_version import PAGE_STRUCTURE_EXPORT_VERSION
 
 COMMAND = ROOT / "crates/infiltrator-contract/src/command.rs"
@@ -55,7 +58,6 @@ MATRIX_HEADER = (
     "name", "page", "skin", "window_size", "scroll", "mascot_frame",
     "mascot_millis", "sidebar_expansion", "interaction", "locale",
 )
-MATRIX_ROW_COUNT = 211
 LOCALE_ROWS = {
     "sidebar-locale-zh-standard": "zh-CN",
     "sidebar-locale-zh-compact": "zh-CN",
@@ -220,8 +222,20 @@ def capture_matrix_findings(source: str) -> list[str]:
     if not lines or tuple(lines[0].split("\t")) != MATRIX_HEADER:
         return ["capture_matrix does not publish the ten-column typed header"]
     rows = [line.split("\t") for line in lines[1:] if line]
-    if len(rows) != MATRIX_ROW_COUNT:
-        found.append(f"capture_matrix has {len(rows)} rows, expected {MATRIX_ROW_COUNT}")
+    expected = matrix_scenario_count("slint")
+    # Retain all previously published cases as well as the required viewport
+    # probes. Counting the current file alone cannot detect a removed row.
+    index = ROOT / ".evidence/corpora/slint/manifest.tsv"
+    required = {line.split("\t", 1)[0] for line in index.read_text(encoding="utf-8").splitlines()[1:] if line}
+    required.update(f"viewport-{page}-{size}" for page in PAGES for size in ("1440x900", "1600x1200"))
+    required.add(CANDIDATE)
+    names = {row[0] for row in rows}
+    if len(names) != len(rows):
+        found.append("capture_matrix repeats a scenario")
+    if required - names:
+        found.append("capture_matrix missing mandatory scenarios: " + ", ".join(sorted(required - names)))
+    if len(rows) != expected:
+        found.append(f"capture_matrix has {len(rows)} rows, expected {expected}")
     for number, row in enumerate(rows, start=2):
         if len(row) != len(MATRIX_HEADER):
             found.append(f"capture_matrix line {number} has {len(row)} columns")
@@ -324,6 +338,11 @@ class GuardSelfTest(unittest.TestCase):
 
     def test_live_tree_is_clean(self) -> None:
         self.assertEqual(self.found(), [])
+
+    def test_missing_and_duplicate_scenario_are_rejected(self) -> None:
+        rows = self.texts["capture_matrix"].splitlines()
+        for changed in (rows[:-1], rows[:-1] + [rows[1]], rows[:-1] + [rows[-1].replace(CANDIDATE, "other")]):
+            self.assertTrue(capture_matrix_findings("\n".join(changed)))
 
     def test_a_missing_typed_command_is_caught(self) -> None:
         planted = "\n".join(
