@@ -46,14 +46,21 @@ jobs:
           NDK_VERSION: ${{ steps.android-toolchain.outputs.android_ndk_version }}
         run: |
           set -euo pipefail
-          sdkmanager="$ANDROID_HOME/cmdline-tools/$CMDLINE_VERSION/bin/sdkmanager"
-          test -x "$sdkmanager"
+          # setup-android adds its own installation to PATH; newer builds
+          # can live under a revision number rather than a version directory.
+          sdkmanager="$(command -v sdkmanager)"
+          tools="$(dirname "$(dirname "$(realpath "$sdkmanager")")")"
+          grep -Fx "Pkg.Revision=$CMDLINE_VERSION" "$tools/source.properties"
           "$sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install \
             "platforms;android-$SDK_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
           ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
           test -d "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
           test -f "$ANDROID_HOME/platforms/android-$SDK_PLATFORM/android.jar"
           printf 'ANDROID_NDK_HOME=%s\nANDROID_NDK_ROOT=%s\n' "$ndk" "$ndk" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android, x86_64-linux-android
       - name: Check Gradle deprecations and attribute warnings to their owners
         run: python3 scripts/android-toolchain.py gradle-deprecations
       - name: Verify all three debug AAR metadata sets and JVM host tests
@@ -104,10 +111,14 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $version = $env:NSIS_VERSION
           $installer = Join-Path $env:RUNNER_TEMP "nsis-$version-setup.exe"
-          $url = "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
-          Invoke-WebRequest -Uri $url -OutFile $installer
-          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:NSIS_SHA256) {
-            throw "NSIS $version installer checksum mismatch"
+          # The unchanged hash is also pinned by Microsoft's NSIS.NSIS 3.13 manifest.
+          # Never execute an unverified mirror response, including HTML interstitials.
+          $url = "https://netactuate.dl.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --output $installer $url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download NSIS' }
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $env:NSIS_SHA256) {
+            throw "NSIS $version installer checksum mismatch ($actual)"
           }
           $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
           if ($setup.ExitCode -ne 0) {
