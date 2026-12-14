@@ -62,10 +62,21 @@ jobs:
             echo "Insufficient disk for this diagnostic; no tools will be removed."
             exit 1
           fi
+          # Match the offline harness environment. In particular, setup-python
+          # exports pkg-config paths that otherwise invalidate the Skia build.
+          mkdir -p "$PWD/target/capture-tmp"
+          build() {
+            env -i \
+              HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
+              RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
+              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 \
+              LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
+              RUSTC_WRAPPER= TMPDIR="$PWD/target/capture-tmp" cargo build --locked "$@"
+          }
           case "$SURFACE" in
-            slint) cargo build --locked -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
-            iced) cargo build --locked -p infiltrator-iced --features capture-tools ;;
-            bevy) cargo build --locked --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools ;;
+            slint) build -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
+            iced) build -p infiltrator-iced --features capture-tools ;;
+            bevy) build --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools ;;
             *) exit 2 ;;
           esac
       - name: Capture synthetic scenarios locally and check fresh pixels only
