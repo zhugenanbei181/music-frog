@@ -1,0 +1,188 @@
+name: dev acceptance 0.71
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/dev-acceptance.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-acceptance-071
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android Gradle compatibility (REL-0770)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: -Dorg.gradle.caching=false -Dorg.gradle.configuration-cache=false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve repository toolchain pins
+        id: android-toolchain
+        run: python3 scripts/android-toolchain.py github-output "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: ${{ steps.android-toolchain.outputs.java_distribution }}
+          java-version: ${{ steps.android-toolchain.outputs.java_major }}
+          overwrite-settings: false
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: ${{ steps.android-toolchain.outputs.android_cmdline_tools_revision }}
+          packages: ''
+          accept-android-sdk-licenses: false
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned SDK and NDK without an emulator
+        shell: bash
+        env:
+          CMDLINE_VERSION: ${{ steps.android-toolchain.outputs.android_cmdline_tools_version }}
+          SDK_PLATFORM: ${{ steps.android-toolchain.outputs.android_sdk_platform }}
+          BUILD_TOOLS: ${{ steps.android-toolchain.outputs.android_build_tools }}
+          NDK_VERSION: ${{ steps.android-toolchain.outputs.android_ndk_version }}
+        run: |
+          set -euo pipefail
+          sdkmanager="$ANDROID_HOME/cmdline-tools/$CMDLINE_VERSION/bin/sdkmanager"
+          test -x "$sdkmanager"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install \
+            "platforms;android-$SDK_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -d "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -f "$ANDROID_HOME/platforms/android-$SDK_PLATFORM/android.jar"
+          printf 'ANDROID_NDK_HOME=%s\nANDROID_NDK_ROOT=%s\n' "$ndk" "$ndk" >> "$GITHUB_ENV"
+      - name: Check Gradle deprecations and attribute warnings to their owners
+        run: python3 scripts/android-toolchain.py gradle-deprecations
+      - name: Verify all three debug AAR metadata sets and JVM host tests
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --console=plain --no-configuration-cache --no-build-cache --warning-mode all \
+            :app:checkComposeDebugAarMetadata \
+            :app:checkBevyDebugAarMetadata \
+            :app:checkSlintDebugAarMetadata \
+            :core-host-tests:test
+
+  windows:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        include:
+          - surface: iced
+            package: infiltrator-iced
+          - surface: bevy
+            package: infiltrator-bevy-desktop-host
+          - surface: slint
+            package: infiltrator-slint
+    env:
+      CARGO_INCREMENTAL: '0'
+      TARGET: x86_64-pc-windows-msvc
+      SURFACE: ${{ matrix.surface }}
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          targets: x86_64-pc-windows-msvc
+      - name: Install NSIS
+        shell: pwsh
+        env:
+          NSIS_VERSION: '3.13'
+          NSIS_SHA256: db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:NSIS_VERSION
+          $installer = Join-Path $env:RUNNER_TEMP "nsis-$version-setup.exe"
+          $url = "https://downloads.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash -ne $env:NSIS_SHA256) {
+            throw "NSIS $version installer checksum mismatch"
+          }
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) {
+            throw "NSIS installer exited with $($setup.ExitCode)"
+          }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+          $installedVersion = & (Join-Path $nsis 'makensis.exe') /VERSION
+          if ($LASTEXITCODE -ne 0 -or "$installedVersion".Trim() -ne "v$version") {
+            throw "Expected NSIS v$version, found '$installedVersion'"
+          }
+          Write-Host "Verified NSIS $installedVersion"
+          $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build unsigned desktop installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_windows_installers.py --check
+          version="$(python3 scripts/product_identity.py --get version.name)"
+          bin="$(python3 scripts/product_identity.py --get "desktop.$SURFACE.binary_name")"
+          bash scripts/fetch-mihomo.sh --target "$TARGET"
+          cargo build --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$bin"
+          bash packaging/windows/nsis/build-nsis.sh "$SURFACE" "$version" "target/$TARGET/release/$bin.exe" dist/setup.exe
+      - name: Verify installed payload, product identity and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Identity($key) {
+            $value = python scripts/product_identity.py --get $key
+            if ($LASTEXITCODE -ne 0 -or !$value) { throw "Missing identity: $key" }
+            return $value
+          }
+          $prefix = "desktop.$env:SURFACE"
+          $version = Identity 'version.name'
+          $name = Identity "$prefix.display_name"
+          $id = Identity "$prefix.windows_registry_id"
+          $bin = (Identity "$prefix.binary_name") + '.exe'
+          $dir = Join-Path $env:ProgramFiles (Identity "$prefix.windows_install_dir")
+          $arp = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id"
+          $product = "HKLM:\Software\MusicFrog\$id"
+          $scheme = 'Registry::HKEY_CLASSES_ROOT\' + (Identity "$prefix.url_scheme")
+          function AssertClean {
+            foreach ($path in @($dir, $arp, $product, $scheme)) {
+              if (Test-Path -LiteralPath $path) { throw "Unexpected existing path: $path" }
+            }
+          }
+          AssertClean
+          Write-Host "Candidate $env:GITHUB_SHA ($env:SURFACE)"
+          $setup = (Resolve-Path dist/setup.exe).Path
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'NotSigned') { throw 'Expected unsigned setup' }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+          $process = Start-Process $setup -ArgumentList '/S' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Install failed: $($process.ExitCode)" }
+          $remove = Join-Path $dir 'uninstall.exe'
+          $entry = Get-ItemProperty -LiteralPath $arp
+          $state = Get-ItemProperty -LiteralPath $product
+          $command = (Get-Item -LiteralPath "$scheme\shell\open\command").GetValue('')
+          if ($entry.DisplayName -cne $name -or $entry.DisplayVersion -ne $version -or
+              $entry.DisplayIcon -ne "$dir\$bin,0" -or
+              $entry.Publisher -ne (Identity "$prefix.windows_publisher") -or
+              $entry.UninstallString -ne ('"' + $remove + '"') -or
+              $state.InstallDir -ne $dir -or $state.Version -ne $version -or
+              $command -ne ('"' + "$dir\$bin" + '" "%1"')) { throw 'Installer identity mismatch' }
+          $payload = @{
+            $bin = "target/$env:TARGET/release/$bin"
+            'mihomo.exe' = 'vendor/mihomo.exe'
+            'Mihomo-LICENSE.txt' = 'packaging/Mihomo-LICENSE'
+            'mihomo-assets.json' = 'packaging/mihomo-assets.json'
+          }
+          foreach ($file in $payload.Keys) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $dir $file) -Algorithm SHA256).Hash
+            if ($hash -ne (Get-FileHash -LiteralPath $payload[$file] -Algorithm SHA256).Hash) {
+              throw "Hash mismatch: $file"
+            }
+            Write-Host "$file SHA256 $hash"
+          }
+          $process = Start-Process $remove -ArgumentList '/S' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Uninstall failed: $($process.ExitCode)" }
+          AssertClean

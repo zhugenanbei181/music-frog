@@ -28,6 +28,9 @@ REAL_GATE = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="ut
 def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n") -> None:
     workflows = root / ".github/workflows"
     workflows.mkdir(parents=True)
+    (workflows / GUARD.DEV_GATE).write_text(
+        (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8"), encoding="utf-8"
+    )
     (workflows / "main-gate.yml").write_text(
         "on:\n  push:\n    branches: [main]\njobs:\n  guards:\n"
         f'    env:\n      {OWNERSHIP.NO_COMPILE_GATE_ENV}: "1"\n'
@@ -70,6 +73,33 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
             "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
             encoding="utf-8",
         )
+
+
+class DevAcceptanceRules(unittest.TestCase):
+    def test_dev_exception_has_no_other_entry_points(self):
+        source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
+        self.assertEqual(GUARD.dev_acceptance_problems(source), [])
+        for actual, replacement in (
+            ("branches: [dev]", "branches: [main]"),
+            ("branches: [dev]", "tags: ['v*']"),
+            ("  push:", "  workflow_dispatch:\\n  push:"),
+            ("paths: [.github/workflows/dev-acceptance.yml]", "paths: ['**']"),
+            ("contents: read", "contents: write"),
+            ("cancel-in-progress: true", "cancel-in-progress: false"),
+            ("refs/heads/dev", "refs/heads/main"),
+            ("timeout-minutes: 90", "timeout-minutes: 900"),
+            ("max-parallel: 2", "max-parallel: 30"),
+            ("persist-credentials: false", "persist-credentials: true"),
+            ("windows-latest", "self-hosted"),
+            ("  windows:", "  extra:\\n    runs-on: self-hosted\\n  windows:"),
+            ("    steps:", "    permissions: write-all\\n    steps:"),
+            ("    steps:", "    steps:\\n      - run: cargo publish"),
+            ("    steps:", "    steps:\\n      - uses: actions/upload-artifact@v4"),
+            ("    steps:", "    steps:\\n      - run: echo secrets.EXAMPLE"),
+        ):
+            with self.subTest(replacement=replacement):
+                self.assertIn(actual, source)
+                self.assertTrue(GUARD.dev_acceptance_problems(source.replace(actual, replacement, 1)))
 
 
 class CiTriggerRules(unittest.TestCase):

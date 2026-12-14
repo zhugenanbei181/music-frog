@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prevent expensive CI workflows from running for non-tag changes."""
+"""Enforce release triggers and the narrow dev-only acceptance exception."""
 
 from __future__ import annotations
 
@@ -15,7 +15,67 @@ from structure_gate_ownership import (  # noqa: E402  (path bootstrap above)
     RUSTDOC_DOCS,
     SKIP_EXIT_CODE,
 )
+DEV_GATE = "dev-acceptance.yml"
+DEV_CONDITION = "    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'"
+DEV_HEADER = """name: dev acceptance 0.71
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/dev-acceptance.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-acceptance-071
+  cancel-in-progress: true
+
+jobs:"""
+DEV_RUNNERS = {"windows": "windows-latest", "android": "ubuntu-26.04"}
+
+
+def dev_acceptance_problems(text: str) -> list[str]:
+    """Only the reviewed dev-only path exception may allocate these two runners."""
+    problems = []
+    prefix = f".github/workflows/{DEV_GATE}"
+    if not text.startswith(DEV_HEADER + "\n"):
+        return [f"{prefix}: expected exact dev push, self path, read-only permissions and concurrency"]
+    body = text[len(DEV_HEADER):]
+    if any(line.strip() and not line.startswith("  ") for line in body.splitlines()):
+        problems.append(f"{prefix}: unexpected extra top-level configuration")
+    jobs = job_blocks(text)
+    keys = [line for line in body.splitlines() if re.match(r"^  \S", line)]
+    if sorted(keys) != sorted(f"  {key}:" for key in DEV_RUNNERS):
+        problems.append(f"{prefix}: only one Android and one Windows job are allowed")
+    if re.search(r"(?im)^\s*(?:permissions|environment|container|services|secrets):"
+                 r"|\bsecrets\b|github\.token|\bGITHUB_TOKEN\b|cargo\s+publish|gh\s+release"
+                 r"|upload-artifact|git\s+push|\./\.github/workflows/", body):
+        problems.append(f"{prefix}: credentials, uploads, release steps or additional privileges")
+    for name, runner in DEV_RUNNERS.items():
+        lines = jobs.get(name, [])
+        job = f"{prefix}: {name}"
+        if [s for s in lines if s.startswith("    if:")] != [DEV_CONDITION]:
+            problems.append(f"{job} must check event and exact dev ref before allocating a runner")
+        if [s for s in lines if s.startswith("    runs-on:")] != [f"    runs-on: {runner}"]:
+            problems.append(f"{job} must run on {runner}")
+        limits = [s for s in lines if s.startswith("    timeout-minutes:")]
+        if len(limits) != 1 or not re.fullmatch(r"    timeout-minutes: (?:[1-9]|[1-9]\d|1[0-7]\d|180)", limits[0]):
+            problems.append(f"{job} must have a timeout no longer than 180 minutes")
+        joined = "\n".join(lines)
+        if name == "windows":
+            if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
+                problems.append(f"{job} must bound parallel builds")
+        elif "    strategy:" in lines:
+            problems.append(f"{job} must not expand into a matrix")
+        if joined.count("actions/checkout@") != 1 or not re.search(
+            r"actions/checkout@[^\s]+\n        with:\n          persist-credentials: false(?:\n|$)", joined
+        ):
+            problems.append(f"{job} must check out once without persisting credentials")
+    return problems
+
+
 EXPECTED_EVENTS = {
+    DEV_GATE: {"push"},
     "android-device.yml": {"workflow_dispatch"},
     "android.yml": {"workflow_dispatch"},
     "bevy.yml": {"workflow_dispatch"},
@@ -292,6 +352,9 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
+        if filename == DEV_GATE:
+            problems.extend(dev_acceptance_problems(text))
+            continue
         if filename == "main-gate.yml":
             if not re.search(r"(?m)^  push:\s*\n    branches:\s*\[main\]", text):
                 problems.append(
@@ -369,7 +432,7 @@ def main() -> int:
         for problem in problems:
             print(f"- {problem}", file=sys.stderr)
         return 1
-    print("CI trigger guard: expensive workflows are restricted to v* tags")
+    print("CI trigger guard: release triggers and dev acceptance isolation verified")
     return 0
 
 
