@@ -70,6 +70,7 @@ use bevy::ecs::schedule::IntoScheduleConfigs;
 use bevy::ecs::system::{Commands, Query, Res, ResMut};
 use bevy::image::{Image, ImagePlugin};
 use bevy::scene::CommandsSceneExt;
+use bevy::text::RemSize;
 use bevy::ui::prelude::{BackgroundColor, Display, Node, UiRect, Val, px};
 use bevy::ui::widget::Text;
 use bevy::ui_widgets::Activate;
@@ -704,7 +705,7 @@ type ContentColQuery<'w, 's> = Query<'w, 's, &'static mut Node, ContentColFilter
 
 /// Update layout mode and toggle sidebar vs bottom navigation bar display based on window width.
 fn sync_responsive_shell(
-    rem_size: Option<Res<bevy::text::RemSize>>,
+    rem_size: Option<Res<RemSize>>,
     windows: Option<Query<&Window, With<PrimaryWindow>>>,
     mut layout: ResMut<ShellLayoutState>,
     mut responsive_ctx: Option<ResMut<ResponsiveContext>>,
