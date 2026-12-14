@@ -82,17 +82,28 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
                 problems.append(f"{job} must bound parallel builds")
         elif name == "capture":
-            strategy = ("    strategy:\n      max-parallel: 1\n      fail-fast: false\n"
-                        "      matrix:\n        surface: [slint, iced, bevy]\n    env:")
-            if strategy not in joined or joined.count("    strategy:") != 1:
-                problems.append(f"{job} requires one sequential desktop matrix")
-            for required in ('python3 scripts/parity/trial_viewport_coverage.py || coverage=$?',
+            if "    strategy:" in joined or joined.count("for SURFACE in slint iced bevy; do") != 1:
+                problems.append(f"{job} requires one runner with all desktop surfaces in sequence")
+            for required in ('python3 scripts/parity/trial_viewport_coverage.py || {', 'coverage=$?',
                              'verify_batch default', 'verify_batch grid', 'verify_batch compact-list',
                              'INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared', 'stage_proxy_layout_matrix.py --shared',
-                             'exit "$coverage"', "sudo unshare --net --", "CARGO_NET_OFFLINE=true",
-                             'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$stage/out"',
+                             'exit "$coverage"', "sudo unshare --net --", "CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan",
+                             'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$out"', 'out="$stage/out"',
+                             'out="$PWD/.evidence/corpora/$SURFACE"',
+                             'matrix="$PWD/scripts/capture_${SURFACE}_scenarios.tsv"',
+                             'python3 scripts/parity/stage_viewport_matrix.py "$batch/candidate"',
+                             'python3 scripts/parity/stage_proxy_layout_matrix.py --candidate "$batch/extended"',
+                             'git rev-parse HEAD >.evidence/captures/formal.begin',
+                             'CARGO_NET_OFFLINE=true python3 -B scripts/quality/verify_formal_capture.py "$batch" || audit=$?',
+                             'if (( audit > 1 )); then', 'if (( audit != 0 )); then failed=1; fi',
+                             'enforce receipt-freshness-guard', 'enforce screenshot-identity-guard',
+                             'enforce capture-corpus-integrity-guard',
+                             'enforce slint-dock-material-guard --captures-dir "$(cat "$batch/slint/formal-run")"',
+                             'python3 -B "scripts/quality/$1.py" --mode enforce',
+                             'cargo clean --offline --target-dir "$cache"',
+                             'exit "$failed"', 'if (( result != 0 )); then',
                              'dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"',
-                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || coverage=1'):
+                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || {', 'coverage=1'):
                 if required not in joined:
                     problems.append(f"{job} missing isolated capture check: {required}")
             if "ci-free-disk" in joined or re.search(r"(?i)upload|actions/cache|gh\s+api|printenv", joined):

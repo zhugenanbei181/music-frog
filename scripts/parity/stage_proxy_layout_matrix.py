@@ -12,6 +12,7 @@ from pathlib import Path
 
 from matrix_size import CANONICAL_MATRIX, ROOT
 
+CANDIDATE = "proxies-node-grid-medium"
 SIZE = "720x480"
 EXPANDED = "proxies-group-expanded-compact"
 
@@ -61,9 +62,42 @@ def stage(destination: Path, root: Path = ROOT, *, shared: bool = False) -> None
         print(f"{relative}: requested {row['name']} forest {SIZE}; pixels not verified")
 
 
+def candidate(destination: Path, root: Path = ROOT) -> None:
+    """Copy each baseline byte-for-byte, then request one additional grid.
+
+    The route opens its demo groups. This neither scrolls the viewport nor
+    attests to how many cards were actually visible.
+    """
+    plans = {}
+    for surface, relative in CANONICAL_MATRIX.items():
+        source = root / relative
+        fields, row = fixture(surface, source, shared=True)
+        baseline = source.read_bytes()
+        with source.open(encoding="utf-8", newline="") as stream:
+            if any(item["name"] == CANDIDATE for item in csv.DictReader(stream, delimiter="\t")):
+                raise ValueError(f"{surface}: duplicate {CANDIDATE}")
+        plans[relative] = baseline, fields, dict(row, name=CANDIDATE)
+    destination.mkdir(parents=True, exist_ok=False)
+    for relative, (baseline, fields, row) in plans.items():
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("xb") as stream:
+            stream.write(baseline)
+            if not baseline.endswith(b"\n"):
+                stream.write(b"\n")
+        with target.open("a", encoding="utf-8", newline="") as stream:
+            csv.DictWriter(stream, fieldnames=fields, delimiter="\t", lineterminator="\n").writerow(row)
+        print(f"{relative}: added {CANDIDATE}; node geometry unverified")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path, help="new diagnostic directory")
-    parser.add_argument("--shared", action="store_true", help="use the plain proxy route on all surfaces")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--candidate", action="store_true", help="copy baselines plus one shared grid request")
+    mode.add_argument("--shared", action="store_true", help="use the plain proxy route on all surfaces")
     args = parser.parse_args()
-    stage(args.destination, shared=args.shared)
+    if args.candidate:
+        candidate(args.destination)
+    else:
+        stage(args.destination, shared=args.shared)

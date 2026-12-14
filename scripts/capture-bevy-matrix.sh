@@ -506,6 +506,12 @@ printf 'compositor: ready (wayland=%s ipc=%s)\n' "$NIRI_SOCK" "$NIRI_IPC"
 # -------------------------------------------------------------- per scenario --
 capture_one() {
   local name="$1" page="$2" shape="$3" skin="$4" window_size="$5"
+  # Only this candidate's app child gets the extra owner preferences.
+  local -a node_grid_env=()
+  if [[ "$name" == proxies-node-grid-medium ]]; then
+    [[ "$page" == proxies && "$skin" == forest && "$window_size" == 720x480 ]] || return 1
+    node_grid_env=(env INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT=grid)
+  fi
   local interaction=""
   case "$name" in
     *-standard) interaction="${name%-standard}" ;;
@@ -588,7 +594,7 @@ capture_one() {
         INFILTRATOR_BEVY_SKIN="$skin" \
         INFILTRATOR_BEVY_WINDOW_SIZE="$window_size" \
         INFILTRATOR_CAPTURE_MARKER="$marker" \
-        setsid "$APP" --capture >"$log" 2>&1 &
+        "${node_grid_env[@]}" setsid "$APP" --capture >"$log" 2>&1 &
     else
       XDG_RUNTIME_DIR="$RUNTIME_DIR" WAYLAND_DISPLAY="$NIRI_SOCK" DISPLAY= \
         LIBGL_ALWAYS_SOFTWARE=1 \
@@ -598,7 +604,7 @@ capture_one() {
         INFILTRATOR_BEVY_SKIN="$skin" \
         INFILTRATOR_BEVY_WINDOW_SIZE="$window_size" \
         INFILTRATOR_CAPTURE_MARKER="$marker" \
-        setsid "$APP" --capture >"$log" 2>&1 &
+        "${node_grid_env[@]}" setsid "$APP" --capture >"$log" 2>&1 &
     fi
     APP_PID=$!
     APP_PGID="$(process_group "$APP_PID")"

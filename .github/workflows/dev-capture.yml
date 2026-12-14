@@ -16,13 +16,7 @@ jobs:
     if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
     runs-on: ubuntu-26.04
     timeout-minutes: 180
-    strategy:
-      max-parallel: 1
-      fail-fast: false
-      matrix:
-        surface: [slint, iced, bevy]
     env:
-      SURFACE: ${{ matrix.surface }}
       CARGO_INCREMENTAL: "0"
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_BUILD_JOBS: "3"
@@ -55,16 +49,44 @@ jobs:
         env:
           PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:${{ env.PKG_CONFIG_PATH }}
         run: cargo install --git https://github.com/niri-wm/niri --rev 8ed0da44d974c32c6877d2f4630c314da0717ecb --locked niri --bin niri
-      - name: Build one fixture product before disconnecting the capture process
+      - name: Verify one ephemeral candidate on the same runner
         run: |
           set -euo pipefail
+          batch="$(mktemp -d "$RUNNER_TEMP/formal.XXXXXX")"
+          git diff --quiet HEAD -- scripts/capture_*_scenarios.tsv
+          python3 scripts/parity/stage_viewport_matrix.py "$batch/candidate"
+          # Install all three prospective inputs BEFORE any build or source fingerprint.
+          cp "$batch/candidate"/scripts/capture_*_scenarios.tsv scripts/
+          python3 scripts/parity/stage_proxy_layout_matrix.py --candidate "$batch/extended"
+          cp "$batch/extended"/scripts/capture_*_scenarios.tsv "$batch/candidate/scripts/"
+          cp "$batch/extended"/scripts/capture_*_scenarios.tsv scripts/
+          mkdir .evidence/captures
+          git rev-parse HEAD >.evidence/captures/formal.begin
+          echo "Ephemeral candidate, not a committed matrix or released corpus"
+          mkdir -p "$PWD/target"
+          cache="$(mktemp -d "$PWD/target/formal.XXXXXXXX")"
+          failed=0
+          for SURFACE in slint iced bevy; do
+            echo "Checking $SURFACE"
+            set +e
+            (
+          set -euo pipefail
+          echo "$SURFACE: disk preflight" >&3
+          if (( $(df -Pk . | awk 'NR==2 {print $4}') < 8*1024*1024 )); then
+            if [[ "$cache" =~ ^"$PWD"/target/formal\.[[:alnum:]]{8}$ && -f "$cache/CACHEDIR.TAG" &&
+                  "$(realpath "$cache")" == "$cache" ]]; then
+              echo "$SURFACE: reclaiming this job's private Cargo target" >&3
+              cargo clean --offline --target-dir "$cache"
+            fi
+          fi
           if (( $(df -Pk . | awk 'NR==2 {print $4}') < 8*1024*1024 )); then
             echo "Insufficient disk for this diagnostic; no tools will be removed."
             exit 1
           fi
           # Match the offline harness environment. In particular, setup-python
           # exports pkg-config paths that otherwise invalidate the Skia build.
-          mkdir -p "$PWD/target/capture-tmp"
+          mkdir -p "$cache/capture-tmp"
+          echo "$SURFACE: build" >&3
           # Software rendering of the large editor must still meet the same
           # 60-frame marker and 30-second budget. Match the offline build below.
           opt=0
@@ -73,9 +95,9 @@ jobs:
             env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
               RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
+              CARGO_TARGET_DIR="$cache" CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
               LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
-              RUSTC_WRAPPER= TMPDIR="$PWD/target/capture-tmp" cargo build --locked "$@"
+              RUSTC_WRAPPER= TMPDIR="$cache/capture-tmp" cargo build --locked "$@"
           }
           case "$SURFACE" in
             slint) build -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
@@ -83,12 +105,10 @@ jobs:
             bevy) build --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools ;;
             *) exit 2 ;;
           esac
-      - name: Capture synthetic scenarios locally and check fresh pixels only
-        run: |
-          set -euo pipefail
-          stage="$(mktemp -d "$RUNNER_TEMP/viewport.XXXXXX")"
-          python3 scripts/parity/stage_viewport_matrix.py "$stage/trial"
-          matrix="$stage/trial/scripts/capture_${SURFACE}_scenarios.tsv"
+          stage="$batch/$SURFACE"
+          mkdir "$stage"
+          matrix="$PWD/scripts/capture_${SURFACE}_scenarios.tsv"
+          out="$stage/out"
           test -s "$matrix"
           root=".evidence/captures/$SURFACE"
           mkdir -p "$root"
@@ -121,15 +141,16 @@ jobs:
             sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
               RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}" \
-              CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
+              CARGO_TARGET_DIR="$cache" CARGO_BUILD_JOBS="$CARGO_BUILD_JOBS" CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL="$opt" \
               XDG_CONFIG_HOME="$stage/config" INFILTRATOR_CAPTURE_LARGE_OUTPUT=1 \
               CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
-              INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$stage/out" \
+              INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$out" \
               "${selection[@]}" dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"
           }
           # Fail before the long run if the private compositor clips a large viewport.
           # Compare the existing desktop overview and both tall probes before
           # the full matrix. All use the same native readback and size checks.
+          echo "$SURFACE: preflight" >&3
           capture "overview-forest,viewport-overview-1440x900,viewport-overview-1600x1200"
           verify_batch() {
           find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort > "$stage/before"
@@ -160,25 +181,41 @@ jobs:
                       raise SystemExit(f"{name}: requested={requested} measured={w}x{h} status={row[10]}")
           if expected:
               raise SystemExit(f"{len(expected)} missing scenarios")
-          print(f"{len(rows)} diagnostic PNG dimensions checked; no corpus published")
+          print(f"{len(rows)} local PNG dimensions checked")
           CHECK
-          git diff --exit-code -- scripts/capture_*_scenarios.tsv
+          for expected in "$batch/candidate"/scripts/capture_*_scenarios.tsv; do
+            cmp -s "$expected" "scripts/${expected##*/}"
+          done
           }
+          out="$PWD/.evidence/corpora/$SURFACE"
+          echo "$SURFACE: candidate full batch" >&3
           verify_batch default
+          printf '%s\n' "$run" > "$stage/formal-run"
+          out="$stage/out"
           # Diagnose measured coverage on trials without replacing the canonical enforce step.
+          echo "$SURFACE: coverage and space checks" >&3
           coverage=0
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
-            python3 scripts/parity/trial_viewport_coverage.py || coverage=$?
+            python3 scripts/parity/trial_viewport_coverage.py || {
+            coverage=$?
+            echo "$SURFACE: coverage rejected" >&3
+          }
           # Print only aggregate layout metrics for the new synthetic cases.
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
             jq -c '.results[] | select(.scenario | startswith("viewport-")) | {scenario, tier, unused_pct, tail_pct, band_pct}'
-          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || coverage=1
+          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || {
+            coverage=1
+            echo "$SURFACE: space enforcement rejected" >&3
+          }
           # Preserve the default batch. Shape differences are diagnostics only.
           python3 scripts/parity/stage_proxy_layout_matrix.py --shared "$stage/pair"
           matrix="$stage/pair/scripts/capture_${SURFACE}_scenarios.tsv"
+          echo "$SURFACE: grid" >&3
           verify_batch grid
           grid="$run"
+          echo "$SURFACE: compact-list" >&3
           verify_batch compact-list
+          echo "$SURFACE: layout comparison" >&3
           python3 - "$grid" "$run" <<'PAIR'
           import sys
           from pathlib import Path
@@ -196,3 +233,33 @@ jobs:
               raise SystemExit("identical renders for explicit proxy layouts")
           PAIR
           exit "$coverage"
+            ) 3>&1 >"$batch/$SURFACE.log" 2>&1
+            result=$?
+            set -e
+            if (( result != 0 )); then
+              echo "$SURFACE failed"
+              failed=1
+            else
+              echo "$SURFACE: all candidate stages passed"
+            fi
+          done
+          audit=0
+          CARGO_NET_OFFLINE=true python3 -B scripts/quality/verify_formal_capture.py "$batch" || audit=$?
+          if (( audit > 1 )); then
+            echo "Incomplete or inconsistent candidate; refusing to judge other batches"
+            exit 1
+          fi
+          if (( audit != 0 )); then failed=1; fi
+          enforce() {
+            if python3 -B "scripts/quality/$1.py" --mode enforce "${@:2}" >"$batch/$1.log" 2>&1; then
+              echo "Candidate $1 passed"
+            else
+              echo "Candidate $1 rejected or unmeasured"
+              failed=1
+            fi
+          }
+          enforce receipt-freshness-guard
+          enforce slint-dock-material-guard --captures-dir "$(cat "$batch/slint/formal-run")"
+          enforce capture-corpus-integrity-guard
+          enforce screenshot-identity-guard
+          exit "$failed"

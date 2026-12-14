@@ -436,6 +436,12 @@ printf 'compositor: ready (wayland=%s ipc=%s)\n' "$NIRI_SOCK" "$NIRI_IPC"
 
 capture_one() {
   local name="$1" page="$2" skin="$3" window_size="$4" scroll="${5:-}" mascot_frame="${6:-}" mascot_millis="${7:-}" sidebar_expansion="${8:-expanded}" interaction="${9:-}" locale="${10:-zh-CN}"
+  # Only this candidate's app child gets the extra owner preferences.
+  local -a node_grid_env=()
+  if [[ "$name" == proxies-node-grid-medium ]]; then
+    [[ "$page" == proxies && "$skin" == forest && "$window_size" == 720x480 ]] || return 1
+    node_grid_env=(env INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT=grid)
+  fi
   case "$locale" in
     zh-CN|en-US) ;;
     *) printf 'capture locale must be zh-CN or en-US (got %s)\n' "$locale" >&2; return 1 ;;
@@ -494,7 +500,7 @@ capture_one() {
       INFILTRATOR_MASCOT_MILLIS="$mascot_millis" \
       INFILTRATOR_SIDEBAR_EXPANSION="$sidebar_expansion" \
       INFILTRATOR_CAPTURE_MARKER="$marker" \
-      setsid "$APP" --demo >"$log" 2>&1 &
+      "${node_grid_env[@]}" setsid "$APP" --demo >"$log" 2>&1 &
     APP_PID=$!
     APP_PGID="$(process_group "$APP_PID")"
 

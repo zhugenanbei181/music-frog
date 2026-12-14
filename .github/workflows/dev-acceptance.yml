@@ -45,6 +45,12 @@ jobs:
         run: cargo nextest run --locked -p infiltrator-contract --lib --build-jobs 4 --test-threads 4 --no-run
       - name: Check the shared viewport rules offline before release
         run: sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i HOME="$HOME" PATH="$PATH" CARGO_NET_OFFLINE=true cargo nextest run --locked -p infiltrator-contract --lib --build-jobs 4 --test-threads 4 --no-fail-fast
+      - name: Build isolated legacy configuration tests
+        run: cargo nextest run --locked -p mihomo-config --lib --build-jobs 4 --test-threads 4 --no-run
+      - name: Check synthetic profile migration and interrupted-write recovery offline
+        run: sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i HOME="$HOME" PATH="$PATH" CARGO_NET_OFFLINE=true cargo nextest run --locked -p mihomo-config --lib --build-jobs 4 --test-threads 4 --no-fail-fast -E 'test(migration_persists_the_exact_legacy_mihomo_profile_once) | test(pending_v0_migration_bootstraps_default_for_a_new_install) | test(interrupted_state_replace_restores_backup_before_reading)'
+      - name: Compile neutral crate documentation
+        run: python3 scripts/quality/rustdoc-guard.py --mode docs
       - name: Run the full main structure gate
         env:
           MUSICFROG_NO_COMPILE_GATE: "1"
