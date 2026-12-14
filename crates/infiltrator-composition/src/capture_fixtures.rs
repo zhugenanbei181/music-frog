@@ -1,4 +1,6 @@
 //! Application-specific deterministic capture assembly.
+pub mod outbound;
+
 use infiltrator_application::connection_rate_application::connections_page_snapshot;
 use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::log_application::{

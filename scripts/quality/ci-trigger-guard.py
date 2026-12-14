@@ -67,6 +67,11 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
             problems.append(f"{job} must have a timeout no longer than 180 minutes")
         joined = "\n".join(lines)
         if name == "structure":
+            for required in ("cargo build --locked -p infiltrator-contract --bin export_page_structure",
+                             'sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i HOME="$HOME" PATH="$PATH" CARGO_NET_OFFLINE=true cargo nextest run --locked -p infiltrator-contract --lib --build-jobs 4 --test-threads 4 --no-fail-fast',
+                             "python3 scripts/parity/space_utilization.py --check-export"):
+                if "        run: " + required not in lines:
+                    problems.append(f"{job} missing contract freshness check: {required}")
             if "        run: cargo fmt --all --check" not in lines:
                 problems.append(f"{job} requires main formatting gate")
             if "run: bash scripts/quality/check-structure.sh" not in joined or "fetch-depth: 0" not in joined:
@@ -82,10 +87,12 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
             if strategy not in joined or joined.count("    strategy:") != 1:
                 problems.append(f"{job} requires one sequential desktop matrix")
             for required in ('python3 scripts/parity/trial_viewport_coverage.py || coverage=$?',
+                             'verify_batch default', 'verify_batch grid', 'verify_batch compact-list',
+                             'INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared', 'stage_proxy_layout_matrix.py --shared',
                              'exit "$coverage"', "sudo unshare --net --", "CARGO_NET_OFFLINE=true",
                              'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$stage/out"',
                              'dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"',
-                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce'):
+                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || coverage=1'):
                 if required not in joined:
                     problems.append(f"{job} missing isolated capture check: {required}")
             if "ci-free-disk" in joined or re.search(r"(?i)upload|actions/cache|gh\s+api|printenv", joined):

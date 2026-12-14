@@ -88,6 +88,11 @@ class DevAcceptanceRules(unittest.TestCase):
             ("persist-credentials: false", "persist-credentials: true"),
             ("max-parallel: 1", "max-parallel: 3"),
             ("fail-fast: false", "fail-fast: true"),
+            ("stage_proxy_layout_matrix.py --shared", "stage_proxy_layout_matrix.py"),
+            ("INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared", "INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=other"),
+            ("verify_batch grid", "verify_batch default"),
+            ("verify_batch compact-list", "verify_batch default"),
+            ("verify_batch default", "verify_batch compact-list"),
             ("trial_viewport_coverage.py", "missing.py"),
             ('exit "$coverage"', "exit 0"),
             ("sudo unshare --net --", "env"),
@@ -109,6 +114,9 @@ class DevAcceptanceRules(unittest.TestCase):
         source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source), [])
         for actual, replacement in (
+            ("--bin export_page_structure", "--bins"),
+            ("--test-threads 4 --no-fail-fast", "--test-threads 4 --no-run"),
+            ("--check-export", "--self-test"),
             ("cargo fmt --all --check", "echo skipped"),
             ("fetch-depth: 0", "fetch-depth: 1"),
             ("run: bash scripts/quality/check-structure.sh", "run: echo skipped"),

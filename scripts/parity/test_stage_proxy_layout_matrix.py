@@ -30,6 +30,19 @@ class ProxyLayoutMatrix(unittest.TestCase):
             with self.assertRaises(FileExistsError):
                 plan.stage(target)
 
+    def test_shared_pair_has_no_surface_specific_interaction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "pair"
+            plan.stage(target, shared=True)
+            for rel in plan.CANONICAL_MATRIX.values():
+                with (target / rel).open(encoding="utf-8", newline="") as stream:
+                    row, = csv.DictReader(stream, delimiter="\t")
+                self.assertEqual(row["name"], "proxies-forest")
+                self.assertEqual(row["page"], "proxies")
+                self.assertEqual(row["skin"], "forest")
+                self.assertEqual(row["window_size"], "720x480")
+                self.assertFalse(row.get("interaction"))
+
     def test_bad_seed_rejected_before_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

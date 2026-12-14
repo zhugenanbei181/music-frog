@@ -1,5 +1,6 @@
 //! Typed outbound observations used by explicit Iced demo captures.
 
+use infiltrator_composition::capture_fixtures::outbound::apply_shared_outbound;
 use infiltrator_composition::capture_fixtures::outbound_layout;
 use infiltrator_contract::fixture_identities::{
     AI, AUTO, CAMPUS, DIRECT_GROUP, GAMING, HK_PRIMARY, HK_SECONDARY, JP, PROXIES, SG, US,
@@ -391,5 +392,6 @@ pub(super) fn demo_outbound_surface(core_lifecycle: CoreLifecycle) -> SurfaceSna
     snapshot.outbound_inventory = PageData::ready(inventory);
     snapshot.outbound_details = PageData::ready(details);
     snapshot.outbound_ui_preferences = PageData::ready(preferences);
+    apply_shared_outbound(&mut snapshot);
     snapshot
 }

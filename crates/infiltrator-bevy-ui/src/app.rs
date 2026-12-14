@@ -747,8 +747,10 @@ fn sync_responsive_shell(
             // The labelled reference selection wash is full-bleed: the column
             // owns no horizontal padding, and each row's own leading is the
             // one published to the receipt.
+            // The icon rail already owns NAV_COLUMN_VERTICAL_INSET_PX in
+            // nav_column_scene. A second inset pushes the first glyph down.
             let target_padding = if is_rail {
-                UiRect::vertical(rem(space::S8))
+                UiRect::ZERO
             } else {
                 UiRect::vertical(rem(space::S12))
             };

@@ -111,6 +111,12 @@ jobs:
           opt=0
           if [ "$SURFACE" = bevy ]; then opt=1; fi
           capture() {
+            local -a selection=()
+            case "${2:-default}" in
+              default) ;;
+              grid|compact-list) selection=("INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared" "INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT=${2:-default}") ;;
+              *) return 2 ;;
+            esac
             # An empty network namespace for demo/capture processes. Never fall back to a live session.
             sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i \
               HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 \
@@ -119,14 +125,15 @@ jobs:
               XDG_CONFIG_HOME="$stage/config" INFILTRATOR_CAPTURE_LARGE_OUTPUT=1 \
               CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan \
               INFILTRATOR_CAPTURE_SCENARIOS="$1" INFILTRATOR_CAPTURE_MATRIX="$matrix" INFILTRATOR_CAPTURE_OUT_DIR="$stage/out" \
-              dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"
+              "${selection[@]}" dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"
           }
           # Fail before the long run if the private compositor clips a large viewport.
           # Compare the existing desktop overview and both tall probes before
           # the full matrix. All use the same native readback and size checks.
           capture "overview-forest,viewport-overview-1440x900,viewport-overview-1600x1200"
+          verify_batch() {
           find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort > "$stage/before"
-          capture ""
+          capture "" "$1"
           mapfile -t runs < <(comm -13 "$stage/before" <(find "$root" -mindepth 1 -maxdepth 1 -type d -print | sort))
           test "${#runs[@]}" -eq 1
           run="${runs[0]}"
@@ -156,6 +163,8 @@ jobs:
           print(f"{len(rows)} diagnostic PNG dimensions checked; no corpus published")
           CHECK
           git diff --exit-code -- scripts/capture_*_scenarios.tsv
+          }
+          verify_batch default
           # Diagnose measured coverage on trials without replacing the canonical enforce step.
           coverage=0
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
@@ -163,5 +172,27 @@ jobs:
           # Print only aggregate layout metrics for the new synthetic cases.
           python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --json |
             jq -c '.results[] | select(.scenario | startswith("viewport-")) | {scenario, tier, unused_pct, tail_pct, band_pct}'
-          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce
+          python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || coverage=1
+          # Preserve the default batch. Shape differences are diagnostics only.
+          python3 scripts/parity/stage_proxy_layout_matrix.py --shared "$stage/pair"
+          matrix="$stage/pair/scripts/capture_${SURFACE}_scenarios.tsv"
+          verify_batch grid
+          grid="$run"
+          verify_batch compact-list
+          python3 - "$grid" "$run" <<'PAIR'
+          import sys
+          from pathlib import Path
+          from PIL import Image
+          import numpy as np
+          def pixels(batch):
+              (png,) = Path(batch).glob("*/image.png")
+              with Image.open(png) as frame:
+                  if frame.size != (720, 480):
+                      raise SystemExit("expected a medium 720x480 proxy fixture")
+                  return np.array(frame.convert("RGB"))
+          changed = int(np.any(pixels(sys.argv[1]) != pixels(sys.argv[2]), axis=2).sum())
+          print(f"Grid vs CompactList: {changed} changed pixels (diagnostic only)")
+          if not changed:
+              raise SystemExit("identical renders for explicit proxy layouts")
+          PAIR
           exit "$coverage"

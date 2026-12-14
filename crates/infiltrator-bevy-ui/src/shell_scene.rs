@@ -82,7 +82,8 @@ pub fn shell_scene(title: String, palette: &UiPalette) -> impl Scene + use<> {
                 min_height: px(0.0), max_height: percent(100),
                 flex_direction: FlexDirection::Column,
                 overflow: Overflow::clip(),
-                border_radius: BorderRadius::all(rem(palette.card_radius_px)),
+                // The window is not a card. Keep its fixed hairline but do
+                // not expose curved corner bands behind the navigation rail.
                 border: UiRect::all(Val::Px(palette.hairline_px)),
             }
             BorderColor { top: edge, right: edge, bottom: edge, left: edge }

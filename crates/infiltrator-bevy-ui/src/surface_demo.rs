@@ -9,6 +9,7 @@ use crate::pages::rules::RulesProjection;
 use crate::pages::settings::settings_core::SettingsProjection;
 use crate::pages::sync::SyncProjection;
 use crate::projection::DemoOverviewSource;
+use infiltrator_composition::capture_fixtures::outbound::apply_shared_outbound;
 use infiltrator_composition::capture_fixtures::outbound_layout;
 use infiltrator_contract::capability::CapabilitySnapshot;
 use infiltrator_contract::controller::ControllerAuthSnapshot;
@@ -653,6 +654,7 @@ fn fill_demo_runtime_fields(snapshot: &mut surface_snapshot::SurfaceSnapshot) {
         SurfaceOrigin::Demo => {}
         SurfaceOrigin::Live => return,
     }
+    apply_shared_outbound(snapshot);
     let Some(settings) = &snapshot.pages.settings.data else {
         return;
     };

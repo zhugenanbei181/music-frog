@@ -33,6 +33,18 @@ jobs:
         run: cargo fmt --all --check
       - name: Validate version without creating a tag
         run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0
+      - name: Build the shared viewport contract exporter for the pixel gate
+        run: cargo build --locked -p infiltrator-contract --bin export_page_structure
+      - name: Compare the committed page structure with the Rust registry
+        run: python3 scripts/parity/space_utilization.py --check-export
+      - name: Install the same nextest version as release tests
+        uses: taiki-e/install-action@v2.90.12
+        with:
+          tool: cargo-nextest@0.9.152
+      - name: Compile the shared contract tests
+        run: cargo nextest run --locked -p infiltrator-contract --lib --build-jobs 4 --test-threads 4 --no-run
+      - name: Check the shared viewport rules offline before release
+        run: sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i HOME="$HOME" PATH="$PATH" CARGO_NET_OFFLINE=true cargo nextest run --locked -p infiltrator-contract --lib --build-jobs 4 --test-threads 4 --no-fail-fast
       - name: Run the full main structure gate
         env:
           MUSICFROG_NO_COMPILE_GATE: "1"
