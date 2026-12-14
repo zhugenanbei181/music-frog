@@ -39,6 +39,8 @@ jobs:
         with:
           toolchain: "1.100.1"
           components: rustfmt
+      - name: Resolve the locked graph before building the compositor
+        run: cargo metadata --locked --format-version 1 >/dev/null
       - name: Install build and private compositor dependencies
         run: |
           sudo apt-get update
@@ -60,7 +62,6 @@ jobs:
             echo "Insufficient disk for this diagnostic; no tools will be removed."
             exit 1
           fi
-          cargo metadata --locked --format-version 1 >/dev/null
           case "$SURFACE" in
             slint) cargo build --locked -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
             iced) cargo build --locked -p infiltrator-iced --features capture-tools ;;
