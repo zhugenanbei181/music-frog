@@ -199,6 +199,22 @@ export global ViewportLadder {
         return true;
     }
 
+    // Resolve the form before measuring the page body.
+    public pure function proxy_grid_form(tier: ViewportTier) -> ProxyGridForm {
+        if (tier == ViewportTier.compact) { return ProxyGridForm.stacked; }
+        if (tier == ViewportTier.medium) { return ProxyGridForm.desktop; }
+        if (tier == ViewportTier.expanded) { return ProxyGridForm.desktop; }
+        return ProxyGridForm.desktop;
+    }
+
+    // Resolve the form before measuring the page body.
+    public pure function profile_grid_form(tier: ViewportTier) -> ProfileGridForm {
+        if (tier == ViewportTier.compact) { return ProfileGridForm.stacked; }
+        if (tier == ViewportTier.medium) { return ProfileGridForm.stacked; }
+        if (tier == ViewportTier.expanded) { return ProfileGridForm.desktop; }
+        return ProfileGridForm.desktop;
+    }
+
     // How many equal shares the dashboard's span grid owns at this page width.
     //
     // The contract's `DashboardColumns::GridShares` answers this by page width

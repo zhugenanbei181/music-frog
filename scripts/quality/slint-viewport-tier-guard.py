@@ -304,6 +304,10 @@ def ladder_findings(ui: pathlib.Path) -> list[str]:
             "rerun export_page_structure"
         )
         return found
+    for grid in ("proxy", "profile"):
+        forms = {entry["id"] for entry in document[f"{grid}_grid"]["variants"]}
+        if any(tier.get(f"{grid}_grid_form") not in forms for tier in tiers):
+            return [f"page-structure.json: missing or unknown {grid} grid form"]
     expected = generator_module().slint_ladder(document)
     if adapter != expected:
         found.append(
@@ -380,8 +384,7 @@ def ladder_findings(ui: pathlib.Path) -> list[str]:
     )
     if (
         "ViewportLadder.profile_columns(" not in profiles_code
-        or "ProfileGridForm.stacked" not in profiles_code
-        or "ProfileGridForm.desktop" not in profiles_code
+        or "ViewportLadder.profile_columns(LumenTheme.profile-grid-form," not in profiles_code
     ):
         found.append(
             "pages/page_profiles.slint: the profile grid lost its typed "
@@ -605,16 +608,24 @@ def page_density_findings(ui: pathlib.Path) -> list[str]:
             "components/sidebar.slint: the navigation column no longer paints "
             "labels from the preference-aware fact"
         )
+    for grid, enum in (("proxy", "ProxyGridForm"), ("profile", "ProfileGridForm")):
+        binding = re.findall(
+            rf"out property <{enum}> {grid}-grid-form:\s*([^;]+);", theme_code
+        )
+        expected = f"ViewportLadder.{grid}_grid_form(root.viewport-tier)"
+        if grid == "proxy":
+            expected = "root.proxy-compact-list ? ProxyGridForm.stacked : " + expected
+        if binding != [expected]:
+            found.append(f"components/theme.slint: {grid} grid form must read the exported tier lookup")
     for page, lookup in (("page_proxies.slint", "ViewportLadder.proxy_columns("),
                          ("page_profiles.slint", "ViewportLadder.profile_columns(")):
         text = mask_comments((ui / "pages" / page).read_text(encoding="utf-8"))
-        # The proxy grid reads the surface's one typed tier-to-form fact;
-        # the profiles grid still reads the tier-only page-density fact.
+        # Both forms come from the shared typed tier lookup.
         # Both must come from a named theme fact, never a width literal or
         # the sidebar collapse preference.
         form_fact = ("LumenTheme.proxy-grid-form" if page == "page_proxies.slint"
-                     else "LumenTheme.desktop-page")
-        anchor = f"{lookup}{form_fact}"
+                     else "LumenTheme.profile-grid-form")
+        anchor = f"{lookup}{form_fact},"
         if anchor not in text:
             found.append(
                 f"pages/{page}: the grid form no longer reads its named "
@@ -1520,10 +1531,29 @@ class GuardSelfTest(unittest.TestCase):
             any("profile grid forms are" in item for item in findings), findings
         )
 
+    def test_ignoring_the_owner_compact_list_is_caught(self) -> None:
+        theme = (UI / "components/theme.slint").read_text(encoding="utf-8")
+        planted = theme.replace("root.proxy-compact-list ? ProxyGridForm.stacked : ", "", 1)
+        self.assertNotEqual(theme, planted)
+        findings = self._findings_with({"theme.slint": planted})
+        self.assertTrue(any("proxy grid form must read" in item for item in findings), findings)
+
+    def test_a_private_tier_to_form_rule_is_caught(self) -> None:
+        theme = (UI / "components/theme.slint").read_text(encoding="utf-8")
+        for grid, enum in (("proxy", "ProxyGridForm"), ("profile", "ProfileGridForm")):
+            with self.subTest(grid=grid):
+                planted = theme.replace(
+                    f"ViewportLadder.{grid}_grid_form(root.viewport-tier)",
+                    f"root.desktop-page ? {enum}.desktop : {enum}.stacked", 1)
+                self.assertNotEqual(theme, planted)
+                findings = self._findings_with({"theme.slint": planted})
+                self.assertTrue(any("must read the exported tier lookup" in item
+                                    for item in findings), findings)
+
     def test_a_private_profile_grid_rule_is_caught(self) -> None:
-        """The page must name both typed forms, not a private boolean."""
+        """The page must read its typed form, not a private boolean."""
         profiles = (UI / "pages/page_profiles.slint").read_text(encoding="utf-8")
-        planted = profiles.replace("ProfileGridForm.stacked", "ViewportTier.compact", 1)
+        planted = profiles.replace("LumenTheme.profile-grid-form", "ViewportTier.compact", 1)
         self.assertNotEqual(profiles, planted)
         findings = self._findings_with({"page_profiles.slint": planted})
         self.assertTrue(

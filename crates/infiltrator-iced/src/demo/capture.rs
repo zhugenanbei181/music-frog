@@ -55,6 +55,9 @@ impl AppState {
             return;
         };
         line.push_str(&facts.to_marker_line());
+        if let Some(content) = self.shell.sidebar_chrome.primary_content.to_marker_line() {
+            line.push_str(&content);
+        }
         if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
             use std::io::Write as _;
             if file.write_all(line.as_bytes()).is_ok() {

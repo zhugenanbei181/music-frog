@@ -87,6 +87,14 @@ def findings(geometry: str, proxies: str, scene: str, virtual: str, mount: str,
             problems.append(f"{name}: proxy grid uses a private Breakpoint 1/2/3/4 table")
 
     geometry_code = code(geometry)
+    production = geometry_code.partition("#[cfg(test)]")[0]
+    # CompactList is an explicit preference, never a proxy for a narrow rail.
+    rule = re.search(r"let\s+form\s*=\s*([^;]+);", production)
+    expected = ("if matches!(layout, OutboundLayout::CompactList) "
+                "{ ProxyGridForm::Stacked } else { ProxyGridForm::of_tier(tier) }")
+    if not rule or "".join(rule[1].split()) != "".join(expected.split()):
+        problems.append("proxy_grid_geometry.rs must delegate grid form to ProxyGridForm::of_tier")
+
     for required in (SHARED_RULE, "ProxyGridForm", "page_body_width_px", "OutboundLayout"):
         if required not in geometry_code:
             problems.append(f"proxy_grid_geometry.rs must consume shared owner {required}")
@@ -154,6 +162,12 @@ class GuardSelfTest(unittest.TestCase):
 
     def test_live_sources_are_clean(self) -> None:
         self.assertEqual(check(), [])
+
+    def test_a_private_form_decision_is_caught(self) -> None:
+        anchor = "matches!(layout, OutboundLayout::CompactList)"
+        self.assertIn(anchor, self.inputs[0])
+        found = self.found((0, anchor, anchor + " || !tier.has_labelled_sidebar()"))
+        self.assertTrue(any("delegate grid form" in item for item in found), found)
 
     def test_a_tier_table_is_caught(self) -> None:
         found = self.found((1, "let fallback_width", "match ctx.breakpoint { Breakpoint::Compact => 1, Breakpoint::Medium => 2, Breakpoint::Expanded => 3, Breakpoint::Ultra => 4 };\n    let fallback_width"))

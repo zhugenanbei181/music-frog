@@ -1,3 +1,4 @@
+import { CaptureRect } from "./capture_connection.slint";
 import { DesignType } from "./design-type.slint";
 import { ProxyPillMetrics } from "./proxy_picker.slint";
 import { ScrollView } from "std-widgets.slint";
@@ -18,6 +19,10 @@ import { ConnectionSort, LogLevel, NetworkMode, RouteMode, RuntimeStatus, ThemeM
 import { MobileDockBandState, MobileDockBandProjection } from "./mobile_dock_state.slint";
 
 export component AppBody inherits Rectangle {
+        out property <CaptureRect> capture-page-clip: {
+            left: page-scroll.absolute-position.x, top: page-scroll.absolute-position.y,
+            width: page-scroll.visible-width, height: page-scroll.visible-height,
+        };
         in property <string> page;
         in property <[NavigationSlot]> navigation-items;
         in property <string> active-destination;

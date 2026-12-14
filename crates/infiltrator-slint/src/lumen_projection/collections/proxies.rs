@@ -14,7 +14,7 @@ use super::super::flag_assets;
 use super::super::snapshot_language;
 use super::super::token_ink::latency_ink;
 use crate::widget_vocabulary;
-use crate::{AppWindow, ObservationRow, ProxyGroup, refresh_model};
+use crate::{AppWindow, LumenTheme, ObservationRow, ProxyGroup, refresh_model};
 use infiltrator_contract::active_exit::ActiveExitStatus;
 use infiltrator_contract::geo_region::GeoRegion;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -30,6 +30,8 @@ use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::inventory::{
     OutboundInventoryState, OutboundSelectionSet, OutboundSelectionState,
 };
+use lurker_core_contract::outbound::preferences::OutboundLayout;
+use slint::ComponentHandle;
 use std::collections::HashMap;
 
 /// One outbound the surface renders in the proxies page.
@@ -95,6 +97,13 @@ pub(super) fn project_proxies(window: &AppWindow, snapshot: &SurfaceSnapshot) {
         model.observe_preferences(preferences);
         window.set_proxy_search(preferences.search_query.clone().into());
     }
+    // The model defaults to CompactList even before a preference exists.
+    // Only an observed preference should override the viewport's grid form.
+    let compact_list = snapshot.outbound_ui_preferences.data.is_some()
+        && model.layout() == OutboundLayout::CompactList;
+    window
+        .global::<LumenTheme>()
+        .set_proxy_compact_list(compact_list);
     window.set_proxy_sort_mode(widget_vocabulary::proxy_sort_value(model.sort_order()).into());
     let Some(inventory) = snapshot.outbound_inventory.data.as_ref() else {
         clear_proxies(window);

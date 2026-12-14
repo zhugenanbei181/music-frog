@@ -153,6 +153,10 @@ fn page_width_rules_size_profile_and_proxy_grids() {
         proxy_node_columns(proxy_form, page_width)
     );
 
+    let _ = state.update(Message::WindowResized(720.0, 480.0));
+    assert_eq!(proxy_node_grid_columns(&state), (ProxyGridForm::Desktop, 3));
+    assert_eq!(profile_grid_geometry(&state).1, 1);
+
     // A phone has no labelled column; both grids stay readable and stacked.
     let _ = state.update(Message::WindowResized(400.0, 800.0));
     let (_, phone_profile_columns) = profile_grid_geometry(&state);

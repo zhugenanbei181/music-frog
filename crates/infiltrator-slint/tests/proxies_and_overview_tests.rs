@@ -277,6 +277,45 @@ fn projected_ids(surface: &harness::SurfaceHarness) -> Vec<String> {
 }
 
 #[test]
+fn the_confirmed_compact_list_overrides_the_grid_until_the_owner_changes_it() {
+    use infiltrator_slint::{LumenTheme, ProxyGridForm};
+    use slint::ComponentHandle;
+
+    let surface = harness::SurfaceHarness::new(None).unwrap();
+    let theme = surface.window().global::<LumenTheme>();
+    let mut snapshot = proxy_snapshot("", OutboundSortOrder::LatencyAscending, &[]);
+    surface.publish_snapshot(snapshot.clone());
+    theme.set_viewport_width(720.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Stacked);
+    theme.set_viewport_width(1180.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Stacked);
+
+    snapshot
+        .outbound_ui_preferences
+        .data
+        .as_mut()
+        .unwrap()
+        .layout = OutboundLayout::Grid;
+    surface.publish_snapshot(snapshot.clone());
+    theme.set_viewport_width(720.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Desktop);
+    theme.set_viewport_width(400.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Stacked);
+
+    surface.publish_snapshot(proxy_snapshot("", OutboundSortOrder::LatencyAscending, &[]));
+    theme.set_viewport_width(720.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Stacked);
+    snapshot.outbound_ui_preferences = PageData::unavailable(Failure::new(
+        ErrorCode::NotReady,
+        "preferences unavailable",
+        true,
+    ));
+    surface.publish_snapshot(snapshot);
+    theme.set_viewport_width(720.0);
+    assert_eq!(theme.get_proxy_grid_form(), ProxyGridForm::Desktop);
+}
+
+#[test]
 fn the_proxy_query_answers_the_shared_rule_and_not_a_plain_substring() {
     let surface = harness::SurfaceHarness::new(Some(proxy_snapshot(
         "",

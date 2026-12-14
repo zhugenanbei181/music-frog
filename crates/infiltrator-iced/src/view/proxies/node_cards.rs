@@ -186,17 +186,14 @@ impl NodeMetadata {
 }
 
 /// Grid of node cards for one expanded group. The count is the shared width
-/// rule's: the user's compact-view preference and every shell without a
-/// labelled column stack the cards, and a labelled desktop page divides its
-/// own body width by the exported 250dp floor.
+/// rule's: only an explicit compact list overrides the shared tier form.
+/// The grid then divides its own body width by the exported 250dp floor.
 pub(crate) fn proxy_node_grid_columns(state: &AppState) -> (ProxyGridForm, usize) {
     let tier = state.shell.viewport.tier;
-    let form = if state.runtime.proxies_model.layout() == OutboundLayout::CompactList
-        || !tier.has_labelled_sidebar()
-    {
+    let form = if state.runtime.proxies_model.layout() == OutboundLayout::CompactList {
         ProxyGridForm::Stacked
     } else {
-        ProxyGridForm::Desktop
+        ProxyGridForm::of_tier(tier)
     };
     let columns = proxy_node_columns(
         form,

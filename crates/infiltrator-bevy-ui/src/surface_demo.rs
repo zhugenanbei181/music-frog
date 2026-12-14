@@ -9,6 +9,7 @@ use crate::pages::rules::RulesProjection;
 use crate::pages::settings::settings_core::SettingsProjection;
 use crate::pages::sync::SyncProjection;
 use crate::projection::DemoOverviewSource;
+use infiltrator_composition::capture_fixtures::outbound_layout;
 use infiltrator_contract::capability::CapabilitySnapshot;
 use infiltrator_contract::controller::ControllerAuthSnapshot;
 use infiltrator_contract::dns_cache::DnsCacheSnapshot;
@@ -608,7 +609,7 @@ fn demo_outbound_preferences() -> OutboundUiPreferencesSnapshot {
             collapsed_group_ids: vec![streaming],
             sort_order: OutboundSortOrder::LatencyAscending,
             health_filter: OutboundHealthFilter::All,
-            layout: OutboundLayout::Grid,
+            layout: outbound_layout(OutboundLayout::Grid),
         },
     )
     .expect("demo outbound preferences are valid")

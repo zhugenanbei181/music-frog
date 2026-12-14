@@ -21,6 +21,8 @@
 //!   chart plots nothing, so firing that early would ship a screenshot
 //!   indistinguishable from the pre-data placeholder.
 
+mod primary_content;
+
 use crate::appearance::{SystemAppearance, ThemeMode, resolved_skin};
 use crate::controller::PumpSnapshotSeen;
 use crate::history::TrafficHistory;
@@ -577,7 +579,7 @@ pub struct MarkerInputs<'w, 's> {
     rem_size: Option<Res<'w, RemSize>>,
     snapshot: Option<Res<'w, LatestSurfaceSnapshot>>,
 }
-fn write_capture_marker(mut marker: MarkerInputs) {
+fn write_capture_marker(mut marker: MarkerInputs, rows: primary_content::ConnectionRows) {
     if marker.progress.done {
         return;
     }
@@ -668,6 +670,21 @@ fn write_capture_marker(mut marker: MarkerInputs) {
         line.push('\n');
     }
     line.push_str(&chrome_line(&marker));
+    // An interaction can intentionally scroll to the target. Only the native
+    // untouched demo frame can attest to the first row at page entry.
+    if route == Route::Connections
+        && marker.interaction.is_none()
+        && marker.section.is_none()
+        && !marker.wait.0
+    {
+        let Ok(window) = marker.windows.single() else {
+            return;
+        };
+        let Some(content) = rows.measure(window).to_marker_line() else {
+            return;
+        };
+        line.push_str(&content);
+    }
     if fs::write(&marker.path.0, line).is_ok() {
         marker.progress.done = true;
     }

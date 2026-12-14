@@ -370,3 +370,67 @@ fn reveal_centres_the_complete_panel_instead_of_oscillating_between_required_con
     });
     assert!(matches!(fresh.finish(),Outcome::Some(Some(rect)) if rect==bounds(210.0,180.0)));
 }
+
+#[test]
+fn primary_row_respects_nested_scroll_clips_without_revealing_it() {
+    use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
+    let target = Id::new("first-row");
+    let observed = |y: f32| {
+        let mut probe = FrameBoxes::new(Size::new(720.0, 480.0), Some(target.clone()));
+        probe.scrollable(
+            None,
+            bounds(100.0, 360.0),
+            bounds(100.0, 900.0),
+            Vector::new(0.0, 20.0),
+            &mut ReadOnlyScroll,
+        );
+        probe.traverse(&mut |outer| {
+            outer.scrollable(
+                None,
+                bounds(370.0, 90.0),
+                bounds(370.0, 800.0),
+                Vector::new(25.0, 10.0),
+                &mut ReadOnlyScroll,
+            );
+            outer.traverse(&mut |inner| {
+                let mut row = bounds(y, 30.0);
+                row.width = 1500.0;
+                inner.container(Some(&target), row);
+            });
+        });
+        let Outcome::Some(receipt) = probe.finish() else {
+            panic!("missing frame")
+        };
+        receipt.primary_content
+    };
+    assert_eq!(
+        observed(380.0),
+        PrimaryContent::Visible {
+            first_row_y_px: 350
+        }
+    );
+    assert_eq!(
+        observed(440.0),
+        PrimaryContent::Visible {
+            first_row_y_px: 410
+        }
+    );
+    assert_eq!(observed(441.0), PrimaryContent::Hidden);
+    assert_eq!(observed(379.0), PrimaryContent::Hidden);
+    assert_eq!(observed(520.0), PrimaryContent::Hidden);
+}
+
+#[test]
+fn missing_or_ambiguous_first_row_never_claims_visibility() {
+    use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
+    let target = Id::new("first-row");
+    let mut probe = FrameBoxes::new(Size::new(720.0, 480.0), Some(target.clone()));
+    assert!(
+        matches!(probe.finish(), Outcome::Some(r) if r.primary_content == PrimaryContent::Unmeasured)
+    );
+    probe.container(Some(&target), bounds(350.0, 30.0));
+    probe.container(Some(&target), bounds(380.0, 30.0));
+    assert!(
+        matches!(probe.finish(), Outcome::Some(r) if r.primary_content == PrimaryContent::Unmeasured)
+    );
+}

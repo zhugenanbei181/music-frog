@@ -4,10 +4,11 @@
 //! lives outside `demo.rs` so the demo host keeps its line budget and the marker
 //! owns its once-only latch.
 
-use super::DemoSettings;
+use super::{DemoSettings, primary_content};
 use crate::AppWindow;
 use crate::capture_scenario::CaptureBounds;
 use crate::shell_receipt_host::shell_chrome_facts;
+use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
 use slint::Model;
 use std::fs::{OpenOptions, create_dir_all};
 use std::io::Write as _;
@@ -99,7 +100,14 @@ pub fn write_capture_marker(
     if let Some(parent) = path.parent() {
         let _ = create_dir_all(parent);
     }
+    let content = primary_content::observe(window, settings);
+    if content == PrimaryContent::Unmeasured {
+        return;
+    }
     line.push_str(&chrome_line(window));
+    if let Some(receipt) = content.to_marker_line() {
+        line.push_str(&receipt);
+    }
     line.push_str(&navigation_line(window));
     line.push_str(&localized_copy_line(window));
     if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {

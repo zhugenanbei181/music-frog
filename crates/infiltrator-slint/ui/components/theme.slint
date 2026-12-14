@@ -2,7 +2,7 @@ import { MaterialSchemes } from "@material";
 import { MaterialWindowAdapter } from "@material";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { DesignType } from "./design-type.slint";
-import { NavigationForm, ProxyGridForm, SidebarExpansionPreference, ViewportTier } from "./viewport_tier.slint";
+import { NavigationForm, ProfileGridForm, ProxyGridForm, SidebarExpansionPreference, ViewportTier } from "./viewport_tier.slint";
 import { ViewportLadder } from "./viewport-ladder.slint";
 
 export global LumenTheme {
@@ -384,12 +384,13 @@ export global LumenTheme {
     // keeps its one readable column, and every tier with a page body asks the
     // exported width rule.
     //
-    // The shared contract owns `ProxyGridForm` and
-    // `proxy_node_columns(form, page_width)` but publishes no tier-to-form
-    // resolver, so this surface states that mapping once, here, rather than
-    // letting a page derive it from whatever nearby fact it can reach.
+    // The contract selects the two forms independently on the rail tier.
+    // Only the host projects this preference from the shared page model.
+    in property <bool> proxy-compact-list;
     out property <ProxyGridForm> proxy-grid-form:
-        root.viewport-tier == ViewportTier.compact ? ProxyGridForm.stacked : ProxyGridForm.desktop;
+        root.proxy-compact-list ? ProxyGridForm.stacked : ViewportLadder.proxy_grid_form(root.viewport-tier);
+    out property <ProfileGridForm> profile-grid-form:
+        ViewportLadder.profile_grid_form(root.viewport-tier);
     out property <bool> sidebar-toggle-available:
         ViewportLadder.sidebar_toggle_available(root.sidebar-expansion, root.viewport-tier, root.touch-surface);
     out property <length> rail-vertical-inset: 18 * LumenUiScale.unit;

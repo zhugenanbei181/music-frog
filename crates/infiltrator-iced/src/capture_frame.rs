@@ -8,6 +8,7 @@ use crate::view::sidebar::{selected_navigation_destination_count, sidebar_presen
 use iced::window::Screenshot;
 use iced::{Rectangle, Task, window};
 use image::{ImageFormat, RgbaImage};
+use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
 #[cfg(any(feature = "capture-tools", test))]
 use std::sync::atomic::Ordering;
 
@@ -29,6 +30,7 @@ pub(crate) const SETTLED_READBACKS: u8 = 8;
 pub struct CaptureFrameGate {
     revision: u64,
     bounds: Option<Rectangle>,
+    primary_content: PrimaryContent,
     redraws: u8,
     pending: bool,
     ready: bool,
@@ -54,6 +56,11 @@ impl AppState {
     fn capture_state_ready(&self) -> bool {
         self.shell.demo
             && self.shell.capture_marker.is_some()
+            && match self.shell.sidebar_chrome.primary_content {
+                PrimaryContent::NotRequested => !self.capture_needs_primary_row(),
+                PrimaryContent::Unmeasured => false,
+                PrimaryContent::Hidden | PrimaryContent::Visible { .. } => self.capture_needs_primary_row(),
+            }
             && !self.shell.capture_marker_written.load(Ordering::SeqCst)
             // The frame describes its own chrome, so the boxes that description
             // names have to exist first: a marker written before the sidebar
@@ -90,11 +97,16 @@ impl AppState {
         }
         let revision = self.surface.revision();
         let bounds = self.shell.capture_region_bounds;
+        let primary_content = self.shell.sidebar_chrome.primary_content;
         let gate = &mut self.shell.capture_frame;
-        if gate.revision != revision || gate.bounds != bounds {
+        if gate.revision != revision
+            || gate.bounds != bounds
+            || gate.primary_content != primary_content
+        {
             *gate = CaptureFrameGate {
                 revision,
                 bounds,
+                primary_content,
                 ..Default::default()
             };
         }
@@ -128,6 +140,8 @@ impl AppState {
     ) {
         let valid = revision == self.surface.revision()
             && bounds == self.shell.capture_region_bounds
+            && self.shell.capture_frame.primary_content
+                == self.shell.sidebar_chrome.primary_content
             && self.shell.capture_frame.pending
             && screenshot.scale_factor == 1.0
             && screenshot.size.width == self.shell.viewport.width_px.round() as u32

@@ -251,6 +251,37 @@ fn a_frame_the_surface_still_changes_never_publishes_a_receipt() {
 }
 
 #[test]
+fn plain_connection_table_waits_for_a_stable_native_row_receipt() {
+    use crate::types::app::Route;
+    use infiltrator_contract::connection_view_preference::ConnectionViewMode;
+
+    let directory = CaptureDirectory::new();
+    let mut state = capture_state(&directory);
+    state.shell.current_route = Route::Connections;
+    state.diag.connection_view.mode = ConnectionViewMode::Table;
+    let revision = state.surface.revision();
+    let screen = Screenshot::new(vec![31u8; 720 * 480 * 4], Size::new(720, 480), 1.0);
+    for _ in 0..SETTLED_READBACKS {
+        arm(&mut state);
+        state.finish_capture_frame(revision, None, screen.clone());
+    }
+    assert!(!directory.marker().exists());
+    state.shell.sidebar_chrome.primary_content = PrimaryContent::Hidden;
+    arm(&mut state);
+    state.finish_capture_frame(revision, None, screen.clone());
+    state.shell.sidebar_chrome.primary_content = PrimaryContent::Visible {
+        first_row_y_px: 350,
+    };
+    for _ in 0..SETTLED_READBACKS {
+        assert!(!directory.marker().exists());
+        arm(&mut state);
+        state.finish_capture_frame(revision, None, screen.clone());
+    }
+    let marker = read_to_string(directory.marker()).unwrap();
+    assert!(marker.ends_with("CAPTURE_CONTENT state=visible first_row_y_px=350\n"));
+}
+
+#[test]
 fn tall_overview_keeps_topology_data_but_holds_motion_only_for_demo_receipts() {
     let directory = CaptureDirectory::new();
     let mut state = capture_state(&directory);

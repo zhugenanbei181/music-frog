@@ -60,6 +60,7 @@ from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "parity"))
+from content_visibility import read_content, required_content_findings, visibility_error
 from matrix_size import matrix_scenario_count
 
 sys.path.insert(0, str(ROOT / "scripts" / "quality"))
@@ -884,6 +885,8 @@ def measure(run: pathlib.Path) -> list[dict]:
             # reports the frame instead of the judge inventing a box for it.
             out.append(entry)
             continue
+        top, end = content_box(image.shape[1], image.shape[0], chrome)[-2:]
+        entry["content_visible"] = read_content(scenario / CHROME_FILE, top, end)
         split = vertical(row_usage(image, chrome))
         entry.update(tail_pct=split["tail_pct"],
                      band_pct=split["band_pct"],
@@ -1189,6 +1192,11 @@ def page_shape_findings(results: list[dict]) -> list[str]:
     found: list[str] = []
     for entry in results:
         slug = entry.get("page", "")
+        if entry.get("chrome") is not None:
+            receipt = entry.get("content_visible", {"state": "unmeasured"})
+            reason = visibility_error(receipt, structures.get(slug, {}))
+            if reason:
+                found.append(f"{entry['scenario']}: content_visible: {reason}")
         if not slug or slug in structures:
             continue
         found.append(
@@ -2679,7 +2687,10 @@ def surface_standard_findings(standard: str, gate: str) -> list[str]:
 
 
 def self_test(argv: list[str] | None = None) -> int:
+    from test_content_visibility import ContentVisibilityTests
+
     suite = unittest.TestLoader().loadTestsFromTestCase(SelfTest)
+    suite.addTests(unittest.TestLoader().loadTestsFromTestCase(ContentVisibilityTests))
     result = unittest.TextTestRunner(verbosity=2).run(suite)
     return 0 if result.wasSuccessful() else 1
 
@@ -2800,7 +2811,11 @@ def main(argv: list[str] | None = None) -> int:
               + (f", closed {len(lost)}: {lost}" if lost else ""))
         return 0
 
+    policy = json.loads(PAGE_STRUCTURE_FILE.read_text(encoding="utf-8")).get("primary_content")
+    # A named CI run may also be a full publication, not a diagnostic crop.
+    full_batch = args.run is None or published_scenario_count(run) >= matrix_scenario_count(surface)
     findings = (chrome_findings(results) + leading_findings(results)
+                + required_content_findings(results, policy, surface, full_batch=full_batch)
                 + frame_findings(results, debt) + page_shape_findings(results)
                 + rail_findings(results, debt))
     if args.enforce:

@@ -1,5 +1,6 @@
 //! Typed outbound observations used by explicit Iced demo captures.
 
+use infiltrator_composition::capture_fixtures::outbound_layout;
 use infiltrator_contract::fixture_identities::{
     AI, AUTO, CAMPUS, DIRECT_GROUP, GAMING, HK_PRIMARY, HK_SECONDARY, JP, PROXIES, SG, US,
 };
@@ -361,7 +362,7 @@ pub(super) fn demo_outbound_surface(core_lifecycle: CoreLifecycle) -> SurfaceSna
             collapsed_group_ids: vec![id(PROXIES)],
             sort_order: OutboundSortOrder::LatencyAscending,
             health_filter: OutboundHealthFilter::All,
-            layout: OutboundLayout::CompactList,
+            layout: outbound_layout(OutboundLayout::CompactList),
         },
     )
     .expect("valid demo outbound preferences");

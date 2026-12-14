@@ -51,11 +51,7 @@ pub(crate) fn profile_grid_geometry(state: &AppState) -> (f32, usize) {
         theme::SP_SM
     };
     let columns = profile_columns(
-        if tier.has_labelled_sidebar() {
-            ProfileGridForm::Desktop
-        } else {
-            ProfileGridForm::Stacked
-        },
+        ProfileGridForm::of_tier(tier),
         tier.page_body_width_px(state.shell.viewport.width_px.round() as u16),
         grid_gap as u16,
     ) as usize;

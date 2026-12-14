@@ -423,11 +423,7 @@ pub struct LastProfilesProjection(pub Option<ProfilesProjection>);
 
 fn profile_grid_geometry(viewport: &ResponsiveViewportSnapshot) -> ProfileGridGeometry {
     let tier = ViewportTier::from_width(viewport.width_px);
-    let form = if tier.has_labelled_sidebar() {
-        ProfileGridForm::Desktop
-    } else {
-        ProfileGridForm::Stacked
-    };
+    let form = ProfileGridForm::of_tier(tier);
     let gap_px = if tier.has_labelled_sidebar() {
         MD as u16
     } else {

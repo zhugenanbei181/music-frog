@@ -22,10 +22,10 @@ pub fn proxy_grid_geometry(
     layout: OutboundLayout,
 ) -> ProxyGridGeometry {
     let tier = ViewportTier::from_width(viewport.width_px);
-    let form = if matches!(layout, OutboundLayout::CompactList) || !tier.has_labelled_sidebar() {
+    let form = if matches!(layout, OutboundLayout::CompactList) {
         ProxyGridForm::Stacked
     } else {
-        ProxyGridForm::Desktop
+        ProxyGridForm::of_tier(tier)
     };
     let page_body_width_px = tier.page_body_width_px(viewport.width_px.round() as u16);
     let columns = proxy_node_columns(form, page_body_width_px).max(1) as usize;
@@ -56,9 +56,9 @@ mod tests {
                 720.0,
                 OutboundLayout::Grid,
                 ViewportTier::Medium,
-                ProxyGridForm::Stacked,
+                ProxyGridForm::Desktop,
                 624,
-                1,
+                3,
             ),
             (
                 400.0,

@@ -1,3 +1,5 @@
+import { CaptureConnection, CaptureRect } from "components/capture_connection.slint";
+export { CaptureConnection, CaptureRect }
 import {
         FilledButton, IconButton, LargeAppBar, MaterialPalette, MaterialSchemes,
         NavigationBar, PopupMenu, SmallAppBar, Switch, TextField, TonalButton,
@@ -25,11 +27,13 @@ import { AppBottomBar, MobileDockPageGround, ClearTrafficDialog, DesktopTitleBar
 import { AppBody } from "components/app_body.slint";
 import { PageTitles } from "components/page_titles.slint";
 import { NavigationForm, SidebarExpansionPreference } from "components/viewport_tier.slint"; export { NavigationForm, SidebarExpansionPreference }
+export { ProxyGridForm } from "components/viewport_tier.slint";
 import { ShellReceipt } from "components/shell_receipt.slint";
 import { PageWorkbench } from "pages/page_workbench.slint";
 import { ConnectionSort, LogLevel, NetworkMode, RouteMode, RuntimeStatus, ThemeMode, TrafficRange } from "components/domain_enums.slint";
 
 export component AppWindow inherits MaterialWindow {
+        out property <CaptureRect> capture-page-clip: app-body.capture-page-clip;
         title: @tr("Lumen"); no-frame: root.frameless; background: LumenTheme.zinc-0; disable-hover: root.android-platform || root.capture-pointer-absent; default-font-family: DesignType.body-family;
         // Two questions, two facts, both read from the exported ladder rather
         // than measured here.

@@ -1,3 +1,4 @@
+import { CaptureConnection, CaptureConnectionRow } from "../components/capture_connection.slint";
 import { DesignType } from "../components/design-type.slint";
 import { CheckBox } from "std-widgets.slint";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
@@ -134,14 +135,33 @@ export component PageConnections inherits VerticalLayout {
         }
 
         // The connection rows scroll inside the card's frame.
-        ListBody {
+        connection-list := ListBody {
             vertical-stretch: 1;
             VerticalLayout {
                 width: parent.width;
                 spacing: LumenTheme.card-content-gap;
                 alignment: start;
 
-                for row in root.connections: Rectangle {
+                for row[index] in root.connections: Rectangle {
+                    // Observe the rendered first row, not the list origin or a text label.
+                    private property <CaptureConnectionRow> probe:
+                        CaptureConnection.enabled && index == 0 ? {
+                            key: row.id,
+                            bounds: { left: self.absolute-position.x, top: self.absolute-position.y,
+                                      width: self.width, height: self.height },
+                            clip: connection-list.capture-clip,
+                        } : {};
+                    // A layout that never relocates the first row need not emit a change.
+                    init => {
+                        if CaptureConnection.enabled && index == 0 {
+                            CaptureConnection.first = self.probe;
+                        }
+                    }
+                    changed probe => {
+                        if CaptureConnection.enabled && index == 0 {
+                            CaptureConnection.first = self.probe;
+                        }
+                    }
                     height: 48 * LumenUiScale.unit;
                     border-radius: LumenTheme.radius-control;
                     background: (conn-touch.has-hover && LumenTheme.hover-allowed) ? LumenTheme.surface-raised : LumenTheme.surface-muted;

@@ -18,7 +18,20 @@ use infiltrator_test_support::log_capture_fixtures::LOG_RECORDS;
 use infiltrator_test_support::rule_list_fixtures::list_workspace;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::lifecycle::CoreLifecycle;
+use lurker_core_contract::outbound::preferences::OutboundLayout;
 use lurker_core_contract::page::{PageData, SurfaceOrigin};
+use std::env::{VarError, var};
+
+/// Apply a capture-only owner preference. Absence preserves the surface's
+/// original demo layout; an invalid request must not produce a mislabeled frame.
+pub fn outbound_layout(default: OutboundLayout) -> OutboundLayout {
+    match var("INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT").as_deref() {
+        Err(VarError::NotPresent) => default,
+        Ok("grid") => OutboundLayout::Grid,
+        Ok("compact-list") => OutboundLayout::CompactList,
+        _ => panic!("INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT must be grid or compact-list"),
+    }
+}
 
 pub fn grouping_surface(mut surface: SurfaceSnapshot) -> SurfaceSnapshot {
     let connections = grouping_snapshot();

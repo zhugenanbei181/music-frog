@@ -67,7 +67,7 @@ impl PageShapeOwner {
 
 /// The exported document's identity. Consumers pin this version so a shape
 /// added to the registry cannot be mistaken for an older export's vocabulary.
-pub const PAGE_STRUCTURE_EXPORT_VERSION: u16 = 20;
+pub const PAGE_STRUCTURE_EXPORT_VERSION: u16 = 22;
 
 /// Resolve a capture page slug onto the page and the shape it renders.
 pub fn shape_for_slug(slug: &str) -> Option<PageShape> {
@@ -133,6 +133,10 @@ pub fn shape_for_slug(slug: &str) -> Option<PageShape> {
 /// Version 19 exports the trailing-ground cap by window height: one 73% cap
 /// was legal for the two tall references but barely constrained a 480px or
 /// 780px window, which is the "one size fits all" error this standard forbids.
+/// Version 21 names the grid forms on each tier. Form selection precedes
+/// width arithmetic; sidebar labels do not decide the proxy grid.
+/// Version 22 binds native first-row checks to concrete capture scenarios.
+/// The page body ends at the physical fold; no design percentage is implied.
 pub fn page_structure_json() -> String {
     let pages: Vec<String> = ShellPage::ALL
         .iter()
@@ -186,7 +190,7 @@ pub fn page_structure_json() -> String {
     })
     .collect();
     format!(
-        "{{\"version\":{},\"dashboard_columns\":{},\"dashboard_density\":{},\"card_spacing\":{},\"navigation_limits\":{},\"page_padding\":{},\"shell_air\":{},\"profile_grid\":{},\"proxy_grid\":{},\"pages\":[{}],\"slugs\":[{}],\"tiers\":{},\"sidebar_variants\":{},\"navigation_separators\":{},\"chrome_keys\":{}}}\n",
+        "{{\"version\":{},\"dashboard_columns\":{},\"dashboard_density\":{},\"card_spacing\":{},\"navigation_limits\":{},\"page_padding\":{},\"shell_air\":{},\"profile_grid\":{},\"proxy_grid\":{},\"pages\":[{}],\"slugs\":[{}],\"tiers\":{},\"sidebar_variants\":{},\"navigation_separators\":{},\"chrome_keys\":{},\"primary_content\":{}}}\n",
         PAGE_STRUCTURE_EXPORT_VERSION,
         dashboard_columns_json(),
         dashboard_density_json(),
@@ -201,8 +205,25 @@ pub fn page_structure_json() -> String {
         tiers_json(),
         sidebar_variants_json(),
         navigation_separators_json(),
-        chrome_keys_json()
+        chrome_keys_json(),
+        primary_content_json()
     )
+}
+
+/// Only scenes with a resolved active first row owe a native receipt.
+/// No per-surface pixel or percentage constants: the existing page-body
+/// geometry defines both edges. Other Connections scenes include overlays.
+fn primary_content_json() -> String {
+    serde_json::json!({
+        "page": "connections",
+        "first_row_upper_bound": "page_body_end_exclusive",
+        "scenarios": {
+            "iced": ["connections-table-standard", "connections-table-compact"],
+            "bevy": ["connections-dark", "connections-light", "connections-forest", "connections-amoled"],
+            "slint": ["connections-search-highlight-standard", "connections-search-highlight-compact"],
+        },
+    })
+    .to_string()
 }
 
 /// The one seam a card grid pays, exported so the share arithmetic and the row
@@ -674,6 +695,8 @@ pub struct TierFact {
     /// re-deriving the same arithmetic a second time.
     pub nav_leading_limit_px: u16,
     pub labelled_sidebar: bool,
+    pub proxy_grid_form: &'static str,
+    pub profile_grid_form: &'static str,
     pub proxy_node_columns: usize,
     pub overview_card_columns: usize,
     pub fallback_ground_limit_pct: f64,
@@ -691,6 +714,8 @@ impl TierFact {
             max_nav_column_px: tier.max_nav_column_px(),
             nav_leading_limit_px: tier.nav_leading_limit_px(),
             labelled_sidebar: tier.has_labelled_sidebar(),
+            proxy_grid_form: ProxyGridForm::of_tier(tier).id(),
+            profile_grid_form: ProfileGridForm::of_tier(tier).id(),
             proxy_node_columns: tier.proxy_grid_columns(false),
             overview_card_columns: tier.overview_card_columns(),
             fallback_ground_limit_pct: tier_ground_fallback(tier),
@@ -910,6 +935,10 @@ mod tests {
         let json = page_structure_json();
         let document: serde_json::Value = serde_json::from_str(&json).expect("valid JSON");
         assert_eq!(document["version"], PAGE_STRUCTURE_EXPORT_VERSION);
+        let content = &document["primary_content"];
+        assert_eq!(content["first_row_upper_bound"], "page_body_end_exclusive");
+        assert_eq!(content["page"], "connections");
+        assert_eq!(content["scenarios"]["iced"][1], "connections-table-compact");
         let tail = &document["navigation_limits"]["nav_tail_limits"];
         assert_eq!(tail["stack_bottom_px"], NAV_TAIL_STACK_BOTTOM_PX);
         assert_eq!(tail["headroom_pct"], NAV_TAIL_HEADROOM_PCT);
@@ -1038,6 +1067,13 @@ mod tests {
         assert_eq!(tiers.len(), TIERS.len());
         assert_eq!(tiers[2]["id"], "expanded");
         assert_eq!(tiers[2]["max_width_px"], 1200);
+        for (fact, tier) in tiers.iter().zip(TIERS) {
+            assert_eq!(fact["proxy_grid_form"], ProxyGridForm::of_tier(tier).id());
+            assert_eq!(
+                fact["profile_grid_form"],
+                ProfileGridForm::of_tier(tier).id()
+            );
+        }
         assert_eq!(tiers[2]["proxy_node_columns"], 3);
         assert_eq!(tiers[1]["nav_form"], "rail");
         assert_eq!(tiers[1]["nav_column_px"], 64);

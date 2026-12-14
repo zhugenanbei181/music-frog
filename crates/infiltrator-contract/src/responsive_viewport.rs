@@ -196,6 +196,14 @@ pub enum ProfileGridForm {
 }
 
 impl ProfileGridForm {
+    /// Select the page form before applying [`profile_columns`] to the body width.
+    pub const fn of_tier(tier: ViewportTier) -> Self {
+        match tier {
+            ViewportTier::Compact | ViewportTier::Medium => Self::Stacked,
+            ViewportTier::Expanded | ViewportTier::Ultra => Self::Desktop,
+        }
+    }
+
     pub const fn id(self) -> &'static str {
         match self {
             Self::Stacked => "stacked",
@@ -205,6 +213,16 @@ impl ProfileGridForm {
 }
 
 impl ProxyGridForm {
+    /// Resolve the default form independently of sidebar labels. Explicit compact
+    /// list mode overrides this to stacked before [`proxy_node_columns`] measures
+    /// the actual page body.
+    pub const fn of_tier(tier: ViewportTier) -> Self {
+        match tier {
+            ViewportTier::Compact => Self::Stacked,
+            ViewportTier::Medium | ViewportTier::Expanded | ViewportTier::Ultra => Self::Desktop,
+        }
+    }
+
     pub const fn id(self) -> &'static str {
         match self {
             Self::Stacked => "stacked",
@@ -768,6 +786,22 @@ impl ResponsiveViewportSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_forms_resolve_before_width_and_differ_on_the_rail() {
+        use ViewportTier::{Compact, Expanded, Medium, Ultra};
+        for (tier, proxy, profile) in [
+            (Compact, ProxyGridForm::Stacked, ProfileGridForm::Stacked),
+            (Medium, ProxyGridForm::Desktop, ProfileGridForm::Stacked),
+            (Expanded, ProxyGridForm::Desktop, ProfileGridForm::Desktop),
+            (Ultra, ProxyGridForm::Desktop, ProfileGridForm::Desktop),
+        ] {
+            assert_eq!(ProxyGridForm::of_tier(tier), proxy);
+            assert_eq!(ProfileGridForm::of_tier(tier), profile);
+        }
+        assert_eq!(proxy_node_columns(ProxyGridForm::of_tier(Medium), 501), 3);
+        assert_eq!(profile_columns(ProfileGridForm::of_tier(Medium), 640, 8), 1);
+    }
 
     #[test]
     fn the_card_seam_is_one_fact_keyed_on_the_page_width_alone() {

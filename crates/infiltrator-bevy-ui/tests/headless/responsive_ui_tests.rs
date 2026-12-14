@@ -146,13 +146,16 @@ fn test_proxy_grid_columns_match_shared_contract() {
     );
     assert_eq!(geometry.columns, 4);
 
-    for width in [720.0, 400.0] {
-        let stacked = proxy_grid_geometry(
+    for (width, form, columns) in [
+        (720.0, ProxyGridForm::Desktop, 3),
+        (400.0, ProxyGridForm::Stacked, 1),
+    ] {
+        let grid = proxy_grid_geometry(
             &ResponsiveViewportSnapshot::from_dimensions(width, 780.0),
             OutboundLayout::Grid,
         );
-        assert_eq!(stacked.form, ProxyGridForm::Stacked);
-        assert_eq!(stacked.columns, 1);
+        assert_eq!(grid.form, form);
+        assert_eq!(grid.columns, columns);
     }
     let compact_list = proxy_grid_geometry(&viewport, OutboundLayout::CompactList);
     assert_eq!(compact_list.form, ProxyGridForm::Stacked);

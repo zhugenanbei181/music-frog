@@ -2,6 +2,7 @@
 //! per-node details and the UI preferences the proxies capture exercises.
 //! Split out of `demo.rs` so the demo host keeps only window assembly.
 
+use infiltrator_composition::capture_fixtures::outbound_layout;
 use lurker_core_contract::identity::{
     CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, EngineId,
 };
@@ -153,7 +154,7 @@ pub(crate) fn demo_outbound_inventory() -> (
             collapsed_group_ids: Vec::new(),
             sort_order: OutboundSortOrder::LatencyAscending,
             health_filter: OutboundHealthFilter::All,
-            layout: OutboundLayout::CompactList,
+            layout: outbound_layout(OutboundLayout::CompactList),
         },
     )
     .expect("valid demo preferences");

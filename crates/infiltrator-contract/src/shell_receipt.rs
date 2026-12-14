@@ -21,6 +21,8 @@
 //! here, the Slint property that fills it and the Python reader all check
 //! against one declared vocabulary rather than three matching guesses.
 
+pub mod primary_content;
+
 use crate::responsive_viewport::SidebarForm;
 use crate::shell_sidebar_preference::SidebarExpansionPreference;
 use serde::{Deserialize, Serialize};

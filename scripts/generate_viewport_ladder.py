@@ -351,6 +351,17 @@ def slint_ladder(document: dict) -> str:
         tiers,
         lambda entry: "true" if entry["labelled_sidebar"] else "false",
     )
+    for key, enum, forms in (
+        ("proxy_grid_form", "ProxyGridForm", proxy_forms),
+        ("profile_grid_form", "ProfileGridForm", profile_forms),
+    ):
+        for entry in tiers:
+            if entry.get(key) not in forms:
+                raise ValueError(f"{entry['id']}: missing or unknown {key}")
+        body += tier_function(
+            key, enum, ["Resolve the form before measuring the page body."], tiers,
+            lambda entry: f"{enum}.{entry[key]}",
+        )
     body += [f"    // {line}".rstrip() for line in DASHBOARD_DOC]
     body.append(
         "    public pure function dashboard_grid_shares("

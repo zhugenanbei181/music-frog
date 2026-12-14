@@ -10,6 +10,7 @@ mod fixtures;
 mod outbound;
 mod owner;
 mod pages;
+mod primary_content;
 mod public_ip_probe;
 
 use super::*;
@@ -18,6 +19,7 @@ use crate::demo::capture_marker::write_capture_marker;
 use crate::mascot_driver::publish_receipt_frame;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::public_ip_probe::PublicIpProbeState;
+use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -327,6 +329,7 @@ fn prepare_demo_window(
     // A capture run has no pointing device: the nested compositor parks its
     // pointer at the output centre, which would otherwise publish a hovered
     // control that no user ever hovered.
+    primary_content::enable(window, settings);
     window.set_capture_pointer_absent(settings.marker.is_some());
     window.window().set_size(slint::LogicalSize::new(
         settings.window_size.0,
@@ -389,6 +392,7 @@ fn install_capture_timer(
     let activated = Cell::new(false);
     let activation = Rc::new(capture_scenario::Activation::default());
     let previous_bounds = Cell::new(None::<CaptureBounds>);
+    let previous_row = Cell::new(None);
     let ticks = Cell::new(0u32);
     let scroll_pending = Cell::new(settings.scroll_to_end);
     let compact = settings.window_size.0 < 900.0;
@@ -440,6 +444,13 @@ fn install_capture_timer(
             // screenshot shows the requested phase rather than a timer tick.
             if let Some(phase) = &marker_settings.mascot_frame {
                 publish_receipt_frame(&window, phase, marker_settings.mascot_elapsed_millis);
+            }
+            if primary_content::requested(&marker_settings) {
+                let current = primary_content::observe(&window, &marker_settings);
+                let previous = previous_row.replace(Some(current));
+                if current == PrimaryContent::Unmeasured || previous != Some(current) {
+                    return;
+                }
             }
             write_capture_marker(&marker_settings, &window, activated.get(), bounds);
             timer_for_callback.stop();

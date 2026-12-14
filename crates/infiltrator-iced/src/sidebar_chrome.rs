@@ -26,6 +26,7 @@ use iced::Rectangle;
 use infiltrator_contract::design_tokens::space;
 use infiltrator_contract::responsive_viewport::{PAGE_PADDING_PX, SidebarForm, ViewportTier};
 use infiltrator_contract::shell_receipt::ShellChromeFacts;
+use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionCapability, SidebarExpansionPreference, SidebarExpansionPresentation,
     resolve_sidebar_expansion,
@@ -148,6 +149,8 @@ pub struct SidebarChromeReceipt {
     pub stack_end: Option<Rectangle>,
     pub toggle: Option<Rectangle>,
     pub dock: Option<Rectangle>,
+    /// Same native traversal as the sidebar, not a guessed row offset.
+    pub primary_content: PrimaryContent,
 }
 
 impl SidebarChromeReceipt {

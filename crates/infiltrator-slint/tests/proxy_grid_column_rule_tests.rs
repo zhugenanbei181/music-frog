@@ -26,10 +26,8 @@ use infiltrator_contract::responsive_viewport::{
 const PAGE: &str = include_str!("../ui/pages/page_proxies.slint");
 const THEME: &str = include_str!("../ui/components/theme.slint");
 
-/// The surface's own declaration of the form, spelled the way the theme
-/// spells it. The numeric cases below evaluate this exact text.
-const SURFACE_FORM_RULE: &str =
-    "root.viewport-tier == ViewportTier.compact ? ProxyGridForm.stacked : ProxyGridForm.desktop";
+/// The surface must use the generated adapter, not a private tier predicate.
+const SURFACE_FORM_RULE: &str = "root.proxy-compact-list ? ProxyGridForm.stacked : ViewportLadder.proxy_grid_form(root.viewport-tier)";
 
 /// The page's own call into the exported lookup.
 const SURFACE_COLUMN_RULE: &str =
@@ -144,11 +142,7 @@ fn findings(theme: &str, page: &str) -> Vec<String> {
 
 /// The rule the surface states, evaluated against the shared contract.
 fn surface_columns(tier: ViewportTier, window_width_px: u16) -> u16 {
-    let form = if tier == ViewportTier::Compact {
-        ProxyGridForm::Stacked
-    } else {
-        ProxyGridForm::Desktop
-    };
+    let form = ProxyGridForm::of_tier(tier);
     proxy_node_columns(form, tier.page_body_width_px(window_width_px))
 }
 

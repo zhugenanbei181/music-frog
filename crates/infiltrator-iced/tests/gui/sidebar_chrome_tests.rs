@@ -27,6 +27,7 @@ fn measured() -> SidebarChromeReceipt {
             width: 400.0,
             height: 72.0,
         }),
+        ..Default::default()
     }
 }
 

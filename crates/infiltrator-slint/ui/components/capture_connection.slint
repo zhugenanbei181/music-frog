@@ -1,0 +1,11 @@
+// Capture-only observation. No widget sizes, scroll offsets or data are set here.
+export struct CaptureRect {
+    left: length, top: length, width: length, height: length,
+}
+export struct CaptureConnectionRow {
+    key: string, bounds: CaptureRect, clip: CaptureRect,
+}
+export global CaptureConnection {
+    in-out property <bool> enabled: false;
+    in-out property <CaptureConnectionRow> first;
+}
