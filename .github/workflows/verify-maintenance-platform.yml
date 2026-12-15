@@ -1,0 +1,526 @@
+name: 0.71 pinned maintenance platform verification
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/verify-maintenance-platform.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-maintenance-platform-071
+  cancel-in-progress: true
+
+jobs:
+  structure:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 085dac1fb20a32a87b04284a8b37978507903528
+      - name: Validate pinned local maintenance candidate
+        shell: python
+        run: |
+          import subprocess as sp,hashlib,pathlib,sys,tempfile
+          TARGET="c490d1f651828d2cb90288f58736ebf17058276e"
+          BASE="085dac1fb20a32a87b04284a8b37978507903528"
+          TREE="a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9"
+          def require(ok):
+              if not ok: raise SystemExit("Candidate identity mismatch")
+          def git(*args, data=None):
+              return sp.run(["git",*args],input=data,stdout=sp.PIPE,stderr=sp.PIPE,check=True).stdout.strip()
+          require(git("rev-parse","HEAD")==BASE.encode())
+          require(git("rev-parse","--is-shallow-repository")==b"false")
+          require(not git("status","--porcelain"))
+          patch=(
+              "diff --git a/Cargo.lock b/Cargo.lock\n"
+              "index 1c7be08d667e3c2ca132814296c9147da2ef15b5..7e3c986656856d3e8945211bdfec5e41abdf627c 100644\n"
+              "--- a/Cargo.lock\n"
+              "+++ b/Cargo.lock\n"
+              "@@ -2189,7 +2189,7 @@ dependencies = [\n"
+              "  \"regex\",\n"
+              "  \"rustc-hash 2.1.3\",\n"
+              "  \"shlex\",\n"
+              "- \"syn 2.0.119\",\n"
+              "+ \"syn 3.0.10\",\n"
+              " ]\n"
+              " \n"
+              " [[package]]\n"
+              "diff --git a/docs/CLOSURE_QUESTIONS.md b/docs/CLOSURE_QUESTIONS.md\n"
+              "index 76742f0285c8efcd5c913001493ba011e8a54d8e..0a5f403dbaa92c65e94334ec636fae4c8b3e3441 100644\n"
+              "--- a/docs/CLOSURE_QUESTIONS.md\n"
+              "+++ b/docs/CLOSURE_QUESTIONS.md\n"
+              "@@ -24,7 +24,31 @@\n"
+              " | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |\n"
+              " | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |\n"
+              " \n"
+              "-## 当前状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              "+## 当前状态（2026-12-15 0.71 构建依赖兼容性，未放行）\n"
+              "+\n"
+              "+| # | 结论 | 等级 | 缺口 / owner |\n"
+              "+| --- | --- | --- | --- |\n"
+              "+| 1 | 缺失 | N/A | 修复版尚无双架构产物 |\n"
+              "+| 2 | 部分 | C | 085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验 |\n"
+              "+| 3 | 缺失 | N/A | 修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS |\n"
+              "+| 4 | 部分 | L | 只变更构建依赖边，不将未修复的候选截图及安装结果计入本批 |\n"
+              "+| 5 | 部分 | L | 沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本 |\n"
+              "+| 6 | 部分 | L | 隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过 |\n"
+              "+| 7 | 部分 | L | 根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样 |\n"
+              "+| 8 | 部分 | L | 须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行 |\n"
+              "+\n"
+              "+## 最近一批问答（2026-12-15 0.71 构建依赖兼容性）\n"
+              "+\n"
+              "+1. 双架构：修复版尚无双架构产物（N/A）。\n"
+              "+2. 桌面：085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验（C）。\n"
+              "+3. 移动：修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS（N/A）。\n"
+              "+4. 表面：只变更构建依赖边，不将未修复的候选截图及安装结果计入本批（L）。\n"
+              "+5. 复用：沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本（L）。\n"
+              "+6. 功能：隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过（L）。\n"
+              "+7. 模块化：根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样（L）。\n"
+              "+8. 交付：须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行（L）。\n"
+              "+\n"
+              "+## 历史状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              " \n"
+              " | # | 结论 | 等级 | 缺口 / owner |\n"
+              " | --- | --- | --- | --- |\n"
+              "@@ -37,7 +61,7 @@\n"
+              " | 7 | 部分 | L | 分支策略已记入仓库规范；本次核对不覆盖产品模块验证 |\n"
+              " | 8 | 部分 | L | 仅 dev 验收入口变更时允许临时检查；须另取运行回执 |\n"
+              " \n"
+              "-## 最近一批问答（2026-12-14 分支策略与 0.71 范围）\n"
+              "+## 历史问答（2026-12-14 分支策略与 0.71 范围）\n"
+              " \n"
+              " 1. x86_64/aarch64：0.70.0 开发基线 e91aeae7 的三套 x64 NSIS 在 Windows CI 通过安装卸载（run 49231555117）；0.71.0 须重新核验，不代表 ARM64 已验，不能认定双架构支持（N/A）。\n"
+              " 2. Windows/Linux/macOS：0.71 本片关注 Windows NSIS；看板定义不代替 Windows 产物，未新增 Linux/macOS 证据（L）。\n"
+          ).encode("utf-8")
+          meta=(
+              "tree a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9\n"
+              "parent 085dac1fb20a32a87b04284a8b37978507903528\n"
+              "author MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "committer MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "\n"
+              "build(0.71): align bindgen and prettyplease on already locked syn 3 for maintenance verification\n"
+          ).encode("utf-8")
+          require(hashlib.sha256(patch).hexdigest()=="fe1568dca377242c69c1187932422d174ee3d7446946fc3ffd714efb309410c2")
+          require(hashlib.sha256(meta).hexdigest()=="bfe153dc5507f49b1d978ec3d4abd002698b632a205a889b063019002da47ba2")
+          git("apply","--cached","--check","-",data=patch)
+          git("apply","--cached","-",data=patch)
+          require(git("write-tree")==TREE.encode())
+          require(git("rev-parse",":Cargo.lock")==b"7e3c986656856d3e8945211bdfec5e41abdf627c")
+          require(git("rev-parse",":docs/CLOSURE_QUESTIONS.md")==b"0a5f403dbaa92c65e94334ec636fae4c8b3e3441")
+          require(git("hash-object","-t","commit","-w","--stdin",data=meta)==TARGET.encode())
+          require(git("rev-list","--parents","-n","1",TARGET)==(TARGET+" "+BASE).encode())
+          require(git("rev-parse",TARGET+"^{tree}")==TREE.encode())
+          git("checkout-index","-f","--","Cargo.lock","docs/CLOSURE_QUESTIONS.md")
+          git("switch","--detach",TARGET)
+          require(git("rev-parse","HEAD")==TARGET.encode() and not git("status","--porcelain"))
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.15.2"
+      - run: python3 -m pip install -r scripts/ci-python-requirements.txt
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt
+      - name: Validate version without creating a tag
+        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0
+      - name: Run the full main structure gate
+        env:
+          MUSICFROG_NO_COMPILE_GATE: "1"
+        run: bash scripts/quality/check-structure.sh
+
+  android:
+    name: Android Gradle compatibility (REL-0770)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 90
+    env:
+      GRADLE_OPTS: -Dorg.gradle.caching=false -Dorg.gradle.configuration-cache=false
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 085dac1fb20a32a87b04284a8b37978507903528
+      - name: Validate pinned local maintenance candidate
+        shell: python
+        run: |
+          import subprocess as sp,hashlib,pathlib,sys,tempfile
+          TARGET="c490d1f651828d2cb90288f58736ebf17058276e"
+          BASE="085dac1fb20a32a87b04284a8b37978507903528"
+          TREE="a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9"
+          def require(ok):
+              if not ok: raise SystemExit("Candidate identity mismatch")
+          def git(*args, data=None):
+              return sp.run(["git",*args],input=data,stdout=sp.PIPE,stderr=sp.PIPE,check=True).stdout.strip()
+          require(git("rev-parse","HEAD")==BASE.encode())
+          require(git("rev-parse","--is-shallow-repository")==b"false")
+          require(not git("status","--porcelain"))
+          patch=(
+              "diff --git a/Cargo.lock b/Cargo.lock\n"
+              "index 1c7be08d667e3c2ca132814296c9147da2ef15b5..7e3c986656856d3e8945211bdfec5e41abdf627c 100644\n"
+              "--- a/Cargo.lock\n"
+              "+++ b/Cargo.lock\n"
+              "@@ -2189,7 +2189,7 @@ dependencies = [\n"
+              "  \"regex\",\n"
+              "  \"rustc-hash 2.1.3\",\n"
+              "  \"shlex\",\n"
+              "- \"syn 2.0.119\",\n"
+              "+ \"syn 3.0.10\",\n"
+              " ]\n"
+              " \n"
+              " [[package]]\n"
+              "diff --git a/docs/CLOSURE_QUESTIONS.md b/docs/CLOSURE_QUESTIONS.md\n"
+              "index 76742f0285c8efcd5c913001493ba011e8a54d8e..0a5f403dbaa92c65e94334ec636fae4c8b3e3441 100644\n"
+              "--- a/docs/CLOSURE_QUESTIONS.md\n"
+              "+++ b/docs/CLOSURE_QUESTIONS.md\n"
+              "@@ -24,7 +24,31 @@\n"
+              " | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |\n"
+              " | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |\n"
+              " \n"
+              "-## 当前状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              "+## 当前状态（2026-12-15 0.71 构建依赖兼容性，未放行）\n"
+              "+\n"
+              "+| # | 结论 | 等级 | 缺口 / owner |\n"
+              "+| --- | --- | --- | --- |\n"
+              "+| 1 | 缺失 | N/A | 修复版尚无双架构产物 |\n"
+              "+| 2 | 部分 | C | 085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验 |\n"
+              "+| 3 | 缺失 | N/A | 修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS |\n"
+              "+| 4 | 部分 | L | 只变更构建依赖边，不将未修复的候选截图及安装结果计入本批 |\n"
+              "+| 5 | 部分 | L | 沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本 |\n"
+              "+| 6 | 部分 | L | 隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过 |\n"
+              "+| 7 | 部分 | L | 根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样 |\n"
+              "+| 8 | 部分 | L | 须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行 |\n"
+              "+\n"
+              "+## 最近一批问答（2026-12-15 0.71 构建依赖兼容性）\n"
+              "+\n"
+              "+1. 双架构：修复版尚无双架构产物（N/A）。\n"
+              "+2. 桌面：085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验（C）。\n"
+              "+3. 移动：修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS（N/A）。\n"
+              "+4. 表面：只变更构建依赖边，不将未修复的候选截图及安装结果计入本批（L）。\n"
+              "+5. 复用：沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本（L）。\n"
+              "+6. 功能：隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过（L）。\n"
+              "+7. 模块化：根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样（L）。\n"
+              "+8. 交付：须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行（L）。\n"
+              "+\n"
+              "+## 历史状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              " \n"
+              " | # | 结论 | 等级 | 缺口 / owner |\n"
+              " | --- | --- | --- | --- |\n"
+              "@@ -37,7 +61,7 @@\n"
+              " | 7 | 部分 | L | 分支策略已记入仓库规范；本次核对不覆盖产品模块验证 |\n"
+              " | 8 | 部分 | L | 仅 dev 验收入口变更时允许临时检查；须另取运行回执 |\n"
+              " \n"
+              "-## 最近一批问答（2026-12-14 分支策略与 0.71 范围）\n"
+              "+## 历史问答（2026-12-14 分支策略与 0.71 范围）\n"
+              " \n"
+              " 1. x86_64/aarch64：0.70.0 开发基线 e91aeae7 的三套 x64 NSIS 在 Windows CI 通过安装卸载（run 49231555117）；0.71.0 须重新核验，不代表 ARM64 已验，不能认定双架构支持（N/A）。\n"
+              " 2. Windows/Linux/macOS：0.71 本片关注 Windows NSIS；看板定义不代替 Windows 产物，未新增 Linux/macOS 证据（L）。\n"
+          ).encode("utf-8")
+          meta=(
+              "tree a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9\n"
+              "parent 085dac1fb20a32a87b04284a8b37978507903528\n"
+              "author MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "committer MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "\n"
+              "build(0.71): align bindgen and prettyplease on already locked syn 3 for maintenance verification\n"
+          ).encode("utf-8")
+          require(hashlib.sha256(patch).hexdigest()=="fe1568dca377242c69c1187932422d174ee3d7446946fc3ffd714efb309410c2")
+          require(hashlib.sha256(meta).hexdigest()=="bfe153dc5507f49b1d978ec3d4abd002698b632a205a889b063019002da47ba2")
+          git("apply","--cached","--check","-",data=patch)
+          git("apply","--cached","-",data=patch)
+          require(git("write-tree")==TREE.encode())
+          require(git("rev-parse",":Cargo.lock")==b"7e3c986656856d3e8945211bdfec5e41abdf627c")
+          require(git("rev-parse",":docs/CLOSURE_QUESTIONS.md")==b"0a5f403dbaa92c65e94334ec636fae4c8b3e3441")
+          require(git("hash-object","-t","commit","-w","--stdin",data=meta)==TARGET.encode())
+          require(git("rev-list","--parents","-n","1",TARGET)==(TARGET+" "+BASE).encode())
+          require(git("rev-parse",TARGET+"^{tree}")==TREE.encode())
+          git("checkout-index","-f","--","Cargo.lock","docs/CLOSURE_QUESTIONS.md")
+          git("switch","--detach",TARGET)
+          require(git("rev-parse","HEAD")==TARGET.encode() and not git("status","--porcelain"))
+      - name: Resolve repository toolchain pins
+        id: android-toolchain
+        run: python3 scripts/android-toolchain.py github-output "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: ${{ steps.android-toolchain.outputs.java_distribution }}
+          java-version: ${{ steps.android-toolchain.outputs.java_major }}
+          overwrite-settings: false
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: ${{ steps.android-toolchain.outputs.android_cmdline_tools_revision }}
+          packages: ''
+          accept-android-sdk-licenses: false
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned SDK and NDK without an emulator
+        shell: bash
+        env:
+          CMDLINE_VERSION: ${{ steps.android-toolchain.outputs.android_cmdline_tools_version }}
+          SDK_PLATFORM: ${{ steps.android-toolchain.outputs.android_sdk_platform }}
+          BUILD_TOOLS: ${{ steps.android-toolchain.outputs.android_build_tools }}
+          NDK_VERSION: ${{ steps.android-toolchain.outputs.android_ndk_version }}
+        run: |
+          set -euo pipefail
+          # setup-android adds its own installation to PATH; newer builds
+          # can live under a revision number rather than a version directory.
+          sdkmanager="$(command -v sdkmanager)"
+          tools="$(dirname "$(dirname "$(realpath "$sdkmanager")")")"
+          grep -Fx "Pkg.Revision=$CMDLINE_VERSION" "$tools/source.properties"
+          latest="$ANDROID_HOME/cmdline-tools/latest"
+          if [[ "$(realpath -m "$latest")" != "$tools" ]]; then
+            # A hosted image can ship either a directory or a symlink.
+            # Preserve any previous installation instead of deleting it.
+            if [[ -e "$latest" || -L "$latest" ]]; then
+              mv -T "$latest" "$ANDROID_HOME/cmdline-tools/preinstalled-$GITHUB_RUN_ID"
+            fi
+            ln -s "$tools" "$latest"
+          fi
+          test "$(realpath "$latest/bin/sdkmanager")" = "$(realpath "$sdkmanager")"
+          "$sdkmanager" --sdk_root="$ANDROID_HOME" --channel=0 --install \
+            "platforms;android-$SDK_PLATFORM" "build-tools;$BUILD_TOOLS" "ndk;$NDK_VERSION"
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          test -d "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -f "$ANDROID_HOME/platforms/android-$SDK_PLATFORM/android.jar"
+          printf 'ANDROID_NDK_HOME=%s\nANDROID_NDK_ROOT=%s\n' "$ndk" "$ndk" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          targets: aarch64-linux-android, x86_64-linux-android
+      - name: Check Gradle deprecations and attribute warnings to their owners
+        run: python3 scripts/android-toolchain.py gradle-deprecations
+      - name: Verify all three debug AAR metadata sets and JVM host tests
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./gradlew --console=plain --no-configuration-cache --no-build-cache --warning-mode all \
+            :app:checkComposeDebugAarMetadata \
+            :app:checkBevyDebugAarMetadata \
+            :app:checkSlintDebugAarMetadata \
+            :core-host-tests:test
+
+  windows:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: windows-latest
+    timeout-minutes: 150
+    strategy:
+      max-parallel: 2
+      fail-fast: false
+      matrix:
+        include:
+          - surface: iced
+            package: infiltrator-iced
+          - surface: bevy
+            package: infiltrator-bevy-desktop-host
+          - surface: slint
+            package: infiltrator-slint
+    env:
+      CARGO_INCREMENTAL: '0'
+      TARGET: x86_64-pc-windows-msvc
+      SURFACE: ${{ matrix.surface }}
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 085dac1fb20a32a87b04284a8b37978507903528
+      - name: Validate pinned local maintenance candidate
+        shell: python
+        run: |
+          import subprocess as sp,hashlib,pathlib,sys,tempfile
+          TARGET="c490d1f651828d2cb90288f58736ebf17058276e"
+          BASE="085dac1fb20a32a87b04284a8b37978507903528"
+          TREE="a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9"
+          def require(ok):
+              if not ok: raise SystemExit("Candidate identity mismatch")
+          def git(*args, data=None):
+              return sp.run(["git",*args],input=data,stdout=sp.PIPE,stderr=sp.PIPE,check=True).stdout.strip()
+          require(git("rev-parse","HEAD")==BASE.encode())
+          require(git("rev-parse","--is-shallow-repository")==b"false")
+          require(not git("status","--porcelain"))
+          patch=(
+              "diff --git a/Cargo.lock b/Cargo.lock\n"
+              "index 1c7be08d667e3c2ca132814296c9147da2ef15b5..7e3c986656856d3e8945211bdfec5e41abdf627c 100644\n"
+              "--- a/Cargo.lock\n"
+              "+++ b/Cargo.lock\n"
+              "@@ -2189,7 +2189,7 @@ dependencies = [\n"
+              "  \"regex\",\n"
+              "  \"rustc-hash 2.1.3\",\n"
+              "  \"shlex\",\n"
+              "- \"syn 2.0.119\",\n"
+              "+ \"syn 3.0.10\",\n"
+              " ]\n"
+              " \n"
+              " [[package]]\n"
+              "diff --git a/docs/CLOSURE_QUESTIONS.md b/docs/CLOSURE_QUESTIONS.md\n"
+              "index 76742f0285c8efcd5c913001493ba011e8a54d8e..0a5f403dbaa92c65e94334ec636fae4c8b3e3441 100644\n"
+              "--- a/docs/CLOSURE_QUESTIONS.md\n"
+              "+++ b/docs/CLOSURE_QUESTIONS.md\n"
+              "@@ -24,7 +24,31 @@\n"
+              " | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |\n"
+              " | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |\n"
+              " \n"
+              "-## 当前状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              "+## 当前状态（2026-12-15 0.71 构建依赖兼容性，未放行）\n"
+              "+\n"
+              "+| # | 结论 | 等级 | 缺口 / owner |\n"
+              "+| --- | --- | --- | --- |\n"
+              "+| 1 | 缺失 | N/A | 修复版尚无双架构产物 |\n"
+              "+| 2 | 部分 | C | 085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验 |\n"
+              "+| 3 | 缺失 | N/A | 修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS |\n"
+              "+| 4 | 部分 | L | 只变更构建依赖边，不将未修复的候选截图及安装结果计入本批 |\n"
+              "+| 5 | 部分 | L | 沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本 |\n"
+              "+| 6 | 部分 | L | 隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过 |\n"
+              "+| 7 | 部分 | L | 根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样 |\n"
+              "+| 8 | 部分 | L | 须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行 |\n"
+              "+\n"
+              "+## 最近一批问答（2026-12-15 0.71 构建依赖兼容性）\n"
+              "+\n"
+              "+1. 双架构：修复版尚无双架构产物（N/A）。\n"
+              "+2. 桌面：085dac1f 的 Windows 安装卸载回执仅适用于原快照；修复后需重验（C）。\n"
+              "+3. 移动：修复版需重验 Android 兼容性与正式签名；本次不涉及 iOS（N/A）。\n"
+              "+4. 表面：只变更构建依赖边，不将未修复的候选截图及安装结果计入本批（L）。\n"
+              "+5. 复用：沿用已登记的 syn 3.0.10 与校验值，未增加任何依赖版本（L）。\n"
+              "+6. 功能：隔离复现 bindgen 0.73.2 与 prettyplease 0.3.0 解析类型冲突；统一 syn 后独立检查通过，不代表产品通过（L）。\n"
+              "+7. 模块化：根 Cargo.lock 仅一行依赖指向变化，UI、验收清单和守卫保持原样（L）。\n"
+              "+8. 交付：须在修复提交重跑实际 Slint 构建、结构与平台验证，未放行（L）。\n"
+              "+\n"
+              "+## 历史状态（2026-12-14 分支调整与 0.71.0 候选复验，未达发布条件）\n"
+              " \n"
+              " | # | 结论 | 等级 | 缺口 / owner |\n"
+              " | --- | --- | --- | --- |\n"
+              "@@ -37,7 +61,7 @@\n"
+              " | 7 | 部分 | L | 分支策略已记入仓库规范；本次核对不覆盖产品模块验证 |\n"
+              " | 8 | 部分 | L | 仅 dev 验收入口变更时允许临时检查；须另取运行回执 |\n"
+              " \n"
+              "-## 最近一批问答（2026-12-14 分支策略与 0.71 范围）\n"
+              "+## 历史问答（2026-12-14 分支策略与 0.71 范围）\n"
+              " \n"
+              " 1. x86_64/aarch64：0.70.0 开发基线 e91aeae7 的三套 x64 NSIS 在 Windows CI 通过安装卸载（run 49231555117）；0.71.0 须重新核验，不代表 ARM64 已验，不能认定双架构支持（N/A）。\n"
+              " 2. Windows/Linux/macOS：0.71 本片关注 Windows NSIS；看板定义不代替 Windows 产物，未新增 Linux/macOS 证据（L）。\n"
+          ).encode("utf-8")
+          meta=(
+              "tree a94a7eeab08b3e18c7a9a018e4cc3c1f4a3014c9\n"
+              "parent 085dac1fb20a32a87b04284a8b37978507903528\n"
+              "author MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "committer MusicFrog local verification <verification@localhost.invalid> 1797314986 -0800\n"
+              "\n"
+              "build(0.71): align bindgen and prettyplease on already locked syn 3 for maintenance verification\n"
+          ).encode("utf-8")
+          require(hashlib.sha256(patch).hexdigest()=="fe1568dca377242c69c1187932422d174ee3d7446946fc3ffd714efb309410c2")
+          require(hashlib.sha256(meta).hexdigest()=="bfe153dc5507f49b1d978ec3d4abd002698b632a205a889b063019002da47ba2")
+          git("apply","--cached","--check","-",data=patch)
+          git("apply","--cached","-",data=patch)
+          require(git("write-tree")==TREE.encode())
+          require(git("rev-parse",":Cargo.lock")==b"7e3c986656856d3e8945211bdfec5e41abdf627c")
+          require(git("rev-parse",":docs/CLOSURE_QUESTIONS.md")==b"0a5f403dbaa92c65e94334ec636fae4c8b3e3441")
+          require(git("hash-object","-t","commit","-w","--stdin",data=meta)==TARGET.encode())
+          require(git("rev-list","--parents","-n","1",TARGET)==(TARGET+" "+BASE).encode())
+          require(git("rev-parse",TARGET+"^{tree}")==TREE.encode())
+          git("checkout-index","-f","--","Cargo.lock","docs/CLOSURE_QUESTIONS.md")
+          git("switch","--detach",TARGET)
+          require(git("rev-parse","HEAD")==TARGET.encode() and not git("status","--porcelain"))
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          targets: x86_64-pc-windows-msvc
+      - name: Install NSIS
+        shell: pwsh
+        env:
+          NSIS_VERSION: '3.13'
+          NSIS_SHA256: db9a1038bbc0e53fef24f423fd609979bd578e942f1be1198db186d1c42652a3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = $env:NSIS_VERSION
+          $installer = Join-Path $env:RUNNER_TEMP "nsis-$version-setup.exe"
+          # The unchanged hash is also pinned by Microsoft's NSIS.NSIS 3.13 manifest.
+          # Never execute an unverified mirror response, including HTML interstitials.
+          $url = "https://netactuate.dl.sourceforge.net/project/nsis/NSIS%203/$version/nsis-$version-setup.exe"
+          curl.exe --fail --silent --show-error --location --proto '=https' --retry 2 --output $installer $url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download NSIS' }
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
+          if ($actual -ne $env:NSIS_SHA256) {
+            throw "NSIS $version installer checksum mismatch ($actual)"
+          }
+          $setup = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+          if ($setup.ExitCode -ne 0) {
+            throw "NSIS installer exited with $($setup.ExitCode)"
+          }
+          $nsis = Join-Path ${env:ProgramFiles(x86)} "NSIS"
+          $installedVersion = & (Join-Path $nsis 'makensis.exe') /VERSION
+          if ($LASTEXITCODE -ne 0 -or "$installedVersion".Trim() -ne "v$version") {
+            throw "Expected NSIS v$version, found '$installedVersion'"
+          }
+          Write-Host "Verified NSIS $installedVersion"
+          $nsis | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Build unsigned desktop installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/generate_windows_installers.py --check
+          version="$(python3 scripts/product_identity.py --get version.name)"
+          bin="$(python3 scripts/product_identity.py --get "desktop.$SURFACE.binary_name")"
+          bash scripts/fetch-mihomo.sh --target "$TARGET"
+          cargo build --release --locked --target "$TARGET" -p "$PACKAGE" --bin "$bin"
+          bash packaging/windows/nsis/build-nsis.sh "$SURFACE" "$version" "target/$TARGET/release/$bin.exe" dist/setup.exe
+      - name: Verify installed payload, product identity and uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          function Identity($key) {
+            $value = python scripts/product_identity.py --get $key
+            if ($LASTEXITCODE -ne 0 -or !$value) { throw "Missing identity: $key" }
+            return $value
+          }
+          $prefix = "desktop.$env:SURFACE"
+          $version = Identity 'version.name'
+          $name = Identity "$prefix.display_name"
+          $id = Identity "$prefix.windows_registry_id"
+          $bin = (Identity "$prefix.binary_name") + '.exe'
+          $dir = Join-Path $env:ProgramFiles (Identity "$prefix.windows_install_dir")
+          $arp = "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\$id"
+          $product = "HKLM:\Software\MusicFrog\$id"
+          $scheme = 'Registry::HKEY_CLASSES_ROOT\' + (Identity "$prefix.url_scheme")
+          function AssertClean {
+            foreach ($path in @($dir, $arp, $product, $scheme)) {
+              if (Test-Path -LiteralPath $path) { throw "Unexpected existing path: $path" }
+            }
+          }
+          AssertClean
+          Write-Host "Candidate $env:GITHUB_SHA ($env:SURFACE)"
+          $setup = (Resolve-Path dist/setup.exe).Path
+          if ((Get-AuthenticodeSignature $setup).Status -ne 'NotSigned') { throw 'Expected unsigned setup' }
+          Get-FileHash $setup -Algorithm SHA256 | Format-List
+          $process = Start-Process $setup -ArgumentList '/S' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Install failed: $($process.ExitCode)" }
+          $remove = Join-Path $dir 'uninstall.exe'
+          $entry = Get-ItemProperty -LiteralPath $arp
+          $state = Get-ItemProperty -LiteralPath $product
+          $command = (Get-Item -LiteralPath "$scheme\shell\open\command").GetValue('')
+          if ($entry.DisplayName -cne $name -or $entry.DisplayVersion -ne $version -or
+              $entry.DisplayIcon -ne "$dir\$bin,0" -or
+              $entry.Publisher -ne (Identity "$prefix.windows_publisher") -or
+              $entry.UninstallString -ne ('"' + $remove + '"') -or
+              $state.InstallDir -ne $dir -or $state.Version -ne $version -or
+              $command -ne ('"' + "$dir\$bin" + '" "%1"')) { throw 'Installer identity mismatch' }
+          $payload = @{
+            $bin = "target/$env:TARGET/release/$bin"
+            'mihomo.exe' = 'vendor/mihomo.exe'
+            'Mihomo-LICENSE.txt' = 'packaging/Mihomo-LICENSE'
+            'mihomo-assets.json' = 'packaging/mihomo-assets.json'
+          }
+          foreach ($file in $payload.Keys) {
+            $hash = (Get-FileHash -LiteralPath (Join-Path $dir $file) -Algorithm SHA256).Hash
+            if ($hash -ne (Get-FileHash -LiteralPath $payload[$file] -Algorithm SHA256).Hash) {
+              throw "Hash mismatch: $file"
+            }
+            Write-Host "$file SHA256 $hash"
+          }
+          $process = Start-Process $remove -ArgumentList '/S' -PassThru -Wait
+          if ($process.ExitCode -ne 0) { throw "Uninstall failed: $($process.ExitCode)" }
+          AssertClean
