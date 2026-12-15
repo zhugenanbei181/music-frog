@@ -178,9 +178,62 @@ jobs:
           echo "bevy: build" >&3
           env -i HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_BUILD_JOBS=3 LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan cargo build --locked --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools || { echo "bevy: build failure" >&3; exit 1; }
           smoke=$(mktemp -d)
+          smoke_receipt() {
+            python3 - "$@" <<'PYTHON'
+          import csv
+          import hashlib
+          from pathlib import Path
+          import struct
+          import sys
+
+          ROOT = Path(".evidence/captures/bevy")
+          HEADER = "scenario page skin requested_window app_pid window_id width height bytes sha256 status".split()
+
+          def check(condition):
+              if not condition:
+                  raise ValueError("invalid private smoke receipt")
+
+          def batches():
+              return {item.name for item in ROOT.iterdir()} if ROOT.exists() else set()
+
+          def main(mode, path):
+              if mode == "snapshot":
+                  path.write_text("\n".join(sorted(batches())), encoding="utf-8")
+                  return
+              check(mode == "verify")
+              fresh = batches() - set(path.read_text(encoding="utf-8").splitlines())
+              check(len(fresh) == 1)
+              batch = ROOT / fresh.pop()
+              scenario = batch / "overview-dark"
+              manifest = batch / "capture-manifest.tsv"
+              png = scenario / "image.png"
+              for directory in (ROOT, batch, scenario):
+                  check(directory.is_dir() and not directory.is_symlink())
+              for file in (manifest, png):
+                  check(file.is_file() and not file.is_symlink())
+              with manifest.open(encoding="utf-8", newline="") as source:
+                  data = list(csv.reader(source, delimiter="\t"))
+              check(len(data) == 2 and data[0] == HEADER and len(data[1]) == len(HEADER))
+              row = dict(zip(HEADER, data[1], strict=True))
+              check(tuple(row[key] for key in ("scenario", "page", "skin", "requested_window", "status"))
+                    == ("overview-dark", "overview", "dark", "1180x780", "ok"))
+              pixels = png.read_bytes()
+              check(len(pixels) > 33 and pixels[:16] == b"\x89PNG\r\n\x1a\n\x00\x00\x00\x0dIHDR")
+              width, height = struct.unpack(">II", pixels[16:24])
+              check(width > 0 and height > 0 and (width, height) == (int(row["width"]), int(row["height"])))
+              check(len(pixels) == int(row["bytes"]) and hashlib.sha256(pixels).hexdigest() == row["sha256"])
+
+          if __name__ == "__main__":
+              try:
+                  main(sys.argv[1], Path(sys.argv[2]))
+              except (ValueError, OSError, csv.Error, struct.error):
+                  raise SystemExit(1) from None
+          PYTHON
+          }
+          smoke_receipt snapshot "$smoke/batches" || { echo "bevy smoke: snapshot failure" >&3; exit 1; }
           echo "bevy: smoke" >&3
-          capture_surface bevy bevy INFILTRATOR_CAPTURE_SCENARIOS=overview-dark INFILTRATOR_CAPTURE_OUT_DIR="$smoke" || fail_capture "bevy smoke" "$?"
-          test -s "$smoke/overview-dark.png" && test -s "$smoke/manifest.tsv" || { echo "bevy smoke: missing receipt" >&3; exit 1; }
+          capture_surface bevy bevy INFILTRATOR_CAPTURE_SCENARIOS=overview-dark || fail_capture "bevy smoke" "$?"
+          smoke_receipt verify "$smoke/batches" || { echo "bevy smoke: invalid private receipt" >&3; exit 1; }
           echo "bevy smoke: passed" >&3
           for surface in bevy iced slint; do
             case "$surface" in
