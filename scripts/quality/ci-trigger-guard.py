@@ -123,6 +123,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
 
 
 EXPECTED_EVENTS = {
+    "verify-071-slice.yml": {"push"},
     DEV_GATE: {"push"},
     DEV_CAPTURE: {"push"},
     DEV_REPEAT: {"push"},
@@ -402,6 +403,10 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
+        if filename == "verify-071-slice.yml":
+            if hashlib.sha256(path.read_bytes()).hexdigest() != "6b921335fd221b5b44ef8de8e45417a8ab3e0e2a50fd3e16061c4c0508ef0e1a":
+                problems.append("Unexpected maintenance control")
+            continue
         if filename == DEV_REPEAT:
             if hashlib.sha256(path.read_bytes()).hexdigest() != DEV_REPEAT_SHA256:
                 problems.append("dev-repeat.yml differs from the reviewed read-only synthetic diagnostic")

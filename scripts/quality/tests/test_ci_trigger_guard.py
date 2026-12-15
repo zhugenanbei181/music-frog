@@ -28,7 +28,7 @@ REAL_GATE = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="ut
 def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n") -> None:
     workflows = root / ".github/workflows"
     workflows.mkdir(parents=True)
-    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE, GUARD.DEV_REPEAT):
+    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE, GUARD.DEV_REPEAT, "verify-071-slice.yml"):
         (workflows / filename).write_text(
             (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"), encoding="utf-8"
         )
@@ -77,6 +77,29 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
 
 
 class DevAcceptanceRules(unittest.TestCase):
+    def test_audit_is_a_fixed_read_only_full_history_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_workflows(root)
+            path = root / ".github/workflows/verify-071-slice.yml"
+            original = path.read_text(encoding="utf-8")
+            self.assertNotIn("upload-artifact", original)
+            self.assertNotIn("secrets.", original)
+            self.assertIn("persist-credentials: false", original)
+            self.assertNotIn("Unexpected maintenance control", GUARD.source_problems(root))
+            for before, after in [
+                ("contents: read", "contents: write"),
+                ("ref: 085dac1fb20a32a87b04284a8b37978507903528", "ref: dev"),
+                ("branches: [dev]", "branches: [main]"),
+                ("fetch-depth: 0", "fetch-depth: 1"),
+                ("persist-credentials: false", "persist-credentials: true"),
+                ("    steps:", "    steps:\n      - uses: actions/upload-artifact@v4"),
+                ("unshare --net", "env"),
+            ]:
+                self.assertIn(before, original)
+                path.write_text(original.replace(before, after), encoding="utf-8")
+                self.assertIn("Unexpected maintenance control", GUARD.source_problems(root))
+
     def test_repeat_is_pinned_and_has_no_upload_or_broad_trigger(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

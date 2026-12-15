@@ -1,0 +1,78 @@
+name: Maintenance-only check 0.71
+on:
+  push:
+    branches: [dev]
+    paths: [.github/workflows/verify-071-slice.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-071-slice
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_BUILD_JOBS: "3"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: 085dac1fb20a32a87b04284a8b37978507903528
+      - run: test "$(git rev-parse HEAD)" = "085dac1fb20a32a87b04284a8b37978507903528" && test "$(git rev-parse --is-shallow-repository)" = false
+      - uses: actions/setup-python@v7.1.0
+        with:
+          python-version: "3.15.2"
+      - run: python3 -m pip install -r scripts/ci-python-requirements.txt
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: "1.100.1"
+          components: rustfmt
+      - name: Resolve the locked graph before building the compositor
+        run: cargo metadata --locked --format-version 1 >/dev/null
+      - name: Install build and private compositor dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libglib2.0-dev libfontconfig1-dev libwayland-dev \
+            libxkbcommon-dev libasound2-dev libudev-dev libssl-dev pkg-config \
+            libdisplay-info-dev libinput-dev libgbm-dev libseat-dev \
+            libpango1.0-dev libdbus-1-dev libsystemd-dev clang \
+            kwin-wayland dbus libegl-mesa0 mesa-vulkan-drivers jq fonts-noto-cjk \
+            libpipewire-0.3-dev libspa-0.2-dev
+      - name: Install the capture compositor
+        env:
+          PKG_CONFIG_PATH: /usr/lib/x86_64-linux-gnu/pkgconfig:/usr/share/pkgconfig:${{ env.PKG_CONFIG_PATH }}
+        run: cargo install --git https://github.com/niri-wm/niri --rev 8ed0da44d974c32c6877d2f4630c314da0717ecb --locked niri --bin niri
+      - name: Verify original committed receipts
+        run: |
+          set -euo pipefail
+          python3 scripts/quality/ci-trigger-guard.py --mode enforce >/dev/null 2>&1
+          python3 scripts/quality/capture-corpus-integrity-guard.py --mode enforce >/dev/null 2>&1
+          python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-root . --require-registry-coverage >/dev/null 2>&1
+      - name: Run original matrices offline with private pixels
+        run: |
+          set -euo pipefail
+          exec 3>&1 >/dev/null 2>&1
+          for surface in iced bevy slint; do
+            case "$surface" in
+              iced) set -- -p infiltrator-iced --features capture-tools ;;
+              bevy) set -- --manifest-path crates/infiltrator-bevy-desktop-host/Cargo.toml --bin infiltrator-bevy-ui --features capture-tools ;;
+              slint) set -- -p infiltrator-slint --features gpu-skia,capture-tools --bin infiltrator-slint ;;
+            esac
+            echo "$surface: build" >&3
+            env -i HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan cargo build --locked "$@"
+            echo "$surface: capture" >&3
+            sudo unshare --net -- /usr/sbin/runuser -u "$(id -un)" -- env -i HOME="$HOME" USER="$(id -un)" PATH="$PATH" LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" LANG=C.UTF-8 CARGO_NET_OFFLINE=true CARGO_INCREMENTAL=0 CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan dbus-run-session -- bash "scripts/capture-$surface-matrix.sh"
+          done
+          for guard in receipt-freshness slint-dock-material capture-corpus-integrity screenshot-identity; do
+            echo "$guard: verifying" >&3
+            python3 "scripts/quality/$guard-guard.py" --mode enforce
+          done
