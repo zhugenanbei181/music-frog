@@ -519,7 +519,7 @@ fn dns_controls() -> impl IntoElement {
                     filter_patch_intent(DnsFakeIpFilterMode::Rules),
                 )),
         );
-    controls.child(panels::probe_section(data))
+    controls.child(panels::probe_section(data, &snapshot.dns_leak))
 }
 
 /// One selectable pill: selected exactly when the readback already
