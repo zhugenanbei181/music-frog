@@ -28,7 +28,7 @@ REAL_GATE = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="ut
 def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n") -> None:
     workflows = root / ".github/workflows"
     workflows.mkdir(parents=True)
-    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE):
+    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE, GUARD.DEV_REPEAT):
         (workflows / filename).write_text(
             (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"), encoding="utf-8"
         )
@@ -77,6 +77,25 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
 
 
 class DevAcceptanceRules(unittest.TestCase):
+    def test_repeat_is_pinned_and_has_no_upload_or_broad_trigger(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_workflows(root)
+            path = root / ".github/workflows" / GUARD.DEV_REPEAT
+            original = path.read_text(encoding="utf-8")
+            self.assertIn("branches: [dev]", original)
+            self.assertIn("paths: [.github/workflows/dev-repeat.yml]", original)
+            self.assertIn(GUARD.DEV_CONDITION, original)
+            self.assertIn("contents: read", original)
+            self.assertNotIn("upload-artifact", original)
+            self.assertNotIn("secrets.", original)
+            self.assertFalse(any("dev-repeat.yml" in p for p in GUARD.source_problems(root)))
+            for changed in (original.replace("[dev]", "[main]"), original.replace("contents: read", "contents: write"),
+                            original + "      - uses: actions/upload-artifact@v4\n"):
+                path.write_text(changed, encoding="utf-8")
+                self.assertTrue(any("dev-repeat.yml" in p for p in GUARD.source_problems(root)))
+
+
     def test_dev_capture_is_sequential_and_ephemeral(self):
         source = (ROOT / ".github/workflows" / GUARD.DEV_CAPTURE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source, GUARD.DEV_CAPTURE), [])

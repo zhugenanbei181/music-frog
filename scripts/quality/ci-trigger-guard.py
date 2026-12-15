@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 import re
 import sys
 
@@ -15,6 +16,9 @@ from structure_gate_ownership import (  # noqa: E402  (path bootstrap above)
     RUSTDOC_DOCS,
     SKIP_EXIT_CODE,
 )
+# Pin the entire one-shot diagnostic, including triggers, privileges and output.
+DEV_REPEAT = "dev-repeat.yml"
+DEV_REPEAT_SHA256 = "4e48e93064144d4acbbd1148dbc34ff8d7462682091574f4c1920cd5aacb89bb"
 DEV_GATE = "dev-acceptance.yml"
 DEV_CAPTURE = "dev-capture.yml"
 DEV_CONDITION = "    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'"
@@ -121,6 +125,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
 EXPECTED_EVENTS = {
     DEV_GATE: {"push"},
     DEV_CAPTURE: {"push"},
+    DEV_REPEAT: {"push"},
     "android-device.yml": {"workflow_dispatch"},
     "android.yml": {"workflow_dispatch"},
     "bevy.yml": {"workflow_dispatch"},
@@ -397,6 +402,10 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
+        if filename == DEV_REPEAT:
+            if hashlib.sha256(path.read_bytes()).hexdigest() != DEV_REPEAT_SHA256:
+                problems.append("dev-repeat.yml differs from the reviewed read-only synthetic diagnostic")
+            continue
         if filename in (DEV_GATE, DEV_CAPTURE):
             problems.extend(dev_acceptance_problems(text, filename))
             continue
