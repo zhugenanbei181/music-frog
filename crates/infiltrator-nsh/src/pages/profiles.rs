@@ -5,8 +5,8 @@
 //! Each row also carries delete and one-step move actions as typed
 //! intents over the snapshot's own catalog order, an inline rename
 //! editor, and the page carries the subscription import form
-//! (URL or local path text; the clipboard channel is not wired
-//! yet, though the framework's clipboard read is available).
+//! (URL, local path, or clipboard text; the clipboard read goes through
+//! the framework's ambient clipboard service).
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
@@ -441,10 +441,11 @@ fn import_intent(
     })
 }
 
-/// The subscription import form: name and source drafts, the two
-/// text channels this surface can source honestly (URL or local
-/// path), and the submit button. A successful submit consumes the
-/// drafts; the clipboard channel is not wired here yet.
+/// The subscription import form: name and source drafts, the three
+/// text channels this surface can source honestly (URL, local path,
+/// or clipboard). A successful submit consumes the drafts; selecting
+/// clipboard reads the current text through the framework's ambient
+/// clipboard service before submitting the typed import.
 fn import_form(
     import_name: Signal<String>,
     import_source: Signal<String>,
@@ -477,7 +478,8 @@ fn import_form(
                         .placeholder(move || {
                             store::tr(match import_channel.get() {
                                 SubscriptionImportChannel::Url => "profiles_subscription_url",
-                                _ => "profiles_local_path_placeholder",
+                                SubscriptionImportChannel::LocalFile => "profiles_local_path_placeholder",
+                                SubscriptionImportChannel::Clipboard => "profiles_import_clipboard_action",
                             })
                         })
                         .px_3()
@@ -491,10 +493,17 @@ fn import_form(
                 .child(channel_button(
                     SubscriptionImportChannel::Url,
                     import_channel,
+                    import_source,
                 ))
                 .child(channel_button(
                     SubscriptionImportChannel::LocalFile,
                     import_channel,
+                    import_source,
+                ))
+                .child(channel_button(
+                    SubscriptionImportChannel::Clipboard,
+                    import_channel,
+                    import_source,
                 ))
                 .child(
                     button()
@@ -531,6 +540,7 @@ fn import_form(
 fn channel_button(
     channel: SubscriptionImportChannel,
     import_channel: Signal<SubscriptionImportChannel>,
+    import_source: Signal<String>,
 ) -> impl IntoElement {
     let label_key = match channel {
         SubscriptionImportChannel::Url => "profiles_import_url_action",
@@ -539,7 +549,14 @@ fn channel_button(
     };
     button()
         .selected(move || import_channel.get() == channel)
-        .on_press(move || import_channel.set(channel))
+        .on_press(move || {
+            import_channel.set(channel);
+            if channel == SubscriptionImportChannel::Clipboard {
+                spawn(async move {
+                    import_source.set(clipboard_text().await);
+                });
+            }
+        })
         .px_2()
         .py_1()
         .rounded(move || theme().radius)
