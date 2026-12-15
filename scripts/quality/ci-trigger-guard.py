@@ -405,7 +405,7 @@ def source_problems(root: Path = ROOT) -> list[str]:
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
         if filename == "verify-071-slice.yml":
-            if hashlib.sha256(path.read_bytes()).hexdigest() != "6b921335fd221b5b44ef8de8e45417a8ab3e0e2a50fd3e16061c4c0508ef0e1a":
+            if hashlib.sha256(path.read_bytes()).hexdigest() != "f88bccfc7988daf35cc6d275101363c7182eae4ff610bd40d013ac684c9ab770":
                 problems.append("Unexpected maintenance control")
             continue
         if filename == "verify-maintenance-platform.yml":
