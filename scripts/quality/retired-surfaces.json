@@ -991,7 +991,8 @@
       "source_roots": [
         "crates/infiltrator-ports/src",
         "crates/infiltrator-desktop/src",
-        "crates/infiltrator-iced/src"
+        "crates/infiltrator-nsh/src",
+        "crates/infiltrator-slint/src"
       ]
     },
     {
@@ -1007,7 +1008,8 @@
       ],
       "source_roots": [
         "crates/infiltrator-application/src",
-        "crates/infiltrator-iced/src",
+        "crates/infiltrator-nsh/src",
+        "crates/infiltrator-slint/src",
         "crates/infiltrator-composition/tests"
       ]
     },
@@ -1080,7 +1082,8 @@
         "crates/infiltrator-ports/src",
         "crates/mihomo-api/src",
         "crates/infiltrator-desktop/src",
-        "crates/infiltrator-iced/src"
+        "crates/infiltrator-nsh/src",
+        "crates/infiltrator-slint/src"
       ]
     },
     {
@@ -1185,7 +1188,8 @@
       "source_roots": [
         "crates/infiltrator-domain/src",
         "crates/mihomo-api/src",
-        "crates/infiltrator-iced/src"
+        "crates/infiltrator-nsh/src",
+        "crates/infiltrator-slint/src"
       ]
     },
     {
@@ -1240,7 +1244,8 @@
         "crates/infiltrator-application/src/command_application_tests/rule_edit_cases.rs"
       ],
       "source_roots": [
-        "crates/infiltrator-iced/src"
+        "crates/infiltrator-nsh/src",
+        "crates/infiltrator-slint/src"
       ]
     },
     {

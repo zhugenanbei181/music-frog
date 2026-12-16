@@ -222,19 +222,18 @@ class GuardSelfTest(unittest.TestCase):
         self.assertTrue(any("reads a wall clock" in item for item in found))
 
     def test_a_second_duration_formatter_is_caught(self) -> None:
-        planted = ROOT / "crates/infiltrator-iced/src/extra_duration.rs"
-        planted.parent.mkdir(parents=True, exist_ok=True)
-        planted.write_text(
-            "pub fn format_duration_secs(secs: u64) -> String {\n    secs.to_string()\n}\n",
-            encoding="utf-8",
-        )
-        try:
-            found = violations()
-        finally:
-            planted.unlink()
-        self.assertTrue(
-            any("formats a duration outside the shared owner" in item for item in found)
-        )
+        # Inject the mutation in memory. Creating a source file under a
+        # retired product left an empty directory that masqueraded as a
+        # still-live registry scope until the next clean checkout.
+        for package in ("infiltrator-nsh", "infiltrator-slint"):
+            with self.subTest(package=package):
+                source = ROOT / "crates" / package / "src/lib.rs"
+                planted = source.read_text(encoding="utf-8") + (
+                    "\npub fn format_duration_secs(secs: u64) -> String { secs.to_string() }\n"
+                )
+                found = self._plant(source, planted)
+                self.assertTrue(any("formats a duration outside the shared owner" in item
+                                    and package in item for item in found))
 
     def test_a_fabricated_length_is_caught(self) -> None:
         planted = PRESENTATION.read_text(encoding="utf-8") + '\nconst FAKE: &str = "00:00:00";\n'
