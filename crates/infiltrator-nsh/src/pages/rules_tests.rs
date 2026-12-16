@@ -9,7 +9,7 @@ use infiltrator_contract::rule_snapshot::RuleSnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::RulesPageSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
-use lurker_core_contract::identity::EngineId;
+use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
 use lurker_core_contract::page::PageData;
 use lurker_core_ports::error::PortError;
 
@@ -90,11 +90,11 @@ fn rows_carry_rules_hits_disabled_and_providers() {
         Row::Provider {
             label,
             detail,
-            reference,
+            target,
         } => {
             assert_eq!(label, "cn");
             assert_eq!(detail, "7");
-            assert_eq!(*reference, None, "no published controller, no refresh");
+            assert_eq!(*target, None, "no published controller, no refresh");
         }
         other => panic!("last row must be the provider: {other:?}"),
     }
@@ -177,10 +177,21 @@ fn provider_rows_carry_the_published_controller_reference() {
     {
         provider.controller = Some(expected.clone());
     }
+    snapshot.core.identity = Some(CoreIdentity::new(
+        EngineId::mihomo(),
+        CoreInstanceId::new("rules-provider-row-fixture").unwrap(),
+        None,
+    ));
+    let scope = snapshot.core.scope().unwrap();
     let rows = provider_rows_for("zh-CN", Some(&snapshot));
     match &rows[1] {
-        Row::Provider { reference, .. } => {
-            assert_eq!(*reference, Some(expected), "the row fences its refresh");
+        Row::Provider { target, .. } => {
+            let projected = providers::Provider::rendered(
+                &scope,
+                &snapshot.pages.rules.data.as_ref().unwrap().providers[0],
+            );
+            assert!(projected.is_some());
+            assert_eq!(*target, projected, "the row fences its refresh");
         }
         other => panic!("last row must be the provider: {other:?}"),
     }

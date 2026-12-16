@@ -41,6 +41,7 @@ pub(crate) fn rules() -> NavPage {
     let heading = store::tr("nav_rules");
     let tab = signal(RulesTab::List);
     let search = signal(String::new());
+    let refresh = providers::Flow::new();
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(None::<RuleChoice>);
@@ -132,7 +133,7 @@ pub(crate) fn rules() -> NavPage {
                                             )
                                             .otherwise(view),
                                         )
-                                        .child(render_rows(rule_rows)),
+                                        .child(render_rows(rule_rows, refresh)),
                                 ))
                         },
                     )
@@ -148,12 +149,12 @@ pub(crate) fn rules() -> NavPage {
                                     .flex_col()
                                     .gap_2()
                                     .p_4()
-                                    .child(providers::panel())
+                                    .child(refresh.panel())
                                     .child(
                                         when(move || has_data.get(), purge_cache_button)
                                             .otherwise(view),
                                     )
-                                    .child(render_rows(provider_rows)),
+                                    .child(render_rows(provider_rows, refresh)),
                             )
                         },
                     )
@@ -232,37 +233,64 @@ fn section_switcher(tab: Signal<RulesTab>) -> impl IntoElement {
 
 fn search_bar(search: Signal<String>) -> impl IntoElement {
     let field = element_ref();
+    let label = || store::tr("field_rules_search");
     view()
-        .flex_row()
-        .gap_2()
+        .flex_col()
+        .gap_1()
         .px_4()
         .py_2()
         .child(
-            input()
-                .test_id("rules-search")
-                .element_ref(&field)
-                .flex_1()
-                .min_w(px(0.))
-                .label(|| store::tr("field_rules_search"))
-                .placeholder(|| store::tr("rules_filter_placeholder"))
-                .value(move || search.get())
-                .on_change(move |query: &str| search.set(query.to_owned()))
-                .px_3()
-                .py_2(),
+            text(label)
+                .test_id("rules-search-label")
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
         )
         .child(
-            button()
-                .test_id("rules-search-clear")
-                .disabled(move || search.with(String::is_empty))
-                .on_press(move || {
-                    search.set(String::new());
-                    field.focus();
-                })
-                .px_3()
-                .py_2()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(|| store::tr("common_clear")).text_color(|| theme().foreground)),
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    input()
+                        .test_id("rules-search")
+                        .element_ref(&field)
+                        .label(label)
+                        .placeholder(|| store::tr("rules_filter_placeholder"))
+                        .value(move || search.get())
+                        .on_change(move |query: &str| search.set(query.to_owned()))
+                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                        .bg(|| theme().card)
+                        .text_color(|| theme().card_foreground)
+                        .border_1()
+                        .border_color(|| theme().muted_foreground)
+                        .rounded(|| theme().radius)
+                        .focus_visible(|style| {
+                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
+                        })
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(
+                    button()
+                        .test_id("rules-search-clear")
+                        .disabled(move || search.with(String::is_empty))
+                        .on_press(move || {
+                            search.set(String::new());
+                            field.focus();
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
+                        .focus_visible(|style| {
+                            style.ring(px(2.0)).ring_color(|| theme().foreground)
+                        })
+                        .child(
+                            text(|| store::tr("common_clear")).text_color(|| theme().foreground),
+                        ),
+                ),
         )
 }
 
@@ -616,18 +644,6 @@ fn game_presets_intent(target: &str) -> Option<CommandIntent> {
     Some(CommandIntent::ApplyGameRoutingPresets {
         target: target.to_owned(),
     })
-}
-
-/// One provider's refresh button, present only when the owner
-/// published a controller reference for that provider.
-fn refresh_button(reference: RuleProviderControllerReference) -> impl IntoElement {
-    button()
-        .on_press(move || dispatch_intent(refresh_one_intent(reference.clone())))
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr("refresh")).text_color(move || theme().foreground))
 }
 
 /// One provider's unpack button, naming the provider it unpacks.

@@ -1,9 +1,9 @@
 //! Rule-list and provider rows. Only the shared rule model decides which
 //! rules match; the original owner index still names their actions.
 
-use super::{move_button, refresh_button, toggle_button, unpack_button};
+use super::providers::{Flow, Provider};
+use super::{move_button, toggle_button, unpack_button};
 use infiltrator_contract::rule_edit::RuleMoveDirection;
-use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::surface_snapshot::{RulesPageSnapshot, SurfaceSnapshot};
 use infiltrator_domain::rules::view::RuleView;
 use infiltrator_presentation::rules_page_model::RulesPageModel;
@@ -31,11 +31,11 @@ pub(super) fn bounded_window(locale: &str, snapshot: Option<&SurfaceSnapshot>) -
     )
 }
 
-pub(super) fn render_rows(rows: Memo<Vec<Row>>) -> impl IntoElement {
+pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoElement {
     each(
         move || rows.get(),
         |row: &Row| row.key(),
-        |row, _depth| {
+        move |row, _depth| {
             dynamic(move || match row.get() {
                 Row::Section { title } => view().child(
                     text(title)
@@ -48,27 +48,26 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>) -> impl IntoElement {
                 Row::Provider {
                     label,
                     detail,
-                    reference,
+                    target,
                 } => {
-                    let mut line = view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
+                    let mut line = view().flex_row().flex_wrap().items_center().gap_2().child(
+                        view()
+                            .flex_col()
+                            .gap_1()
+                            .flex_1()
+                            .child(text(label.clone()).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                    );
+                    if let Some(target) = target {
+                        line = line.child(refresh.one_button(target));
+                    }
+                    view()
+                        .flex_col()
+                        .gap_1()
                         .px_3()
                         .py_2()
-                        .child(
-                            view()
-                                .flex_col()
-                                .gap_1()
-                                .flex_1()
-                                .child(text(label.clone()).text_color(move || theme().foreground))
-                                .child(text(detail).text_color(move || theme().muted_foreground)),
-                        );
-                    if let Some(reference) = reference {
-                        line = line.child(refresh_button(reference));
-                    }
-                    line.child(unpack_button(label))
+                        .child(line.child(unpack_button(label.clone())))
+                        .child(refresh.row_feedback(label))
                 }
                 Row::Rule {
                     index,
@@ -132,7 +131,7 @@ pub(super) enum Row {
     Provider {
         label: String,
         detail: String,
-        reference: Option<RuleProviderControllerReference>,
+        target: Option<Provider>,
     },
     Notice {
         text: String,
@@ -218,6 +217,7 @@ pub(super) fn provider_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>
             text: lang.text("rules_no_providers").into_owned(),
         });
     }
+    let scope = snapshot.and_then(|s| s.core.scope());
     for provider in &data.providers {
         rows.push(Row::Provider {
             label: provider.name.clone(),
@@ -230,7 +230,9 @@ pub(super) fn provider_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>
                 ) + " · "
                     + &provider.rule_count.to_string()
             },
-            reference: provider.controller.clone(),
+            target: scope
+                .as_ref()
+                .and_then(|scope| Provider::rendered(scope, provider)),
         });
     }
     rows

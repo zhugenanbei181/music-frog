@@ -145,6 +145,20 @@ fn mounted_rules_search_preserves_original_order_index_and_query_across_sections
     app.wait_for("id:shell-side-rules").unwrap();
     app.press("id:shell-side-rules").unwrap();
     app.wait_for(SEARCH).unwrap();
+    app.wait_for("按匹配表达式/类型/目标即时搜索规则").unwrap();
+    assert!(app.screen().layout_nodes().iter().any(|node| {
+        node.test_id.as_deref() == Some("rules-search-label")
+            && !node.hidden
+            && node.bounds.size.width.0 > 0.0
+    }));
+    assert_eq!(
+        app.screen()
+            .accessibility(Some(SEARCH))
+            .unwrap()
+            .unwrap()
+            .name,
+        "按匹配表达式/类型/目标即时搜索规则",
+    );
     app.wait_for(DOMAIN).unwrap();
     app.wait_for(RANGE).unwrap();
     app.wait_for(GROUPED).unwrap();
@@ -191,8 +205,10 @@ fn mounted_rules_search_preserves_original_order_index_and_query_across_sections
     app.press(CLEAR).unwrap();
     app.wait_for(DOMAIN).unwrap();
     app.wait_for(RANGE).unwrap();
-    app.type_text(SEARCH, "does-not-exist").unwrap();
-    app.wait_for("没有匹配到规则： does-not-exist").unwrap();
+    // Type via the real keyboard route, without re-focusing the field by
+    // selector. Clear has to hand focus back before this keystroke.
+    app.press_key("z").unwrap();
+    app.wait_for("没有匹配到规则： z").unwrap();
     app.wait_for_gone(TARGET_ROW, WAIT).unwrap();
     app.press(CLEAR).unwrap();
     app.wait_for(DOMAIN).unwrap();
