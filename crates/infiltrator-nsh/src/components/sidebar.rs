@@ -1,7 +1,7 @@
 //! NSH paints the shared registry; no second route table or icon pack.
 use infiltrator_contract::responsive_viewport::SidebarForm;
 use infiltrator_contract::shell_navigation::{
-    NavigationItem, NavigationSurface, NavigationTarget, desktop_items,
+    NavigationGroup, NavigationItem, NavigationSurface, NavigationTarget, desktop_items,
 };
 use infiltrator_shared::effect_assets::canonical_icon_source;
 use nsh_base::{button, theme};
@@ -28,7 +28,7 @@ pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
                     .py_2(),
             );
         }
-        column = column.child(nav_row(item, form, false));
+        column = column.child(nav_row(item, form, Action::Destination));
     }
     view()
         .w(px(f32::from(width)))
@@ -47,7 +47,7 @@ pub(crate) fn dock() -> impl IntoElement {
         .border_t_color(|| theme().border)
         .bg(|| theme().sidebar);
     for &item in NavigationItem::items(NavigationSurface::Dock) {
-        row = row.child(nav_row(item, SidebarForm::BottomNav, false));
+        row = row.child(nav_row(item, SidebarForm::BottomNav, Action::Destination));
     }
     row
 }
@@ -61,23 +61,50 @@ pub(crate) fn shortcuts() -> impl IntoElement {
             .iter()
             .any(|dock| dock.target == item.target)
         {
-            links = links.child(nav_row(item, SidebarForm::Standard, true));
+            links = links.child(nav_row(item, SidebarForm::Standard, Action::Shortcut));
         }
     }
     links
 }
 
-fn nav_row(item: NavigationItem, form: SidebarForm, shortcut: bool) -> impl IntoElement {
+/// Additional destinations of the compact workspace. The shared dock
+/// stays four items; this list is the observation group from the registry.
+pub(crate) fn observation_links(trigger: ElementRef, expanded: Signal<bool>) -> impl IntoElement {
+    let mut links = view().flex_row().flex_wrap().gap_2().px_3().pb_2();
+    for item in desktop_items(crate::SURFACE)
+        .into_iter()
+        .filter(|item| item.group == NavigationGroup::Observation)
+    {
+        links = links.child(nav_row(
+            item,
+            SidebarForm::Standard,
+            Action::CompactObservation { trigger, expanded },
+        ));
+    }
+    links
+}
+
+#[derive(Clone, Copy)]
+enum Action {
+    Destination,
+    Shortcut,
+    CompactObservation {
+        trigger: ElementRef,
+        expanded: Signal<bool>,
+    },
+}
+
+fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl IntoElement {
     let route = route_for(item.target);
     let key = item.target.label_key();
-    let selected = computed(move || {
-        nav::open_routes()
-            .last()
-            .copied()
-            .unwrap_or_default()
-            .navigation_target()
-            == item.target
-    });
+    let selected = computed(move || nav::current().navigation_target() == item.target);
+    let origin = element_ref();
+    let id = match action {
+        Action::Destination if form == SidebarForm::BottomNav => "shell-dock",
+        Action::Destination => "shell-side",
+        Action::Shortcut => "shell-shortcut",
+        Action::CompactObservation { .. } => "shell-observation",
+    };
     let ink = move || {
         if selected.get() {
             theme().primary_foreground
@@ -86,13 +113,20 @@ fn nav_row(item: NavigationItem, form: SidebarForm, shortcut: bool) -> impl Into
         }
     };
     let mut row = button()
+        .test_id(&format!("{id}-{}", item.id()))
+        .element_ref(&origin)
         .accessibility_label(move || Some(store::tr(key).into()))
         .selected(move || selected.get())
-        .on_press(move || {
-            if shortcut {
-                nav::push(route)
-            } else {
-                nav::replace_with(route)
+        .on_press(move || match action {
+            Action::Destination => nav::select_root(route, origin),
+            Action::Shortcut => {
+                nav::push_from(route, origin);
+            }
+            Action::CompactObservation { trigger, expanded } => {
+                if !nav::push_from(route, trigger) {
+                    trigger.focus();
+                }
+                expanded.set(false);
             }
         })
         .items_center()
@@ -102,7 +136,7 @@ fn nav_row(item: NavigationItem, form: SidebarForm, shortcut: bool) -> impl Into
         .bg(move || {
             if selected.get() {
                 theme().primary
-            } else if shortcut {
+            } else if !matches!(action, Action::Destination) {
                 theme().sidebar_accent
             } else {
                 theme().sidebar

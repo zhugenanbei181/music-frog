@@ -11,7 +11,10 @@ use nsh_core::prelude::*;
 
 use crate::components::sidebar::{dock, sidebar};
 use crate::pages::overview::overview;
-use crate::{nav, pages, route::Route, store};
+use crate::{nav, pages, store};
+
+#[path = "shell_navigation_bar.rs"]
+mod navigation_bar;
 
 pub(crate) fn shell() -> impl IntoElement {
     let palette = computed(|| store::read(|s| s.map(|s| s.theme_readback.clone())));
@@ -26,6 +29,10 @@ pub(crate) fn shell() -> impl IntoElement {
         }
     });
     let form = computed(navigation_form);
+    let workspace = element_ref();
+    if !cfg!(any(target_os = "android", target_os = "ios")) {
+        on_key("alt+left", move |_| nav::go_back(workspace));
+    }
     view()
         .flex_col()
         .flex_1()
@@ -35,14 +42,26 @@ pub(crate) fn shell() -> impl IntoElement {
                 .flex_row()
                 .flex_1()
                 .child(dynamic(move || sidebar(form.get())))
-                .child(nav_stack().flex_1().child(overview()).child(each(
-                    nav::open_routes,
-                    |route: &Route| *route,
-                    |route, depth| {
-                        pages::page(route.get_untracked())
-                            .on_dismiss(move || nav::truncate(depth.get_untracked()))
-                    },
-                ))),
+                .child(
+                    view()
+                        .flex_col()
+                        .flex_1()
+                        .focusable(true)
+                        .element_ref(&workspace)
+                        .label(|| store::tr(nav::current().page_label_key()))
+                        .test_id("shell-workspace")
+                        .child(navigation_bar::bar(form, workspace))
+                        .child(nav_stack().flex_1().child(overview()).child(each(
+                            nav::screens,
+                            |screen: &nav::Screen| screen.id,
+                            move |screen, _| {
+                                let screen = screen.get_untracked();
+                                pages::page(screen.route)
+                                    .key(screen.id.to_string())
+                                    .on_dismiss(move || nav::dismiss_native(screen.id, workspace))
+                            },
+                        ))),
+                ),
         )
         .child(when(move || !form.get().has_column(), dock).otherwise(view))
 }

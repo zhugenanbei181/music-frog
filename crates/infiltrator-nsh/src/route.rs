@@ -115,6 +115,18 @@ impl Route {
             .unwrap_or_else(|| panic!("route {:?} has no navigation destination", self))
     }
 
+    /// The actual page name for Back guidance, not its folded sidebar root.
+    pub(crate) fn page_label_key(self) -> &'static str {
+        match self {
+            Self::Runtime => "settings_kernel_mgmt",
+            Self::Editor => "tools_editor_title",
+            _ => self
+                .shell_page()
+                .map(ShellPage::sidebar_key)
+                .unwrap_or_else(|| self.navigation_target().label_key()),
+        }
+    }
+
     /// Whether this route consumes the live runtime observation snapshot.
     pub const fn observes_runtime(self) -> bool {
         matches!(

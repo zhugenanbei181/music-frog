@@ -64,8 +64,13 @@ pub(crate) fn about() -> NavPage {
 }
 
 fn link_button(label_key: &'static str, route: Route) -> impl IntoElement {
+    let opener = element_ref();
     button()
-        .on_press(move || nav::push(route))
+        .test_id(&format!("about-link-{label_key}"))
+        .element_ref(&opener)
+        .on_press(move || {
+            nav::push_from(route, opener);
+        })
         .px_3()
         .py_1()
         .rounded(move || theme().radius)

@@ -1,16 +1,18 @@
 //! Settings delegates persistence to the owner. Unobserved values never
 //! become default switches; tools remain reachable without a connection.
 
-use super::runtime::entry;
+use super::{runtime::entry, workspace_status};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::command_catalogue::ShellPage;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::palette_preference::PaletteStylePreference;
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
 use infiltrator_contract::service_mode::{ServiceModeSnapshot, ServiceModeState};
+use infiltrator_contract::shell_navigation::pages_folded_under;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
-use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::surface_snapshot::{SettingsPageSnapshot, SurfaceSnapshot};
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_presentation::settings_status_projection::{
     format_port_conflicts, format_service_mode,
@@ -91,14 +93,15 @@ pub(crate) fn settings() -> NavPage {
                     .flex_col()
                     .gap_3()
                     .p_4()
-                    .child(
-                        text(move || {
-                            let snapshot = store::snapshot();
-                            summary_line(&store::locale(), snapshot.as_ref())
-                        })
-                        .text_color(move || theme().muted_foreground),
-                    )
+                    .child(workspace_status::banner(
+                        "settings-observation",
+                        "nav_settings",
+                        "workspace_settings_empty",
+                        || store::read(settings_status),
+                    ))
+                    .child(section_title("settings_workspace_title"))
                     .child(index_links())
+                    .child(section_title("settings_general_title"))
                     .child(language_switcher(current_language))
                     .child(
                         text(move || {
@@ -114,18 +117,8 @@ pub(crate) fn settings() -> NavPage {
                     .child(palette_editor(draft_style, draft_seed))
                     .child(each(
                         move || rows.get(),
-                        |row: &Row| row.key(),
-                        |row, _depth| {
-                            dynamic(move || {
-                                let Row {
-                                    label,
-                                    detail,
-                                    observed,
-                                    action,
-                                } = row.get();
-                                setting_row(label, detail, observed, action)
-                            })
-                        },
+                        |row: &Row| row.key,
+                        move |row, _| setting_row(row, rows),
                     ))
                     .child(network::controller())
                     .child(network::network())
@@ -136,12 +129,23 @@ pub(crate) fn settings() -> NavPage {
         )
 }
 
+fn section_title(key: &'static str) -> impl IntoElement {
+    text(move || store::tr(key))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(|| theme().foreground)
+}
+
 fn index_links() -> impl IntoElement {
     let mut links = view().flex_row().flex_wrap().gap_2().child(entry());
     for IndexRow { label_key, route } in index_rows() {
+        let opener = element_ref();
         links = links.child(
             button()
-                .on_press(move || nav::push(route))
+                .test_id(&format!("settings-link-{label_key}"))
+                .element_ref(&opener)
+                .on_press(move || {
+                    nav::push_from(route, opener);
+                })
                 .px_3()
                 .py_2()
                 .rounded(|| theme().radius)
@@ -163,27 +167,13 @@ struct IndexRow {
 /// These are the pages the sidebar folds under Settings; each label
 /// key comes from the shared navigation owner for that route.
 fn index_rows() -> Vec<IndexRow> {
-    [
-        Route::Dns,
-        Route::Doctor,
-        Route::AppRouting,
-        Route::Sync,
-        Route::Tools,
-        Route::About,
-        Route::Disclaimer,
-        Route::Licenses,
-    ]
-    .into_iter()
-    .map(|route| IndexRow {
-        // The folded page's own title key, not its sidebar destination
-        // (which resolves to Settings for every folded page).
-        label_key: route
-            .shell_page()
-            .map(|page| page.title_key())
-            .unwrap_or_else(|| route.navigation_target().label_key()),
-        route,
-    })
-    .collect()
+    pages_folded_under(ShellPage::Settings)
+        .into_iter()
+        .map(|page| IndexRow {
+            label_key: page.title_key(),
+            route: Route::from_shell_page(page),
+        })
+        .collect()
 }
 
 /// What pressing a row does, as a typed fact: nothing (read-only or
@@ -230,6 +220,7 @@ impl SettingKey {
 /// `detail` is resolved at fold time so the row is pure display data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
+    key: &'static str,
     label: String,
     detail: String,
     observed: Option<bool>,
@@ -237,41 +228,64 @@ struct Row {
 }
 
 impl Row {
-    fn key(&self) -> String {
-        format!("setting:{}:{}", self.label, self.detail)
+    fn intent(&self) -> Option<CommandIntent> {
+        press_intent(self.action.clone(), self.observed)
     }
 }
 
-fn setting_row(
-    label: String,
-    detail: String,
-    observed: Option<bool>,
-    action: RowAction,
-) -> impl IntoElement {
+fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
     let busy = signal(false);
-    let mut row = view()
+    let actionable = computed(move || row.with(|row| row.intent().is_some()));
+    view()
         .flex_row()
         .flex_wrap()
         .items_center()
         .gap_3()
         .px_3()
         .py_2()
-        .child(text(label).text_color(move || theme().foreground));
-    if let Some(intent) = press_intent(action, observed) {
-        row = row.child(
+        .child(text(move || row.with(|row| row.label.clone())).text_color(|| theme().foreground))
+        .child(
             button()
-                .disabled(move || busy.get())
-                .on_press(move || store::run_once(busy, intent.clone()))
+                .test_id(&format!("setting-{}", row.get_untracked().key))
+                .accessibility_label(move || {
+                    row.with(|row| Some(format!("{} · {}", row.label, row.detail).into()))
+                })
+                .disabled(move || !actionable.get())
+                .busy(move || busy.get())
+                .on_press(move || {
+                    let displayed = row.get_untracked();
+                    // A delayed event must not toggle a superseded readback.
+                    if rows.with(|latest| latest.contains(&displayed))
+                        && let Some(intent) = displayed.intent()
+                    {
+                        store::run_once(busy, intent);
+                    }
+                })
                 .px_3()
                 .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(detail).text_color(move || theme().foreground)),
-        );
-    } else {
-        row = row.child(text(detail).text_color(move || theme().muted_foreground));
-    }
-    row
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .group()
+                .focus_visible(|style| {
+                    style
+                        .bg(|| theme().primary)
+                        .ring(px(2.))
+                        .ring_color(|| theme().ring)
+                })
+                .child(
+                    text(move || row.with(|row| row.detail.clone()))
+                        .text_color(move || {
+                            if actionable.get() {
+                                theme().foreground
+                            } else {
+                                theme().muted_foreground
+                            }
+                        })
+                        .group_focus_visible(|style| {
+                            style.text_color(|| theme().primary_foreground)
+                        }),
+                ),
+        )
 }
 
 /// The intent a press sends: the negation of the observed state.
@@ -339,6 +353,7 @@ fn language_intent(
 /// The three shared language choices; the owner's published
 /// preference is selected.
 fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl IntoElement {
+    let busy = signal(false);
     let mut switcher = view().flex_row().flex_wrap().gap_2();
     for choice in LanguagePreference::ALL {
         let label_key = choice.label_key();
@@ -346,7 +361,10 @@ fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl
             button()
                 .selected(move || current_language.get() == Some(choice))
                 .disabled(move || {
-                    current_language.get().is_none() || current_language.get() == Some(choice)
+                    busy.get()
+                        || current_language.get().is_none()
+                        || current_language.get() == Some(choice)
+                        || !store::read(|s| s.is_some_and(|s| s.language_settings.can_persist))
                 })
                 .on_press(move || {
                     let snapshot = store::snapshot();
@@ -354,7 +372,7 @@ fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl
                     else {
                         return;
                     };
-                    dispatch_intent(intent);
+                    store::run_once(busy, intent);
                 })
                 .px_3()
                 .py_1()
@@ -446,12 +464,7 @@ fn theme_switcher(current_theme: Memo<Option<ThemePreference>>) -> impl IntoElem
 /// The owner's published sidebar-expansion preference from the
 /// settings readback; no settings data reads as unobserved.
 fn published_sidebar(snapshot: &SurfaceSnapshot) -> Option<SidebarExpansionPreference> {
-    snapshot
-        .pages
-        .settings
-        .data
-        .as_ref()
-        .map(|data| data.sidebar_expansion)
+    ready_settings(snapshot).map(|data| data.sidebar_expansion)
 }
 
 /// The typed sidebar-expansion intent for one switcher press.
@@ -615,24 +628,12 @@ fn service_mode_section() -> impl IntoElement {
         )
 }
 
-fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    match &snapshot.pages.settings.status {
-        PageStatus::Failed { failure } => {
-            format!(
-                "{}: {}",
-                lang.text("shell_readout_unknown"),
-                failure.message
-            )
-        }
-        _ if snapshot.pages.settings.data.is_none() => {
-            lang.text("shell_readout_unknown").into_owned()
-        }
-        _ => lang.text("settings_system_integration").into_owned(),
-    }
+fn settings_status(snapshot: Option<&SurfaceSnapshot>) -> PageStatus {
+    workspace_status::status(snapshot.map(|snapshot| &snapshot.pages.settings))
+}
+
+fn ready_settings(snapshot: &SurfaceSnapshot) -> Option<&SettingsPageSnapshot> {
+    workspace_status::ready(&snapshot.pages.settings)
 }
 
 fn state_word(lang: &Lang<'_>, observed: Option<bool>) -> String {
@@ -648,11 +649,12 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
-    let Some(data) = snapshot.pages.settings.data.as_ref() else {
+    let Some(data) = ready_settings(snapshot) else {
         return Vec::new();
     };
     vec![
         Row {
+            key: "settings_close_to_tray",
             label: lang.text("settings_close_to_tray").into_owned(),
             detail: state_word(&lang, data.close_to_tray),
             observed: data.close_to_tray,
@@ -665,6 +667,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "settings_notifications",
             label: lang.text("settings_notifications").into_owned(),
             detail: state_word(&lang, data.notifications_enabled),
             observed: data.notifications_enabled,
@@ -677,12 +680,14 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "system_proxy",
             label: lang.text("system_proxy").into_owned(),
             detail: state_word(&lang, Some(data.system_proxy)),
             observed: Some(data.system_proxy),
             action: RowAction::SetSystemProxy,
         },
         Row {
+            key: "settings_tun_mode_title",
             label: lang.text("settings_tun_mode_title").into_owned(),
             detail: state_word(&lang, data.tun_enabled),
             observed: data.tun_enabled,
@@ -693,6 +698,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "autostart",
             label: lang.text("autostart").into_owned(),
             // This reader currently publishes a placeholder boolean for
             // autostart, not an observation of OS registration.
@@ -701,6 +707,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             action: RowAction::ReadOnly,
         },
         Row {
+            key: "lan_sharing_enable",
             label: lang.text("lan_sharing_enable").into_owned(),
             detail: match &data.lan_sharing {
                 Some(sharing) => format!(
@@ -721,6 +728,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "lan_security_auth",
             label: lang.text("lan_security_auth").into_owned(),
             detail: state_word(
                 &lang,
@@ -742,6 +750,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "tun_auto_route",
             label: lang.text("tun_auto_route").into_owned(),
             detail: state_word(&lang, data.tun_auto_route),
             observed: data.tun_auto_route,
@@ -752,6 +761,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             },
         },
         Row {
+            key: "tun_strict_route",
             label: lang.text("tun_strict_route").into_owned(),
             detail: state_word(&lang, data.tun_strict_route),
             observed: data.tun_strict_route,

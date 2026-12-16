@@ -8,19 +8,20 @@ use infiltrator_contract::android_control::{
 };
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_control::CoreControlProjection;
+use infiltrator_contract::shell_readout::ShellObservation;
 use infiltrator_contract::surface::SurfaceKind;
-use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::surface_snapshot::{PageId, SurfaceSnapshot};
 use infiltrator_presentation::core_control_projection::project_core_control;
 use infiltrator_presentation::host_network_projection::vpn;
 use infiltrator_presentation::routing_intent_projection::routing_intent_status_copy;
-use infiltrator_shared::byte_units::format_bytes;
+use infiltrator_presentation::shell_readout::{count_copy, rate_copy, rate_status};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::lifecycle::CoreLifecycleSnapshot;
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_copy};
-use nsh_base::{button, nav_page, theme};
+use nsh_base::{nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::runtime::entry;
@@ -28,6 +29,10 @@ use crate::components::sidebar::shortcuts;
 use crate::shell::navigation_form;
 use crate::store;
 
+#[path = "overview_dashboard.rs"]
+mod dashboard;
+#[path = "overview_lifecycle.rs"]
+mod lifecycle;
 #[path = "routing_intent.rs"]
 mod routing_intent;
 
@@ -69,58 +74,13 @@ pub(crate) fn overview() -> NavPage {
                                 text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
                                     .text_color(|| theme().foreground),
                             )
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .items_center()
-                                    .child(lifecycle_actions())
-                                    .child(entry()),
-                            ),
+                            .child(lifecycle::controls())
+                            .child(dashboard::hero_facts()),
                     )
                     .child(routing_intent::card())
-                    .child(
-                        text(|| store::read(|s| rates_line(&store::locale(), s)))
-                            .text_color(|| theme().muted_foreground),
-                    )
+                    .child(dashboard::traffic_cards())
                     .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
             ),
-        )
-}
-
-fn lifecycle_actions() -> impl IntoElement {
-    let busy = signal(false);
-    let projected = computed(move || store::read(|s| action_for(s, busy.get())));
-    // Start and Stop may replace each other without an intervening
-    // non-actionable state. Do not retain an intent from initial mount.
-    button()
-        .test_id("overview-lifecycle")
-        .disabled(move || projected.with(|p| p.1.is_none()))
-        .on_press(move || {
-            if let Some(intent) = projected.get().1 {
-                store::run_once(busy, intent);
-            }
-        })
-        .px_4()
-        .py_2()
-        .rounded(|| theme().radius)
-        .bg(move || {
-            if projected.with(|p| p.1.is_none()) {
-                theme().sidebar_accent
-            } else {
-                theme().primary
-            }
-        })
-        .active(|s| s.opacity(0.6))
-        .child(
-            text(move || store::tr(projected.with(|p| p.0))).text_color(move || {
-                if projected.with(|p| p.1.is_none()) {
-                    theme().muted_foreground
-                } else {
-                    theme().primary_foreground
-                }
-            }),
         )
 }
 
@@ -211,38 +171,38 @@ fn routing_line(locale: &str, readback: &RoutingIntentSnapshot) -> String {
 /// shared byte ladder. A missing sample isn't a measured zero.
 fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
-    let (upload, download, connections) = match snapshot {
-        Some(snapshot)
-            if snapshot.pages.overview.data.is_some()
-                || snapshot.core.sampled_at_epoch_ms.is_some() =>
-        {
-            let (up, down, conns) = snapshot
-                .pages
-                .overview
-                .data
-                .as_ref()
-                .map(|page| (page.upload_bps, page.download_bps, page.active_connections))
-                .unwrap_or_else(|| {
-                    (
-                        snapshot.core.upload_bps,
-                        snapshot.core.download_bps,
-                        snapshot.core.active_connections,
-                    )
-                });
-            (
-                format!("{}/s", format_bytes(up.max(0.0) as u64)),
-                format!("{}/s", format_bytes(down.max(0.0) as u64)),
-                conns.to_string(),
-            )
-        }
-        _ => ("—".to_owned(), "—".to_owned(), "—".to_owned()),
+    // OverviewPageSnapshot is available even before sampling. Its
+    // default numbers aren't measurements; the shell observation is.
+    let live = snapshot
+        .filter(|s| {
+            s.shell_readout.generation == s.core.generation
+                && s.shell_readout.session_token == s.core.session_token
+        })
+        .map(|s| &s.shell_readout);
+    let rate = |sample: Option<&ShellObservation<f64>>| {
+        sample
+            .filter(|rate| rate.value().is_some())
+            .map_or_else(|| "—".into(), |rate| rate_copy(rate, &lang))
     };
-    format!(
+    let upload = rate(live.map(|s| &s.upload_bps));
+    let download = rate(live.map(|s| &s.download_bps));
+    let connections = live
+        .filter(|s| s.connections.value().is_some())
+        .map_or_else(|| "—".into(), |s| count_copy(s, PageId::Connections, &lang));
+    let mut summary = format!(
         "{} {upload} · {} {download} · {} {connections}",
         lang.tr("overview_upload"),
         lang.tr("overview_download"),
         lang.tr("overview_connections"),
-    )
+    );
+    if let Some(s) = live {
+        let failure = rate_status(s, &lang);
+        if !failure.is_empty() {
+            summary.push_str(" · ");
+            summary.push_str(&failure);
+        }
+    }
+    summary
 }
 
 /// The observed core version. A snapshot that observed no version says

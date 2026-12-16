@@ -184,10 +184,7 @@ fn index_rows_cover_every_folded_destination() {
 #[test]
 fn without_a_snapshot_the_page_is_honestly_empty() {
     assert!(rows_for("zh-CN", None).is_empty());
-    assert_eq!(
-        summary_line("zh-CN", None),
-        Lang("zh-CN").text("shell_readout_unknown")
-    );
+    assert_eq!(settings_status(None), PageStatus::Loading);
 }
 
 fn snapshot_with_language(

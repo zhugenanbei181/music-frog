@@ -18,6 +18,7 @@ pub(crate) mod settings;
 pub(crate) mod sync;
 pub(crate) mod tools;
 pub(crate) mod traffic;
+mod workspace_status;
 
 use nsh_core::element::NavPage;
 

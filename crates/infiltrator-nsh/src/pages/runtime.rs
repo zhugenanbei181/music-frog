@@ -17,8 +17,13 @@ use super::overview::{lifecycle_line, version_line};
 use crate::{nav, route::Route, store};
 
 pub(super) fn entry() -> impl IntoElement {
+    let opener = element_ref();
     button()
-        .on_press(|| nav::push(Route::Runtime))
+        .test_id("workspace-open-runtime")
+        .element_ref(&opener)
+        .on_press(move || {
+            nav::push_from(Route::Runtime, opener);
+        })
         .px_3()
         .py_2()
         .rounded(|| theme().radius)

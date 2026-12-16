@@ -1,5 +1,6 @@
 //! Retained catalog rows rebind actions to the live owner facts. Editing
 //! a row, deleting it, and restoring its backup are exclusive operations.
+use super::activation::Activation;
 use super::{
     Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, refresh,
     rename_intent, settings, toggled_editing,
@@ -17,16 +18,20 @@ pub(super) fn profile_row(
     row: ReadSignal<Row>,
     selection: Signal<RowAction>,
     rename_draft: Signal<String>,
+    activation: Activation,
 ) -> impl IntoElement {
     // Retained NSH rows follow their signals; only the key (owner id)
     // stays constant through rename, reorder and active-profile updates.
     let id = move || row.with(|r| r.profile_id.clone());
     let card = button()
+        .test_id(&format!("profile-activate-{}", id()))
         .selected(move || row.with(|r| r.is_active))
+        .disabled(move || {
+            row.with(|r| !r.is_active && (r.scope.is_none() || activation.blocked(&r.profile_id)))
+        })
         .on_press(move || {
-            if !row.get().is_active {
-                dispatch_intent(CommandIntent::SwitchProfile { profile_id: id() })
-            }
+            let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
+            activation.request(&profile, scope.as_ref());
         })
         .px_3()
         .py_2()
@@ -42,13 +47,43 @@ pub(super) fn profile_row(
             view()
                 .flex_col()
                 .gap_1()
-                .child(text(move || row.get().label).text_color(move || {
-                    if row.get().is_active {
-                        theme().primary_foreground
-                    } else {
-                        theme().foreground
-                    }
-                }))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(text(move || row.get().label).text_color(move || {
+                            if row.get().is_active {
+                                theme().primary_foreground
+                            } else {
+                                theme().foreground
+                            }
+                        }))
+                        .child(
+                            when(
+                                move || row.with(|r| r.is_active || r.scope.is_some()),
+                                move || {
+                                    text(move || {
+                                        store::tr(if row.with(|r| r.is_active) {
+                                            "profiles_catalog_current"
+                                        } else {
+                                            "profiles_catalog_activate"
+                                        })
+                                    })
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || {
+                                        if row.with(|r| r.is_active) {
+                                            theme().primary_foreground
+                                        } else {
+                                            theme().foreground
+                                        }
+                                    })
+                                },
+                            )
+                            .otherwise(view),
+                        ),
+                )
                 .child(text(move || row.get().detail).text_color(move || {
                     if row.get().is_active {
                         theme().primary_foreground

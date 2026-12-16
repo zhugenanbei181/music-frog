@@ -9,8 +9,12 @@
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
+#[path = "profile_activation.rs"]
+mod activation;
 #[path = "profile_aggregation.rs"]
 mod aggregation;
+#[path = "profile_catalog.rs"]
+mod catalog;
 #[path = "profile_filter.rs"]
 pub(super) mod filter;
 #[path = "profile_import.rs"]
@@ -25,15 +29,15 @@ mod row;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::{
-    schedule, summary, traffic, traffic_caption, updated,
+    schedule, traffic, traffic_caption, updated,
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
-use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::failure_projection::failure_message;
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
@@ -45,12 +49,15 @@ pub(crate) fn profiles() -> NavPage {
     let query = signal(String::new());
     let rename_draft = signal(String::new());
     let importing = signal(false);
-    let rows = computed(move || {
+    let activation = activation::Activation::new();
+    let catalog_rows = computed(move || {
         let action = selection.get();
         let locale = store::locale();
-        let rows = store::read(|snapshot| rows_for(&locale, snapshot, action.renaming()));
-        filtered_rows(&rows, &query.get())
+        store::read(|snapshot| rows_for(&locale, snapshot, action.renaming()))
     });
+    // Typing re-runs only the shared filter, not the quota and schedule
+    // formatting for profiles that do not change.
+    let rows = computed(move || catalog_rows.with(|rows| filtered_rows(rows, &query.get())));
     nav_page()
         .title(heading.clone())
         .header(
@@ -77,9 +84,10 @@ pub(crate) fn profiles() -> NavPage {
                     .child(
                         text(move || {
                             let locale = store::locale();
-                            store::read(|snapshot| summary_line(&locale, snapshot))
+                            store::read(|snapshot| catalog::summary_line(&locale, snapshot))
                         })
-                        .text_color(move || theme().muted_foreground),
+                        .test_id("profiles-catalog-summary")
+                        .text_color(move || theme().foreground),
                     )
                     .child(
                         view()
@@ -99,19 +107,15 @@ pub(crate) fn profiles() -> NavPage {
                         )
                         .otherwise(view),
                     )
-                    .child(
-                        input()
-                            .test_id("profiles-search")
-                            .value(move || query.get())
-                            .on_change(move |s: &str| query.set(s.to_owned()))
-                            .placeholder(move || store::tr("profiles_search_placeholder"))
-                            .px_3()
-                            .py_2(),
-                    )
+                    .child(activation.status())
+                    .child(catalog::search(query))
+                    .child(catalog::search_feedback(query, rows))
                     .child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),
-                        move |row, _depth| row::profile_row(row, selection, rename_draft),
+                        move |row, _depth| {
+                            row::profile_row(row, selection, rename_draft, activation)
+                        },
                     )),
             ),
         )
@@ -145,6 +149,8 @@ impl RowAction {
 struct Row {
     profile_id: String,
     profile_name: String,
+    profile_kind: String,
+    scope: Option<CoreScope>,
     label: String,
     detail: String,
     is_active: bool,
@@ -166,7 +172,7 @@ impl ProfileFilterTarget for Row {
         &self.profile_name
     }
     fn profile_kind(&self) -> &str {
-        &self.label
+        &self.profile_kind
     }
 }
 
@@ -322,38 +328,12 @@ fn import_intent(
 // Keep diagnostics scoped to the initiating panel. The shared projection
 // preserves typed reasons; credential redaction precedes bounded display.
 fn operation_failure(failure: &Failure) -> String {
-    let locale = store::locale();
-    let lang = Lang(&locale);
-    let rendered = failure_message(failure, &lang);
-    redact_line(&rendered, &[]).chars().take(300).collect()
+    profile_failure_message(failure, &Lang(&store::locale()))
 }
 
-/// The summary line: catalog count and the active profile's name from
-/// the shared projection. No snapshot reads as unobserved.
-fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let page = &snapshot.pages.profiles;
-    let Some(data) = page.data.as_ref() else {
-        return match &page.status {
-            PageStatus::Failed { failure } => {
-                format!(
-                    "{}: {}",
-                    lang.text("shell_readout_unknown"),
-                    failure.message
-                )
-            }
-            _ => lang.text("shell_readout_unknown").into_owned(),
-        };
-    };
-    let active = data
-        .profiles
-        .iter()
-        .find(|profile| profile.is_active)
-        .map(|profile| profile.name.as_str());
-    summary(data.profiles.len(), active, &lang)
+fn profile_failure_message(failure: &Failure, lang: &Lang<'_>) -> String {
+    let rendered = failure_message(failure, lang);
+    redact_line(&rendered, &[]).chars().take(300).collect()
 }
 
 /// Every catalog row in snapshot order. The active row carries no
@@ -365,35 +345,39 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
-    let Some(data) = snapshot.pages.profiles.data.as_ref() else {
+    let Some(data) = catalog::observed(snapshot) else {
         return Vec::new();
     };
+    let scope = snapshot.core.scope();
     let last_index = data.profiles.len().saturating_sub(1);
     data.profiles
         .iter()
         .enumerate()
-        .map(|(index, profile)| Row {
-            profile_id: profile.id.clone(),
-            profile_name: profile.name.clone(),
-            label: row_label(profile, &lang),
-            detail: row_detail(profile, &lang),
-            is_active: profile.is_active,
-            can_move_up: index > 0,
-            can_move_down: index < last_index,
-            is_editing: editing == Some(profile.id.as_str()),
-            has_backup: profile.has_backup,
-            can_refresh: !profile.url.trim().is_empty(),
+        .map(|(index, profile)| {
+            let remote = !profile.url.trim().is_empty();
+            let kind = lang
+                .text(if remote {
+                    "subscription"
+                } else {
+                    "profiles_badge_local"
+                })
+                .into_owned();
+            Row {
+                profile_id: profile.id.clone(),
+                profile_name: profile.name.clone(),
+                label: format!("{} · {kind}", profile.name),
+                profile_kind: kind,
+                scope: scope.clone(),
+                detail: row_detail(profile, &lang),
+                is_active: profile.is_active,
+                can_move_up: index > 0,
+                can_move_down: index < last_index,
+                is_editing: editing == Some(profile.id.as_str()),
+                has_backup: profile.has_backup,
+                can_refresh: remote,
+            }
         })
         .collect()
-}
-
-fn row_label(profile: &ProfileSnapshot, lang: &Lang<'_>) -> String {
-    let badge = if profile.url.is_empty() {
-        lang.text("profiles_badge_local")
-    } else {
-        lang.text("subscription")
-    };
-    format!("{} · {}", profile.name, badge)
 }
 
 fn row_detail(profile: &ProfileSnapshot, lang: &Lang<'_>) -> String {
@@ -412,7 +396,7 @@ fn row_detail(profile: &ProfileSnapshot, lang: &Lang<'_>) -> String {
     if !profile.updated_at.trim().is_empty() {
         parts.push(updated(&profile.updated_at, lang));
     }
-    if !profile.url.is_empty() {
+    if !profile.url.trim().is_empty() {
         parts.push(schedule(
             profile.auto_update_enabled,
             profile.cron_expression.as_deref(),
@@ -431,7 +415,7 @@ mod tests {
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::ProfilesPageSnapshot;
     use lurker_core_contract::error::Failure;
-    use lurker_core_contract::page::PageData;
+    use lurker_core_contract::page::{PageData, PageStatus};
     use lurker_core_contract::profile_protection::ProfileWriteProtection;
 
     fn profile(id: &str, name: &str, is_active: bool) -> ProfileSnapshot {
@@ -507,7 +491,7 @@ mod tests {
         assert!(rows[0].detail.contains("KB"), "{}", rows[0].detail);
         assert!(!rows[1].is_active);
         assert_eq!(rows[1].profile_id, "id-b");
-        let line = summary_line("zh-CN", Some(&snapshot));
+        let line = catalog::summary_line("zh-CN", Some(&snapshot));
         assert!(line.contains("Alpha"), "{line}");
         assert!(line.contains('2'), "{line}");
     }
@@ -516,7 +500,7 @@ mod tests {
     fn without_a_snapshot_the_page_is_honestly_empty() {
         assert!(rows_for("zh-CN", None, None).is_empty());
         assert_eq!(
-            summary_line("zh-CN", None),
+            catalog::summary_line("zh-CN", None),
             Lang("zh-CN").text("shell_readout_unknown")
         );
     }

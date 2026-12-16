@@ -11,6 +11,7 @@ use crate::store;
 
 pub(crate) fn disclaimer() -> NavPage {
     let heading = store::tr("nav_disclaimer");
+    let opener = element_ref();
     nav_page()
         .title(heading.clone())
         .header(
@@ -40,7 +41,11 @@ pub(crate) fn disclaimer() -> NavPage {
                     )
                     .child(
                         button()
-                            .on_press(|| nav::push(Route::About))
+                            .test_id("disclaimer-open-about")
+                            .element_ref(&opener)
+                            .on_press(move || {
+                                nav::push_from(Route::About, opener);
+                            })
                             .px_3()
                             .py_1()
                             .rounded(move || theme().radius)

@@ -323,21 +323,44 @@ fn retired_host() -> PortError {
     ))
 }
 
-/// Scoped receipts for a view that owns its pending/error UI. Do not post
-/// global notices for a retired scope or quietly rebind the reviewed intent.
+/// Send a command for a page that owns its pending/error state. The page
+/// must interpret the receipt and request readback separately. In particular,
+/// a command that legitimately advances the owner can return a terminal
+/// after its original scope has changed; never silently rebind a request.
+pub(crate) fn dispatch_local(
+    scope: CoreScope,
+    intent: CommandIntent,
+) -> impl Future<Output = Result<CommandResult, Failure>> {
+    let host = state().with_untracked(NshHostState::host);
+    async move {
+        let host = host.ok_or_else(no_host)?;
+        if !current_host(&host) {
+            return Err(retired_host().into());
+        }
+        let live = state().with_untracked(|s| s.snapshot.as_ref()?.core.scope());
+        if live.as_ref() != Some(&scope) {
+            return Err(Failure::new(
+                ErrorCode::InvalidState,
+                "The command belongs to a previous Core activation",
+                false,
+            ));
+        }
+        let result = submit(&host, Some(scope), intent).await;
+        if !current_host(&host) {
+            return Err(retired_host().into());
+        }
+        result.map_err(Failure::from)
+    }
+}
+
+/// Acknowledgments are not typed outputs. Validate a page-owned receipt
+/// against the original reviewed intent before allowing it to drive the UI.
 pub(crate) fn dispatch_local_output(
     scope: CoreScope,
     intent: CommandIntent,
 ) -> impl Future<Output = Result<CommandOutput, Failure>> {
-    let host = state().with_untracked(NshHostState::host);
-    async move {
-        let host = host.ok_or_else(no_host)?;
-        let result = submit(&host, Some(scope), intent.clone()).await;
-        if !current_host(&host) {
-            return Err(retired_host().into());
-        }
-        validated_output(result?, &intent)
-    }
+    let command = dispatch_local(scope, intent.clone());
+    async move { validated_output(command.await?, &intent) }
 }
 
 fn validated_output(
@@ -388,9 +411,12 @@ mod tests {
     use super::*;
     use infiltrator_contract::command::{CommandIntent, RequestId};
     use infiltrator_contract::surface::HostKind;
+    use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
     use nsh_core::element::Runtime;
     use std::sync::Mutex;
     use tokio::runtime::Builder;
+    use tokio::sync::Notify;
+    use tokio::time::timeout;
 
     struct FakeHost {
         submitted: Mutex<Vec<CommandIntent>>,
@@ -448,6 +474,101 @@ mod tests {
             .block_on(dispatch(CommandIntent::StartCore))
             .unwrap();
         assert!(notice_line().is_none());
+    }
+
+    struct DelayedHost {
+        submitted: Notify,
+        release: Notify,
+    }
+
+    #[async_trait]
+    impl NshHost for DelayedHost {
+        async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
+            Ok(scoped_snapshot("retired"))
+        }
+
+        async fn submit(&self, _: CommandIntent) -> Result<CommandResult, PortError> {
+            self.submitted.notify_one();
+            self.release.notified().await;
+            Ok(CommandResult::Completed {
+                request_id: RequestId(1),
+            })
+        }
+    }
+
+    fn scoped_snapshot(instance: &str) -> SurfaceSnapshot {
+        let mut s = SurfaceSnapshot::unavailable(
+            NshHostState::SURFACE,
+            HostKind::Desktop,
+            Failure::unsupported("scope fence test host"),
+        );
+        s.core.identity = Some(CoreIdentity::new(
+            EngineId::mihomo(),
+            CoreInstanceId::new(instance).unwrap(),
+            None,
+        ));
+        s.core.generation = 9;
+        s
+    }
+
+    #[test]
+    fn local_dispatch_discards_a_replaced_host_terminal_even_when_request_ids_repeat() {
+        let runtime = Runtime::default();
+        let _entered = runtime.enter();
+        let first = Arc::new(DelayedHost {
+            submitted: Notify::new(),
+            release: Notify::new(),
+        });
+        let second = Arc::new(FakeHost::default());
+        install_host(first.clone());
+        let previous = scoped_snapshot("retired");
+        let previous_scope = previous.core.scope().unwrap();
+        publish_snapshot(previous);
+        let command = dispatch_local(previous_scope.clone(), CommandIntent::StartCore);
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(async {
+            let replace = async {
+                first.submitted.notified().await;
+                install_host(second.clone());
+                let current = scoped_snapshot("current");
+                let current_scope = current.core.scope().unwrap();
+                publish_snapshot(current);
+                let stale = dispatch_local(previous_scope, CommandIntent::StartCore).await;
+                assert!(matches!(
+                    stale,
+                    Err(Failure {
+                        code: ErrorCode::InvalidState,
+                        ..
+                    })
+                ));
+                assert!(second.submitted.lock().unwrap().is_empty());
+                assert_eq!(
+                    dispatch_local(current_scope, CommandIntent::StopCore)
+                        .await
+                        .unwrap(),
+                    CommandResult::Completed {
+                        request_id: RequestId(1)
+                    },
+                );
+                first.release.notify_one();
+            };
+            let (retired, ()) = timeout(Duration::from_secs(3), async {
+                tokio::join!(command, replace)
+            })
+            .await
+            .expect("both owner requests must settle");
+            assert!(matches!(
+                retired,
+                Err(Failure {
+                    code: ErrorCode::InvalidState,
+                    ..
+                })
+            ));
+            assert!(
+                notice_line().is_none(),
+                "an old terminal must not post a notice"
+            );
+        });
     }
 
     #[test]

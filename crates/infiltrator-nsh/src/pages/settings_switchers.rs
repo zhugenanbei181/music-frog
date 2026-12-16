@@ -15,12 +15,7 @@ use crate::store;
 /// The owner's published raw core log level from the settings
 /// readback; `None` is unobserved, never a guessed default.
 pub(super) fn published_log_level_raw(snapshot: &SurfaceSnapshot) -> Option<String> {
-    snapshot
-        .pages
-        .settings
-        .data
-        .as_ref()
-        .and_then(|data| data.log_level.clone())
+    super::ready_settings(snapshot).and_then(|data| data.log_level.clone())
 }
 
 /// The typed log-level intent for one switcher press.
@@ -87,12 +82,7 @@ pub(super) fn log_level_switcher(current_level: Memo<Option<String>>) -> impl In
 /// settings readback; `None` is unobserved, never a guessed
 /// default.
 pub(super) fn published_tun_stack_raw(snapshot: &SurfaceSnapshot) -> Option<String> {
-    snapshot
-        .pages
-        .settings
-        .data
-        .as_ref()
-        .and_then(|data| data.tun_stack.clone())
+    super::ready_settings(snapshot).and_then(|data| data.tun_stack.clone())
 }
 
 /// The typed TUN-stack intent for one switcher press.

@@ -3,9 +3,11 @@
 //! onto the stack; which entries exist is the shared navigation
 //! owner's answer, never a list kept here.
 
+use super::workspace_status;
 use infiltrator_contract::command_catalogue::ShellPage;
 use infiltrator_contract::shell_navigation::{NavigationTarget, SURFACE_LOCAL_TRAFFIC};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use lurker_core_contract::page::PageStatus;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
@@ -15,10 +17,7 @@ use crate::store;
 
 pub(crate) fn tools() -> NavPage {
     let heading = store::tr("nav_tools");
-    let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(snapshot.as_ref())
-    });
+    let rows = computed(|| store::read(rows_for));
     nav_page()
         .title(heading.clone())
         .header(
@@ -36,24 +35,51 @@ pub(crate) fn tools() -> NavPage {
                 ),
         )
         .child(
-            scroll()
-                .flex_1()
-                .child(view().flex_col().gap_2().p_4().child(each(
-                    move || rows.get(),
-                    |row: &ToolRow| row.key(),
-                    |row, _depth| {
-                        let ToolRow { label_key, route } = row.get_untracked();
-                        button()
-                            .on_press(move || nav::push(route))
-                            .px_3()
-                            .py_2()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(
-                                text(store::tr(label_key)).text_color(move || theme().foreground),
-                            )
-                    },
-                ))),
+            scroll().flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(workspace_status::banner(
+                        "tools-observation",
+                        "nav_tools",
+                        "workspace_tools_empty",
+                        move || {
+                            let status = store::read(|s| {
+                                workspace_status::status(s.map(|s| &s.navigation_capability))
+                            });
+                            if status == PageStatus::Ready && rows.with(Vec::is_empty) {
+                                PageStatus::Empty
+                            } else {
+                                status
+                            }
+                        },
+                    ))
+                    .child(each(
+                        move || rows.get(),
+                        |row: &ToolRow| row.route,
+                        move |row, _| {
+                            let entry = row.get_untracked();
+                            let opener = element_ref();
+                            button()
+                                .element_ref(&opener)
+                                .test_id(&format!("tools-link-{}", entry.label_key))
+                                .on_press(move || {
+                                    if rows.with(|published| published.contains(&entry)) {
+                                        nav::push_from(entry.route, opener);
+                                    }
+                                })
+                                .px_3()
+                                .py_2()
+                                .rounded(|| theme().radius)
+                                .bg(|| theme().sidebar_accent)
+                                .child(
+                                    text(move || store::tr(entry.label_key))
+                                        .text_color(|| theme().foreground),
+                                )
+                        },
+                    )),
+            ),
         )
 }
 
@@ -62,12 +88,6 @@ pub(crate) fn tools() -> NavPage {
 struct ToolRow {
     label_key: &'static str,
     route: Route,
-}
-
-impl ToolRow {
-    fn key(&self) -> String {
-        format!("tool:{:?}", self.route)
-    }
 }
 
 /// Resolve one entry target string through the shared navigation
@@ -91,7 +111,7 @@ fn rows_for(snapshot: Option<&SurfaceSnapshot>) -> Vec<ToolRow> {
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
-    let Some(capability) = snapshot.navigation_capability.data.as_ref() else {
+    let Some(capability) = workspace_status::ready(&snapshot.navigation_capability) else {
         return Vec::new();
     };
     capability
@@ -109,7 +129,7 @@ mod tests {
     };
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use lurker_core_contract::error::Failure;
-    use lurker_core_contract::page::{PageData, PageStatus};
+    use lurker_core_contract::page::PageData;
 
     fn fixture_snapshot() -> SurfaceSnapshot {
         let mut snapshot = SurfaceSnapshot::unavailable(
