@@ -16,6 +16,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tomllib
 import unittest
 import struct
 
@@ -302,8 +303,18 @@ def font_owner_check() -> list[str]:
     return problems
 
 
+def nsh_icon_renderer_check(manifest: str) -> list[str]:
+    dependency = tomllib.loads(manifest).get("dependencies", {}).get("nsh-core", {})
+    if isinstance(dependency, dict) and dependency.get("default-features") is False:
+        features = dependency.get("features", [])
+        if isinstance(features, list) and "svg" in features:
+            return []
+    return ["NSH production must enable the shared SVG renderer without enabling nsh-core defaults"]
+
+
 def icon_authority_check() -> list[str]:
-    problems: list[str] = []
+    manifest = NSH_SRC.parent / "Cargo.toml"
+    problems = nsh_icon_renderer_check(manifest.read_text(encoding="utf-8"))
     authority = read_authority()
     catalog = json.loads(CATALOG.read_text(encoding="utf-8"))
     svg_ids = {
@@ -519,6 +530,13 @@ class GuardSelfTest(unittest.TestCase):
 
     def test_generated_adapters_are_fresh(self) -> None:
         self.assertEqual(generated_check(), [])
+
+    def test_missing_production_svg_is_not_hidden_by_dev_dependencies(self) -> None:
+        manifest = (NSH_SRC.parent / "Cargo.toml").read_text(encoding="utf-8")
+        self.assertEqual(nsh_icon_renderer_check(manifest), [])
+        self.assertTrue(nsh_icon_renderer_check(manifest.replace(', features = ["svg"]', '')))
+        self.assertTrue(nsh_icon_renderer_check(manifest.replace('default-features = false, features = ["svg"]',
+                                                                 'default-features = true, features = ["svg"]')))
 
     def test_synthetic_bold_is_caught(self) -> None:
         self.assertTrue(

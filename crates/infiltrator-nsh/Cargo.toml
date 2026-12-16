@@ -40,7 +40,8 @@ lurker-ui-presentation = { version = "1.0.0-rc.1", path = "../lurker-ui-presenta
 env_logger = "0.11"
 log = { workspace = true }
 nsh-base = { version = "=0.9.0", default-features = false, features = ["editor"] }
-nsh-core = { version = "=0.9.0", default-features = false }
+# Navigation uses canonical SVGs in the native product, not just in nsh-testing.
+nsh-core = { version = "=0.9.0", default-features = false, features = ["svg"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = { version = "0.10", optional = true }

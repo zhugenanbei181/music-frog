@@ -51,6 +51,27 @@ bash scripts/parity/accept-surface-interactions.sh --all
   结构门用 `parity-reference-guard.py` 复核每条引用。这些引用证明索引行可查，不证明 PNG 字节已在本地存在，也不替代
   `visual_receipts.py` 的真实像素验收。
 
+## 原生启动窗口与视觉回归 smoke（不计入验收）
+
+入口 capture_native_smoke.py 从当前 NSH、Slint 实际桌面产品二进制打开正常窗口，而非 demo、headless harness 或重画截图。
+它捕获默认概览的 1180×780 和 720×480 共四张 PNG，验证原生窗口的进程身份、可执行文件、绘满后的尺寸和深色像素，
+记录截图 SHA-256、字体摘要、配置、显示栈和 Git SHA。它不会写入业务证据索引、提升 ready 或代替交互验收。
+
+在 Linux 专用、已启用 lo 的仅回环网络命名空间运行（不要改宿主接口）。依赖 Xvfb（systemd socket activation）、
+xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、C 编译器和 libseccomp。
+脚本不连接现有桌面会话、D-Bus 或用户配置。产品只继承预连的认证回环 X11 通道；启动前实测内核过滤会阻断
+新 connect、accept、UDP/raw 与 io_uring，而产品可用性探测仅可短暂尝试 TCP bind/listen。
+
+    python3 scripts/parity/capture_native_smoke.py --sha "$(git rev-parse HEAD)" --out target/native-ui-smoke
+
+既有二进制只做 smoke，不能证明构建来源。冻结后用 product_build.py 归档，传两份 manifest 以核对 Cargo 输入和二进制：
+
+    python3 scripts/parity/capture_native_smoke.py --sha "$FROZEN_SHA" --nsh-build "$NSH_BUILD_MANIFEST" --slint-build "$SLINT_BUILD_MANIFEST" --out target/native-ui-smoke-candidate
+
+如需回归比较，追加 --baseline target/native-ui-smoke/receipt.json。比较同一表面、同一尺寸的像素差异，
+要求两包配置和显示栈相同且基准图摘要匹配。默认任何变化都不通过；可用 --max-changed-fraction 显式设置比例阈值。
+输出保留原图和差异比例，非产品认证结论。
+
 ## 本目录的组成
 
 | 文件 | 职责 |

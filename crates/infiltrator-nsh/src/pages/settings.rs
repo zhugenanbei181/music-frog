@@ -32,6 +32,8 @@ use self::palette::{palette_editor, seed_text};
 mod network;
 #[path = "settings_switchers.rs"]
 mod switchers;
+#[path = "settings_tun_permission.rs"]
+mod tun_permission;
 
 pub(crate) fn settings() -> NavPage {
     let heading = store::tr("nav_settings");
@@ -108,6 +110,7 @@ pub(crate) fn settings() -> NavPage {
                     .child(sidebar_switcher(current_sidebar))
                     .child(switchers::log_level_switcher(current_log_level))
                     .child(switchers::tun_stack_switcher(current_tun_stack))
+                    .child(tun_permission::panel())
                     .child(palette_editor(draft_style, draft_seed))
                     .child(each(
                         move || rows.get(),

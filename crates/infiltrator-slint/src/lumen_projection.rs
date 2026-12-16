@@ -416,15 +416,13 @@ pub(super) fn project_snapshot(
         .into(),
     );
     window.set_home_traffic_has_data(snapshot.traffic_waveform.is_drawable());
-    if snapshot.failure.is_some() || collections::page_failure(window, snapshot).is_some() {
-        let raw_notice = snapshot
-            .failure
-            .as_ref()
-            .map(|failure| failure.message.clone())
-            .or_else(|| collections::page_failure(window, snapshot))
-            .unwrap_or_default();
-        window.set_notice(humanize_notice(&raw_notice).into());
-    }
+    let owner_notice = snapshot
+        .failure
+        .as_ref()
+        .map(|failure| failure.message.clone())
+        .or_else(|| collections::page_failure(window, snapshot))
+        .unwrap_or_default();
+    window.set_owner_notice(humanize_notice(&owner_notice).into());
 
     project_overview_layout(window, snapshot, &language);
     dashboard::project_dashboard_facts(window, snapshot);
@@ -458,7 +456,7 @@ pub(super) fn project_snapshot(
                 }
                 ProfileReadStatus::Failed(failure) => {
                     window.set_content_preview("".into());
-                    window.set_notice(humanize_notice(&failure.message).into());
+                    window.set_owner_notice(humanize_notice(&failure.message).into());
                 }
                 ProfileReadStatus::Loading => {
                     window.set_content_preview(lang.tr("正在读取配置文档").into_owned().into());

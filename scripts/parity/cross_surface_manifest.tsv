@@ -1,5 +1,5 @@
 feature_id	surface	status	reason	standard_scenario	compact_scenario
-lifecycle-recovery-panel	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	lifecycle-recovery-panel-standard	lifecycle-recovery-panel-compact
+lifecycle-recovery-panel	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	lifecycle-recovery-panel-standard	lifecycle-recovery-panel-compact
 lifecycle-recovery-panel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	lifecycle-recovery-panel-standard	lifecycle-recovery-panel-compact
 core-version-rollback-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	core-version-rollback-confirm-standard	core-version-rollback-confirm-compact
 core-version-rollback-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	core-version-rollback-confirm-standard	core-version-rollback-confirm-compact
@@ -7,7 +7,7 @@ settings-permission-panel	nsh	pending	NSH scenario coverage and 0.80 standard/co
 settings-permission-panel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-permission-panel-standard	settings-permission-panel-compact
 settings-port-conflict-repair	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	settings-port-conflict-repair-standard	settings-port-conflict-repair-compact
 settings-port-conflict-repair	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-port-conflict-repair-standard	settings-port-conflict-repair-compact
-settings-tun-permission	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	settings-tun-permission-standard	settings-tun-permission-compact
+settings-tun-permission	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	settings-tun-permission-standard	settings-tun-permission-compact
 settings-tun-permission	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-tun-permission-standard	settings-tun-permission-compact
 settings-lan-security	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	settings-lan-security-standard	settings-lan-security-compact
 settings-lan-security	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-lan-security-standard	settings-lan-security-compact
@@ -35,17 +35,17 @@ speedtest-details-modal	nsh	pending	NSH scenario coverage and 0.80 standard/comp
 speedtest-details-modal	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact
 speedtest-history-comparison	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	speedtest-history-comparison-standard	speedtest-history-comparison-compact
 speedtest-history-comparison	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-history-comparison-standard	speedtest-history-comparison-compact
-profiles-import-modal	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-import-modal-standard	profiles-import-modal-compact
+profiles-import-modal	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-import-modal-standard	profiles-import-modal-compact
 profiles-import-modal	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-import-modal-standard	profiles-import-modal-compact
 profiles-delete-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-delete-confirm-standard	profiles-delete-confirm-compact
 profiles-delete-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-delete-confirm-standard	profiles-delete-confirm-compact
-profiles-subscription-error	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
+profiles-subscription-error	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
 profiles-subscription-error	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
 profiles-filter-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
 profiles-filter-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
 profiles-aggregator-wizard	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
 profiles-aggregator-wizard	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
-profiles-aggregator-preview	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
+profiles-aggregator-preview	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
 profiles-aggregator-preview	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
 profiles-diff-viewer	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
 profiles-diff-viewer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
@@ -63,11 +63,11 @@ rules-tracer-drawer	nsh	pending	NSH scenario coverage and 0.80 standard/compact 
 rules-tracer-drawer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-tracer-drawer-standard	rules-tracer-drawer-compact
 rules-override-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-override-editor-standard	rules-override-editor-compact
 rules-override-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-override-editor-standard	rules-override-editor-compact
-rules-provider-refresh-error	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-provider-refresh-error-standard	rules-provider-refresh-error-compact
+rules-provider-refresh-error	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	rules-provider-refresh-error-standard	rules-provider-refresh-error-compact
 rules-provider-refresh-error	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-provider-refresh-error-standard	rules-provider-refresh-error-compact
 dns-leak-alert	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-leak-alert-standard	dns-leak-alert-compact
 dns-leak-alert	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-leak-alert-standard	dns-leak-alert-compact
-dns-query-details	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-query-details-standard	dns-query-details-compact
+dns-query-details	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	dns-query-details-standard	dns-query-details-compact
 dns-query-details	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-query-details-standard	dns-query-details-compact
 dns-fake-ip-flush-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
 dns-fake-ip-flush-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
@@ -103,11 +103,11 @@ app-routing-policy-editor	nsh	pending	NSH scenario coverage and 0.80 standard/co
 app-routing-policy-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	app-routing-policy-editor-standard	app-routing-policy-editor-compact
 rules-list-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-list-editor-standard	rules-list-editor-compact
 rules-list-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-list-editor-standard	rules-list-editor-compact
-shell-routing-intent-control	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	shell-routing-intent-control-standard	shell-routing-intent-control-compact
+shell-routing-intent-control	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	shell-routing-intent-control-standard	shell-routing-intent-control-compact
 shell-routing-intent-control	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	shell-routing-intent-control-standard	shell-routing-intent-control-compact
-shell-routing-intent-authentication	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	shell-routing-intent-authentication-standard	shell-routing-intent-authentication-compact
+shell-routing-intent-authentication	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	shell-routing-intent-authentication-standard	shell-routing-intent-authentication-compact
 shell-routing-intent-authentication	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	shell-routing-intent-authentication-standard	shell-routing-intent-authentication-compact
-logs-scroll-lock	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	logs-scroll-lock-standard	logs-scroll-lock-compact
+logs-scroll-lock	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	logs-scroll-lock-standard	logs-scroll-lock-compact
 logs-scroll-lock	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-scroll-lock-standard	logs-scroll-lock-compact
 logs-redacted-export	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	logs-redacted-export-standard	logs-redacted-export-compact
 logs-redacted-export	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-redacted-export-standard	logs-redacted-export-compact

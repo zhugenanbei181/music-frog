@@ -4,16 +4,19 @@
 //! come from the shared metadata projection every surface renders.
 //! Each row also carries delete and one-step move actions as typed
 //! intents over the snapshot's own catalog order, an inline rename
-//! editor, and the page carries the subscription import form
-//! (URL, local path, or clipboard text; the clipboard read goes through
-//! the framework's ambient clipboard service).
+//! editor, and a native import dialog for URL, local file or the
+//! owner's system clipboard.
 
-use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
 #[path = "profile_aggregation.rs"]
 mod aggregation;
 #[path = "profile_filter.rs"]
 pub(super) mod filter;
+#[path = "profile_import.rs"]
+mod import;
+#[path = "profile_refresh.rs"]
+mod refresh;
 #[path = "profile_settings.rs"]
 mod settings;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
@@ -25,8 +28,11 @@ use infiltrator_presentation::profile_metadata_projection::{
     schedule, summary, traffic, traffic_caption, updated,
 };
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::error::Failure;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
+use lurker_ui_presentation::failure_projection::failure_message;
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
@@ -38,9 +44,7 @@ pub(crate) fn profiles() -> NavPage {
     let aggregating = signal(false);
     let query = signal(String::new());
     let rename_draft = signal(String::new());
-    let import_name = signal(String::new());
-    let import_source = signal(String::new());
-    let import_channel = signal(SubscriptionImportChannel::Url);
+    let importing = signal(false);
     let rows = computed(move || {
         let action = selection.get();
         let locale = store::locale();
@@ -83,6 +87,9 @@ pub(crate) fn profiles() -> NavPage {
                             .flex_wrap()
                             .gap_2()
                             .child(update_all_button())
+                            .child(action("profiles_import_channels_title", move || {
+                                importing.set(true)
+                            }))
                             .child(action("aggregator_title", move || aggregating.set(true))),
                     )
                     .child(
@@ -92,7 +99,6 @@ pub(crate) fn profiles() -> NavPage {
                         )
                         .otherwise(view),
                     )
-                    .child(import_form(import_name, import_source, import_channel))
                     .child(
                         input()
                             .test_id("profiles-search")
@@ -109,6 +115,7 @@ pub(crate) fn profiles() -> NavPage {
                     )),
             ),
         )
+        .child(when(move || importing.get(), move || import::modal(importing)).otherwise(view))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,6 +152,7 @@ struct Row {
     can_move_down: bool,
     is_editing: bool,
     has_backup: bool,
+    can_refresh: bool,
 }
 
 impl Row {
@@ -293,8 +301,14 @@ fn import_intent(
     channel: SubscriptionImportChannel,
 ) -> Option<CommandIntent> {
     let name = name.trim();
-    let source = source.trim();
-    if name.is_empty() || source.is_empty() {
+    let source = if channel == SubscriptionImportChannel::Clipboard {
+        // The shared import owner reads the live clipboard on confirmation.
+        // Do not attach a second (possibly different) copy from the UI.
+        ""
+    } else {
+        source.trim()
+    };
+    if name.is_empty() || (source.is_empty() && channel != SubscriptionImportChannel::Clipboard) {
         return None;
     }
     Some(CommandIntent::ImportSubscription {
@@ -305,154 +319,13 @@ fn import_intent(
     })
 }
 
-/// The subscription import form: name and source drafts, the three
-/// text channels this surface can source honestly (URL, local path,
-/// or clipboard). A successful submit consumes the drafts; selecting
-/// clipboard reads the current text through the framework's ambient
-/// clipboard service before submitting the typed import.
-fn import_form(
-    import_name: Signal<String>,
-    import_source: Signal<String>,
-    import_channel: Signal<SubscriptionImportChannel>,
-) -> impl IntoElement {
-    view()
-        .flex_col()
-        .gap_2()
-        .child(
-            text(move || store::tr("profiles_import_sub"))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(
-                    input()
-                        .value(move || import_name.get())
-                        .on_change(move |text: &str| import_name.set(text.to_owned()))
-                        .placeholder(store::tr("profiles_import_name_placeholder"))
-                        .px_3()
-                        .py_2(),
-                )
-                .child(
-                    input()
-                        .value(move || import_source.get())
-                        .on_change(move |text: &str| import_source.set(text.to_owned()))
-                        .placeholder(move || {
-                            store::tr(match import_channel.get() {
-                                SubscriptionImportChannel::Url => "profiles_subscription_url",
-                                SubscriptionImportChannel::LocalFile => {
-                                    "profiles_local_path_placeholder"
-                                }
-                                SubscriptionImportChannel::Clipboard => {
-                                    "profiles_import_clipboard_action"
-                                }
-                            })
-                        })
-                        .px_3()
-                        .py_2(),
-                ),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .gap_2()
-                .child(channel_button(
-                    SubscriptionImportChannel::Url,
-                    import_channel,
-                    import_source,
-                ))
-                .child(channel_button(
-                    SubscriptionImportChannel::LocalFile,
-                    import_channel,
-                    import_source,
-                ))
-                .child(channel_button(
-                    SubscriptionImportChannel::Clipboard,
-                    import_channel,
-                    import_source,
-                ))
-                .child(
-                    button()
-                        .on_press(move || {
-                            let Some(intent) = import_intent(
-                                &import_name.get(),
-                                &import_source.get(),
-                                import_channel.get(),
-                            ) else {
-                                return;
-                            };
-                            let sent =
-                                (import_name.get(), import_source.get(), import_channel.get());
-                            spawn(async move {
-                                if matches!(
-                                    store::dispatch(intent).await,
-                                    Ok(CommandResult::Completed { .. }
-                                        | CommandResult::Produced { .. })
-                                ) && Some(sent)
-                                    == import_name
-                                        .try_get()
-                                        .zip(import_source.try_get())
-                                        .zip(import_channel.try_get())
-                                        .map(|((a, b), c)| (a, b, c))
-                                {
-                                    import_name.set(String::new());
-                                    import_source.set(String::new());
-                                }
-                            });
-                        })
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
-                        .child(
-                            text(move || {
-                                store::tr(match import_channel.get() {
-                                    SubscriptionImportChannel::Url => "profiles_import_btn",
-                                    _ => "profiles_import_local_btn",
-                                })
-                            })
-                            .text_color(move || theme().foreground),
-                        ),
-                ),
-        )
-}
-
-/// One import-channel choice button.
-fn channel_button(
-    channel: SubscriptionImportChannel,
-    import_channel: Signal<SubscriptionImportChannel>,
-    import_source: Signal<String>,
-) -> impl IntoElement {
-    let label_key = match channel {
-        SubscriptionImportChannel::Url => "profiles_import_url_action",
-        SubscriptionImportChannel::LocalFile => "profiles_import_file_action",
-        SubscriptionImportChannel::Clipboard => "profiles_import_clipboard_action",
-    };
-    button()
-        .selected(move || import_channel.get() == channel)
-        .on_press(move || {
-            import_channel.set(channel);
-            if channel == SubscriptionImportChannel::Clipboard {
-                spawn(async move {
-                    let before = import_source.get_untracked();
-                    let value = clipboard_text().await;
-                    if import_channel.try_get() == Some(SubscriptionImportChannel::Clipboard)
-                        && Some(before) == import_source.try_get()
-                    {
-                        import_source.set(value);
-                    }
-                });
-            }
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+// Keep diagnostics scoped to the initiating panel. The shared projection
+// preserves typed reasons; credential redaction precedes bounded display.
+fn operation_failure(failure: &Failure) -> String {
+    let locale = store::locale();
+    let lang = Lang(&locale);
+    let rendered = failure_message(failure, &lang);
+    redact_line(&rendered, &[]).chars().take(300).collect()
 }
 
 /// The summary line: catalog count and the active profile's name from
@@ -509,6 +382,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
             can_move_down: index < last_index,
             is_editing: editing == Some(profile.id.as_str()),
             has_backup: profile.has_backup,
+            can_refresh: !profile.url.trim().is_empty(),
         })
         .collect()
 }
@@ -758,6 +632,24 @@ mod tests {
         assert_eq!(
             import_intent("Name", " ", SubscriptionImportChannel::Url),
             None
+        );
+    }
+
+    #[test]
+    fn clipboard_import_names_the_owner_channel_without_forwarding_an_unowned_copy() {
+        let intent = import_intent(
+            "Pasted",
+            "irrelevant draft",
+            SubscriptionImportChannel::Clipboard,
+        );
+        assert_eq!(
+            intent,
+            Some(CommandIntent::ImportSubscription {
+                profile_id: "Pasted".into(),
+                channel: SubscriptionImportChannel::Clipboard,
+                source: String::new(),
+                network_policy: ProfileImportNetworkPolicy::Direct,
+            })
         );
     }
 

@@ -536,7 +536,7 @@ impl SurfaceHarness {
 
     /// The owner-visible notice the surface last projected.
     pub fn notice(&self) -> String {
-        self.window.get_notice().to_string()
+        self.window.get_visible_notice().to_string()
     }
 
     /// The projected Core lifecycle label.

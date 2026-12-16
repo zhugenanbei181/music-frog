@@ -284,23 +284,9 @@ pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandRes
             notice().set(Notice::Command(safe_reason(&error)));
             return Err(error);
         };
+        let result = submit(&host, scope, intent).await;
         if !current_host(&host) {
-            return Err(PortError::Rejected(Failure::new(
-                ErrorCode::InvalidState,
-                "The command belongs to a previous surface host",
-                false,
-            )));
-        }
-        let result = match host.submit_rendered(scope, intent).await {
-            Ok(CommandResult::Rejected { failure, .. }) => Err(PortError::Rejected(failure)),
-            other => other,
-        };
-        if !current_host(&host) {
-            return Err(PortError::Rejected(Failure::new(
-                ErrorCode::InvalidState,
-                "The command belongs to a previous surface host",
-                false,
-            )));
+            return Err(retired_host());
         }
         if let Err(error) = &result {
             notice().set(Notice::Command(safe_reason(error)));
@@ -308,7 +294,66 @@ pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandRes
             clear_notice();
         }
         let _ = refresh().await;
+        if !current_host(&host) {
+            return Err(retired_host());
+        }
         result
+    }
+}
+
+async fn submit(
+    host: &Arc<dyn NshHost>,
+    scope: Option<CoreScope>,
+    intent: CommandIntent,
+) -> Result<CommandResult, PortError> {
+    if !current_host(host) {
+        return Err(retired_host());
+    }
+    match host.submit_rendered(scope, intent).await {
+        Ok(CommandResult::Rejected { failure, .. }) => Err(PortError::Rejected(failure)),
+        other => other,
+    }
+}
+
+fn retired_host() -> PortError {
+    PortError::Rejected(Failure::new(
+        ErrorCode::InvalidState,
+        "The command belongs to a previous surface host",
+        false,
+    ))
+}
+
+/// Scoped receipts for a view that owns its pending/error UI. Do not post
+/// global notices for a retired scope or quietly rebind the reviewed intent.
+pub(crate) fn dispatch_local_output(
+    scope: CoreScope,
+    intent: CommandIntent,
+) -> impl Future<Output = Result<CommandOutput, Failure>> {
+    let host = state().with_untracked(NshHostState::host);
+    async move {
+        let host = host.ok_or_else(no_host)?;
+        let result = submit(&host, Some(scope), intent.clone()).await;
+        if !current_host(&host) {
+            return Err(retired_host().into());
+        }
+        validated_output(result?, &intent)
+    }
+}
+
+fn validated_output(
+    result: CommandResult,
+    intent: &CommandIntent,
+) -> Result<CommandOutput, Failure> {
+    match result {
+        CommandResult::Produced { output, .. } => {
+            output.validate_for(intent)?;
+            Ok(*output)
+        }
+        _ => Err(Failure::new(
+            ErrorCode::NotReady,
+            "command produced no output",
+            true,
+        )),
     }
 }
 
@@ -321,14 +366,7 @@ pub(crate) fn dispatch_output(
     let command = dispatch(intent.clone());
     async move {
         let checked = match command.await {
-            Ok(CommandResult::Produced { output, .. }) => {
-                output.validate_for(&intent).map(|()| *output)
-            }
-            Ok(_) => Err(Failure::new(
-                ErrorCode::NotReady,
-                "command produced no output",
-                true,
-            )),
+            Ok(result) => validated_output(result, &intent),
             Err(PortError::Rejected(failure)) => return Err(failure),
             Err(error) => return Err(Failure::new(ErrorCode::NotReady, safe_reason(&error), true)),
         };

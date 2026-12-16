@@ -135,6 +135,9 @@ export component AppWindow inherits MaterialWindow {
         // The network-mode confirmation is the toolkit's popup window, so the
         // popup owns the open/close lifecycle and this property only reads it.
         out property <bool> network-mode-dialog-open: settings-overlays.network-mode-dialog-open; in-out property <string> notice: ""; in-out property <string> snapshot-window-warning: "";
+        // A later owner sample replaces its own notice, never a user's action result.
+        in-out property <string> owner-notice: "";
+        out property <string> visible-notice: root.notice != "" ? root.notice : root.owner-notice;
         in-out property <string> profile-name: ""; in-out property <string> profile-url: ""; in-out property <string> profile-age-key: "";
         in-out property <string> proxy-search: ""; in-out property <string> override-name: ""; in-out property <string> override-body: ""; in-out property <string> override-url: "";
         in-out property <bool> override-importing: false; in-out property <string> override-import-error: ""; in-out property <string> search-text: ""; in-out property <string> connection-search: "";
@@ -510,13 +513,13 @@ export component AppWindow inherits MaterialWindow {
         confirm-network-mode(mode) => { root.set-network-mode(mode); settings-overlays.close-network-mode(); }
         }
 
-        if root.notice != "" && !root.profile-add-open: NoticeBanner {
-        notice: root.notice; window-width: root.width; window-height: root.height; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
+        if root.visible-notice != "" && !root.profile-add-open: NoticeBanner {
+        notice: root.visible-notice; window-width: root.width; window-height: root.height; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; compact-layout: root.compact-layout; mobile-dock-band-state: root.mobile-dock-band-state;
-        close => { root.notice = ""; }
+        close => { if (root.notice != "") { root.notice = ""; } else { root.owner-notice = ""; } }
         }
 
-        if root.page == "AppSettings" && root.app-settings-message != "" && root.notice == "" && !root.user-agent-dialog-open && !root.theme-color-dialog-open && !root.page-scale-dialog-open && !app-language-menu.is-open && !app-theme-menu.is-open: SettingsMessageBanner {
+        if root.page == "AppSettings" && root.app-settings-message != "" && root.visible-notice == "" && !root.user-agent-dialog-open && !root.theme-color-dialog-open && !root.page-scale-dialog-open && !app-language-menu.is-open && !app-theme-menu.is-open: SettingsMessageBanner {
         message: root.app-settings-message; window-width: root.width; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;
         safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom;
         close => { root.app-settings-message = ""; }

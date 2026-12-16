@@ -57,6 +57,33 @@ fn desktop_snapshot() -> SurfaceSnapshot {
 }
 
 #[test]
+fn the_first_owner_snapshot_clears_only_the_bootstrap_notice() {
+    let surface = harness::SurfaceHarness::new(None).unwrap();
+    let mut waiting = desktop_snapshot();
+    waiting.failure = Some(Failure::new(
+        ErrorCode::NotReady,
+        "waiting for the first desktop surface snapshot",
+        true,
+    ));
+    surface.publish_snapshot(waiting.clone());
+    assert_eq!(
+        surface.notice(),
+        "waiting for the first desktop surface snapshot"
+    );
+    let mut arrived = waiting.clone();
+    arrived.failure = None;
+    arrived.core.failure = None;
+    surface.publish_snapshot(arrived.clone());
+    assert!(surface.notice().is_empty(), "{}", surface.notice());
+
+    surface.publish_snapshot(waiting);
+    let _ = surface.set_theme_mode("not-a-theme");
+    assert_eq!(surface.notice(), "Unknown theme mode");
+    surface.publish_snapshot(arrived);
+    assert_eq!(surface.notice(), "Unknown theme mode");
+}
+
+#[test]
 fn the_sidebar_collapse_gesture_sends_the_one_typed_preference_intent() {
     // The surface owns no collapsed flag: the button sends the typed toggle to
     // the settings owner, and the owner readback decides the next shape.

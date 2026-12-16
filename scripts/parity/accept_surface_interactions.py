@@ -65,7 +65,7 @@ SUMMARY_PATTERN = re.compile(r"Summary \[.*?\]\s+(\d+) tests? run")
 
 def catalogue_specs():
     """The compiled business registry: the single source of every business id."""
-    payload = command_json(["cargo", "run", "--quiet", "-p", "infiltrator-contract",
+    payload = command_json(["cargo", "run", "--locked", "--quiet", "-p", "infiltrator-contract",
                              "--example", "parity_catalogue", "--jobs", "4"])
     return {spec["id"]: spec for spec in payload}
 

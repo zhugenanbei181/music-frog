@@ -43,6 +43,16 @@ Android 内核选择仍由宿主能力决定；新增桌面内核不自动获得
 
 ## 验收
 
+构建后回到仓库根目录运行 APK 检查，独立验证 universal 与两个 ABI split：
+
+```bash
+python3 scripts/android/verify-debug-apks.py --sdk "$ANDROID_HOME" > android-apk-verification.json
+```
+
+报告含签名校验、包名、launcher、`:vpn` 服务权限、APK SHA-256、每个 ABI 的 ELF 指令架构、Rust 入口、
+锁定 Mihomo 的摘要与 16 KiB 段对齐。可用 `--flavor nsh` 或 `--flavor slint` 验证单个产品；
+`--require-16k` 把未满足 16 KiB 要求变成失败。报告是静态包证据，不调用 adb，也不证明启动或流量。
+
 从仓库根目录运行 `bash scripts/android-emulator-tests.sh`。另见
 [离线交互取证](../scripts/android/README.md)。JVM 适配层测试和源码门禁不证明 APK 已安装、
 真机 VPN 已连接、输入法可用或后台恢复已验收。两种产品均须保留独立的 APK 与设备证据。

@@ -166,6 +166,13 @@ impl CoreApplication {
             request_id,
             kind,
         });
+        if matches!(intent, CommandIntent::CheckVpnAuthorization) {
+            // Settings may query platform consent without starting the
+            // Core or VPN. Only this read-only lifecycle child is public
+            // here, after the ordinary scoped command admission above.
+            let result = self.execute_handler_command(intent).await;
+            return self.finish_command(request_id, kind, result);
+        }
         let handler = self
             .inner
             .command_handler

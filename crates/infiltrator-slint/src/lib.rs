@@ -495,7 +495,9 @@ fn run_with_host_prepared_impl(
                         mobile_dock_driver::project(&window);
                     }
                     WorkerEvent::Snapshot(Err(failure), _) => {
-                        window.set_notice(failure.message.into());
+                        window.set_owner_notice(
+                            lumen_projection::humanize_notice(&failure.message).into(),
+                        );
                     }
                     WorkerEvent::ActionFinished(result) => {
                         // The reducer that started the command correlates the

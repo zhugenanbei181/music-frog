@@ -1,9 +1,10 @@
 use lurker_core_contract::core_process::CoreProcessStartContext;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time;
 
 use crate::android_control_application::AndroidControlApplication;
+use crate::command_application::CommandApplication;
 use crate::command_application::handler::{
     CommandFuture, CommandHandler, CommandOutputFuture, CoreLifecycleChildPermit,
     ValidatedCoreCommandScope,
@@ -12,7 +13,8 @@ use crate::core_application::CoreApplication;
 use crate::core_application::ReadinessPolicy;
 use crate::core_application::test_support::test_execute_result_at_current_scope;
 use crate::core_capability_application::CoreCapabilityApplication;
-use infiltrator_contract::android_control::AndroidProductControlIntent;
+use crate::vpn_application::VpnServiceApplication;
+use infiltrator_contract::android_control::{AndroidProductControlIntent, VpnAuthorizationState};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::core_capabilities::{
@@ -22,14 +24,18 @@ use infiltrator_contract::core_capabilities::{
 };
 use infiltrator_contract::core_identity::CoreCommandRequest;
 use infiltrator_contract::surface::HostKind;
+use infiltrator_contract::vpn::{PreparedVpnConfiguration, VpnSessionSnapshot, VpnStartRequest};
 use infiltrator_ports::application_runtime::{
     ApplicationFuture, ApplicationRuntime, ApplicationSleep,
 };
 use infiltrator_ports::core_capability_provider::{
     CoreCapabilityProvider, CoreCapabilityProviderError,
 };
+use infiltrator_ports::vpn_service::{VpnServicePort, VpnStartReceipt};
 use lurker_core_contract::error::{ErrorCode, Failure};
-use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreVersion, EngineId};
+use lurker_core_contract::identity::{
+    CoreGeneration, CoreIdentity, CoreInstanceId, CoreVersion, EngineId,
+};
 use lurker_core_contract::lifecycle::{CoreLifecycle, CoreLifecycleSnapshot};
 use lurker_core_ports::core_process::{CoreProcess, CoreReadiness};
 use lurker_core_ports::error::PortError;
@@ -378,6 +384,128 @@ async fn execute_control_at_observed_scope(
         .scope()
         .expect("product-control test observes the owner scope");
     control.execute(intent, scope).await
+}
+
+#[derive(Clone)]
+struct AuthorizationReadPort {
+    authorization: VpnAuthorizationState,
+    reads: Arc<AtomicUsize>,
+}
+
+#[async_trait::async_trait]
+impl VpnServicePort for AuthorizationReadPort {
+    async fn authorization_state(&self) -> Result<VpnAuthorizationState, PortError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        Ok(self.authorization)
+    }
+
+    async fn request_start(&self) -> Result<VpnSessionSnapshot, PortError> {
+        panic!("standalone permission check must not ask Android to start a VPN");
+    }
+
+    async fn prepare(&self, _: PreparedVpnConfiguration) -> Result<VpnSessionSnapshot, PortError> {
+        panic!("standalone permission check must not prepare a tunnel");
+    }
+
+    async fn start(&self, _: VpnStartRequest) -> Result<VpnStartReceipt, PortError> {
+        panic!("caller must use the product lifecycle route to start a VPN");
+    }
+
+    async fn stop(&self) -> Result<VpnSessionSnapshot, PortError> {
+        panic!("caller must use the product lifecycle route to stop a VPN");
+    }
+
+    async fn revoke(&self) -> Result<VpnSessionSnapshot, PortError> {
+        panic!("standalone permission check must not revoke anything");
+    }
+
+    async fn snapshot(&self) -> Result<VpnSessionSnapshot, PortError> {
+        Ok(VpnSessionSnapshot::default())
+    }
+}
+
+#[tokio::test]
+async fn scoped_vpn_authorization_reads_only_the_platform_consent() {
+    for authorization in [
+        VpnAuthorizationState::Granted,
+        VpnAuthorizationState::Required,
+    ] {
+        let (core, running, steps) = raw_core();
+        let reads = Arc::new(AtomicUsize::new(0));
+        core.install_command_handler(Arc::new(CommandApplication::new().with_vpn(
+            VpnServiceApplication::new(Arc::new(AuthorizationReadPort {
+                authorization,
+                reads: reads.clone(),
+            })),
+        )));
+        let scope = core.snapshot().scope().expect("owner has its Core scope");
+        let mut stale = scope.clone();
+        stale.generation = CoreGeneration::new(stale.generation.value() + 1);
+        let refused = core
+            .execute_scoped(CoreCommandRequest {
+                scope: stale,
+                intent: CommandIntent::CheckVpnAuthorization,
+            })
+            .await;
+        assert!(matches!(
+            refused.result,
+            CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::InvalidState
+        ));
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+
+        let answer = core
+            .execute_scoped(CoreCommandRequest {
+                scope: scope.clone(),
+                intent: CommandIntent::CheckVpnAuthorization,
+            })
+            .await;
+        assert_eq!(answer.scope, Some(scope.clone()));
+        match authorization {
+            VpnAuthorizationState::Granted => {
+                assert!(matches!(answer.result, CommandResult::Completed { .. }));
+            }
+            VpnAuthorizationState::Required => {
+                assert!(matches!(
+                    answer.result,
+                    CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::Permission
+                ));
+            }
+        }
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+
+        for intent in [CommandIntent::StartVpn, CommandIntent::StopVpn] {
+            let refused = core
+                .execute_scoped(CoreCommandRequest {
+                    scope: scope.clone(),
+                    intent,
+                })
+                .await;
+            assert!(matches!(
+                refused.result,
+                CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::Unsupported
+            ));
+        }
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        assert!(!running.load(Ordering::SeqCst));
+        assert!(
+            steps.lock().unwrap().is_empty(),
+            "Core process was untouched"
+        );
+    }
+}
+
+#[tokio::test]
+async fn scoped_vpn_authorization_remains_unsupported_without_a_platform_port() {
+    let (core, running, steps) = raw_core();
+    core.install_command_handler(Arc::new(CommandApplication::new()));
+    let result =
+        test_execute_result_at_current_scope(&core, CommandIntent::CheckVpnAuthorization).await;
+    assert!(matches!(
+        result,
+        CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::Unsupported
+    ));
+    assert!(!running.load(Ordering::SeqCst));
+    assert!(steps.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

@@ -7,22 +7,17 @@ use infiltrator_contract::android_control::{
     VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceState,
 };
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::core_capabilities::{
-    CapabilityAccess, CoreOperation, ProxyControlOperation,
-};
 use infiltrator_contract::core_control::CoreControlProjection;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::core_control_projection::project_core_control;
 use infiltrator_presentation::host_network_projection::vpn;
-use infiltrator_presentation::routing_intent_projection::{
-    from_surface, routing_intent_copy_key, routing_intent_status_copy,
-};
+use infiltrator_presentation::routing_intent_projection::routing_intent_status_copy;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::lifecycle::CoreLifecycleSnapshot;
-use lurker_core_contract::routing_intent::{RoutingIntent, RoutingIntentStatus};
+use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_copy};
 use nsh_base::{button, nav_page, theme};
@@ -32,6 +27,9 @@ use super::runtime::entry;
 use crate::components::sidebar::shortcuts;
 use crate::shell::navigation_form;
 use crate::store;
+
+#[path = "routing_intent.rs"]
+mod routing_intent;
 
 pub(crate) fn overview() -> NavPage {
     nav_page()
@@ -81,19 +79,7 @@ pub(crate) fn overview() -> NavPage {
                                     .child(entry()),
                             ),
                     )
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_3()
-                            .p_4()
-                            .rounded(|| theme().radius)
-                            .bg(|| theme().card)
-                            .child(
-                                text(|| store::read(|s| routing_line(&store::locale(), s)))
-                                    .text_color(|| theme().foreground),
-                            )
-                            .child(routing_actions()),
-                    )
+                    .child(routing_intent::card())
                     .child(
                         text(|| store::read(|s| rates_line(&store::locale(), s)))
                             .text_color(|| theme().muted_foreground),
@@ -183,74 +169,6 @@ fn project_control(snapshot: Option<&SurfaceSnapshot>, pending: bool) -> CoreCon
     )
 }
 
-fn routing_actions() -> impl IntoElement {
-    let busy = signal(false);
-    let current = computed(|| store::read(|s| s.map(from_surface)));
-    let can_change = computed(move || {
-        !busy.get()
-            && store::read(|s| {
-                s.is_some_and(|s| {
-                    from_surface(s).status == RoutingIntentStatus::Ready
-                        && store::capability(
-                            s,
-                            CoreOperation::ProxyControl(ProxyControlOperation::SetRoutingIntent),
-                        ) == Some(CapabilityAccess::Supported)
-                })
-            })
-    });
-    let mut row = view().flex_row().flex_wrap().gap_2();
-    for intent in [
-        RoutingIntent::FollowRules,
-        RoutingIntent::RouteAllThroughProxy,
-        RoutingIntent::BypassProxy,
-    ] {
-        let key = routing_intent_copy_key(&intent);
-        let value = intent.clone();
-        let selected = computed(move || {
-            current.with(|c| {
-                c.as_ref().is_some_and(|s| {
-                    s.status == RoutingIntentStatus::Ready && s.current.as_ref() == Some(&value)
-                })
-            })
-        });
-        row = row.child(
-            button()
-                .selected(move || selected.get())
-                .disabled(move || !can_change.get() || selected.get())
-                .on_press(move || {
-                    if can_change.get() && !selected.get() {
-                        store::run_once(
-                            busy,
-                            CommandIntent::SetRoutingIntent {
-                                intent: intent.clone(),
-                            },
-                        );
-                    }
-                })
-                .rounded(|| theme().radius)
-                .px_3()
-                .py_2()
-                .bg(move || {
-                    if selected.get() {
-                        theme().primary
-                    } else {
-                        theme().sidebar_accent
-                    }
-                })
-                .child(text(move || store::tr(key)).text_color(move || {
-                    if selected.get() {
-                        theme().primary_foreground
-                    } else if can_change.get() {
-                        theme().foreground
-                    } else {
-                        theme().muted_foreground
-                    }
-                })),
-        );
-    }
-    row
-}
-
 /// Lifecycle copy plus any observed failure reason. No snapshot at all
 /// reads as unobserved, never as stopped: an unpublished snapshot is not
 /// a stopped core.
@@ -281,15 +199,11 @@ pub(super) fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -
     }
 }
 
-/// Routing-intent copy through the shared projection over the snapshot,
-/// titled with the shared routing key.
-fn routing_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+/// The dashboard names the routing readback through the shared projection.
+fn routing_line(locale: &str, readback: &RoutingIntentSnapshot) -> String {
     let lang = Lang(locale);
-    let title = lang.tr("overview_routing_intent_title");
-    let Some(snapshot) = snapshot else {
-        return format!("{title} · {}", lang.text("shell_readout_unknown"));
-    };
-    let status = routing_intent_status_copy(&from_surface(snapshot), &lang);
+    let title = lang.text("overview_routing_intent_title");
+    let status = routing_intent_status_copy(readback, &lang);
     format!("{title} · {status}")
 }
 
@@ -436,7 +350,7 @@ mod tests {
             "no snapshot must never claim the core is stopped"
         );
         assert_eq!(
-            routing_line("zh-CN", None),
+            routing_intent::observed_line("zh-CN", None),
             format!(
                 "{} · {}",
                 lang.tr("overview_routing_intent_title"),
@@ -462,7 +376,8 @@ mod tests {
             lang.tr("status_stopped")
         );
         assert!(
-            routing_line("zh-CN", Some(&snapshot)).ends_with(&*lang.text("shell_readout_unknown"))
+            routing_intent::observed_line("zh-CN", Some(&snapshot))
+                .ends_with(&*lang.text("shell_readout_unknown"))
         );
         assert_eq!(
             version_line("zh-CN", Some(&snapshot)),

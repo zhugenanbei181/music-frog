@@ -104,6 +104,7 @@ def source_problems(root: Path = ROOT) -> list[str]:
             )
 
     required_gradle_fragments = (
+        'keepDebugSymbols += "**/libmihomo.so"',
         'rootProject.file("../scripts/fetch-mihomo.py")',
         'commandLine(',
         '"--target"',

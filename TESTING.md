@@ -15,6 +15,19 @@ python3 -B scripts/quality/android-product-identity-guard.py --release-tag v0.80
 
 真实 Concord 测试须单独提供已核验的目标二进制，见[驱动回环测试](crates/concord-driver/README.md)与[桌面 owner 回归](crates/infiltrator-desktop/README.md)。前者只使用本机回环，后者使用私有配置目录；二者都不能证明 Android VPN 或两个 UI 已完成全量交互。以下旧批次截图与 0.71 回执不计作新产品证据。
 
+## 0.80 首轮交互验证（不触发发布）
+
+从干净检出的 0.80 候选提交运行，传入从 GitHub 核对的完整 SHA。独立验证机须拉到包含 0.80 基线的历史；不用 `tag`、发布凭据或发行工作流。
+
+```bash
+python3 -B scripts/parity/pilot_080.py --sha "$CANDIDATE_SHA" --mode inspect
+python3 -B scripts/parity/pilot_080.py --sha "$CANDIDATE_SHA" --mode headless
+# 仅在真窗口取证依赖准备好后运行。同一批验证两种 UI 的标准、紧凑视口。
+python3 -B scripts/parity/pilot_080.py --sha "$CANDIDATE_SHA" --mode certify
+```
+
+回执位于 `target/verify-080-pilot/`，绑定 SHA、源码树、平台和命令日志摘要。`inspect` 只列出 10 个优先业务的场景声明；`headless` 执行格式、声明、触发策略与 NSH 行为测试，不证明真窗口或 Slint 行为；`certify` 使用正式多端验收入口，40 个「业务 × UI × 视口」格缺一不可。任何一个模式都不证明全产品、安装包或目标设备通过。将命令接入获准的独立验证 runner 时，只读检出、保留运行号与回执，不推分支、创建标签或执行发布。
+
 ## 命令入口
 
 - `bash scripts/test.sh`：先运行 `scripts/quality/check-structure.sh` 和共享 UI 证据解析，再运行 workspace `cargo nextest`。

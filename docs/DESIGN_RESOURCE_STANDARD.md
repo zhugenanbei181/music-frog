@@ -104,7 +104,7 @@
 6. Android 宿主不引入额外的 `Icons.*`，Gradle 不含第二套图标族依赖；
 7. Slint 只引用 canonical SVG；`ui/lumen/svg/` 仅允许 `PLATFORM_NATIVE_ICONS` 登记的帧；
 8. `IconSemantic` 全部为 Canonical 且每个 catalog ID/文件存在；`PLATFORM_NATIVE_ICONS` 每项理由非空；
-9. NSH 导航从契约语义解析图标，不能硬编码第二份本地对照表；
+9. NSH 导航从契约语义解析图标，不能硬编码第二份本地对照表；生产依赖必须显式打开 `nsh-core/svg` 并保持默认特性关闭，不能用测试依赖间接打开的渲染器证明产品能画图标；
 10. 吉祥物主 plate ≥1024px 且通过透明角、alpha (0,255)、真实高频边缘细节门；同一 catalog ID 的 512px hero 绘制档由 shared owner 唯一登记，生成适配物字节一致，surface 目录无第二份青蛙 PNG；资产身份变化必须重采双视口真实像素回执。
 11. 国旗清单只有一个形状（§3.1）：由 `scripts/quality/slint-flag-shape-guard.py`（SLINT-020）在结构门强制——`FlagImages.flags` 必须逐条等于 catalog `flag.*` / `source` 的顺序、`flag_assets::index_for_code` 必须与之一致、shared 目录不得再有 `circle-144` 记录或 `flags/circle-png/`、`FlagIcon` 不得 `clip`/圆角/`cover`，调用点不得喂退役的 `diameter` 入口。
 12. 旗码与共享 catalog 一致，两个表面都不得用区域指示符 emoji 替代旗面。由 `scripts/quality/flag-plate-guard.py`（FLAGART-001）和 SLINT-020 校验。

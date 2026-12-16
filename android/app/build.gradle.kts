@@ -352,6 +352,10 @@ android {
             // Extract native libs so they're available in nativeLibraryDir
             // Required for ProcessBuilder to execute mihomo binary
             useLegacyPackaging = true
+
+            // This is a locked Android executable, not an app-built shared
+            // library. Re-stripping it would change its verified bytes.
+            keepDebugSymbols += "**/libmihomo.so"
         }
     }
 

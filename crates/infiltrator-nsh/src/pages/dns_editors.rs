@@ -1,17 +1,19 @@
 //! DNS operation panels. Editing, validation and correlation belong to
 //! presentation; the surface translates gestures and draws projections.
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::dns_query::DnsRecordType;
+use infiltrator_contract::dns_query::{DnsQueryRequest, DnsQuerySnapshot, DnsRecordType};
 use infiltrator_presentation::dns_hosts_editor::{DnsHostsEditor, HostDraftRow};
 use infiltrator_presentation::dns_hosts_projection::{feedback, legacy_hint, summary};
 use infiltrator_presentation::dns_query_actions::{DnsQueryActions, QuerySection};
 use infiltrator_presentation::dns_query_projection::project_query;
+use infiltrator_shared::dns_observation::DnsObservationTone;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
 
 use super::panels::cache_result;
-use crate::store;
+use crate::{nav, route::Route, store};
 
 fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
     button()
@@ -255,59 +257,121 @@ fn save_hosts(editor: Signal<DnsHostsEditor>) {
     }
 }
 
-pub(super) fn query() -> impl IntoElement {
-    let actions = signal_with(DnsQueryActions::default(), SignalEquals::Never);
-    let observed = computed(|| store::read(|s| s.map(|s| s.dns_query.clone())));
-    effect(move || {
-        if let Some(snapshot) = observed.get() {
-            actions.update(|m| m.observe(&snapshot));
+#[derive(Clone, Default)]
+struct QueryPanel {
+    scope: Option<CoreScope>,
+    actions: DnsQueryActions,
+    submitted: Option<DnsQueryRequest>,
+}
+
+impl QueryPanel {
+    fn observe(&mut self, scope: Option<CoreScope>, snapshot: &DnsQuerySnapshot) {
+        if self.scope != scope {
+            // Operation ids and revisions are meaningful only with the
+            // current controller/Core. Never show a retired owner's report.
+            *self = Self {
+                scope,
+                ..Self::default()
+            };
         }
+        if snapshot.report.as_ref().is_some_and(|report| {
+            report.response.validate_for(&report.request).is_err()
+                || (snapshot.report_id.is_some()
+                    && snapshot.report_id == self.actions.requested_operation()
+                    && self.submitted.as_ref() != Some(&report.request))
+        }) {
+            return;
+        }
+        self.actions.observe(snapshot);
+    }
+
+    fn retry(&self) -> bool {
+        self.actions.can_retry()
+            && self.submitted.as_ref().is_some_and(|request| {
+                request.name == self.actions.name.trim()
+                    && request.record_type == self.actions.record_type
+            })
+    }
+}
+
+pub(super) fn query() -> impl IntoElement {
+    let panel = signal_with(QueryPanel::default(), SignalEquals::Never);
+    let page = Owner::current();
+    let observed = computed(|| store::read(|s| s.map(|s| (s.core.scope(), s.dns_query.clone()))));
+    effect(move || match observed.get() {
+        Some((scope, snapshot)) => panel.update(|m| m.observe(scope, &snapshot)),
+        None => panel.set(QueryPanel::default()),
     });
     when(
-        move || actions.with(|m| m.is_open()),
-        move || query_form(actions),
+        move || panel.with(|m| m.actions.is_open()),
+        move || query_form(panel, page),
     )
     .otherwise(move || {
-        view().self_start().child(action("dns_query_open", move || {
-            actions.update(DnsQueryActions::show)
-        }))
+        view().self_start().child(
+            button()
+                .test_id("dns-query-open")
+                .on_press(move || panel.update(|m| m.actions.show()))
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(text(|| store::tr("dns_query_open")).text_color(|| theme().foreground)),
+        )
     })
 }
 
-fn run_query(actions: Signal<DnsQueryActions>) {
+fn run_query(panel: Signal<QueryPanel>, page: Owner) {
+    let Some(scope) = store::read(|s| s?.core.scope()) else {
+        return;
+    };
     let mut pending = None;
-    actions.update(|m| pending = m.begin().ok());
+    panel.update(|m| {
+        if m.scope.as_ref() == Some(&scope)
+            && let Ok((operation, request)) = m.actions.begin()
+        {
+            m.submitted = Some(request.clone());
+            pending = Some((operation, request));
+        }
+    });
     if let Some((operation, request)) = pending {
-        spawn(async move {
-            let result =
-                cache_result(store::dispatch(CommandIntent::QueryDns { operation, request }).await);
-            actions.update(|m| {
-                m.finish(operation, result);
+        let command = store::dispatch(CommandIntent::QueryDns { operation, request });
+        page.run(|| {
+            spawn(async move {
+                let result = cache_result(command.await);
+                if store::read(|s| s?.core.scope()).as_ref() == Some(&scope) {
+                    panel.update(|m| {
+                        if m.scope.as_ref() == Some(&scope) {
+                            m.actions.finish(operation, result);
+                        }
+                    });
+                }
             });
         });
     }
 }
 
-fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
-    let display = computed(move || actions.with(|m| project_query(m, &Lang(&store::locale()))));
+fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
+    let display =
+        computed(move || panel.with(|m| project_query(&m.actions, &Lang(&store::locale()))));
     let mut types = view().flex_row().flex_wrap().gap_1();
     for kind in DnsRecordType::ALL {
         types = types.child(
             button()
-                .on_press(move || actions.update(|m| m.set_type(kind)))
-                .selected(move || actions.with(|m| m.record_type == kind))
+                .on_press(move || panel.update(|m| m.actions.set_type(kind)))
+                .disabled(move || panel.with(|m| m.actions.is_pending()))
+                .selected(move || panel.with(|m| m.actions.record_type == kind))
                 .px_2()
                 .py_1()
                 .rounded(|| theme().radius)
                 .bg(move || {
-                    if actions.with(|m| m.record_type == kind) {
+                    if panel.with(|m| m.actions.record_type == kind) {
                         theme().primary
                     } else {
                         theme().sidebar_accent
                     }
                 })
                 .child(text(kind.wire()).text_color(move || {
-                    if actions.with(|m| m.record_type == kind) {
+                    if panel.with(|m| m.actions.record_type == kind) {
                         theme().primary_foreground
                     } else {
                         theme().foreground
@@ -325,8 +389,9 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
             input()
                 .test_id("dns-query-name")
                 .placeholder(|| store::tr("dns_query_name"))
-                .value(move || actions.with(|m| m.name.clone()))
-                .on_change(move |v: &str| actions.update(|m| m.set_name(v.to_owned())))
+                .value(move || panel.with(|m| m.actions.name.clone()))
+                .disabled(move || panel.with(|m| m.actions.is_pending()))
+                .on_change(move |v: &str| panel.update(|m| m.actions.set_name(v.to_owned())))
                 .px_3()
                 .py_2(),
         )
@@ -338,15 +403,18 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
                 .gap_2()
                 .child(
                     button()
-                        .on_press(move || run_query(actions))
-                        .disabled(move || !display.with(|d| d.run || d.retry))
+                        .test_id("dns-query-run")
+                        .on_press(move || run_query(panel, page))
+                        .disabled(move || {
+                            !display.with(|d| d.run) || panel.with(|m| m.scope.is_none())
+                        })
                         .px_3()
                         .py_2()
                         .rounded(|| theme().radius)
                         .bg(|| theme().primary)
                         .child(
                             text(move || {
-                                store::tr(if display.with(|d| d.retry) {
+                                store::tr(if panel.with(QueryPanel::retry) {
                                     "dns_query_retry"
                                 } else {
                                     "dns_query_run"
@@ -359,20 +427,51 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
                     when(
                         move || display.with(|d| d.close),
                         move || {
-                            action("dns_query_close", move || {
-                                actions.update(|m| {
-                                    m.cancel();
+                            button()
+                                .test_id("dns-query-cancel")
+                                .on_press(move || {
+                                    panel.update(|m| {
+                                        m.actions.cancel();
+                                    })
                                 })
-                            })
+                                .px_3()
+                                .py_2()
+                                .rounded(|| theme().radius)
+                                .bg(|| theme().sidebar_accent)
+                                .child(
+                                    text(|| store::tr("dns_query_close"))
+                                        .text_color(|| theme().foreground),
+                                )
                         },
                     )
                     .otherwise(view),
                 ),
         )
-        .child(text(move || display.with(|d| d.status.clone())).text_color(|| theme().foreground))
+        .child(
+            text(move || display.with(|d| d.status.clone()))
+                .test_id("dns-query-status")
+                .text_color(move || {
+                    if display.with(|d| d.tone == DnsObservationTone::Danger) {
+                        theme().destructive
+                    } else {
+                        theme().foreground
+                    }
+                }),
+        )
         .child(
             when(
-                move || actions.with(|m| m.snapshot.report.is_some()),
+                move || display.with(|d| d.guide),
+                || {
+                    action("dns_query_settings", || {
+                        nav::push(Route::Settings);
+                    })
+                },
+            )
+            .otherwise(view),
+        )
+        .child(
+            when(
+                move || panel.with(|m| m.actions.snapshot.report.is_some()),
                 move || {
                     view()
                         .flex_col()
@@ -385,7 +484,7 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
                             })
                             .text_color(|| theme().muted_foreground),
                         )
-                        .child(query_tabs(actions))
+                        .child(query_tabs(panel))
                         .child(
                             text(move || display.with(|d| d.records.clone()))
                                 .text_color(|| theme().foreground),
@@ -400,7 +499,7 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
                                         move || display.with(|d| d.previous),
                                         move || {
                                             action("dns_query_previous_page", move || {
-                                                actions.update(DnsQueryActions::previous)
+                                                panel.update(|m| m.actions.previous())
                                             })
                                         },
                                     )
@@ -415,7 +514,7 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
                                         move || display.with(|d| d.next),
                                         move || {
                                             action("dns_query_next_page", move || {
-                                                actions.update(DnsQueryActions::next)
+                                                panel.update(|m| m.actions.next())
                                             })
                                         },
                                     )
@@ -428,17 +527,17 @@ fn query_form(actions: Signal<DnsQueryActions>) -> impl IntoElement {
         )
 }
 
-fn query_tabs(actions: Signal<DnsQueryActions>) -> impl IntoElement {
+fn query_tabs(panel: Signal<QueryPanel>) -> impl IntoElement {
     let mut sections = view().flex_row().flex_wrap().gap_2();
     for section in QuerySection::ALL {
         sections = sections.child(
             button()
                 .px_2()
                 .py_1()
-                .on_press(move || actions.update(|m| m.select(section)))
-                .selected(move || actions.with(|m| m.section == section))
+                .on_press(move || panel.update(|m| m.actions.select(section)))
+                .selected(move || panel.with(|m| m.actions.section == section))
                 .child(text(move || store::tr(section.key())).text_color(move || {
-                    if actions.with(|m| m.section == section) {
+                    if panel.with(|m| m.actions.section == section) {
                         theme().primary
                     } else {
                         theme().foreground

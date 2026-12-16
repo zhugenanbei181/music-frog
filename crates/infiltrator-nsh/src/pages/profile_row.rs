@@ -1,8 +1,8 @@
 //! Retained catalog rows rebind actions to the live owner facts. Editing
 //! a row, deleting it, and restoring its backup are exclusive operations.
 use super::{
-    Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, rename_intent,
-    settings, toggled_editing, update_intent,
+    Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, refresh,
+    rename_intent, settings, toggled_editing,
 };
 use crate::nav;
 use crate::route::Route;
@@ -86,7 +86,6 @@ pub(super) fn profile_row(
         .child(action("editor_pane_filter", move || {
             selection.set(RowAction::Filter(id()))
         }))
-        .child(update_button(id()))
         .child(
             when(
                 move || row.get().has_backup,
@@ -124,6 +123,7 @@ pub(super) fn profile_row(
         .py_2()
         .child(card)
         .child(line)
+        .child(refresh::controls(row))
         .child(
             when(
                 move || row.get().is_editing,
@@ -261,16 +261,6 @@ fn submit_row(selection: Signal<RowAction>, intent: CommandIntent) {
             selection.set(RowAction::Closed);
         }
     });
-}
-
-/// One catalog row's update-now button, carrying its snapshot id.
-fn update_button(profile_id: String) -> impl IntoElement {
-    button()
-        .on_press(move || dispatch_intent(update_intent(&profile_id)))
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("profiles_update_now")).text_color(move || theme().foreground))
 }
 
 /// One catalog row's one-step move button in the given direction.

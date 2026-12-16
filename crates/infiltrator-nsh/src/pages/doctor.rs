@@ -1,15 +1,16 @@
 //! The Doctor page: the last diagnostics run from the host's doctor
-//! snapshot. Running diagnostics and repairing a fixable check are
-//! typed intents carrying the snapshot's own check ids; the page holds
-//! no check state of its own. Bootstrap initialization, like the
-//! diagnostic run beside it, is a header action dispatched as its
-//! typed intent.
+//! snapshot. The shared recovery reducer correlates one gesture with
+//! its terminal. Only the owner's observation supplies diagnostic facts.
 
-use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::doctor::DoctorStatus;
+use infiltrator_contract::doctor::{DoctorAction, DoctorStatus};
 use infiltrator_contract::surface_snapshot::{DoctorCheckSnapshot, SurfaceSnapshot};
+use infiltrator_presentation::doctor_actions::{DoctorActionPhase, DoctorActionState};
+use infiltrator_presentation::doctor_projection::watchdog_status_text;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::error::Failure;
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -18,10 +19,11 @@ use crate::store;
 
 pub(crate) fn doctor() -> NavPage {
     let heading = store::tr("nav_doctor");
-    let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
-    });
+    let recovery = Recovery {
+        state: signal((None, DoctorActionState::default())),
+        page: Owner::current(),
+    };
+    let rows = computed(|| store::read(|snapshot| rows_for(&store::locale(), snapshot)));
     let any_fixable = computed(move || {
         store::snapshot().is_some_and(|snapshot| {
             snapshot
@@ -62,42 +64,57 @@ pub(crate) fn doctor() -> NavPage {
                             .items_center()
                             .gap_2()
                             .child(action_button(
-                                store::tr("doctor_diagnose_action"),
-                                run_intent(),
+                                recovery,
+                                "doctor-diagnose",
+                                "doctor_diagnose_action",
+                                DoctorAction::Diagnose,
                             ))
                             .child(action_button(
-                                store::tr("doctor_btn_bootstrap"),
-                                bootstrap_intent(),
+                                recovery,
+                                "doctor-bootstrap",
+                                "doctor_btn_bootstrap",
+                                DoctorAction::Bootstrap,
                             ))
                             .child(
                                 when(
                                     move || any_fixable.get(),
                                     move || {
                                         action_button(
-                                            store::tr("doctor_btn_fix"),
-                                            CommandIntent::RepairAllDoctorIssues,
+                                            recovery,
+                                            "doctor-repair-all",
+                                            "doctor_btn_fix",
+                                            DoctorAction::RepairAll,
                                         )
                                     },
                                 )
                                 .otherwise(view),
                             ),
                     )
+                    .child(recovery_feedback(recovery))
                     .child(
-                        text(move || {
-                            let snapshot = store::snapshot();
-                            summary_line(&store::locale(), snapshot.as_ref())
-                        })
-                        .text_color(move || theme().muted_foreground),
+                        text(|| store::read(|s| summary_line(&store::locale(), s)))
+                            .text_color(move || theme().muted_foreground),
                     )
                     .child(
                         text(store::tr("doctor_suite_title"))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(move || theme().foreground),
                     )
+                    .child(
+                        text(|| {
+                            store::read(|s| {
+                                s.map(|s| {
+                                    watchdog_status_text(&s.core.watchdog, &Lang(&store::locale()))
+                                })
+                                .unwrap_or_else(|| store::tr("shell_readout_unknown"))
+                            })
+                        })
+                        .text_color(|| theme().muted_foreground),
+                    )
                     .child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),
-                        |row, _depth| {
+                        move |row, _depth| {
                             dynamic(move || {
                                 let Row {
                                     check_id,
@@ -105,7 +122,7 @@ pub(crate) fn doctor() -> NavPage {
                                     detail,
                                     fix_available,
                                 } = row.get();
-                                check_row(check_id, label, detail, fix_available)
+                                check_row(recovery, check_id, label, detail, fix_available)
                             })
                         },
                     )),
@@ -130,6 +147,7 @@ impl Row {
 }
 
 fn check_row(
+    recovery: Recovery,
     check_id: String,
     label: String,
     detail: String,
@@ -151,45 +169,169 @@ fn check_row(
         );
     if fix_available {
         row = row.child(action_button(
-            store::tr("doctor_btn_fix"),
-            repair_intent(&check_id),
+            recovery,
+            &format!("doctor-repair-{check_id}"),
+            "doctor_repair_row",
+            DoctorAction::RepairOne(check_id),
         ));
     }
     row
 }
 
-/// A header/row action button dispatching one typed intent.
-fn action_button(label: String, intent: CommandIntent) -> impl IntoElement {
-    button()
-        .on_press(move || {
-            let intent = intent.clone();
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh doctor: dispatch failed: {error}");
-                }
-            });
-        })
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(label).text_color(move || theme().foreground))
+/// A retry belongs to the same rendered owner generation and the same check.
+#[derive(Clone, Copy)]
+struct Recovery {
+    state: Signal<(Option<CoreScope>, DoctorActionState)>,
+    page: Owner,
 }
 
-/// The typed repair intent for exactly this snapshot check.
-fn repair_intent(check_id: &str) -> CommandIntent {
-    CommandIntent::RepairDoctorIssue {
-        check_id: check_id.to_owned(),
+impl Recovery {
+    fn read<T>(self, project: impl FnOnce(Option<&DoctorActionState>) -> T) -> T {
+        let scope = store::read(|s| s?.core.scope());
+        self.state.with(|(captured, actions)| {
+            project((scope.is_some() && *captured == scope).then_some(actions))
+        })
+    }
+
+    fn busy(self) -> bool {
+        self.read(|actions| {
+            actions.is_some_and(|a| matches!(&a.phase, DoctorActionPhase::Pending(_)))
+        })
+    }
+
+    fn retry_action(self) -> Option<DoctorAction> {
+        self.read(|actions| {
+            let actions = actions.filter(|a| a.can_retry())?;
+            match &actions.phase {
+                DoctorActionPhase::Failed { retry_action, .. } => Some(retry_action.clone()),
+                _ => None,
+            }
+        })
+    }
+
+    fn run(self, action: Option<DoctorAction>) {
+        let selected = action.clone().or_else(|| self.retry_action());
+        if self.busy() || !selected.as_ref().is_some_and(can_act) {
+            return;
+        }
+        let scope = store::read(|s| s?.core.scope());
+        let mut pending = None;
+        self.state.update(|(captured, actions)| {
+            if *captured != scope {
+                *captured = scope.clone();
+                *actions = DoctorActionState::default();
+            }
+            pending = match action {
+                Some(action) => actions.begin(action),
+                None => actions.begin_retry(),
+            }
+            .ok();
+        });
+        if let Some(pending) = pending {
+            let command = store::dispatch(pending.action.intent());
+            self.page.run(|| {
+                spawn(async move {
+                    let result = command.await.map(|_| ()).map_err(Failure::from);
+                    if store::read(|s| s?.core.scope()) == scope {
+                        self.state.update(|(captured, actions)| {
+                            if *captured == scope {
+                                actions.finish(pending.token, result);
+                            }
+                        });
+                    }
+                });
+            });
+        }
     }
 }
 
-/// Run intent, named so tests pin the header action.
-fn run_intent() -> CommandIntent {
-    CommandIntent::RunDoctorDiagnostics
+fn can_act(action: &DoctorAction) -> bool {
+    store::read(|snapshot| {
+        let Some(s) = snapshot.filter(|s| s.core.scope().is_some()) else {
+            return false;
+        };
+        let page = &s.pages.doctor;
+        if matches!(
+            page.status,
+            PageStatus::Loading | PageStatus::Unavailable { .. }
+        ) {
+            return false;
+        }
+        match action {
+            DoctorAction::Diagnose | DoctorAction::Bootstrap => true,
+            DoctorAction::RepairAll | DoctorAction::RepairOne(_) => {
+                page.data.as_ref().is_some_and(|report| {
+                    report.checks.iter().any(|check| {
+                        check.fix_available
+                            && match action {
+                                DoctorAction::RepairOne(id) => check.id == *id,
+                                _ => true,
+                            }
+                    })
+                })
+            }
+        }
+    })
 }
 
-/// Bootstrap intent, named so tests pin the header action.
-fn bootstrap_intent() -> CommandIntent {
-    CommandIntent::BootstrapDoctor
+fn action_button(
+    recovery: Recovery,
+    id: &str,
+    copy: &'static str,
+    action: DoctorAction,
+) -> impl IntoElement + use<> {
+    let allowed = action.clone();
+    button()
+        .test_id(id)
+        .disabled(move || recovery.busy() || !can_act(&allowed))
+        .on_press(move || recovery.run(Some(action.clone())))
+        .px_3()
+        .py_1()
+        .rounded(|| theme().radius)
+        .child(text(move || store::tr(copy)).text_color(|| theme().foreground))
+}
+
+fn recovery_feedback(recovery: Recovery) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(move || {
+                recovery.read(|actions| match actions.map(|a| &a.phase) {
+                    Some(DoctorActionPhase::Pending(_)) => store::tr("doctor_operation_pending"),
+                    Some(DoctorActionPhase::Failed { failure, .. }) => {
+                        redact_line(&failure.message, &[])
+                    }
+                    Some(DoctorActionPhase::Idle) | None => String::new(),
+                })
+            })
+            .test_id("doctor-feedback")
+            .text_color(|| theme().foreground),
+        )
+        .child(
+            when(
+                move || {
+                    recovery
+                        .retry_action()
+                        .is_some_and(|action| can_act(&action))
+                },
+                move || {
+                    button()
+                        .test_id("doctor-retry")
+                        .on_press(move || recovery.run(None))
+                        .self_start()
+                        .px_3()
+                        .py_1()
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
+                        .child(
+                            text(|| store::tr("doctor_retry_action"))
+                                .text_color(|| theme().foreground),
+                        )
+                },
+            )
+            .otherwise(view),
+        )
 }
 
 /// Last-run time plus pass count over the observed checks.
@@ -201,11 +343,11 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let page = &snapshot.pages.doctor;
     let Some(data) = page.data.as_ref() else {
         return match &page.status {
-            PageStatus::Failed { failure } => {
+            PageStatus::Unavailable { failure } | PageStatus::Failed { failure } => {
                 format!(
                     "{}: {}",
                     lang.text("shell_readout_unknown"),
-                    failure.message
+                    redact_line(&failure.message, &[])
                 )
             }
             _ => lang.text("shell_readout_unknown").into_owned(),
@@ -282,7 +424,6 @@ mod tests {
     use super::*;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::DoctorPageSnapshot;
-    use lurker_core_contract::error::Failure;
     use lurker_core_contract::page::PageData;
 
     fn check(id: &str, state: DoctorStatus, fix_available: bool) -> DoctorCheckSnapshot {
@@ -335,18 +476,6 @@ mod tests {
         let line = summary_line("zh-CN", Some(&snapshot));
         assert!(line.contains("1/2"), "{line}");
         assert!(line.contains("2026-12-11"), "{line}");
-    }
-
-    #[test]
-    fn intents_carry_the_snapshot_check_id() {
-        assert_eq!(
-            repair_intent("ports"),
-            CommandIntent::RepairDoctorIssue {
-                check_id: "ports".to_owned()
-            }
-        );
-        assert_eq!(run_intent(), CommandIntent::RunDoctorDiagnostics);
-        assert_eq!(bootstrap_intent(), CommandIntent::BootstrapDoctor);
     }
 
     #[test]

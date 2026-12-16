@@ -1,6 +1,6 @@
 //! Profile aggregation: the owner computes the preview. Never derive a
 //! merged config here or submit an old preview after editing the wizard.
-use super::action;
+use super::{action, operation_failure};
 use crate::store;
 use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
@@ -10,6 +10,7 @@ use infiltrator_presentation::aggregation_preview_projection::{
 };
 use infiltrator_presentation::profile_preview::redact_profile_preview_bounded;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::error::Failure;
 use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
 
@@ -154,6 +155,7 @@ fn toggle(
 enum State {
     Editing,
     Busy,
+    Failed(Failure),
     Previewed {
         draft: AggregationDraft,
         sources: Vec<Source>,
@@ -243,7 +245,8 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                             Operation::Preview => state.set(State::Previewed { draft, sources }),
                         }
                     }
-                    _ => state.set(State::Editing),
+                    Ok(_) => state.set(State::Editing),
+                    Err(error) => state.set(State::Failed(error.into())),
                 }
             })
         });
@@ -327,7 +330,24 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                         .unwrap_or_else(|| store::tr("aggregator_preview_hint"))
                 })
             })
+            .test_id("aggregation-preview")
             .text_color(move || theme().muted_foreground),
+        )
+        .child(
+            when(
+                move || matches!(state.get(), State::Failed(_)),
+                move || {
+                    text(move || {
+                        state.with(|s| match s {
+                            State::Failed(f) => operation_failure(f),
+                            _ => String::new(),
+                        })
+                    })
+                    .test_id("aggregation-error")
+                    .text_color(move || theme().destructive)
+                },
+            )
+            .otherwise(view),
         )
         .child(
             view()

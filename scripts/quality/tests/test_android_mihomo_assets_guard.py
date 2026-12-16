@@ -36,6 +36,11 @@ fun fetchMihomoAsset(taskName: String, target: String, abi: String) =
             mihomoStagingDirectory.get().file("$abi/libmihomo.so").asFile.absolutePath,
         )
     }
+packaging {
+    jniLibs {
+        keepDebugSymbols += "**/libmihomo.so"
+    }
+}
 fetchMihomoAsset("fetchMihomoArm64Asset", "aarch64-linux-android", "arm64-v8a")
 fetchMihomoAsset("fetchMihomoX86_64Asset", "x86_64-linux-android", "x86_64")
 tasks.register<Copy>("prepareMihomoAsset") {
@@ -105,6 +110,16 @@ class AndroidMihomoAssetsGuardTests(unittest.TestCase):
             (vendor / "mihomo-android-arm64-v8").write_bytes(b"old untrusted asset")
             (vendor / "mihomo-android-amd64").write_bytes(b"old untrusted asset")
             self.assertEqual(GUARD.source_problems(root), [])
+
+    def test_packaging_must_not_strip_locked_mihomo(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = fixture_repo(Path(directory))
+            gradle = root / "android/app/build.gradle.kts"
+            gradle.write_text(
+                gradle.read_text(encoding="utf-8").replace('keepDebugSymbols += "**/libmihomo.so"', ""),
+                encoding="utf-8",
+            )
+            self.assertTrue(any("keepDebugSymbols" in issue for issue in GUARD.source_problems(root)))
 
     def test_both_abis_must_use_the_locked_fetcher_targets(self):
         with tempfile.TemporaryDirectory() as directory:

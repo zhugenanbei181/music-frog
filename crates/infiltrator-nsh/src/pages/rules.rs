@@ -28,6 +28,8 @@ use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
 
+#[path = "rules_providers.rs"]
+mod providers;
 #[path = "rules_tracer.rs"]
 mod tracer;
 
@@ -98,6 +100,7 @@ pub(crate) fn rules() -> NavPage {
                         })
                         .text_color(move || theme().muted_foreground),
                     )
+                    .child(providers::panel())
                     .child(
                         when(
                             move || has_data.get(),
@@ -110,7 +113,6 @@ pub(crate) fn rules() -> NavPage {
                                             .flex_row()
                                             .flex_wrap()
                                             .gap_2()
-                                            .child(refresh_all_button())
                                             .child(purge_cache_button())
                                             .child(
                                                 when(move || has_document.get(), reset_hits_button)
@@ -334,20 +336,6 @@ fn unpack_intent(name: &str) -> CommandIntent {
 /// The typed purge-cache intent for the page head.
 fn purge_cache_intent() -> CommandIntent {
     CommandIntent::PurgeRuleProviderCache
-}
-
-/// The refresh-all page-head button.
-fn refresh_all_button() -> impl IntoElement {
-    button()
-        .on_press(|| dispatch_intent(refresh_all_intent()))
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("rules_refresh_providers_action"))
-                .text_color(move || theme().foreground),
-        )
 }
 
 /// The purge-cache page-head button.
@@ -716,7 +704,15 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     for provider in &data.providers {
         rows.push(Row::Provider {
             label: provider.name.clone(),
-            detail: provider.rule_count.to_string(),
+            detail: if provider.updated_at.trim().is_empty() {
+                provider.rule_count.to_string()
+            } else {
+                interpolate(
+                    lang.text("rules_provider_updated_copy").as_ref(),
+                    &[("time", &provider.updated_at)],
+                ) + " · "
+                    + &provider.rule_count.to_string()
+            },
             reference: provider.controller.clone(),
         });
     }
