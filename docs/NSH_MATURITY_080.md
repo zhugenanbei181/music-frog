@@ -70,3 +70,9 @@ Nextest 运行 ID：`e71b7460-b8ca-4b6a-9c95-da491fd9793e`。本轮未向公网�
 源码 [`3cf71fdb50ee69af8211c501ecf9174e28449786`](https://github.com/zhugenanbei181/music-frog/commit/3cf71fdb50ee69af8211c501ecf9174e28449786)。定向 Slint Nextest **4/4**（35 个不在本筛选），run ID `e83df55d-3c25-4cb6-9340-78d927204382`；真实 Slint 测试组件覆盖 1180 Standard、720 Rail、390 Dock 的鼠标、Tab/Return 和主体像素。
 
 [隔离原生结果](evidence/slint-native-navigation-080.json)使用 `f4f6f727be7ce2858d79f555001079b025d74fa0` 的实际 ELF；它与本源码只差测试夹具。在同一合成配置下，两真实尺寸均见到 Settings 的 Runtime monitoring / Network 以及 Profiles 的 Juniper / Redwood 主体，紧凑缩窗后仍保持。即时键盘可到达 Settings；这一候选的延时焦点尚不是通过，另作等值刷新修复。此记录只验路由，Slint 的其它筛选和导入未被算成通过。
+
+## Slint 对照：等待 owner 回读不会丢键盘焦点
+
+源码 [`e29ede007629ca29ff6f59cf9c4f0e291478b4b9`](https://github.com/zhugenanbei181/music-frog/commit/e29ede007629ca29ff6f59cf9c4f0e291478b4b9)。同内容的 owner 刷新不再替换侧栏或底栏的模型，已聚焦的真实控件得以保留；内容确有变化仍正常发布。相同 owner snapshot 的前后对照从重建两个模型、跳到 Home，变为保留两个模型、Tab/Return 到 Settings。这个回归在 Standard、Rail 和 Dock 验证了真实组件正文。Slint 全部库测试 **39/39**（0 跳过），Nextest ID `d27cfda0-55d3-407e-98d8-2d45ca4670d9`。
+
+[同一 Linux 原生夹具的报告](evidence/slint-native-navigation-080.json)：1180×780 与 720×480 各 9/9，迅速 Tab/Return 仍为 6/6；点后等待 1.8 秒和按 Tab 后等待 1.8 秒，各从 0/6 到 6/6，均读到 Settings 主体。键间未截图或重调焦点，没有启动 Core、改系统设置或更改合成配置。这是已验证的 Linux 导航与焦点路径，不是其它平台或全量发版验收。

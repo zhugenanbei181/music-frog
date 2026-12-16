@@ -158,5 +158,314 @@
         ]
       }
     ]
+  },
+  "keyboard_focus_across_owner_refresh": {
+    "scope": "physical private Linux Xvfb XTEST; no screenshot or manual re-focus before or between keys; no Core start",
+    "baseline": {
+      "source": "f4f6f727be7ce2858d79f555001079b025d74fa0",
+      "tree": "ade230fd17431f33e0e1711095935ece7fc6c43d",
+      "elf_sha256": "f93bbfd5e54407ec52f3f219335d66e9bc8efd469475d083a10fb5c3006157ab",
+      "raw_receipt_sha256": "27e1c750d25a344acfb45a559bbbd71057e42c8bcfde73437e8e36e4327d3af9",
+      "viewports": {
+        "standard": {
+          "geometry": [
+            1180,
+            780
+          ],
+          "trials": [
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "be3d6f89b87069406c137dc35738e7797d5385e00c9e29104926c0dcef99b38f"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "not-observed",
+              "frame_sha256": "7144c0737fcf4e6ed36b355f10a7b039e56d7a2de35fe02673221017ba6f4e41"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1818,
+              "readback": "Profiles-body",
+              "frame_sha256": "90d3230d2b70515dbd89e3db9367d2aec80bd01fe00640bfa0cc6207186f16f8"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "be3d6f89b87069406c137dc35738e7797d5385e00c9e29104926c0dcef99b38f"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "not-observed",
+              "frame_sha256": "7144c0737fcf4e6ed36b355f10a7b039e56d7a2de35fe02673221017ba6f4e41"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1817,
+              "readback": "Profiles-body",
+              "frame_sha256": "90d3230d2b70515dbd89e3db9367d2aec80bd01fe00640bfa0cc6207186f16f8"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "be3d6f89b87069406c137dc35738e7797d5385e00c9e29104926c0dcef99b38f"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "not-observed",
+              "frame_sha256": "7144c0737fcf4e6ed36b355f10a7b039e56d7a2de35fe02673221017ba6f4e41"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1819,
+              "readback": "Profiles-body",
+              "frame_sha256": "90d3230d2b70515dbd89e3db9367d2aec80bd01fe00640bfa0cc6207186f16f8"
+            }
+          ]
+        },
+        "compact": {
+          "geometry": [
+            720,
+            480
+          ],
+          "trials": [
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "167f23f1d520c87f54e31fe2d2c8f215b6bf14c03322c31168ccdf129b70d207"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Overview-body",
+              "frame_sha256": "587c2dfb8ba3457cddbe6bc1c9f87fa7139a35bc308dc9ab7c64632118085a40"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1816,
+              "readback": "Profiles-body",
+              "frame_sha256": "dbc2c435bd6b55b4273373227206f40f8d0004b18b24c51e93536e66e4492f8a"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "5d147fa28d6c1950c78de41094369e1d26e39ca808c6ea84da8c998c16ff390f"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Overview-body",
+              "frame_sha256": "587c2dfb8ba3457cddbe6bc1c9f87fa7139a35bc308dc9ab7c64632118085a40"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1816,
+              "readback": "Profiles-body",
+              "frame_sha256": "dbc2c435bd6b55b4273373227206f40f8d0004b18b24c51e93536e66e4492f8a"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "167f23f1d520c87f54e31fe2d2c8f215b6bf14c03322c31168ccdf129b70d207"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Overview-body",
+              "frame_sha256": "f3879b86e252684a59c44d7f65777c5766619f217c599704f45c70403cdd356c"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1817,
+              "readback": "Profiles-body",
+              "frame_sha256": "dbc2c435bd6b55b4273373227206f40f8d0004b18b24c51e93536e66e4492f8a"
+            }
+          ]
+        }
+      }
+    },
+    "fixed": {
+      "source": "e29ede007629ca29ff6f59cf9c4f0e291478b4b9",
+      "tree": "260e69102ff810cf149dd6c1ba0c831df520838a",
+      "elf_sha256": "710a62bb8f24acab802c47a071a5423b3e63e7eeb2e4969ab5aca3554d9e1f3b",
+      "raw_receipt_sha256": "53ba40d66ae9bf8198ea963c85d4d349799d00d8962849fef1ac430dc6d6ff66",
+      "viewports": {
+        "standard": {
+          "geometry": [
+            1180,
+            780
+          ],
+          "trials": [
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1802,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1819,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1830,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1818,
+              "readback": "Settings-body",
+              "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20"
+            }
+          ]
+        },
+        "compact": {
+          "geometry": [
+            720,
+            480
+          ],
+          "trials": [
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1804,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1817,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1816,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "fast",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-before-Tab",
+              "from_click_to_key_command_ms": 1800,
+              "between_key_commands_ms": null,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            },
+            {
+              "mode": "wait-between-Tab-and-Return",
+              "from_click_to_key_command_ms": 0,
+              "between_key_commands_ms": 1819,
+              "readback": "Settings-body",
+              "frame_sha256": "c35f4bf4f69c6ab4192e9e2cf45f04af0ca3868f403b52fe135a3628fdba85e2"
+            }
+          ]
+        }
+      }
+    },
+    "current_slint_library": {
+      "run_id": "d27cfda0-55d3-407e-98d8-2d45ca4670d9",
+      "passed": 39,
+      "skipped": 0,
+      "log_sha256": "05ebb32ae66ca245683c864323cfbbd004f89e9e3340d648a6c8b4753b2f7254"
+    }
   }
 }
