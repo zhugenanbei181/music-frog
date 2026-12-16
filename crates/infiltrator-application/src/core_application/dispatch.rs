@@ -14,43 +14,8 @@ impl CoreApplication {
     /// Only intents classified as `LocalOnly` may use this path; the handler
     /// still validates its own owner and returns a typed failure.
     pub async fn execute_local(&self, intent: CommandIntent) -> CoreCommandOutcome {
-        use crate::command_application::handler::{
-            CoreLifecycleChildPermit, ValidatedCoreCommandScope,
-        };
         let request_id = self.allocate_request_id();
-        let handler = {
-            self.inner
-                .command_handler
-                .read()
-                .expect("command handler lock")
-                .clone()
-        };
-        let result = match handler {
-            Some(handler) => match handler
-                .handle_lifecycle_child_output(
-                    CoreLifecycleChildPermit::from_core_application(),
-                    ValidatedCoreCommandScope::from_core_application(None),
-                    intent.clone(),
-                )
-                .await
-            {
-                Ok(output) => match output.validate_for(&intent) {
-                    Ok(()) => CommandResult::Completed { request_id },
-                    Err(failure) => CommandResult::Rejected {
-                        request_id,
-                        failure,
-                    },
-                },
-                Err(failure) => CommandResult::Rejected {
-                    request_id,
-                    failure,
-                },
-            },
-            None => CommandResult::Rejected {
-                request_id,
-                failure: Failure::unsupported("this application has no command handler"),
-            },
-        };
+        let result = self.execute_local_with_id(request_id, intent).await;
         CoreCommandOutcome {
             scope: self.snapshot().scope(),
             result,

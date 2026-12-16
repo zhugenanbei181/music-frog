@@ -22,4 +22,4 @@ CONCORD_REAL_BINARY=/absolute/path/to/concord \
   cargo nextest run --locked -p concord-driver --test native_loopback --run-ignored only
 ```
 
-第二条测试通过真实公开端口覆盖资产与配置检查、托管启动、控制器鉴权及版本、回环 SOCKS5 传输、清单和选择读回、三种路由策略、旧 revision 和旧 generation 的拒绝、停止后 PID 与临时目录清理。仅使用本机回环夹具，不访问公网节点，不替代产品 UI、移动设备、TUN 或外部线路的验收。
+第二条测试通过真实公开端口覆盖资产与配置检查、托管启动、控制器鉴权及版本、回环 SOCKS5 传输、清单和选择读回、三种路由策略、旧 revision、旧 generation 及同一激活中的错误版本拒绝。停止后核对 PID 和临时目录清理，并从驱动外部确认管理接口与 SOCKS5 监听都已关闭。仅使用本机回环夹具，不访问公网节点，不替代产品 UI、移动设备、TUN 或外部线路的验收。

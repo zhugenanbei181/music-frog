@@ -15,6 +15,21 @@ python3 -B scripts/quality/android-product-identity-guard.py --release-tag v0.80
 
 真实 Concord 测试须单独提供已核验的目标二进制，见[驱动回环测试](crates/concord-driver/README.md)与[桌面 owner 回归](crates/infiltrator-desktop/README.md)。前者只使用本机回环，后者使用私有配置目录；二者都不能证明 Android VPN 或两个 UI 已完成全量交互。以下旧批次截图与 0.71 回执不计作新产品证据。
 
+## 0.80 非图形验收（不触发发布）
+
+在干净检出的固定提交上执行。以下入口不启动 NSH/Slint、不读取现用配置，也不会运行发版工作流。Rust 和 nextest 依赖应已准备到本机缓存。
+
+```bash
+CANDIDATE_SHA="$(git rev-parse HEAD)"
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA"
+# 只重跑某几类后端测试：
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite application --suite ios-host
+# 在只含回环网卡的独立 Linux 验证环境内，显式提供官方锁定资产，不自动下载：
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native --concord-binary /absolute/path/to/concord
+```
+
+`target/verify-080-backend/` 下保存按步骤拆分的日志及 SHA-256、执行命令、提交和源码树身份。普通套件不得把跳过的真实内核测试计为通过；`native` 单独运行真实 Concord 回环、桌面 owner 与 CLI 预检，行为由受控配置和连接证明，不连接公网节点。这不证明任一图形表面、实际移动设备、系统代理/TUN 或签名发行包就绪。针对当前批次的通过、未通过与前置条件见 [非图形验收记录](docs/BACKEND_VERIFICATION_080.md)。
+
 ## 0.80 首轮交互验证（不触发发布）
 
 从干净检出的 0.80 候选提交运行，传入从 GitHub 核对的完整 SHA。独立验证机须拉到包含 0.80 基线的历史；不用 `tag`、发布凭据或发行工作流。

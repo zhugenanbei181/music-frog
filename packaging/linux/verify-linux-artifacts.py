@@ -23,7 +23,13 @@ so the audit reads it back instead of keeping a second copy. A statically
 linked ELF (the bundled kernel) demands no glibc version and is recorded as
 static rather than counted as a passing symbol check.
 
+The read-only `--binary` preflight applies the same architecture and glibc
+floor before either low-level packager stages the application. It does not
+execute the candidate or resolve host-provided shared libraries.
+
 Usage:
+    python3 packaging/linux/verify-linux-artifacts.py --arch x86_64 \\
+        --binary target/x86_64-unknown-linux-gnu/release/infiltrator-nsh
     python3 packaging/linux/verify-linux-artifacts.py --product nsh --arch x86_64 \\
         --deb dist/infiltrator_0.1.0_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage
     python3 packaging/linux/verify-linux-artifacts.py --product nsh \\
@@ -217,6 +223,44 @@ def declared_glibc_floor(repo_root: Path = REPO_ROOT) -> tuple[int, ...]:
     return parse_version(match.group(1))
 
 
+def elf_policy(
+    verdict: Verdict, artifact: str, architecture: str
+) -> tuple[int, tuple[int, ...]] | None:
+    """Resolve the same prerequisites for a candidate and a packed payload."""
+    machine = ELF_MACHINES.get(architecture)
+    if machine is None:
+        verdict.add(artifact, "elf.architecture", False,
+                    f"the architecture {architecture!r} has no registered ELF machine")
+        return None
+    if shutil.which("readelf") is None:
+        verdict.add(artifact, "elf.readelf", False,
+                    "readelf is not installed: the glibc floor cannot be audited")
+        return None
+    try:
+        return machine, declared_glibc_floor()
+    except (OSError, ValueError) as error:
+        verdict.add(artifact, "elf.floor_source", False, str(error))
+        return None
+
+
+def verify_binary(verdict: Verdict, path: Path, architecture: str) -> None:
+    """Reject a bad candidate before any package files are created."""
+    artifact = str(path)
+    policy = elf_policy(verdict, artifact, architecture)
+    if policy is None:
+        return
+    if not path.is_file():
+        verdict.add(artifact, "elf.binary", False, "candidate is not a regular file")
+        return
+    try:
+        inspected = inspect_elf(path, path.parent)
+    except ValueError as error:
+        verdict.add(artifact, "elf.binary", False, str(error))
+        return
+    verdict.add(artifact, "elf.binary", True, inspected.describe())
+    check_elf_requirements(verdict, artifact, [inspected], architecture, *policy)
+
+
 def check_elf_abi(
     verdict: Verdict,
     artifact: str,
@@ -225,19 +269,8 @@ def check_elf_abi(
     architecture: str,
 ) -> None:
     """Audit the packaged ELFs: one architecture, one glibc symbol floor."""
-    expected_machine = ELF_MACHINES.get(architecture)
-    if expected_machine is None:
-        verdict.add(artifact, "elf.architecture", False,
-                    f"the architecture {architecture!r} has no registered ELF machine")
-        return
-    if shutil.which("readelf") is None:
-        verdict.add(artifact, "elf.readelf", False,
-                    "readelf is not installed: the glibc floor cannot be audited")
-        return
-    try:
-        floor = declared_glibc_floor()
-    except (OSError, ValueError) as error:
-        verdict.add(artifact, "elf.floor_source", False, str(error))
+    policy = elf_policy(verdict, artifact, architecture)
+    if policy is None:
         return
 
     inspected: list[ElfAbi] = []
@@ -258,6 +291,18 @@ def check_elf_abi(
                     entry.describe() if entry is not None
                     else f"{relative} is not an ELF inside the payload")
 
+    check_elf_requirements(verdict, artifact, inspected, architecture, *policy)
+
+
+def check_elf_requirements(
+    verdict: Verdict,
+    artifact: str,
+    inspected: list[ElfAbi],
+    architecture: str,
+    expected_machine: int,
+    floor: tuple[int, ...],
+) -> None:
+    """Decide the architecture and versioned needs from inspected metadata."""
     mismatched = [entry for entry in inspected if entry.machine != expected_machine]
     verdict.add(artifact, "elf.architecture", not mismatched,
                 "wrong architecture: " + ", ".join(
@@ -281,7 +326,7 @@ def check_elf_abi(
     demands = [entry.glibc for entry in inspected if entry.glibc is not None]
     if not demands:
         verdict.add(artifact, "elf.glibc_floor", False,
-                    f"no packaged ELF carries a versioned glibc need to compare with "
+                    f"no audited ELF carries a versioned glibc need to compare with "
                     f"GLIBC_{format_version(floor)}")
         return
     worst = highest_version(demands)
@@ -670,6 +715,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--product", help="the registered desktop product")
     parser.add_argument("--arch", default="x86_64", help="the target architecture")
+    parser.add_argument("--binary", type=Path,
+                        help="audit one candidate ELF before packaging, without executing it")
     parser.add_argument("--deb", type=Path, help="the Debian package to verify")
     parser.add_argument("--appimage", type=Path, help="the AppImage to verify")
     parser.add_argument("--installed-root", type=Path, help="an installed tree to verify")
@@ -685,17 +732,17 @@ def main() -> int:
 
     if arguments.self_test:
         return self_test()
-    if not arguments.product:
-        parser.error("--product is required unless --self-test is used")
-
-    try:
-        values = identity_for(arguments.product)
-    except (OSError, ValueError) as error:
-        print(f"linux-artifact-verify: {error}", file=sys.stderr)
-        return 2
+    verifying_product = any((arguments.deb, arguments.appimage, arguments.installed_root))
+    if not arguments.binary and not verifying_product:
+        parser.error("select --binary, --deb, --appimage, or --installed-root")
+    if verifying_product and not arguments.product:
+        parser.error("--product is required when verifying a packaged product")
 
     verdict = Verdict()
     try:
+        values = identity_for(arguments.product) if verifying_product else {}
+        if arguments.binary is not None:
+            verify_binary(verdict, arguments.binary, arguments.arch)
         if arguments.deb is not None:
             verify_deb(verdict, arguments.deb, values, arguments.product, arguments.arch,
                        arguments.version, arguments.require_elf_abi)
@@ -718,7 +765,7 @@ def main() -> int:
         print(f"[{marker}] {finding.artifact} :: {finding.check} :: {finding.detail}")
     if not verdict.ok:
         failed = [finding for finding in verdict.findings if not finding.ok]
-        print(f"linux-artifact-verify: FAIL ({len(failed)} identity mismatches)", file=sys.stderr)
+        print(f"linux-artifact-verify: FAIL ({len(failed)} check failures)", file=sys.stderr)
         return 1
     print(f"linux-artifact-verify: OK ({len(verdict.findings)} checks)")
     return 0

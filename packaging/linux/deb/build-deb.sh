@@ -39,6 +39,17 @@ if [ ! -f "$BIN_PATH" ]; then
     exit 1
 fi
 
+case "$ARCH" in
+    amd64) kernel_target=x86_64-unknown-linux-gnu ;;
+    arm64) kernel_target=aarch64-unknown-linux-gnu ;;
+    *) echo "Error: unsupported kernel architecture: $ARCH" >&2; exit 1 ;;
+esac
+
+# The release workflow calls this low-level builder directly. Do not
+# stage or download anything for an incompatible application candidate.
+python3 "$REPO_ROOT/packaging/linux/verify-linux-artifacts.py" \
+    --arch "$ARCH" --binary "$BIN_PATH"
+
 DEB_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/infiltrator-deb.XXXXXX")"
 trap 'rm -rf "$DEB_ROOT"' EXIT
 # The installed file tree and the package metadata are separate: only the
@@ -54,11 +65,6 @@ mkdir -p "$DATA_ROOT/usr/share/icons/hicolor/512x512/apps"
 # Copy binary
 cp "$BIN_PATH" "$DATA_ROOT/usr/bin/$APP_BIN"
 chmod 755 "$DATA_ROOT/usr/bin/$APP_BIN"
-case "$ARCH" in
-    amd64) kernel_target=x86_64-unknown-linux-gnu ;;
-    arm64) kernel_target=aarch64-unknown-linux-gnu ;;
-    *) echo "Error: unsupported kernel architecture: $ARCH" >&2; exit 1 ;;
-esac
 bash "$REPO_ROOT/scripts/fetch-mihomo.sh" --target "$kernel_target" \
     --stage "$DATA_ROOT/usr/libexec/musicfrog/$APP_BIN/mihomo"
 

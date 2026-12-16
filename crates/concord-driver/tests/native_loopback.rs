@@ -4,7 +4,10 @@
 
 use concord_driver::{ConcordProcess, ConcordProfileDocumentCodec, VERSION};
 use lurker_core_contract::core_process::CoreProcessStartContext;
-use lurker_core_contract::identity::{CoreGeneration, CoreInstanceId, CoreScope, EngineId};
+use lurker_core_contract::error::ErrorCode;
+use lurker_core_contract::identity::{
+    CoreGeneration, CoreInstanceId, CoreScope, CoreVersion, EngineId,
+};
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::inventory::{OutboundInventoryState, OutboundSelectionState};
@@ -16,20 +19,21 @@ use lurker_core_ports::engine_backend::EngineBackendPorts;
 use reqwest::{Client, StatusCode};
 use std::env;
 use std::fs;
-use std::net::Ipv4Addr;
+use std::io::ErrorKind;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tempfile::tempdir;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time::{sleep, timeout};
 
-struct Owner(CoreScope);
+struct Owner(Mutex<CoreScope>);
 
 impl CoreScopeSource for Owner {
     fn scope_observation(&self) -> CoreScopeObservation {
-        CoreScopeObservation::Observed(self.0.clone())
+        CoreScopeObservation::Observed(self.0.lock().unwrap().clone())
     }
 }
 
@@ -163,9 +167,21 @@ rules:
     let outbound = bundle.operations().outbound().unwrap();
     let routing = bundle.operations().routing_intent().unwrap();
     assert!(outbound.inventory(scope.clone()).await.is_err());
-    bundle
-        .bind_owner_core_scope(Arc::new(Owner(scope.clone())))
-        .unwrap();
+    let owner = Arc::new(Owner(Mutex::new(scope.clone())));
+    bundle.bind_owner_core_scope(owner.clone()).unwrap();
+
+    // The scope source can be out of date even when its exact activation
+    // matches. Exercise the live version gate, not a simulated stale owner.
+    let mut wrong_version = scope.clone();
+    wrong_version.identity.version = Some(CoreVersion::new("v0.1.0+3").unwrap());
+    *owner.0.lock().unwrap() = wrong_version.clone();
+    let error = routing
+        .apply(&wrong_version, RoutingIntent::BypassProxy)
+        .await
+        .unwrap_err();
+    assert_eq!(error.error_code(), ErrorCode::InvalidState);
+    assert_eq!(error.to_string(), "stale Concord version scope");
+    *owner.0.lock().unwrap() = scope.clone();
     let before = outbound.observation(scope.clone()).await.unwrap();
     let old_revision = before.inventory().revision();
     assert_eq!(
@@ -222,5 +238,19 @@ rules:
     assert!(process.controller_endpoint().is_none());
     assert!(outbound.inventory(scope).await.is_err());
     assert_eq!(fs::read_dir(&work).unwrap().count(), 0);
+    // A discarded handle does not prove that its sockets were closed. Check
+    // both listening ports from outside the driver after confirmed exit.
+    let controller: SocketAddr = endpoint.strip_prefix("http://").unwrap().parse().unwrap();
+    assert_eq!(controller.ip(), Ipv4Addr::LOCALHOST);
+    for address in [
+        controller,
+        SocketAddr::from((Ipv4Addr::LOCALHOST, proxy_port)),
+    ] {
+        let error = timeout(Duration::from_secs(2), TcpStream::connect(address))
+            .await
+            .expect("checking closed Concord listener")
+            .unwrap_err();
+        assert_eq!(error.kind(), ErrorKind::ConnectionRefused);
+    }
     process.stop().await.unwrap();
 }

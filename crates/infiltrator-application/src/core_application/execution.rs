@@ -80,6 +80,53 @@ impl Drop for OwnerBindingReleaseGuard<'_> {
 }
 
 impl CoreApplication {
+    pub(super) async fn execute_local_with_id(
+        &self,
+        request_id: RequestId,
+        intent: CommandIntent,
+    ) -> CommandResult {
+        let _commands = self.inner.commands.lock().await;
+        let kind = intent.kind();
+        if self.inner.closed.load(Ordering::Acquire) {
+            return self.finish_command(request_id, kind, Err(closed_failure()));
+        }
+        if classify_command(&intent) != CommandCapabilityRoute::LocalOnly {
+            return self.finish_command(
+                request_id,
+                kind,
+                Err(Failure::unsupported(
+                    "only local commands can execute without a Core scope",
+                )),
+            );
+        }
+        self.inner.active_command.store(true, Ordering::Release);
+        let _scope = CommandScope(&self.inner.active_command);
+        self.push_event(CoreEvent::CommandAccepted {
+            scope: self.snapshot().scope(),
+            request_id,
+            kind,
+        });
+        let handler = self
+            .inner
+            .command_handler
+            .read()
+            .expect("command handler lock")
+            .clone();
+        let outcome = match handler {
+            Some(handler) => handler
+                .handle_output(intent.clone())
+                .await
+                .and_then(|output| {
+                    output.validate_for(&intent)?;
+                    Ok(output)
+                }),
+            None => Err(Failure::unsupported(
+                "this application has no command handler",
+            )),
+        };
+        self.finish_handler_output(request_id, kind, outcome)
+    }
+
     pub(super) async fn execute_scoped_with_id(
         &self,
         request_id: RequestId,
@@ -198,21 +245,7 @@ impl CoreApplication {
                 command_name(&intent)
             ))),
         };
-        match outcome {
-            Ok(CommandOutput::Unit) => self.finish_command(request_id, kind, Ok(())),
-            Ok(output) => {
-                self.push_event(CoreEvent::CommandCompleted {
-                    scope: self.snapshot().scope(),
-                    request_id,
-                    kind,
-                });
-                CommandResult::Produced {
-                    request_id,
-                    output: Box::new(output),
-                }
-            }
-            Err(failure) => self.finish_command(request_id, kind, Err(failure)),
-        }
+        self.finish_handler_output(request_id, kind, outcome)
     }
 
     async fn start_speedtest_with_id(
@@ -332,6 +365,19 @@ impl CoreApplication {
                 speedtest.fail_admission(run_id, scope, failure.clone());
                 self.finish_command(request_id, kind, Err(failure))
             }
+        }
+    }
+
+    fn finish_handler_output(
+        &self,
+        request_id: RequestId,
+        kind: CommandKind,
+        outcome: Result<CommandOutput, Failure>,
+    ) -> CommandResult {
+        match outcome {
+            Ok(CommandOutput::Unit) => self.finish_command(request_id, kind, Ok(())),
+            Ok(output) => self.finish_output_command(request_id, kind, output),
+            Err(failure) => self.finish_command(request_id, kind, Err(failure)),
         }
     }
 

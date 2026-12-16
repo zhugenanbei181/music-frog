@@ -13,6 +13,8 @@ use crate::core_application::CoreApplication;
 use crate::core_application::ReadinessPolicy;
 use crate::core_application::test_support::test_execute_result_at_current_scope;
 use crate::core_capability_application::CoreCapabilityApplication;
+use crate::script_application::ScriptApplication;
+use crate::script_export_application::ScriptExportApplication;
 use crate::vpn_application::VpnServiceApplication;
 use infiltrator_contract::android_control::{AndroidProductControlIntent, VpnAuthorizationState};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
@@ -23,6 +25,7 @@ use infiltrator_contract::core_capabilities::{
     EngineCapabilityDecision, HostCapabilityDecision,
 };
 use infiltrator_contract::core_identity::CoreCommandRequest;
+use infiltrator_contract::script_run::ScriptOperationId;
 use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::vpn::{PreparedVpnConfiguration, VpnSessionSnapshot, VpnStartRequest};
 use infiltrator_ports::application_runtime::{
@@ -506,6 +509,68 @@ async fn scoped_vpn_authorization_remains_unsupported_without_a_platform_port() 
     ));
     assert!(!running.load(Ordering::SeqCst));
     assert!(steps.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unscoped_owner_rejects_vpn_consent_before_the_port() {
+    let (core, running, steps) = raw_core();
+    let reads = Arc::new(AtomicUsize::new(0));
+    core.install_command_handler(Arc::new(CommandApplication::new().with_vpn(
+        VpnServiceApplication::new(Arc::new(AuthorizationReadPort {
+            authorization: VpnAuthorizationState::Granted,
+            reads: reads.clone(),
+        })),
+    )));
+
+    let answer = core
+        .execute_local(CommandIntent::CheckVpnAuthorization)
+        .await;
+
+    assert_eq!(
+        reads.load(Ordering::SeqCst),
+        0,
+        "no scope, no platform read"
+    );
+    assert!(matches!(
+        answer.result,
+        CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::Unsupported
+    ));
+    assert!(!running.load(Ordering::SeqCst));
+    assert!(steps.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn unscoped_owner_preserves_the_typed_local_receipt_and_closes_admission() {
+    let (core, running, steps) = raw_core();
+    let scripts = ScriptApplication::new();
+    core.install_command_handler(Arc::new(
+        CommandApplication::new().with_scripts(scripts.clone(), ScriptExportApplication::default()),
+    ));
+    let operation = ScriptOperationId(19);
+    let intent = CommandIntent::ClearScriptSandbox { operation };
+    let answer = core.execute_local(intent.clone()).await;
+    let CommandResult::Produced { output, .. } = answer.result else {
+        panic!(
+            "local sandbox clear must return its owner's typed readback, got {:?}",
+            answer.result
+        );
+    };
+    let CommandOutput::ScriptSandboxCleared(receipt) = *output else {
+        panic!("wrong local sandbox-clear receipt: {output:?}");
+    };
+    assert_eq!(receipt.operation, operation);
+    assert_eq!(receipt.revision, 1);
+    assert_eq!(scripts.observation().revision, receipt.revision);
+    assert!(!running.load(Ordering::SeqCst));
+    assert!(steps.lock().unwrap().is_empty());
+
+    core.close().await.expect("close the idle Core owner");
+    let after_close = core.execute_local(intent).await;
+    assert!(matches!(
+        after_close.result,
+        CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::Canceled
+    ));
+    assert_eq!(scripts.observation().revision, receipt.revision);
 }
 
 #[tokio::test]

@@ -52,6 +52,7 @@ python3 scripts/android/verify-debug-apks.py --sdk "$ANDROID_HOME" > android-apk
 报告含签名校验、包名、launcher、`:vpn` 服务权限、APK SHA-256、每个 ABI 的 ELF 指令架构、Rust 入口、
 锁定 Mihomo 的摘要与 16 KiB 段对齐。可用 `--flavor nsh` 或 `--flavor slint` 验证单个产品；
 `--require-16k` 把未满足 16 KiB 要求变成失败。报告是静态包证据，不调用 adb，也不证明启动或流量。
+仅有 ARM64 APK 的独立复跑和实测摘要见 [NSH ARM64 包验收](docs/NSH_ARM64_VALIDATION.md)。
 
 从仓库根目录运行 `bash scripts/android-emulator-tests.sh`。另见
 [离线交互取证](../scripts/android/README.md)。JVM 适配层测试和源码门禁不证明 APK 已安装、

@@ -24,33 +24,33 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-16 0.80 首轮十项交互，非发布）
+## 当前状态（2026-12-16 0.80 非图形验收，不发版）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
-| 1 | 部分 | L | Linux x86_64 实测内核；Android aarch64 编译检查不代替目标产物 |
-| 2 | 部分 | L | Linux 本地冒烟与调试包暂存；正式 ABI、Windows 和 macOS 还须平台维护者补验 |
-| 3 | 部分 | L | Android 既有 owner 的权限读取链已修，尚无本批设备 VPN 回执；iOS Unsupported |
-| 4 | 部分 | L | 十项 NSH 控件路径定向重放；双 UI 启动截图不是全业务交互凭证 |
-| 5 | 部分 | L | 两套 UI 读同一 owner；Concord 移动 VPN 未接入 |
-| 5a | 部分 | L | 修复 NSH 生产 SVG；双 UI 同主题真窗口已有隔离探针，认证仍待补 |
-| 6 | 部分 | L | 已补十项 NSH 场景锚点，全量与正式像素仍待验证 |
-| 7 | 部分 | L | 路由、导入、规则提供器和授权 UI 独立分层，保留共享事务和读回 |
-| 8 | 部分 | L | 增加固定 SHA、不触发发版的本地验证入口；无本批 CI 或签名证据 |
+| 1 | 部分 | L | Linux x86_64 真实 Concord；Android NSH aarch64 / x86_64 交叉检查，Linux aarch64 缺完整 sysroot |
+| 2 | 部分 | L | Linux 两种低层打包拒绝不合规 ELF，当前缺兼容产物；Windows/macOS 无目标回执 |
+| 3 | 部分 | L | Android NSH 单 ABI debug 包已验，未安装或测试 VPN；iOS 无原生隧道 owner |
+| 4 | 不适用 | N/A | 本批不改界面，不以源码、旧图或后台成功替代真实界面验收 |
+| 5 | 部分 | L | 共享命令按 capability 及 scope 路由；原生移动隧道接入不在本地实测范围 |
+| 5a | 不适用 | N/A | 本批未更改设计资源或布局，不更改视觉认证 |
+| 6 | 部分 | L | 已做可隔离的非图形运行、回环和妥善失败验证；待目标设备 |
+| 7 | 部分 | L | 权限读取、仅本地调用、原生回环、CLI、平台 FFI 与封包预检分别归属明确 owner |
+| 8 | 部分 | L | 新增固定 SHA 非图形验收入口，无自动新增 workflow、tag 或发版签名 |
 
 ## 最近一批问答
 
-1. [L] Linux GNU x86_64 用锁定 Concord 实体进程重跑两种桌面 owner 会话，1 项通过。隔离环境使用正式 Android NDK r30 跑通 NSH aarch64 的 `cargo check`。没有拿桌面或 Android 的源码入口代替其它架构的目标产物。
-2. [L] Linux Slint 开发 .deb 用 `dpkg-deb -x` 暂存，身份与解包布局检查通过；该 debug 二进制要求 GLIBC_2.39，严格 2.17 兼容性门未通过，不是发行包。Windows、macOS 和 Linux aarch64 缺实际安装与运行回执。
-3. [L] Android 用 SDK 37.2 重放 196 项 JVM 宿主测试；`CheckVpnAuthorization` 只读取系统已有同意状态，应用层两项测试证明过期 scope 不读取端口、直接启停仍拒绝。修复 APK 打包可能重新 strip 锁定的 Mihomo 字节，并加入 ABI/摘要检查。云环境没有 KVM 或实机，JVM/编译检查不等同于设备授权、撤权、TUN、真实流量。iOS 无 Xcode 应用、签名及 Packet Tunnel 扩展；Concord 移动原生 ABI 未组成产品。
-4. [L] 十项优先业务的整合 nextest 回放 32/32 通过（run `806b0045-fb2a-473a-b813-17090ff01325`）：控件 5、配置 11、日志 3、路由 13。它们真实挂载 NSH 界面并用受控 owner 输入验证行为。Slint 另修复首个正常快照到来后可能残留的等待提示，不能为清除观察提示而吞掉命令错误。
-5. [L] NSH 和 Slint 仍读共享快照和命令输出。路由匹配 activation 与版本；导入确认后才让 owner 读剪贴板，旧 Core 的完成不会关闭当前弹窗或被新 Core 重投；VPN 查询不打开系统同意界面。
-5a. [L] 真实 GTK 窗口暴露了测试与产品的差异：测试依赖打开了 SVG，生产构建没有。现由生产 `nsh-core/svg` 显式打开，保留已锁资源与默认关闭的其它特性并加负例。取证入口验证两端实际 1180×780 和 720×480 的深色窗口、稳定渲染和截图摘要；既有二进制探针不是本批候选的源绑定证据。
-6. [L] NSH 完整场景测试锚点由 1/60 增至 11/60，Slint 59/60；两端已有 60/60 共享契约。两视口正式交互认证仍 0/120，不复用旧图。登记的十项与复跑命令见多端验收工具入口。
-7. [L] 路由审阅、本地导入与重试、规则提供器及授权读取均按场景拆分，状态不替代 owner 真源。Core 边界、类型状态、行数、i18n、格式和共享资源守卫完成本地检查。
-8. [L] `scripts/parity/pilot_080.py` 检查完整 SHA 与干净树，输出本地日志与摘要。定向测试与完整认证分别执行；没有增改 GitHub workflow、没有 tag 或发版签名。多端工具自测 129 项通过；未声称独立 CI 运行。
+1. [L] 验证机只有 Linux GNU x86_64 桌面环境；实际原生 Concord 回环成功。SDK/NDK 可对 NSH 作 Android aarch64 与 x86_64 交叉检查；这与 Linux aarch64 目标产物是不同命题。
+2. [L] 两个 Linux 调试包的 ABI 实测否定 2.17 发行兼容：GLIBC_2.39 条目是弱需求，非弱仍到 2.35。Deb 与 AppImage 的正式低层入口现在在写 staging、下载和打包之前预检 ELF，不放宽原门。缺目标兼容 sysroot、GTK4 完整依赖闭包与运行验证；不从源码或解包推断 Windows/macOS 通过。
+3. [L] 在 `ad886002` 构建 ARM64 NSH debug APK，实际签名、ABI、ELF/JNI 与锁定 Mihomo 摘要已验。未安装、启动或证明设备 VPN。iOS 无 Packet Tunnel owner 时不报告已启动或 Running、不接管描述符；宿主行为不是 iPhone 或签名回执。
+4. [N/A] 本批只做非图形工作。没有新增界面或复用旧图；上轮固定候选的启动烟测与其中仍有的配置页导航缺口单独保留。
+5. [L] `execute_local` 与有 Core scope 的路径各自先检查 owner 边界。原生 driver 不转移命令真源，CLI 在临时配置库用锁定原生预检验证有效与无效候选；错误不改变正在使用的引用。
+5a. [N/A] 本批未更改共享字体、图标、图像、主题令牌或布局，也未生成新像素证据。
+6. [L] 实测的本机回环和 APK 包检查分别登记；不能以 Android 包有效推断权限、TUN、流量或网络切换，不能以 iOS C ABI 的拒绝推断产品可用。业务界面像素的正式覆盖仍保持原状 0/120。
+7. [L] 原生测试在隔离配置与回环内，CLI 使用共享端口与结果；本地命令没有借入生命周期子的能力。平台 FFI 只报告可证事实，Linux 预检复用同一 ELF 政策。
+8. [L] `scripts/verify-backend-080.py` 只对干净固定 SHA 执行规定的离线套件、记录命令和摘要。没有签名发行、tag、发版、GitHub Actions 新触发器。精确命令、实测回执与解除条件见[非图形验收记录](BACKEND_VERIFICATION_080.md)。
 
-[上一批 0.80 验证记录](https://github.com/zhugenanbei181/music-frog/blob/86ba778e54db22954cb8975a368e23f86bb52220/docs/CLOSURE_QUESTIONS.md)。
+[上轮交互候选](https://github.com/zhugenanbei181/music-frog/commit/ad88600236effc16eef35dad50a502cc9b194a9e)。当时 NSH 十项回放 32/32、全量无头 175/175，Slint 定向 21/21，Linux 双 UI 启动双视口两轮四对原图一致，均不是本轮新增的图形认证。Slint 配置正文侧栏问题待 UI 工作恢复后复验。
 
 ## 历史状态（2026-12-15 0.71 固定候选三表面复采，未放行）
 

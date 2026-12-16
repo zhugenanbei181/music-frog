@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
+import json
 from pathlib import Path
 import struct
+import tempfile
 import unittest
+from unittest.mock import patch
 from zipfile import ZipFile
 
 
@@ -90,6 +94,72 @@ class AndroidApkBoundary(unittest.TestCase):
             package.writestr("classes2.dex", b"dex\nLcom/longbridge/nsh/NshView;\0")
             self.assertEqual(VERIFY.dex_problems(package, "nsh", IDENTITY["android.namespace"]), [])
             self.assertTrue(VERIFY.dex_problems(package, "slint", IDENTITY["android.namespace"]))
+
+
+
+class SingleApkCli(unittest.TestCase):
+    def setUp(self) -> None:
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.arm = self.fixture("arm64-v8a")
+
+    def fixture(self, abi: str) -> Path:
+        target = self.root / "nsh" / "debug" / f"app-nsh-{abi}-debug.apk"
+        target.parent.mkdir(exist_ok=True, parents=True)
+        # Only a routing/matrix fixture. The production inspector verifies
+        # signed APK contents, manifests, DEX, ELF and exact engine bytes.
+        with ZipFile(target, "w") as package:
+            for name in (VERIFY.HOST, VERIFY.ENGINE, VERIFY.JNI):
+                package.writestr(f"lib/{abi}/{name}", b"x")
+        return target
+
+    @staticmethod
+    def inspect_fixture(apk: Path, flavor: str, abis: set[str], *args):
+        with ZipFile(apk) as package:
+            VERIFY.archive_native(package, abis)
+        return {"apk": apk.name, "flavor": flavor, "native": {}}
+
+    def run_cli(self, *args: str) -> tuple[int, str, str]:
+        output, errors = io.StringIO(), io.StringIO()
+        with patch.object(VERIFY, "inspect", side_effect=self.inspect_fixture):
+            with redirect_stdout(output), redirect_stderr(errors):
+                result = VERIFY.main(["--sdk", str(self.root), *args])
+        return result, output.getvalue(), errors.getvalue()
+
+    def test_single_apk_rejects_an_abi_mismatch(self) -> None:
+        result, output, errors = self.run_cli(
+            "--apk", str(self.arm), "--abi", "x86_64", "--flavor", "nsh",
+        )
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "")
+        self.assertIn("Expected APK ABIs", errors)
+
+    def test_default_mode_requires_all_three_artifacts(self) -> None:
+        result, output, errors = self.run_cli("--apks", str(self.root), "--flavor", "nsh")
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "")
+        self.assertIn("app-nsh-x86_64-debug.apk", errors)
+
+        self.fixture("x86_64")
+        result, output, errors = self.run_cli("--apks", str(self.root), "--flavor", "nsh")
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "")
+        self.assertIn("app-nsh-universal-debug.apk", errors)
+
+    def test_explicit_single_apk_only_claims_package_evidence(self) -> None:
+        result, output, errors = self.run_cli(
+            "--apk", str(self.arm), "--abi", "arm64-v8a", "--flavor", "nsh",
+        )
+        self.assertEqual(result, 0, errors)
+        self.assertEqual(json.loads(output)["evidence_class"], "package-only")
+
+    def test_single_apk_requires_explicit_abi_and_one_flavor(self) -> None:
+        for rest in (["--abi", "arm64-v8a"], ["--flavor", "nsh"],
+                     ["--abi", "arm64-v8a", "--flavor", "nsh", "--flavor", "slint"]):
+            with self.subTest(rest=rest), redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                self.run_cli("--apk", str(self.arm), *rest)
+            self.assertEqual(error.exception.code, 2)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,42 @@
+# 0.80 非图形验收记录
+
+> 层级：L2
+
+本阶段只处理共享应用、内核、CLI、平台宿主和包验证，不更新图形端。补上了无作用域调用对 VPN 等系统级命令的拒绝、iOS 未接原生 owner 时的真实失败返回，以及 Linux 低层打包入口的 ELF 前置门。命令与结果必须绑定完整 SHA；本地输出不算 GitHub CI，不把构建、模拟授权或结构检查当作系统 VPN 生效。没有改动发布触发器，也不需要为复跑创建 tag。
+
+## 复跑
+
+在干净检出的 0.80 候选提交运行，环境应已有锁定依赖与 nextest：
+
+```sh
+CANDIDATE_SHA="$(git rev-parse HEAD)"
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA"
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite application --suite ios-host
+# 仅在专用的只含回环网卡的 Linux 验证环境内使用官方锁定可执行文件：
+python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native --concord-binary /absolute/path/to/concord
+```
+
+脚本不会启动任何 GUI 或读取在用配置；不继承显示、会话总线、代理或凭据变量。Cargo 使用锁定依赖且禁止联网，测试使用隔离 HOME 与 MIHOMO_HOME。真实 Concord 测试只有显式提供可执行文件才运行，相关测试分别做资产校验、隔离配置和回环连接。`target/verify-080-backend/` 的 `result.json` 记录命令、退出码、日志摘要、源码树和资产摘要，缺测试或任何步骤失败均不会得到通过结论。
+
+## 固定源实测
+
+下列本地结果与源码冻结点 `ad88600236effc16eef35dad50a502cc9b194a9e` 绑定；附加回归与修复的验证另登记，不把上一棵源码树的产物改贴标签。
+
+- **共享应用**：全量 734/734 通过。包括通过当前 Core scope 读取 Android VPN 同意、过期 scope 拒绝、无端口返回不可用，以及准备/回滚语义。此层没有要求或触发真实系统授权、TUN 或停止现用 VPN。
+- **Linux Concord**：正式独立资产 v0.1.0+3，Linux GNU x86_64 文件 SHA-256 为 `37e26a3c11c7ab8f7a0696561b5fca315f954bd4b8595209df9173caf75c740b`。基线单元 5/5、真实回环 1/1。本机受控执行 `-t` 可接受正确配置并拒绝错误类型；实际 CLI 切换同名 Mihomo、Concord 分仓成功，失败导入未改变已生效引用。没有访问公网节点、打开图形界面或修改机器代理。
+- **Android 包（非设备）**：正式 SDK 37.2、NDK r30 下 NSH 两 ABI 通过编译检查，Kotlin、Java、DEX 与三份合并 Manifest 已检查，宿主 JVM 196/196。固定 SHA 实际只对 ARM64 打出并验收一个 debug APK，体积 `86278664` bytes，SHA-256 `80210592dbdc5020cfc713dfb8c84f96ee1259784dc17178bd065af81cbe6bda`。验过 debug 签名、`arm64-v8a`、3 个 16 KiB LOAD 的 ELF、NSH JNI 与 Mihomo 锁定字节。没有安装、启动、验证真机 VPN、建隧道或发包。x86_64 的编译检查不计作 x86_64 APK。[完整包收据及复跑命令](../android/docs/NSH_ARM64_VALIDATION.md)。
+- **Linux 包（非兼容证明）**：两份 GNU amd64 调试 .deb 经非 root 解包。严格门的最高检测条目 GLIBC_2.39 是弱版本需求，两份最高非弱需求都是 GLIBC_2.35，均高于模板 2.17。没有把弱需求说成运行时硬下限，也没有把 debug .deb 当可发行包。当前 GTK4 sysroot 的 GTK/GLib/Pango 已需较新的宿主 glibc（在此环境至少出现 2.38），且隔离 pkg-config 后缺 zlib、shared-mime-info、启动对象和完整 libc sysroot。不能仅靠传递 `.2.17` 证明动态库树兼容；需要锁定工具链与经核验的目标完整依赖，再过 ELF 门和目标运行验收。在此之前不为兼容性降低发布门槛。可在打包前离线执行 §python3 packaging/linux/verify-linux-artifacts.py --arch amd64 --binary /path/to/product§，不会执行该 ELF。
+
+## 范围与宿主前置
+
+| 目标 | 验证与边界 |
+| --- | --- |
+| Linux GNU x86_64 | 可复跑相同资产的回环、受控读回、CLI 导入及实际 ELF 检查；不把调试包当发行兼容证据 |
+| Linux aarch64 | 需要真实 Rust target、对应 C/GTK sysroot、Zig 与 cargo-zigbuild 或等价可复跑方案；当前无已验证目标产物 |
+| Windows / macOS | 没有目标机、目标工具链及运行证据；保留平台缺口，不以 Linux 代验 |
+| Android | JVM、编译与包属于不同证据层；还需允许安装和复位的 ARM64 测试设备或专用模拟器，才能单独验证系统授权、撤回、TUN、网络切换、后台恢复与实际流量。锁定 Concord 版本没有移动原生资产，不提供 Android Concord 隧道 |
+| iOS | 纯宿主可验证 Rust/C ABI 的失败语义：无原生 owner 时，旧符号仍保留，启动、停止返回 §-1§，运行状态返回 §0§，不读写/关闭调用方描述符。接入前需真正的 Xcode 宿主及 Packet Tunnel 扩展、允许的签名能力、锁定移动内核、由扩展管理的数据通路与装有相应描述文件的真机；当前不支持产品 VPN |
+
+## 界面边界
+
+本阶段不做新的界面改动、截图或设备交互验收。上一个冻结候选 `ad88600236effc16eef35dad50a502cc9b194a9e` 的两套 Linux 概览窗口曾完成双视口启动检查及原图复跑；不是业务像素认证。其后，Slint 真实侧栏点击 Profiles 的两种视口均曾只显示标题、正文为空，NSH 深色配置搜索占位提示对比度偏低。这两项留为界面侧缺口，不冒充已修复、已认证或使用旧图达标。正式业务像素仍为 0/120。

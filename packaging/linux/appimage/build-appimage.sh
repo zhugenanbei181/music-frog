@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds a self-contained Linux AppImage for an Infiltrator UI.
+# Builds a Linux AppImage for a registered Infiltrator UI.
 #
 # The product identity (binary name, package id, icon and desktop entry)
 # comes from the product identity registry and from nowhere else: APP_PRODUCT
@@ -59,6 +59,11 @@ if [ ! -f "$BIN_PATH" ]; then
     echo "Error: Binary not found at $BIN_PATH" >&2
     exit 1
 fi
+
+# Apply the same ABI preflight even when CI calls this builder directly.
+# Nothing is staged and no tool assets are fetched before it passes.
+python3 "$REPO_ROOT/packaging/linux/verify-linux-artifacts.py" \
+    --arch "$APPIMAGE_ARCH" --binary "$BIN_PATH"
 
 LOCK_FILE="$REPO_ROOT/packaging/linux/appimage/appimage-toolchain.json"
 TOOL_CACHE_DIR="${APPIMAGE_TOOLCHAIN_CACHE_DIR:-$REPO_ROOT/target/appimagetool}"

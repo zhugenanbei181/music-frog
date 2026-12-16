@@ -230,15 +230,21 @@ def read_pins() -> dict[str, str]:
     )
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sdk", type=Path, default=os.getenv("ANDROID_HOME") or os.getenv("ANDROID_SDK_ROOT"))
     parser.add_argument("--flavor", action="append", choices=PRODUCTS, help="Verify one flavor instead of both")
     parser.add_argument("--apks", type=Path, default=ROOT / "android/app/build/outputs/apk")
+    parser.add_argument("--apk", type=Path, help="Inspect one APK instead of the flavor's full split matrix")
+    parser.add_argument("--abi", choices=ABI_MACHINE, help="Expected ABI of the single --apk")
     parser.add_argument("--require-16k", action="store_true", help="also require 16 KiB load alignment for every packaged ELF")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if args.sdk is None:
         parser.error("Set --sdk or ANDROID_HOME to the pinned SDK")
+    if args.apk is not None and (args.abi is None or len(args.flavor or ()) != 1):
+        parser.error("--apk requires an explicit --abi and exactly one --flavor")
+    if args.apk is None and args.abi is not None:
+        parser.error("--abi requires --apk; the default mode verifies the full split matrix")
     try:
         pins = read_pins()
         identity_api = load_module("mobile_identity", "scripts/quality/android-product-identity-guard.py")
@@ -246,6 +252,14 @@ def main() -> int:
         locked = json.loads((ROOT / "packaging/mihomo-assets.json").read_text())["assets"]
         target = {"arm64-v8a": "aarch64-linux-android", "x86_64": "x86_64-linux-android"}
         mihomo = {abi: next(a["binary_sha256"] for a in locked if a["target"] == t) for abi, t in target.items()}
+        if args.apk is not None:
+            result = inspect(
+                args.apk, args.flavor[0], {args.abi}, args.sdk, pins, identity_api,
+                native_api, mihomo, args.require_16k,
+            )
+            print(json.dumps({"evidence_class": "package-only", "packages": [result]}, indent=2))
+            return 0
+
         selected = tuple(dict.fromkeys(args.flavor or PRODUCTS))
         results = []
         for flavor in selected:

@@ -2,9 +2,10 @@
 
 use crate::{IOS_NETWORK_EXTENSION_MAX_MEMORY_BYTES, IosMemoryBudgetSnapshot};
 use std::ffi::c_char;
-use std::sync::atomic::{AtomicBool, Ordering};
 
-static TUNNEL_RUNNING: AtomicBool = AtomicBool::new(false);
+// Preserve the C ABI's existing negative error status. A PacketTunnel
+// operation is unsupported until a real native owner is wired.
+const PACKET_TUNNEL_UNSUPPORTED: i32 = -1;
 const PRODUCT_VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "\0");
 
 /// Returns the C-string version of the Infiltrator iOS core.
@@ -27,33 +28,25 @@ pub extern "C" fn infiltrator_ios_memory_check(current_bytes: usize) -> i32 {
     if budget.is_near_limit { 0 } else { 1 }
 }
 
-/// Starts the PacketTunnel engine with the given file descriptor passed from Swift.
-/// Returns `0` on success, negative error code on failure.
+/// Requests a Packet Tunnel start. Returns `-1` while no native owner is wired.
+///
+/// A file descriptor alone is not proof of an established tunnel. This entry
+/// point neither uses nor takes ownership of the caller's descriptor.
 #[unsafe(no_mangle)]
-pub extern "C" fn infiltrator_ios_start_packet_tunnel(tunnel_fd: i32) -> i32 {
-    if tunnel_fd < 0 {
-        return -1;
-    }
-    TUNNEL_RUNNING.store(true, Ordering::SeqCst);
-    0
+pub extern "C" fn infiltrator_ios_start_packet_tunnel(_tunnel_fd: i32) -> i32 {
+    PACKET_TUNNEL_UNSUPPORTED
 }
 
-/// Stops the PacketTunnel engine.
-/// Returns `0` on success.
+/// Returns `-1` because this entry point has no Packet Tunnel owner to stop.
 #[unsafe(no_mangle)]
 pub extern "C" fn infiltrator_ios_stop_packet_tunnel() -> i32 {
-    TUNNEL_RUNNING.store(false, Ordering::SeqCst);
-    0
+    PACKET_TUNNEL_UNSUPPORTED
 }
 
-/// Checks if the PacketTunnel engine is currently running.
+/// Reports no running Packet Tunnel while this entry point has no owner.
 #[unsafe(no_mangle)]
 pub extern "C" fn infiltrator_ios_is_tunnel_running() -> i32 {
-    if TUNNEL_RUNNING.load(Ordering::SeqCst) {
-        1
-    } else {
-        0
-    }
+    0
 }
 
 #[cfg(test)]
@@ -61,16 +54,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_c_abi_memory_check_and_tunnel_lifecycle() {
+    fn c_abi_reports_the_memory_budget() {
         assert_eq!(infiltrator_ios_max_memory_bytes(), 15 * 1024 * 1024);
         assert_eq!(infiltrator_ios_memory_check(5 * 1024 * 1024), 1);
         assert_eq!(infiltrator_ios_memory_check(14 * 1024 * 1024), 0);
+    }
 
+    #[test]
+    fn c_abi_cannot_report_a_tunnel_without_a_native_owner() {
         assert_eq!(infiltrator_ios_is_tunnel_running(), 0);
-        assert_eq!(infiltrator_ios_start_packet_tunnel(-1), -1);
-        assert_eq!(infiltrator_ios_start_packet_tunnel(42), 0);
-        assert_eq!(infiltrator_ios_is_tunnel_running(), 1);
-        assert_eq!(infiltrator_ios_stop_packet_tunnel(), 0);
+        for fd in [-1, 0, 42] {
+            assert_eq!(infiltrator_ios_start_packet_tunnel(fd), -1);
+            assert_eq!(infiltrator_ios_is_tunnel_running(), 0);
+        }
+        assert_eq!(infiltrator_ios_stop_packet_tunnel(), -1);
         assert_eq!(infiltrator_ios_is_tunnel_running(), 0);
     }
 }
