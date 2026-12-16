@@ -50,6 +50,7 @@ pub(crate) fn profiles() -> NavPage {
     let rename_draft = signal(String::new());
     let importing = signal(false);
     let activation = activation::Activation::new();
+    let refresh = refresh::Refresh::new();
     let catalog_rows = computed(move || {
         let action = selection.get();
         let locale = store::locale();
@@ -94,7 +95,7 @@ pub(crate) fn profiles() -> NavPage {
                             .flex_row()
                             .flex_wrap()
                             .gap_2()
-                            .child(update_all_button())
+                            .child(refresh.all())
                             .child(action("profiles_import_channels_title", move || {
                                 importing.set(true)
                             }))
@@ -114,7 +115,7 @@ pub(crate) fn profiles() -> NavPage {
                         move || rows.get(),
                         |row: &Row| row.key(),
                         move |row, _depth| {
-                            row::profile_row(row, selection, rename_draft, activation)
+                            row::profile_row(row, selection, rename_draft, activation, refresh)
                         },
                     )),
             ),
@@ -158,7 +159,6 @@ struct Row {
     can_move_down: bool,
     is_editing: bool,
     has_backup: bool,
-    can_refresh: bool,
 }
 
 impl Row {
@@ -248,16 +248,6 @@ fn dispatch_intent(intent: CommandIntent) {
     spawn(async move {
         let _ = store::dispatch(intent).await;
     });
-}
-
-/// The page-head update-all button.
-fn update_all_button() -> impl IntoElement {
-    button()
-        .on_press(move || dispatch_intent(update_all_intent()))
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("profiles_update_all")).text_color(move || theme().foreground))
 }
 
 /// The editing selection a rename press produces: pressing the row
@@ -374,7 +364,6 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
                 can_move_down: index < last_index,
                 is_editing: editing == Some(profile.id.as_str()),
                 has_backup: profile.has_backup,
-                can_refresh: remote,
             }
         })
         .collect()

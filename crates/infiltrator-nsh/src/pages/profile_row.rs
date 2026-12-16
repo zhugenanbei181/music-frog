@@ -19,6 +19,7 @@ pub(super) fn profile_row(
     selection: Signal<RowAction>,
     rename_draft: Signal<String>,
     activation: Activation,
+    refresh: refresh::Refresh,
 ) -> impl IntoElement {
     // Retained NSH rows follow their signals; only the key (owner id)
     // stays constant through rename, reorder and active-profile updates.
@@ -158,7 +159,7 @@ pub(super) fn profile_row(
         .py_2()
         .child(card)
         .child(line)
-        .child(refresh::controls(row))
+        .child(refresh.row(row))
         .child(
             when(
                 move || row.get().is_editing,
