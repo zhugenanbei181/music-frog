@@ -1,7 +1,8 @@
 //! The Connections page: live connections from the host's connections
 //! snapshot. Closing one connection or all of them goes through the
-//! typed `CloseConnection` / `CloseAllConnections` intents carrying the
-//! snapshot's own row ids. Search visibility comes from the shared
+//! typed `CloseConnection` / `CloseAllConnections` intents. Single-row
+//! controls are bound to the rendered activation and connection identity.
+//! Search visibility comes from the shared
 //! connection search fold over the live list, and the closed-history
 //! records render below with their own clear/delete intents. A live
 //! row expands in place to its detail facts (matched rule, local and
@@ -10,9 +11,7 @@
 //! (a surface-local selection, as on the other surfaces), and the
 //! grouping switcher selects the shared model's grouping mode:
 //! flat rows, or aggregate header rows over their member rows. The
-//! feed toggle freezes exactly what the page renders (rows plus the
-//! two summary lines) until pressed again, mirroring the other
-//! surfaces' sealed feed phase.
+//! feed toggle freezes a read-only view until pressed again.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
@@ -26,12 +25,17 @@ use infiltrator_presentation::connection_page_model::{
 };
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+
+#[path = "connections_close.rs"]
+mod close;
+use close::{CloseActions, CloseTarget};
 
 pub(crate) fn connections() -> NavPage {
     let heading = store::tr("nav_connections");
@@ -40,29 +44,34 @@ pub(crate) fn connections() -> NavPage {
     let sort_key = signal(ConnectionSortKey::default());
     let grouping = signal(ConnectionGroupingMode::default());
     let phase = signal(FeedPhase::Live);
+    let paused = computed(move || phase.with(FeedPhase::is_paused));
+    let close = CloseActions::new(phase, paused);
     let rows = computed(move || {
-        let current = phase.get();
-        let live = match &current {
-            FeedPhase::Live => {
-                let snapshot = store::snapshot();
-                rows_for(
-                    &store::locale(),
-                    snapshot.as_ref(),
-                    &query.get(),
-                    selected.get().as_deref(),
-                    sort_key.get(),
-                    grouping.get(),
-                )
-            }
-            FeedPhase::Paused { .. } => Vec::new(),
-        };
-        rows_at(&current, live)
+        phase.with(|current| {
+            let live = match current {
+                FeedPhase::Live => {
+                    let locale = store::locale();
+                    store::read(|snapshot| {
+                        rows_for(
+                            &locale,
+                            snapshot,
+                            &query.get(),
+                            selected.get().as_deref(),
+                            sort_key.get(),
+                            grouping.get(),
+                        )
+                    })
+                }
+                FeedPhase::Paused { .. } => Vec::new(),
+            };
+            rows_at(current, live)
+        })
     });
     let has_data = computed(move || {
-        store::snapshot().is_some_and(|snapshot| snapshot.pages.connections.data.is_some())
+        store::read(|snapshot| snapshot.is_some_and(|s| s.pages.connections.data.is_some()))
     });
     let has_closed = computed(move || {
-        store::snapshot().is_some_and(|snapshot| !snapshot.closed_connections.records.is_empty())
+        store::read(|snapshot| snapshot.is_some_and(|s| !s.closed_connections.records.is_empty()))
     });
     nav_page()
         .title(heading.clone())
@@ -95,38 +104,33 @@ pub(crate) fn connections() -> NavPage {
                             .gap_2()
                             .child(
                                 when(
-                                    move || has_data.get(),
+                                    move || has_data.get() && !paused.get(),
                                     move || {
-                                        let mut action = button()
+                                        button()
+                                            .test_id("connections-close-all")
+                                            .on_press(move || {
+                                                if !phase.with_untracked(FeedPhase::is_paused) {
+                                                    dispatch_intent(close_all_intent());
+                                                }
+                                            })
                                             .px_3()
                                             .py_1()
                                             .rounded(move || theme().radius)
                                             .child(
                                                 text(store::tr("connections_close_all_action"))
                                                     .text_color(move || theme().foreground),
-                                            );
-                                        action = action.on_press(|| {
-                                            spawn(async move {
-                                                if let Err(error) =
-                                                    store::dispatch(close_all_intent()).await
-                                                {
-                                                    log::warn!(
-                                                        "nsh connections: dispatch failed: {error}"
-                                                    );
-                                                }
-                                            });
-                                        });
-                                        action
+                                            )
                                     },
                                 )
                                 .otherwise(view),
                             )
                             .child(
                                 when(
-                                    move || has_data.get(),
+                                    move || paused.get() || has_data.get(),
                                     move || {
                                         button()
-                                            .selected(move || phase.get().is_paused())
+                                            .test_id("connections-feed-toggle")
+                                            .selected(move || paused.get())
                                             .on_press(move || {
                                                 let locale = store::locale();
                                                 let snapshot = store::snapshot();
@@ -143,6 +147,11 @@ pub(crate) fn connections() -> NavPage {
                                                     live_rows,
                                                     summary_line(&locale, snapshot.as_ref()),
                                                     traffic_line(&locale, snapshot.as_ref()),
+                                                    search_summary_line(
+                                                        &locale,
+                                                        snapshot.as_ref(),
+                                                        &query.get(),
+                                                    ),
                                                 );
                                                 phase.set(next);
                                             })
@@ -152,7 +161,7 @@ pub(crate) fn connections() -> NavPage {
                                             .bg(move || theme().sidebar_accent)
                                             .child(
                                                 text(move || {
-                                                    store::tr(if phase.get().is_paused() {
+                                                    store::tr(if paused.get() {
                                                         "connections_resume_action"
                                                     } else {
                                                         "connections_pause_action"
@@ -188,26 +197,38 @@ pub(crate) fn connections() -> NavPage {
                     .child(
                         input()
                             .value(move || query.get())
+                            .readonly(move || paused.get())
                             .on_change(move |text: &str| query.set(text.to_owned()))
                             .placeholder(store::tr("connections_search_placeholder"))
                             .px_3()
                             .py_2(),
                     )
                     .child(
-                        text(move || {
-                            let snapshot = store::snapshot();
-                            search_summary_line(&store::locale(), snapshot.as_ref(), &query.get())
+                        text(move || match phase.get() {
+                            FeedPhase::Paused { search, .. } => search,
+                            FeedPhase::Live => {
+                                let locale = store::locale();
+                                let query = query.get();
+                                store::read(|snapshot| {
+                                    search_summary_line(&locale, snapshot, &query)
+                                })
+                            }
                         })
                         .text_color(move || theme().muted_foreground),
                     )
-                    .child(sort_switcher(sort_key))
-                    .child(grouping_switcher(grouping))
+                    .child(sort_switcher(sort_key, paused))
+                    .child(grouping_switcher(grouping, paused))
                     .child(
                         when(
-                            move || has_closed.get(),
+                            move || has_closed.get() && !paused.get(),
                             move || {
                                 button()
-                                    .on_press(|| dispatch_intent(clear_closed_intent()))
+                                    .test_id("connections-clear-history")
+                                    .on_press(move || {
+                                        if !phase.with_untracked(FeedPhase::is_paused) {
+                                            dispatch_intent(clear_closed_intent());
+                                        }
+                                    })
                                     .px_3()
                                     .py_1()
                                     .rounded(move || theme().radius)
@@ -225,20 +246,9 @@ pub(crate) fn connections() -> NavPage {
                         |row: &Row| row.key(),
                         move |row, _depth| {
                             dynamic(move || match row.get() {
-                                Row::Connection {
-                                    connection_id,
-                                    label,
-                                    detail,
-                                    expanded,
-                                    detail_lines,
-                                } => view().child(connection_row(
-                                    connection_id,
-                                    label,
-                                    detail,
-                                    expanded,
-                                    detail_lines,
-                                    selected,
-                                )),
+                                live @ Row::Connection { .. } => {
+                                    view().child(connection_row(live, selected, close))
+                                }
                                 Row::Section { title } => view().child(
                                     text(title)
                                         .font_weight(FontWeight::SEMIBOLD)
@@ -277,7 +287,10 @@ pub(crate) fn connections() -> NavPage {
                                                     .text_color(move || theme().muted_foreground),
                                             ),
                                     )
-                                    .child(closed_delete_button(id)),
+                                    .child(when(
+                                        move || !paused.get(),
+                                        move || closed_delete_button(id.clone(), phase),
+                                    )),
                             })
                         },
                     )),
@@ -292,6 +305,7 @@ pub(crate) fn connections() -> NavPage {
 enum Row {
     Connection {
         connection_id: String,
+        target: Option<CloseTarget>,
         label: String,
         detail: String,
         expanded: bool,
@@ -336,14 +350,23 @@ fn toggled_selection(current: Option<&str>, connection_id: &str) -> Option<Strin
 }
 
 fn connection_row(
-    connection_id: String,
-    label: String,
-    detail: String,
-    expanded: bool,
-    detail_lines: Vec<String>,
+    row: Row,
     selected: Signal<Option<String>>,
+    close: CloseActions,
 ) -> impl IntoElement {
+    let Row::Connection {
+        connection_id,
+        target,
+        label,
+        detail,
+        expanded,
+        detail_lines,
+    } = row
+    else {
+        return view();
+    };
     let headline_id = connection_id.clone();
+    let label_id = format!("connections-row-{connection_id}");
     let mut column = view().flex_col().gap_1().child(
         view()
             .flex_row()
@@ -355,6 +378,7 @@ fn connection_row(
             .child(
                 button()
                     .selected(expanded)
+                    .disabled(move || close.paused())
                     .on_press(move || {
                         let next = toggled_selection(selected.get().as_deref(), &headline_id);
                         selected.set(next);
@@ -367,28 +391,15 @@ fn connection_row(
                         view()
                             .flex_col()
                             .gap_1()
-                            .child(text(label).text_color(move || theme().foreground))
+                            .child(
+                                text(label)
+                                    .test_id(&label_id)
+                                    .text_color(move || theme().foreground),
+                            )
                             .child(text(detail).text_color(move || theme().muted_foreground)),
                     ),
             )
-            .child(
-                button()
-                    .on_press(move || {
-                        let intent = close_intent(&connection_id);
-                        spawn(async move {
-                            if let Err(error) = store::dispatch(intent).await {
-                                log::warn!("nsh connections: dispatch failed: {error}");
-                            }
-                        });
-                    })
-                    .px_3()
-                    .py_1()
-                    .rounded(move || theme().radius)
-                    .child(
-                        text(store::tr("connections_disconnect_action"))
-                            .text_color(move || theme().foreground),
-                    ),
-            ),
+            .child(close.control(connection_id, target)),
     );
     if expanded {
         let mut lines = view().flex_col().gap_1().px_3().py_1();
@@ -398,13 +409,6 @@ fn connection_row(
         column = column.child(lines);
     }
     column
-}
-
-/// The typed intent that closes exactly this snapshot row.
-fn close_intent(connection_id: &str) -> CommandIntent {
-    CommandIntent::CloseConnection {
-        id: connection_id.to_owned(),
-    }
 }
 
 /// The typed intent that closes every live connection.
@@ -427,17 +431,22 @@ fn delete_closed_intent(id: &str) -> Option<CommandIntent> {
 }
 
 fn dispatch_intent(intent: CommandIntent) {
+    let command = store::dispatch(intent);
     spawn(async move {
-        if let Err(error) = store::dispatch(intent).await {
+        if let Err(error) = command.await {
             log::warn!("nsh connections: dispatch failed: {error}");
         }
     });
 }
 
 /// One closed record's delete button, carrying its retained id.
-fn closed_delete_button(id: String) -> impl IntoElement {
+fn closed_delete_button(id: String, phase: Signal<FeedPhase>) -> impl IntoElement {
     button()
+        .test_id(&format!("connections-delete-history-{id}"))
         .on_press(move || {
+            if phase.with_untracked(FeedPhase::is_paused) {
+                return;
+            }
             let Some(intent) = delete_closed_intent(&id) else {
                 return;
             };
@@ -460,6 +469,7 @@ enum FeedPhase {
         frozen: Vec<Row>,
         summary: String,
         traffic: String,
+        search: String,
     },
 }
 
@@ -477,12 +487,14 @@ fn toggled_phase(
     live_rows: Vec<Row>,
     summary: String,
     traffic: String,
+    search: String,
 ) -> FeedPhase {
     match current {
         FeedPhase::Live => FeedPhase::Paused {
             frozen: live_rows,
             summary,
             traffic,
+            search,
         },
         FeedPhase::Paused { .. } => FeedPhase::Live,
     }
@@ -533,12 +545,13 @@ fn search_summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: 
 
 /// The six shared sort choices; the selected key is the surface's
 /// own selection signal, exactly as the other surfaces select it.
-fn sort_switcher(sort_key: Signal<ConnectionSortKey>) -> impl IntoElement {
+fn sort_switcher(sort_key: Signal<ConnectionSortKey>, paused: Memo<bool>) -> impl IntoElement {
     let mut switcher = view().flex_row().flex_wrap().gap_2();
     for option in CONNECTION_SORT_OPTIONS {
         let label_key = sort_label_key(option);
         switcher = switcher.child(
             button()
+                .disabled(move || paused.get())
                 .selected(move || sort_key.get() == option)
                 .on_press(move || sort_key.set(option))
                 .px_2()
@@ -553,12 +566,16 @@ fn sort_switcher(sort_key: Signal<ConnectionSortKey>) -> impl IntoElement {
 
 /// The three shared grouping choices; the selected mode is the
 /// surface's own selection signal, exactly as the sort key is.
-fn grouping_switcher(grouping: Signal<ConnectionGroupingMode>) -> impl IntoElement {
+fn grouping_switcher(
+    grouping: Signal<ConnectionGroupingMode>,
+    paused: Memo<bool>,
+) -> impl IntoElement {
     let mut switcher = view().flex_row().flex_wrap().gap_2();
     for mode in ConnectionGroupingMode::ALL {
         let label_key = grouping_label_key(mode);
         switcher = switcher.child(
             button()
+                .disabled(move || paused.get())
                 .selected(move || grouping.get() == mode)
                 .on_press(move || grouping.set(mode))
                 .px_2()
@@ -619,10 +636,12 @@ fn connection_data(
     lang: &Lang<'_>,
     connection: &ConnectionSnapshot,
     selected: Option<&str>,
+    scope: Option<&CoreScope>,
 ) -> Row {
     let expanded = selected == Some(connection.id.as_str());
     Row::Connection {
         connection_id: connection.id.clone(),
+        target: scope.and_then(|scope| CloseTarget::rendered(scope, connection)),
         label: row_label(connection),
         detail: row_detail(connection),
         expanded,
@@ -668,6 +687,7 @@ fn rows_for(
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
+    let scope = snapshot.core.scope();
     let mut rows = Vec::new();
     if let Some(data) = snapshot.pages.connections.data.as_ref() {
         let mut model = folded_search(&data.connections, query);
@@ -678,7 +698,7 @@ fn rows_for(
         model.sort_rows(&mut ordered);
         if mode.is_flat() {
             for connection in &ordered {
-                rows.push(connection_data(&lang, connection, selected));
+                rows.push(connection_data(&lang, connection, selected, scope.as_ref()));
             }
         } else {
             for group in model.rows() {
@@ -691,7 +711,7 @@ fn rows_for(
                     .iter()
                     .filter(|connection| group_key(connection, mode) == group.key)
                 {
-                    rows.push(connection_data(&lang, connection, selected));
+                    rows.push(connection_data(&lang, connection, selected, scope.as_ref()));
                 }
             }
         }

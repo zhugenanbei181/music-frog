@@ -3,6 +3,7 @@ use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::ConnectionsPageSnapshot;
 use lurker_core_contract::error::Failure;
+use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
 use lurker_core_contract::page::PageData;
 
 fn connection(id: &str, host: &str, process: &str) -> ConnectionSnapshot {
@@ -89,8 +90,18 @@ fn rows_carry_endpoint_process_chain_and_rates() {
 
 #[test]
 fn close_intents_carry_the_snapshot_row_id() {
+    let mut snapshot = fixture_snapshot();
+    snapshot.core.identity = Some(CoreIdentity::new(
+        EngineId::mihomo(),
+        CoreInstanceId::new("fixture-connections").unwrap(),
+        None,
+    ));
+    let scope = snapshot.core.scope().unwrap();
+    let mut row = connection("c1", "a.example", "chrome");
+    assert!(CloseTarget::rendered(&scope, &row).is_none());
+    row.start = "2026-12-16T02:00:00Z".into();
     assert_eq!(
-        close_intent("c1"),
+        CloseTarget::rendered(&scope, &row).unwrap().intent(),
         CommandIntent::CloseConnection {
             id: "c1".to_owned()
         }
@@ -392,6 +403,7 @@ fn group_key_uses_the_shared_domain_key_functions() {
 fn sample_row(id: &str) -> Row {
     Row::Connection {
         connection_id: id.to_owned(),
+        target: None,
         label: id.to_owned(),
         detail: String::new(),
         expanded: false,
@@ -406,6 +418,7 @@ fn pause_freezes_the_rendered_rows_and_resume_returns_to_live() {
         vec![sample_row("c1")],
         "sum".to_owned(),
         "traf".to_owned(),
+        "search".to_owned(),
     );
     assert!(frozen.is_paused());
     // Newer live rows never leak into a paused render.
@@ -415,14 +428,24 @@ fn pause_freezes_the_rendered_rows_and_resume_returns_to_live() {
     );
     match &frozen {
         FeedPhase::Paused {
-            summary, traffic, ..
+            summary,
+            traffic,
+            search,
+            ..
         } => {
             assert_eq!(summary, "sum");
             assert_eq!(traffic, "traf");
+            assert_eq!(search, "search");
         }
         FeedPhase::Live => panic!("the toggle from live must freeze"),
     }
-    let resumed = toggled_phase(&frozen, vec![sample_row("c9")], "x".into(), "y".into());
+    let resumed = toggled_phase(
+        &frozen,
+        vec![sample_row("c9")],
+        "x".into(),
+        "y".into(),
+        String::new(),
+    );
     assert_eq!(resumed, FeedPhase::Live);
     assert_eq!(
         rows_at(&resumed, vec![sample_row("c9")]),
