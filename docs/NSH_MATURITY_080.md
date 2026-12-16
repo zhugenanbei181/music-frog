@@ -18,3 +18,15 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 Nextest 运行 ID：`e71b7460-b8ca-4b6a-9c95-da491fd9793e`。本轮未向公网节点发请求。
 
 本地日志 SHA-256：`ee2b700dbaecca93f017439bf91c18f93e234bed6f031877b02aade2309efbd2`。
+
+## 首页、配置与工作区
+
+源码 [`6e49ce955bcec34c70b3e006671f6ac9de35e80d`](https://github.com/zhugenanbei181/music-frog/commit/6e49ce955bcec34c70b3e006671f6ac9de35e80d)。按实际操作收口：
+
+- 首页启停单飞，等实际 owner 状态才解锁；失败在原控件旁提供重试。出口、运行时长、流量和波形只显示观测值，换代不复用旧数据。
+- 配置支持按名称或类型搜索。清除搜索返回输入焦点、保留当前配置。加载、无配置、失败和无匹配分开呈现；换配置等真实读回，失败可选择原目标重试。
+- 桌面支持显式返回和键盘返回，窄窗口可直接进入观测。设置按钮以稳定身份恢复输入目标，失败与空态有独立回读。真实 Tab 定位后连续两次 Enter 会提交相反值，并收到两次 owner 读回。
+
+沿本页同一命令复跑整套 NSH：**195/195** 通过（0 跳过），含首页、配置、工作区和旧回执隔离；格式、行数、导入、本地化与 CI 触发器门通过。Nextest ID：`616dcfbc-e48a-4b38-bf19-3c957579e586`。
+
+本地日志 SHA-256：`20a07a2e5e536d2a53457e23a33c72357da060c18f6dd427c32c38d2c9db59c9`。
