@@ -1,0 +1,162 @@
+{
+  "scope": "real Linux Slint window via isolated local Xvfb and XTEST; navigation and page bodies only, no Core start or release",
+  "fixture": "same two synthetic profiles; no real accounts or target changes",
+  "code_candidate": "3cf71fdb50ee69af8211c501ecf9174e28449786",
+  "only_difference_from_measured_source": "crates/infiltrator-slint/src/navigation_route_tests.rs",
+  "baseline": {
+    "sha": "e0e5d9929b80f3d82681ddfe06e7145ec751d39c",
+    "tree": "ca6abcf74a26834e1ed3f7df7c58a3f42dcc52e3",
+    "elf_sha256": "b181915856cc177fc3592b62c194a332dc64fe549e2f950292f7622bda7a7741",
+    "raw_receipt_sha256": "331e42c22302da47341ca91f3f2dcca346e3c18381426277c1a3f311ac4fe480",
+    "viewport_sizes": {
+      "standard": [
+        1180,
+        780
+      ],
+      "compact": [
+        720,
+        480
+      ]
+    },
+    "complete_runner_success": false,
+    "navigation": [
+      {
+        "viewport": "standard",
+        "checks": [
+          {
+            "step": "settings-navigation-and-body",
+            "status": "not-observed",
+            "detail": "visible Runtime monitoring, Network; absent (none)",
+            "last_frame_sha256": "2895a80d8388a40ae6678fb80fdbde68df36e25e06d1b64960a7f3991260e3bf",
+            "last_body_dominant_color_fraction": 1.0
+          },
+          {
+            "step": "profiles-navigation",
+            "status": "not-observed",
+            "detail": "visible Juniper, Redwood; absent (none)",
+            "last_frame_sha256": "5ef815e0f04bbb5873076ec26d42ad5fcb2bd7e726f3f121c588a45dc4b4fb34",
+            "last_body_dominant_color_fraction": 1.0
+          }
+        ]
+      },
+      {
+        "viewport": "compact",
+        "checks": [
+          {
+            "step": "settings-navigation-and-body",
+            "status": "not-observed",
+            "detail": "visible Runtime monitoring, Network; absent (none)",
+            "last_frame_sha256": "0da024427492955192bc37568d79df4ba4f405d0326e482c5c943dfa5e20a6e2",
+            "last_body_dominant_color_fraction": 1.0
+          },
+          {
+            "step": "profiles-navigation",
+            "status": "not-observed",
+            "detail": "visible Juniper, Redwood; absent (none)",
+            "last_frame_sha256": "5ef815e0f04bbb5873076ec26d42ad5fcb2bd7e726f3f121c588a45dc4b4fb34",
+            "last_body_dominant_color_fraction": 1.0
+          },
+          {
+            "step": "profiles-retained-after-resize",
+            "status": "not-observed",
+            "detail": "visible Juniper, Redwood; absent (none)",
+            "last_frame_sha256": "4bcc7634602f5da3430e0f9ed333d20347eb6994d06ae1aa1d6364503f93f479",
+            "last_body_dominant_color_fraction": 1.0
+          }
+        ]
+      }
+    ],
+    "other_results": [
+      {
+        "viewport": "standard",
+        "checks": []
+      },
+      {
+        "viewport": "compact",
+        "checks": []
+      }
+    ]
+  },
+  "measured_fix": {
+    "sha": "f4f6f727be7ce2858d79f555001079b025d74fa0",
+    "tree": "ade230fd17431f33e0e1711095935ece7fc6c43d",
+    "elf_sha256": "f93bbfd5e54407ec52f3f219335d66e9bc8efd469475d083a10fb5c3006157ab",
+    "raw_receipt_sha256": "dd56a0ce13cce8929bb189591f3ac5af7cd515bea32b38e67a2d4cb5646c4bdd",
+    "viewport_sizes": {
+      "standard": [
+        1180,
+        780
+      ],
+      "compact": [
+        720,
+        480
+      ]
+    },
+    "complete_runner_success": false,
+    "navigation": [
+      {
+        "viewport": "standard",
+        "checks": [
+          {
+            "step": "settings-navigation-and-body",
+            "status": "observed",
+            "last_frame_sha256": "be3d6f89b87069406c137dc35738e7797d5385e00c9e29104926c0dcef99b38f"
+          },
+          {
+            "step": "profiles-navigation",
+            "status": "observed",
+            "last_frame_sha256": "605bafd19280dee677bbbea4593401dd943ee0a680c11d7de350fb6e1e320227"
+          }
+        ]
+      },
+      {
+        "viewport": "compact",
+        "checks": [
+          {
+            "step": "settings-navigation-and-body",
+            "status": "observed",
+            "last_frame_sha256": "5d147fa28d6c1950c78de41094369e1d26e39ca808c6ea84da8c998c16ff390f"
+          },
+          {
+            "step": "profiles-navigation",
+            "status": "observed",
+            "last_frame_sha256": "605bafd19280dee677bbbea4593401dd943ee0a680c11d7de350fb6e1e320227"
+          },
+          {
+            "step": "profiles-retained-after-resize",
+            "status": "observed",
+            "last_frame_sha256": "dbc2c435bd6b55b4273373227206f40f8d0004b18b24c51e93536e66e4492f8a"
+          }
+        ]
+      }
+    ],
+    "other_results": [
+      {
+        "viewport": "standard",
+        "checks": [
+          {
+            "step": "profile-filter",
+            "status": "not-observed"
+          },
+          {
+            "step": "import-form-open-then-cancel",
+            "status": "not-observed"
+          }
+        ]
+      },
+      {
+        "viewport": "compact",
+        "checks": [
+          {
+            "step": "profile-filter",
+            "status": "not-observed"
+          },
+          {
+            "step": "import-form-open-then-cancel",
+            "status": "not-observed"
+          }
+        ]
+      }
+    ]
+  }
+}

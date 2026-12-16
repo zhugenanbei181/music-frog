@@ -62,3 +62,11 @@ Nextest 运行 ID：`e71b7460-b8ca-4b6a-9c95-da491fd9793e`。本轮未向公网�
 1180×780 观察到 10/10 项，720×480 观察到 11/11 项，含 Settings 主体、配置筛选、用按钮清除再直接输入、导入名称和 URL、Tab/反向 Tab 的真实焦点及取消。在紧凑窗口两个配置靠实际滚动分别观察到，并非声称首屏能同时看到。取消前后活跃选择和合成 YAML 摘要一致。Linux 原生工具强制回环隔离，Mihomo 仅允许版本检查；没有启动 Core、调用用户 VPN 或访问真实配置。
 
 复跑细节见 [原生窗口验收入口](../scripts/parity/README.md)。这批覆盖指定 Linux 路径，不是全面 UI 或发版认证。
+
+## Slint 对照：修正 Profiles 与 Settings 的真实空页
+
+这是一项独立路由修复，不改变底层。原版把共享导航的 `profiles`、`settings` 行标识误作 Slint 渲染键，两种原生尺寸都只见单色业务区。现在 Sidebar 和 Dock 通过一处 typed 导航适配得到正式页面键，活跃行 ID 与页面键分开。
+
+源码 [`3cf71fdb50ee69af8211c501ecf9174e28449786`](https://github.com/zhugenanbei181/music-frog/commit/3cf71fdb50ee69af8211c501ecf9174e28449786)。定向 Slint Nextest **4/4**（35 个不在本筛选），run ID `e83df55d-3c25-4cb6-9340-78d927204382`；真实 Slint 测试组件覆盖 1180 Standard、720 Rail、390 Dock 的鼠标、Tab/Return 和主体像素。
+
+[隔离原生结果](evidence/slint-native-navigation-080.json)使用 `f4f6f727be7ce2858d79f555001079b025d74fa0` 的实际 ELF；它与本源码只差测试夹具。在同一合成配置下，两真实尺寸均见到 Settings 的 Runtime monitoring / Network 以及 Profiles 的 Juniper / Redwood 主体，紧凑缩窗后仍保持。即时键盘可到达 Settings；这一候选的延时焦点尚不是通过，另作等值刷新修复。此记录只验路由，Slint 的其它筛选和导入未被算成通过。
