@@ -1992,3 +1992,69 @@ msgstr "未知类型"
 
 msgid "ip_usage_unobserved"
 msgstr "质量未观测"
+
+msgid "Android 内核版本："
+msgstr "Android 内核版本："
+
+msgid "Android 应用级流量统计待接入；此处仅显示当前内核总量。"
+msgstr "Android 应用级流量统计待接入；此处仅显示当前内核总量。"
+
+msgid "Concord、Mihomo 和 sing-box 均采用独立内核进程。第三方依赖许可正文随应用离线提供。"
+msgstr "Concord、Mihomo 和 sing-box 均采用独立内核进程。第三方依赖许可正文随应用离线提供。"
+
+msgid "内核实时流已连接。"
+msgstr "内核实时流已连接。"
+
+msgid "内核实时日志流已连接；保留最近 300 条并脱敏。"
+msgstr "内核实时日志流已连接；保留最近 300 条并脱敏。"
+
+msgid "将停止当前内核，再以「"
+msgstr "将停止当前内核，再以「"
+
+msgid "尚未启动内核"
+msgstr "尚未启动内核"
+
+msgid "应用后会从当前内核回读实际值"
+msgstr "应用后会从当前内核回读实际值"
+
+msgid "应用后由当前内核回读实际模式。"
+msgstr "应用后由当前内核回读实际模式。"
+
+msgid "当前内核版本："
+msgstr "当前内核版本："
+
+msgid "按本地时间从内核累计计数差分；仅统计本产品观察到的核心总流量，最多保留近 7 日。"
+msgstr "按本地时间从内核累计计数差分；仅统计本产品观察到的核心总流量，最多保留近 7 日。"
+
+msgid "暂无统计数据；运行内核后开始记录。"
+msgstr "暂无统计数据；运行内核后开始记录。"
+
+msgid "本周暂无统计数据；运行内核后开始记录。"
+msgstr "本周暂无统计数据；运行内核后开始记录。"
+
+msgid "本地内核活动连接；最多显示 500 条。"
+msgstr "本地内核活动连接；最多显示 500 条。"
+
+msgid "桌面接管模式与当前内核的 Rule/Global/Direct 代理策略相互独立。"
+msgstr "桌面接管模式与当前内核的 Rule/Global/Direct 代理策略相互独立。"
+
+msgid "正在读取当前内核状态。"
+msgstr "正在读取当前内核状态。"
+
+msgid "正在连接内核实时日志流。"
+msgstr "正在连接内核实时日志流。"
+
+msgid "等待内核日志流"
+msgstr "等待内核日志流"
+
+msgid "筛选和导出内核日志"
+msgstr "筛选和导出内核日志"
+
+msgid "订阅或导入 YAML 配置后，可以选择当前配置并启动内核。"
+msgstr "订阅或导入 YAML 配置后，可以选择当前配置并启动内核。"
+
+msgid "跨平台多内核代理客户端，使用 Rust + Slint。"
+msgstr "跨平台多内核代理客户端，使用 Rust + Slint。"
+
+msgid "选择当前配置后，可先查看配置中的代理组和节点。启动内核后即可切换。"
+msgstr "选择当前配置后，可先查看配置中的代理组和节点。启动内核后即可切换。"

@@ -10,22 +10,19 @@ import sys
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE_ROOT = Path("android/app/src/main/java/com/musicfrog/infiltrator")
+SOURCE_ROOTS = tuple(
+    Path(f"android/app/src/{variant}/java/com/musicfrog/infiltrator")
+    for variant in ("main", "nsh", "slint")
+)
 OWNER_SOURCE = "android/app/src/main/java/com/musicfrog/infiltrator/MihomoApplication.kt"
 SHARED_CLIENT_CONSUMERS = (
     "android/app/src/main/java/com/musicfrog/infiltrator/CoreHost.kt",
-    "android/app/src/main/java/com/musicfrog/infiltrator/BevyHostActivity.kt",
+    "android/app/src/main/java/com/musicfrog/infiltrator/NativeSurfaceActivity.kt",
     "android/app/src/main/java/com/musicfrog/infiltrator/InfiltratorTileService.kt",
 )
 CLIENT_CONSTRUCTOR = re.compile(r"\bMihomoControlClient\s*\(")
 CLIENT_CLASS = re.compile(r"\bclass\s+MihomoControlClient\s*\(")
 SNAPSHOT_ROUTE_REQUIREMENTS = {
-    "android/app/src/main/java/com/musicfrog/infiltrator/ui/common/OwnerSurfaceSnapshotReader.kt": (
-        "androidSurfaceSnapshotJson()",
-    ),
-    "android/app/src/main/java/com/musicfrog/infiltrator/BevyHostActivity.kt": (
-        "runBlocking { androidSurfaceSnapshotJson() }",
-    ),
     "android/app/src/main/java/com/musicfrog/infiltrator/CoreHost.kt": (
         "controlClient.readSurfaceSnapshotJson(deadline)",
     ),
@@ -46,12 +43,16 @@ SNAPSHOT_ROUTE_REQUIREMENTS = {
     "crates/infiltrator-android/src/slint_host.rs": (
         "crate::android_surface_snapshot_json()",
     ),
-    "android/bevy-host/driver/src/android_jni.rs": (
-        '"readAndroidSurfaceSnapshotJson"',
+    "crates/infiltrator-android/src/nsh_host.rs": (
+        "crate::android_surface_snapshot_json()",
+        "encode_application_command(&scope, intent)",
+        "crate::android_execute_product_command_json(payload)",
+        "decode_owner_result(&reply)",
     ),
-    "android/bevy-host/driver/src/owner_client.rs": (
-        "serde_json::from_str::<SurfaceSnapshot>(raw)",
-        "snapshot.core.scope().is_none()",
+    "crates/infiltrator-android/src/owner_snapshot.rs": (
+        "serde_json::from_str::<SurfaceSnapshot>(&json)",
+        "snapshot.surface != expected",
+        "snapshot.capabilities.host != HostKind::Android",
     ),
 }
 
@@ -99,15 +100,16 @@ def snapshot_route_problems_from_sources(sources: dict[str, str]) -> list[str]:
 
 def source_problems(repo_root: Path = ROOT) -> list[str]:
     sources: dict[str, str] = {}
-    source_root = repo_root / SOURCE_ROOT
-    if not source_root.is_dir():
-        return [f"{source_root}: Android production source directory is missing"]
-    for path in source_root.rglob("*.kt"):
-        relative = path.relative_to(repo_root).as_posix()
-        try:
-            sources[relative] = path.read_text(encoding="utf-8")
-        except OSError as error:
-            return [f"{path}: could not read Kotlin source: {error}"]
+    for directory in SOURCE_ROOTS:
+        source_root = repo_root / directory
+        if not source_root.is_dir():
+            return [f"{source_root}: Android production source directory is missing"]
+        for path in source_root.rglob("*.kt"):
+            relative = path.relative_to(repo_root).as_posix()
+            try:
+                sources[relative] = path.read_text(encoding="utf-8")
+            except OSError as error:
+                return [f"{path}: could not read Kotlin source: {error}"]
     for relative in SNAPSHOT_ROUTE_REQUIREMENTS:
         if relative in sources:
             continue
@@ -158,10 +160,10 @@ def self_test() -> bool:
         path: "\n".join(fragments)
         for path, fragments in SNAPSHOT_ROUTE_REQUIREMENTS.items()
     }
-    path = "android/app/src/main/java/com/musicfrog/infiltrator/BevyHostActivity.kt"
+    path = "crates/infiltrator-android/src/nsh_host.rs"
     missing_snapshot_route[path] = ""
     if not any(
-        "BevyHostActivity.kt" in issue and "canonical owner SurfaceSnapshot route" in issue
+        "nsh_host.rs" in issue and "canonical owner SurfaceSnapshot route" in issue
         for issue in snapshot_route_problems_from_sources(missing_snapshot_route)
     ):
         return False

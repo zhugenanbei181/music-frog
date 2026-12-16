@@ -441,3 +441,29 @@ fn the_mascot_answers_a_start_cue_with_notes_then_follows_the_owner_readback() {
     assert_eq!(running.control_glyph, mascot_motion::HeroGlyph::Pause);
     assert_eq!(running.state, mascot_motion::MascotMotion::Running);
 }
+
+#[test]
+fn engine_label_follows_the_current_owner_and_clears_when_unavailable() {
+    use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreVersion, EngineId};
+
+    let surface = harness::SurfaceHarness::new(None).unwrap();
+    let mut snapshot = desktop_snapshot();
+    snapshot.core.core_version = None;
+    for (engine, label) in [
+        (EngineId::mihomo(), "Mihomo"),
+        (EngineId::concord(), "Concord"),
+        (EngineId::sing_box(), "sing-box"),
+    ] {
+        snapshot.core.identity = Some(CoreIdentity::new(
+            engine,
+            CoreInstanceId::new("default").unwrap(),
+            Some(CoreVersion::new("v0.1.0").unwrap()),
+        ));
+        surface.publish_snapshot(snapshot.clone());
+        assert_eq!(surface.window().get_core_engine(), label);
+        assert_eq!(surface.window().get_core_version(), "v0.1.0");
+    }
+    snapshot.core.identity = None;
+    surface.publish_snapshot(snapshot);
+    assert_ne!(surface.window().get_core_engine(), "sing-box");
+}

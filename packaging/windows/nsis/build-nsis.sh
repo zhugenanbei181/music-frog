@@ -2,7 +2,7 @@
 # Compile either peer's installer with explicit native absolute paths.
 set -euo pipefail
 if [[ $# -ne 4 ]]; then
-  echo "usage: $0 iced|bevy|slint VERSION BINARY OUTPUT" >&2
+  echo "usage: $0 nsh|slint VERSION BINARY OUTPUT" >&2
   exit 2
 fi
 surface="$1"
@@ -14,8 +14,7 @@ identity_value() {
   python3 "$repo_root/scripts/product_identity.py" --get "$1"
 }
 case "$surface" in
-  iced) product=iced ;;
-  bevy) product=bevy ;;
+  nsh) product=nsh ;;
   slint) product=slint ;;
   *) echo "unknown desktop product: $surface" >&2; exit 2 ;;
 esac

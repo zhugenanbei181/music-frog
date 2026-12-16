@@ -2,7 +2,7 @@
 //!
 //! Kotlin 宿主在 `onConfigurationChanged` 里读取真实的窗口方向、像素尺寸、
 //! 显示密度与系统字体缩放，推给本模块。本模块是「窗口形状」唯一的真源：
-//! 共享外壳据此重新布局，而 Compose 表面不需要自己推导旋转结果。
+//! 共享外壳据此重新布局，而 NSH 与 Slint 表面不需要自己推导旋转结果。
 
 /// 宿主窗口的方向。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

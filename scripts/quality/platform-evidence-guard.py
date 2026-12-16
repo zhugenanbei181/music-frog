@@ -146,14 +146,13 @@ def ledger_consistency_problems(
         if product not in registered:
             problems.append(
                 f"{ledger.path}: the product {product!r} is not registered in the identity registry")
-    if surface == "desktop":
-        if set(ledger.products) != parity_surfaces:
-            problems.append(
-                f"{ledger.path}: the products {sorted(ledger.products)} differ from the business "
-                f"coverage matrix surfaces {sorted(parity_surfaces)}")
-    elif not parity_surfaces <= set(ledger.products):
+    if len(set(ledger.products)) != len(ledger.products):
+        problems.append(f"{ledger.path}: duplicate product in the platform evidence ledger")
+    if registered != set(ledger.products):
+        problems.append(f"{ledger.path}: the ledger must cover exactly the registered {surface} products")
+    if set(ledger.products) != parity_surfaces:
         problems.append(
-            f"{ledger.path}: the products {sorted(ledger.products)} do not cover the business "
+            f"{ledger.path}: the products {sorted(ledger.products)} differ from the business "
             f"coverage matrix surfaces {sorted(parity_surfaces)}")
     return problems
 
@@ -178,7 +177,17 @@ def check(root: Path = ROOT) -> tuple[list[str], str]:
     document_path = root / PLATFORM_MATRIX
     document = document_path.read_text(encoding="utf-8")
     expected_rows = {(ledger.label, ledger.platform) for ledger in ledgers}
-    actual_rows = document_platform_rows(document)
+    # The prose table is an independent declaration, not a second copy
+    # rendered from the ledgers. Historical product rows do not describe
+    # this release and must never satisfy the active product check.
+    current = document.partition("## 历史平台记录（")[0]
+    try:
+        start, end = section_span(current)
+    except ValueError as error:
+        problems.append(str(error))
+    else:
+        current = current[:start] + current[end:]
+    actual_rows = document_platform_rows(current)
     if expected_rows != actual_rows:
         problems.append(
             "the platform matrix document and the evidence ledgers register different platforms: "
@@ -214,7 +223,7 @@ def synthetic_ledger(platform: str = "linux") -> PlatformLedger:
     """A ledger that satisfies every rule of the guard."""
     from evidence_model import Evidence, Leg
 
-    products = ("iced", "bevy", "slint")
+    products = ("nsh", "slint")
     evidence = tuple(
         Evidence(
             kind="artifact",
@@ -297,7 +306,7 @@ def self_test() -> int:
         lambda item: replace_leg(item, "build", evidence=(
             Evidence(
                 kind="artifact",
-                product="iced",
+                product="nsh",
                 identity="not-a-digest",
                 detail="dist/infiltrator_0.1.0_amd64.deb",
             ),
@@ -308,7 +317,7 @@ def self_test() -> int:
         lambda item: replace_leg(item, "build", evidence=(
             Evidence(
                 kind="artifact",
-                product="compose",
+                product="retired",
                 identity="sha256:" + "b" * 64,
                 detail="dist/infiltrator_0.1.0_amd64.deb",
             ),
@@ -339,7 +348,7 @@ def self_test() -> int:
     drifted_products = PlatformLedger(
         platform=ledger.platform,
         label=ledger.label,
-        products=("iced", "bevy"),
+        products=("nsh",),
         legs=ledger.legs,
         path=ledger.path,
     )

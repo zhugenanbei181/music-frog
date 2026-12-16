@@ -68,7 +68,7 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
     (workflows / "release-neutral-crates.yml").write_text(
         neutral_workflow_text(), encoding="utf-8"
     )
-    for name in ("android-device.yml", "android.yml", "bevy.yml", "parity.yml"):
+    for name in ("android-device.yml", "android.yml", "nsh.yml", "parity.yml"):
         (workflows / name).write_text(
             f"on:\n{android_events}jobs:\n  run:\n"
             "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
@@ -195,7 +195,7 @@ class DevAcceptanceRules(unittest.TestCase):
             ("cargo fmt --all --check", "echo skipped"),
             ("fetch-depth: 0", "fetch-depth: 1"),
             ("run: bash scripts/quality/check-structure.sh", "run: echo skipped"),
-            ("--release-tag v0.71.0", "--release-tag v0.70.0"),
+            ("--release-tag v0.80.0", "--release-tag v0.70.0"),
             ("branches: [dev]", "branches: [main]"),
             ("branches: [dev]", "tags: ['v*']"),
             ("  push:", "  workflow_dispatch:\\n  push:"),
@@ -543,7 +543,7 @@ class HistoryCheckoutRules(unittest.TestCase):
         for name in (
             "main-gate.yml",
             "test.yml",
-            "bevy.yml",
+            "nsh.yml",
             "parity.yml",
             "ecosystem-gate.yml",
         ):

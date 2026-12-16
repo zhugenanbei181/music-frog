@@ -43,6 +43,7 @@ use infiltrator_presentation::traffic_readout::{TrafficFreshness, project_traffi
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::{Lang, Localizer, get_system_language, resolve_language_code};
 use lurker_core_contract::capability::Capability;
+use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::profile_protection::ProfileWriteProtection;
 use slint::ComponentHandle;
@@ -66,6 +67,7 @@ pub(super) fn project_initial(
     window.set_current_profile_id(String::new().into());
     window.set_home_current_node(lang.tr("unknown").into_owned().into());
     window.set_home_current_accessible(lang.tr("unknown").into_owned().into());
+    window.set_core_engine(lang.tr("quota_value_unobserved").into_owned().into());
     window.set_core_version(lang.tr("quota_value_unobserved").into_owned().into());
     window.set_runtime_detail(lang.tr("runtime_detail_waiting").into_owned().into());
     window.set_license_catalog_error("".into());
@@ -346,11 +348,35 @@ pub(super) fn project_snapshot(
             .unwrap_or_default()
             .into(),
     );
+    let engine = snapshot
+        .core
+        .identity
+        .as_ref()
+        .map(|id| match id.engine.as_str() {
+            "mihomo" => "Mihomo",
+            EngineId::CONCORD => "Concord",
+            engine => engine,
+        });
+    window.set_core_engine(
+        engine
+            .map(str::to_owned)
+            .unwrap_or_else(|| lang.tr("quota_value_unobserved").into_owned())
+            .into(),
+    );
     window.set_core_version(
         snapshot
             .core
             .core_version
             .clone()
+            .or_else(|| {
+                snapshot
+                    .core
+                    .identity
+                    .as_ref()?
+                    .version
+                    .as_ref()
+                    .map(|v| v.raw().to_owned())
+            })
             .unwrap_or_else(|| lang.tr("quota_value_unobserved").into_owned())
             .into(),
     );

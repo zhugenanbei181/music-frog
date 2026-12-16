@@ -37,7 +37,7 @@ MODEL_SPEC.loader.exec_module(MODEL)
 
 def synthetic_ledger(**overrides):
     """A ledger that satisfies every rule of the guard."""
-    products = ("iced", "bevy", "slint")
+    products = ("nsh", "slint")
     evidence = tuple(
         MODEL.Evidence(
             kind="artifact",
@@ -100,7 +100,7 @@ class PlatformEvidenceLedgerRules(unittest.TestCase):
         evidence = (
             MODEL.Evidence(
                 kind="artifact",
-                product="iced",
+                product="nsh",
                 identity="not-a-digest",
                 detail="dist/infiltrator_0.1.0_amd64.deb",
             ),
@@ -113,7 +113,7 @@ class PlatformEvidenceLedgerRules(unittest.TestCase):
         evidence = (
             MODEL.Evidence(
                 kind="artifact",
-                product="compose",
+                product="retired",
                 identity="sha256:" + "b" * 64,
                 detail="dist/infiltrator_0.1.0_amd64.deb",
             ),
@@ -142,16 +142,22 @@ class PlatformEvidenceConsistencyRules(unittest.TestCase):
         self.assertEqual(set(self.parity_legs), set(MODEL.PLATFORM_ORDER))
 
     def test_the_desktop_products_match_the_coverage_matrix_surfaces(self):
-        ledger = synthetic_ledger(products=("iced",))
+        ledger = synthetic_ledger(products=("nsh",))
         problems = GUARD.ledger_consistency_problems(ledger, self.parity_legs, self.products)
         self.assertTrue(any("differ from the business coverage matrix" in problem
                             for problem in problems))
 
     def test_an_unregistered_product_is_rejected(self):
-        ledger = synthetic_ledger(products=("iced", "bevy", "slint", "slint2"))
+        ledger = synthetic_ledger(products=("nsh", "slint", "slint2"))
         problems = GUARD.ledger_consistency_problems(ledger, self.parity_legs, self.products)
         self.assertTrue(any("not registered in the identity registry" in problem
                             for problem in problems))
+
+    def test_android_also_requires_both_distinct_products(self):
+        for products in (("slint",), ("nsh", "slint", "slint")):
+            ledger = synthetic_ledger(platform="android", products=products)
+            self.assertTrue(GUARD.ledger_consistency_problems(ledger, self.parity_legs,
+                                                            self.products))
 
     def test_an_unknown_platform_is_rejected(self):
         ledger = synthetic_ledger(platform="solaris")
@@ -165,6 +171,19 @@ class PlatformEvidenceConsistencyRules(unittest.TestCase):
 
 
 class PlatformEvidenceDocumentRules(unittest.TestCase):
+    def test_dual_product_scope_does_not_import_historical_receipts(self):
+        archived = ROOT / "scripts" / "platform" / "history" / "0.71"
+        for ledger in MODEL.load_ledgers():
+            self.assertEqual(ledger.products, () if ledger.platform == "ios" else ("nsh", "slint"))
+            before = MODEL.parse_ledger(archived / ledger.path.name)
+            historical = {
+                entry.identity for leg in before.legs for entry in leg.evidence
+                if entry.kind in MODEL.SUFFICIENT_KINDS
+            }
+            for leg in ledger.legs:
+                for entry in leg.evidence:
+                    self.assertNotIn(entry.identity, historical)
+
     def test_the_generated_section_matches_the_ledger(self):
         ledgers = MODEL.load_ledgers()
         section = MODEL.render_section(ledgers)
@@ -194,6 +213,16 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
         sys.modules[spec.name] = self.recorder
         spec.loader.exec_module(self.recorder)
 
+    def test_a_retired_product_or_older_slint_run_cannot_promote_this_release(self):
+        ledger = synthetic_ledger()
+        for product, version in (("retired", GUARD.read_properties()["version.name"]),
+                                 ("slint", "0.71.0")):
+            with self.subTest(product=product), self.assertRaises(ValueError):
+                self.recorder.recorded_legs(ledger, {
+                    "platform": "linux", "product": product, "version": version,
+                    "run_id": "historical", "artifacts": [],
+                })
+
     def test_a_proven_run_promotes_the_covered_legs(self):
         # The ledger knows no artifact yet: only the recorded product is
         # covered, so the leg stays unsupported and names the missing ones.
@@ -205,7 +234,8 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
         payload = {
             "schema_version": 1,
             "platform": "linux",
-            "product": "iced",
+            "version": GUARD.read_properties()["version.name"],
+            "product": "nsh",
             "run_id": "20261020T101112Z_abcdef",
             "artifacts": [
                 {
@@ -224,8 +254,8 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
         build = next(leg for leg in legs if leg.name == MODEL.LEG_BUILD)
         run = next(leg for leg in legs if leg.name == MODEL.LEG_RUN)
         self.assertEqual(build.status, MODEL.STATUS_UNSUPPORTED)
-        self.assertIn("iced", build.reason)
-        self.assertIn("bevy", build.reason)
+        self.assertIn("nsh", build.reason)
+        self.assertIn("slint", build.reason)
         self.assertEqual(run.status, MODEL.STATUS_UNSUPPORTED)
         self.assertTrue(any(entry.identity == "run:20261020T101112Z_abcdef"
                             for entry in run.evidence))
@@ -238,10 +268,11 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
             reason="nothing yet",
             evidence=(),
         )
-        for index, product in enumerate(("iced", "bevy", "slint")):
+        for index, product in enumerate(("nsh", "slint")):
             payload = {
                 "schema_version": 1,
                 "platform": "linux",
+                "version": GUARD.read_properties()["version.name"],
                 "product": product,
                 "run_id": f"20261020T1011{index}Z_abcdef",
                 "artifacts": [
@@ -274,7 +305,8 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
         payload = {
             "schema_version": 1,
             "platform": "linux",
-            "product": "iced",
+            "version": GUARD.read_properties()["version.name"],
+            "product": "nsh",
             "run_id": "20261020T101112Z_abcdef",
             "artifacts": [
                 {
@@ -300,7 +332,8 @@ class PlatformEvidenceRecorderRules(unittest.TestCase):
             path.write_text(json.dumps({
                 "schema_version": 1,
                 "platform": "linux",
-                "product": "iced",
+                "version": GUARD.read_properties()["version.name"],
+                "product": "nsh",
                 "run_id": "run-1",
                 "artifacts": [{"kind": "deb", "path": "x", "legs": {}}],
             }), encoding="utf-8")

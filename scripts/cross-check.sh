@@ -6,8 +6,7 @@
 #   - infiltrator-core
 #   - infiltrator-composition
 #   - infiltrator-desktop
-#   - infiltrator-iced
-#   - infiltrator-bevy-desktop-host
+#   - infiltrator-nsh
 #   - infiltrator-slint
 # compile cleanly for the canonical aarch64 desktop targets:
 #   1. aarch64-unknown-linux-gnu (via zig + cargo-zigbuild)
@@ -77,8 +76,7 @@ TARGET_CRATES=(
   -p infiltrator-core
   -p infiltrator-composition
   -p infiltrator-desktop
-  -p infiltrator-iced
-  -p infiltrator-bevy-desktop-host
+  -p infiltrator-nsh
   -p infiltrator-slint
 )
 

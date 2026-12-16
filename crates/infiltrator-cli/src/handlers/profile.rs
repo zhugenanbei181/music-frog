@@ -1,8 +1,12 @@
 use anyhow::anyhow;
+use infiltrator_composition::concord::validate_import;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
 use infiltrator_domain::profiles::{ProfileInfo, sanitize_profile_name};
 #[cfg(test)]
 use std::path;
+use std::path::Path;
+use std::str;
+use tokio::fs;
 
 use crate::commands::{ConfigsDirAction, ProfileAction};
 use crate::context::Runtime;
@@ -15,6 +19,12 @@ pub(crate) async fn handle(action: ProfileAction) -> anyhow::Result<()> {
         ProfileAction::List { json } => list(&runtime, json).await?,
         ProfileAction::Current => current(&runtime).await?,
         ProfileAction::Path => println!("{}", runtime.configs_dir()?.display()),
+        ProfileAction::Concord { name, import } => {
+            select_concord(&runtime, &name, import.as_deref()).await?;
+            print_success(&format!(
+                "Selected Concord profile '{name}'. Start the Core from NSH or Slint."
+            ));
+        }
         ProfileAction::Use { name } => {
             runtime
                 .profile_application()?
@@ -26,7 +36,8 @@ pub(crate) async fn handle(action: ProfileAction) -> anyhow::Result<()> {
         ProfileAction::Show { name } => show(&runtime, name).await?,
         ProfileAction::Delete { name } => {
             runtime
-                .profile_application()?
+                .active_profiles()
+                .await?
                 .delete_profile(&name)
                 .await
                 .map_err(|failure| anyhow!(failure.message))?;
@@ -38,9 +49,50 @@ pub(crate) async fn handle(action: ProfileAction) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Validate the managed asset and exact native bytes before publishing any
+/// new selection. The shared application rejects a live owner or stale CAS.
+async fn select_concord(
+    runtime: &Runtime,
+    name: &str,
+    import: Option<&Path>,
+) -> anyhow::Result<()> {
+    let name = sanitize_profile_name(name)?;
+    let application = runtime.concord_profiles()?;
+    let selection = runtime.concord_binary().resolve().await?;
+    let store = application.store();
+    let bytes = match import {
+        Some(path) => {
+            if application
+                .list_profiles()
+                .await?
+                .iter()
+                .any(|entry| entry.name == name)
+            {
+                anyhow::bail!(
+                    "Concord profile '{name}' already exists; omit --import to select it"
+                );
+            }
+            fs::read(path).await?
+        }
+        None => store.load(&name).await?.into_bytes(),
+    };
+    validate_import(&selection, store.as_ref(), &bytes).await?;
+    if import.is_some() {
+        application
+            .save_profile(&name, str::from_utf8(&bytes)?)
+            .await?;
+    }
+    if store.load(&name).await?.as_bytes() != bytes.as_slice() {
+        anyhow::bail!("Concord profile changed after native validation; selection was not updated");
+    }
+    application.select_profile(&name).await?;
+    Ok(())
+}
+
 async fn list(runtime: &Runtime, json: bool) -> anyhow::Result<()> {
     let profiles = runtime
-        .profile_application()?
+        .active_profiles()
+        .await?
         .list_profiles()
         .await
         .map_err(|failure| anyhow!(failure.message))?;
@@ -75,19 +127,20 @@ pub(crate) fn profile_json(profile: &ProfileInfo) -> serde_json::Value {
 }
 
 async fn current(runtime: &Runtime) -> anyhow::Result<()> {
-    let application = runtime.profile_application()?;
+    let application = runtime.active_profiles().await?;
     let name = application
         .current_profile()
         .await
         .map_err(|failure| anyhow!(failure.message))?;
     let path = application.config_dir().join(format!("{name}.yaml"));
+    println!("current engine: {}", application.engine_id().as_str());
     println!("current profile: {name}");
     println!("config path: {}", path.display());
     Ok(())
 }
 
 async fn show(runtime: &Runtime, name: Option<String>) -> anyhow::Result<()> {
-    let application = runtime.profile_application()?;
+    let application = runtime.active_profiles().await?;
     let name = match name {
         Some(name) => name,
         None => application

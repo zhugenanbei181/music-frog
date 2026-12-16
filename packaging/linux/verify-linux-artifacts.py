@@ -24,9 +24,9 @@ linked ELF (the bundled kernel) demands no glibc version and is recorded as
 static rather than counted as a passing symbol check.
 
 Usage:
-    python3 packaging/linux/verify-linux-artifacts.py --product iced --arch x86_64 \\
+    python3 packaging/linux/verify-linux-artifacts.py --product nsh --arch x86_64 \\
         --deb dist/infiltrator_0.1.0_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage
-    python3 packaging/linux/verify-linux-artifacts.py --product iced \\
+    python3 packaging/linux/verify-linux-artifacts.py --product nsh \\
         --installed-root target/.../staged-root
     python3 packaging/linux/verify-linux-artifacts.py --self-test
 

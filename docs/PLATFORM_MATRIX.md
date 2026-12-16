@@ -6,6 +6,37 @@
 
 **Apple target 暂缓**：自动 CI 与 release 当前不构建 macOS/iOS 产物；Windows、Linux、Android 是现行自动发行目标。恢复 Apple 构建前更新本表并取得目标产物证据；`apple-ci-deferral-guard.py` 防止 workflow 意外加回。
 
+## 0.80 开发分支
+
+| 平台 | Shell / NSH | Lumen / Slint | 边界 |
+| --- | --- | --- | --- |
+| Linux | GTK 4 宿主 | Winit 宿主 | 在 x86_64 做本地检查；两种发行包分别验收 |
+| Windows | Windows 宿主 | Winit 宿主 | 保留独立的 zip 与安装身份；缺目标机运行回执 |
+| macOS | macOS 宿主 | Winit 宿主 | Apple CI 暂缓；不声称已签名或通过双架构 |
+| Android | `nsh` / `NshActivity` | `slint` / `SlintActivity` | 同一 `:vpn` owner，互斥 UI 库；真机、签名与升级待验 |
+| iOS | Unsupported | Unsupported | 保留桥接层，不存在可发行应用包 |
+
+Concord 作为可选桌面进程接入；资产摘要表不是目标平台的运行证据。移动宿主不得套用桌面 driver。最新验证请以[本批问答](CLOSURE_QUESTIONS.md)为准。旧安装包不覆盖安装到另一产品身份，迁移前请先备份。
+
+<!-- platform-evidence:start -->
+## 双产品构建、安装与运行证据（生成）
+
+本节由 `scripts/platform/build-evidence-matrix.py` 从证据登记册 `scripts/platform/evidence/*.json` 生成，登记册是唯一真源；`scripts/quality/platform-evidence-guard.py` 校验本节与登记册逐字一致。
+
+登记状态 `Unsupported` 表示尚无可采信的完整证据，具体区分待验证、暂缓和不适用。命令是复核入口，不代表已执行。交叉编译、无头测试、环境检查及 dry-run 都不能替代目标机回执。[0.71 及以前的原始登记册](../scripts/platform/history/0.71/) 仅作历史参考，不计入本表。
+
+| 平台 | 产品 | 构建 | 安装 | 运行 | 目标机 / 设备 | 平台结论 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Linux | `nsh`、`slint` | **Unsupported** · 证据：无 · 原因：待验证：缺本版 NSH 与 Slint 发行包和摘要。无头测试不能证明打包。 · 命令：`bash packaging/linux/build-linux.sh --all --arch x86_64` | **Unsupported** · 证据：无 · 原因：待验证：缺两种发行包的安装、卸载回执。 · 命令：`set -e; for p in nsh slint; do bash packaging/linux/smoke-install.sh --product "$p" --deb "dist/infiltrator-${p}_$(python3 scripts/product_identity.py --get version.name)_amd64.deb"; done` | **Unsupported** · 证据：无 · 原因：待验证：缺已安装应用的窗口与操作回执。 · 命令：`set -e; for p in nsh slint; do bash packaging/linux/smoke-install.sh --product "$p" --deb "dist/infiltrator-${p}_$(python3 scripts/product_identity.py --get version.name)_amd64.deb"; done` | **Unsupported** · 证据：无 · 原因：待验证：缺目标机双产品测试与授权网络环境的回执。 · 命令：`bash scripts/linux-tun-probe.sh` | Unsupported |
+| Windows | `nsh`、`slint` | **Unsupported** · 证据：无 · 原因：待验证：两种安装包与 ZIP 未登记产物摘要。 · 命令：`cargo build --locked --release -p infiltrator-nsh -p infiltrator-slint --target x86_64-pc-windows-msvc` | **Unsupported** · 证据：无 · 原因：待验证：缺 Shell、Lumen 独立安装和升级回执。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：待验证：缺两种已安装应用的 Windows 操作回执。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：待验证：缺 Windows 目标机回执。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | Unsupported |
+| macOS | `nsh`、`slint` | **Unsupported** · 证据：无 · 原因：Apple CI 暂缓，缺两种产品的已签名应用包与 DMG。 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | **Unsupported** · 证据：无 · 原因：缺可安装的 Shell.app、Lumen.app。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：没有 macOS 应用的启动与行为回执。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：Apple 目标机验证暂缓。 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | Unsupported |
+| Android | `nsh`、`slint` | **Unsupported** · 证据：无 · 原因：待验证：缺本版两种 flavor 的签名 APK 与摘要。 · 命令：`cd android && ./gradlew :app:assembleNshRelease :app:assembleSlintRelease` | **Unsupported** · 证据：无 · 原因：待验证：缺两种 APK 的安装和升级回执。 · 命令：`set -e; for p in nsh slint; do adb install -r "android/app/build/outputs/apk/$p/release/app-$p-universal-release.apk"; done` | **Unsupported** · 证据：无 · 原因：待验证：两种界面的模拟器行为测试未登记。 · 命令：`bash scripts/android-emulator-tests.sh` | **Unsupported** · 证据：无 · 原因：待验证：缺 ARM64 真机上的双产品 VPN 会话回执。 · 命令：`bash scripts/blocked/arm64-device-evidence.sh --dry-run` | Unsupported |
+| iOS | 不适用 | **Unsupported** · 证据：无 · 原因：不适用：只有宿主桥接层，没有可发行应用和隧道扩展。 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | **Unsupported** · 证据：无 · 原因：不适用：没有 iOS 应用包。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：不适用：没有可运行的 iOS 产品载体。 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：不适用：Apple 目标暂缓，没有签名或设备回执。 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | Unsupported |
+
+<!-- platform-evidence:end -->
+
+## 历史平台记录（0.71 及以前，不作为 0.80 回执）
+
 ### iOS 0.70 裁决（2026-12-02）
 
 **结论：0.70 不交付 iOS 产品载体，保留既有 Rust host seam 作为后续实现边界。**
@@ -24,23 +55,6 @@
 | macOS desktop | Iced、Bevy；App bundle 模板保留 | 当前无 CI/release 产物；恢复后验证签名、权限和安装运行 |
 | Android | Compose、Bevy 与 Slint flavor；arm64-v8a、x86_64 | Slint 完整 Lumen 页面已接入现有 Android owner，NativeActivity flavor 和双 ABI Rust 构建入口已进入源码；b328 已产出 9 个 debug APK，b329 GMD 三 flavor 交互测试全过（Compose 9/9、Bevy 8/8、Slint 8/8）；release APK、真机触摸/权限/真实 VPN 流量仍待验证。Core owner 源码现按 revisioned active-profile reference dispatch Mihomo 或 sing-box：Android sing-box 已接通 managed ABI/version 的 Core lifecycle 与 typed version-management owner operations；app UI 版本安装/激活入口和 running runtime operations 仍未接入。Core/Android 受影响包 nextest run `cc3c0959-7e30-467e-a1a5-15eca68fca48` 为 2673 passed、6 skipped；隔离 `:core-host-tests:test --rerun-tasks` 为 52/52。这些 Rust/JVM 结果不证明 Android target、APK 或真机 child 行为。既有 host 与 Compose/Bevy 证据如下，均不代替 Slint 验收：先前完整 workspace nextest `272d97ba-6521-4a54-9ebb-ccfd66eb37f8` 对应更早源码，不作本轮整体验收。本轮 host 证据：最近一次完整受影响包 nextest 2344/2344（run `f09bcff7-5913-48d1-a547-9cd9957fff62`），早于当前连接速率状态 enum 迁移；当前源码 `cargo check` 通过。后续 nextest run `016f2f7c-6319-41b9-b466-cbfc71626696` 开始 2971 项，最后可见 2517 项通过后被中断，未获最终摘要、不计为通过；当前 Clippy 与结构门待复跑。Android driver 12/12（run `6d119b50-92da-46c0-8965-f8c264583074`）及 driver Clippy 属于此前源码；以上均不是 APK/设备证据。当前锁定 Android target Cargo tree 与 `android-bevy-driver-dependency-guard.py` 均确认 driver 不含 `infiltrator-application`、`infiltrator-android`、`infiltrator-composition`、`mihomo-api` 或 `infiltrator-platform`；此静态闭包结果不证明最终 `.so`/APK ELF。aarch64 本机交叉 `cargo check` 已通过（NDK 30.0.16248370；`infiltrator-android` 的 `aarch64-linux-android` target），最终 ELF 符号仍待 APK 构建核验（BANDROID-041.4.2）。现有 x86_64 API 36 模拟器 APK 绑定旧源码 SHA，只证明 Compose 冷启动、Core-only 启动与 API readback、Profiles 切页、通知权限拒绝及 VPN consent Cancel；b328/b329 已重建 9 个 debug APK 并跑通 GMD 三 flavor，但 release 签名与真机仍 OPEN。VPN lifecycle 五类静态复核缺口由 BANDROID-042 逐项登记，修复与设备证据完成前不可宣称已修复。Geo Globe 0/0 旧占位已失效：`REL-0777` 的 typed geo 快照在无 operator 文件时发布 `Unsupported`。ARM64 真机、真实 VPN 流量、Binder death/rebind、后台行为与 Compose 长列表/IME 证据仍 OPEN |
 | iOS | Rust host seam | **0.70 正式裁决：不交付产品载体**；没有 Apple target 构建、应用包或 NetworkExtension 交付；见上方裁决 |
-
-<!-- platform-evidence:start -->
-## 构建-安装-运行证据矩阵（生成）
-
-本节由 `scripts/platform/build-evidence-matrix.py` 从证据登记册 `scripts/platform/evidence/*.json` 生成，登记册是唯一真源；`scripts/quality/platform-evidence-guard.py` 校验本节与登记册逐字一致。
-
-每一格给出状态、证据身份（产物 SHA-256、run id 或命令）与闭合该腿的命令；`Unsupported` 格给出原因与阻塞方。交叉编译检查（`cross_compile`）不能单独证明任何一腿，因此带交叉编译的腿仍是 `Unsupported`。
-
-| 平台 | 构建 | 安装 | 运行 | 目标机 / 设备 | 平台结论 |
-| --- | --- | --- | --- | --- | --- |
-| Linux desktop | **Proven** · 证据：平台：command:bash scripts/cross-check.sh (aarch64-unknown-linux-gnu)；iced：sha256:d88bb956a8703fbfdb568a183220ec78b06b427591119c3d77164d0d0f15178b；iced：sha256:5c486fcaed893f8db3f2e10654682ba18fd5e8fc2a82a9f19b6f214d8a52abdf；bevy：sha256:d2defd1e6a41d9821e9ada22c0ac773bfcf89b646b7d78f9ac4698b07541ec83；bevy：sha256:70a347348f1b719a53e9b3c518157ac1c6ded722faa36d3063e74be2be279282；slint：sha256:2585ff9af523abbe81dd8043f5bed472356ffcd03bb482cec574fa4874a7cbac；slint：sha256:ca818b2aa733ed061c7b431420b5dd9fffde4c1c01bbc2d78db7139c5c302504 · 命令：`bash packaging/linux/build-linux.sh --product iced --arch x86_64` | **Proven** · 证据：iced：run:20261202T155527Z_7fde75b9c686_dirty_1340744；bevy：run:20261202T155531Z_7fde75b9c686_dirty_1341915；slint：run:20261202T155536Z_7fde75b9c686_dirty_1340743 · 命令：`bash packaging/linux/smoke-install.sh --product iced --deb dist/infiltrator_$(python3 scripts/product_identity.py --get version.name)_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage` | **Proven** · 证据：iced：run:20261202T155527Z_7fde75b9c686_dirty_1340744；bevy：run:20261202T155531Z_7fde75b9c686_dirty_1341915；slint：run:20261202T155536Z_7fde75b9c686_dirty_1340743 · 命令：`bash packaging/linux/smoke-install.sh --product iced --deb dist/infiltrator_$(python3 scripts/product_identity.py --get version.name)_amd64.deb --appimage dist/Infiltrator-Linux-x86_64.AppImage` | **Unsupported** · 证据：无 · 原因：Linux TUN typed 探针已接入，但当前 uid=1000 的二进制缺少 cap_net_admin,cap_net_bind_service+ep，因此本机只得到 PermissionRequired；真实 TUN 流量接管、真实桌面会话以及 Bevy/Slint 目标行为仍无证据，desktop-smoke 的虚拟合成器/托盘/通知回执不能代证 · 命令：`bash scripts/linux-tun-probe.sh` | Partial |
-| Windows desktop | **Unsupported** · 证据：平台：command:bash scripts/cross-check.sh (aarch64-pc-windows-msvc) · 原因：NSIS 安装包只能在 Windows 目标机上构建；该证据属于环境阻塞板的 Windows 腿（APPID-001.4） · 命令：`bash packaging/windows/nsis/build-nsis.sh iced $(python3 scripts/product_identity.py --get version.name) target/x86_64-pc-windows-msvc/release/infiltrator-iced.exe dist/Infiltrator-Setup-x86_64.exe` | **Unsupported** · 证据：无 · 原因：安装包的安装与卸载冒烟必须在 Windows 目标机上执行（GAP-2.1） · 命令：`dist/Infiltrator-Setup-x86_64.exe /S` | **Unsupported** · 证据：无 · 原因：Windows 运行证据缺失：托盘、TUN 接管与系统集成从未在 Windows 上被观察 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：本工作站没有接入 Windows 目标机 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | Unsupported |
-| macOS desktop | **Unsupported** · 证据：无 · 原因：Apple CI 暂缓仍然生效：没有 macOS runner、也没有安排 Apple target，当前源码没有 bundle 与 DMG（GAP-2.2） · 命令：`bash packaging/macos/create-dmg.sh dist/Infiltrator-macOS.dmg "dist/Ice.app"` | **Unsupported** · 证据：无 · 原因：没有任何 macOS bundle 在 macOS 机器上被安装过（GAP-2.2） · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：macOS 运行证据缺失：bundle 从未启动，NetworkExtension 从未被观察 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：本工作站没有接入 macOS 目标机，且 Apple CI 暂缓决议仍然生效 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | Unsupported |
-| Android | **Unsupported** · 证据：平台：command:bash scripts/android-check.sh (aarch64-linux-android, x86_64-linux-android) · 原因：当前源码没有 release APK：三个 flavor 的 Gradle 构建未对本源码执行，Rust crate 只有交叉编译 · 命令：`cd android && ./gradlew :app:assembleComposeRelease :app:assembleBevyRelease :app:assembleSlintRelease` | **Unsupported** · 证据：无 · 原因：当前源码的 APK 没有在真机或模拟器上安装过（GAP-3.1） · 命令：`adb install -r dist/app-compose-universal-release.apk` | **Unsupported** · 证据：无 · 原因：三个 flavor 的交互截图与行为回执缺失（PARITY-001.4） · 命令：`bash scripts/android-emulator-tests.sh` | **Unsupported** · 证据：无 · 原因：本工作站没有接入 ARM64 真机（BANDROID-041.3.2R.15） · 命令：`bash scripts/blocked/arm64-device-evidence.sh --dry-run` | Unsupported |
-| iOS | **Unsupported** · 证据：无 · 原因：仓库只有 iOS 的 Rust host seam：没有 iOS target 构建、没有应用包、没有 NetworkExtension 包（GAP-3.2） · 命令：`cargo build --locked --release --target aarch64-apple-ios` | **Unsupported** · 证据：无 · 原因：没有 iOS 应用包，因此没有任何可安装对象 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：iOS 运行证据缺失：host seam 从未在设备上承载过 · 命令：`bash scripts/blocked/foreign-target-evidence.sh --dry-run` | **Unsupported** · 证据：无 · 原因：Apple target 解禁决议与 macOS 工具链都缺失 · 命令：`python3 scripts/quality/apple-ci-deferral-guard.py` | Unsupported |
-
-<!-- platform-evidence:end -->
 
 较早的 Core/Android/sing-box 源码 checkpoint 与 nextest run ID 已移入本地历史归档（不入库）；现行状态以上表为准。
 

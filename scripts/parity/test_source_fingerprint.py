@@ -42,18 +42,18 @@ class CaptureSourceTests(unittest.TestCase):
             evidence.parent.mkdir(parents=True)
             evidence.write_text(
                 'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
-                'rollback\ticed\tscenario\tanchored\tcrate::test\tsuccess\tshort reason\n'
+                'rollback\tnsh\tscenario\tanchored\tcrate::test\tsuccess\tshort reason\n'
             )
             initial = source_fingerprint(root)
             evidence.write_text(
                 'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
-                'rollback\ticed\tscenario\tanchored\tcrate::test\tsuccess\ta much longer reason\n'
+                'rollback\tnsh\tscenario\tanchored\tcrate::test\tsuccess\ta much longer reason\n'
             )
             self.assertEqual(initial, source_fingerprint(root),
                              'a refreshed conclusion must not look like a product edit')
             evidence.write_text(
                 'feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n'
-                'rollback\ticed\tscenario\tanchored\tcrate::different_test\tsuccess\ta much longer reason\n'
+                'rollback\tnsh\tscenario\tanchored\tcrate::different_test\tsuccess\ta much longer reason\n'
             )
             self.assertNotEqual(initial, source_fingerprint(root),
                                 'a changed anchor test must still move the fingerprint')

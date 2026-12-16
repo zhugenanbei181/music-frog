@@ -2,7 +2,7 @@
 """Stage SPACEUTIL-021 capture inputs, never receipts or canonical aliases.
 
 Use a new directory, e.g. python3 scripts/parity/stage_viewport_matrix.py /tmp/viewports
-Then use INFILTRATOR_CAPTURE_MATRIX=/tmp/viewports/scripts/capture_iced_scenarios.tsv
+Then use INFILTRATOR_CAPTURE_MATRIX=/tmp/viewports/scripts/parity/capture_nsh_scenarios.tsv
 with the matching capture script for a trial. Trial runs are not publications.
 Promote the matrices only together with a real full recapture and alias refresh.
 """
@@ -40,7 +40,7 @@ def staged_rows(surface: str, source: list[dict[str, str]]) -> list[dict[str, st
     if len(by_name) != len(source):
         raise ValueError(f"{surface}: duplicate scenario name")
     sizes = ["1440x900", "1600x1200"]
-    if surface == "iced":
+    if surface == "nsh":
         sizes.append("400x800")
     for page in PAGES:
         seed = by_name[f"{page}-forest"]

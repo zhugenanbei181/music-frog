@@ -46,7 +46,6 @@ REVIEWED_ANDROID_GRADLE_TUPLE = ("9.5.3", "2.5.0", "9.9.3")
 GRADLE_BUILD_SCRIPTS = (
     ANDROID_ROOT / "build.gradle.kts",
     ANDROID_ROOT / "app/build.gradle.kts",
-    ANDROID_ROOT / "bevy-host/build.gradle.kts",
     ANDROID_ROOT / "core-host-tests/build.gradle.kts",
 )
 
@@ -264,10 +263,10 @@ def android_gradle_plugin_versions(build_script: str) -> tuple[str, str]:
         build_script,
     )
     kotlin = re.findall(
-        r'id\("org\.jetbrains\.kotlin\.(?:jvm|plugin\.compose)"\)\s+version\s+"([0-9.]+)"',
+        r'id\("org\.jetbrains\.kotlin\.jvm"\)\s+version\s+"([0-9.]+)"',
         build_script,
     )
-    if agp is None or len(kotlin) != 2 or len(set(kotlin)) != 1:
+    if agp is None or len(kotlin) != 1 or len(set(kotlin)) != 1:
         raise ValueError("Android Gradle and Kotlin plugin versions must be explicit and consistent")
     return agp.group(1), kotlin[0]
 
@@ -404,12 +403,6 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
             'toolchainInt("android.target.sdk")',
             'toolchainValue("java.bytecode.target")',
         ),
-        ANDROID_ROOT / "bevy-host/build.gradle.kts": (
-            'toolchainValue("android.sdk.platform")',
-            'toolchainValue("android.build.tools")',
-            'toolchainValue("android.ndk.version")',
-            'toolchainInt("android.min.sdk")',
-        ),
         ANDROID_ROOT / "core-host-tests/build.gradle.kts": (
             'toolchainValue("android.sdk.platform")',
             'toolchainValue("java.bytecode.target")',
@@ -437,15 +430,6 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
             "scripts/android-toolchain.py",
             'scripts/android-toolchain.py" check',
             '--channel=0 --install "${INSTALL_PACKAGES[@]}"',
-        ),
-        ROOT / "scripts/build-bevy-apk.sh": (
-            "scripts/android-toolchain.py",
-            'scripts/android-toolchain.py" check',
-            "toolchain_value java.bootstrap.url",
-            "toolchain_value java.bootstrap.sha256",
-            "toolchain_value android.sdk.platform",
-            "__ANDROID_MIN_SDK__",
-            "__ANDROID_TARGET_SDK__",
         ),
         ROOT / "scripts/android-device-evidence.sh": (
             "scripts/android-toolchain.py",
@@ -481,14 +465,12 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
     }
     active_config_paths = (
         ANDROID_ROOT / "app/build.gradle.kts",
-        ANDROID_ROOT / "bevy-host/build.gradle.kts",
         ANDROID_ROOT / "core-host-tests/build.gradle.kts",
         ROOT / ".github/workflows/android.yml",
         ROOT / ".github/workflows/release.yml",
         ROOT / "scripts/android-emulator-tests.sh",
         ROOT / "scripts/android-check.sh",
         ROOT / "scripts/android-device-evidence.sh",
-        ROOT / "scripts/build-bevy-apk.sh",
     )
     for path in active_config_paths:
         content = path.read_text(encoding="utf-8")
@@ -498,20 +480,13 @@ def ensure_source_links(values: Mapping[str, str]) -> None:
                 f"{path.relative_to(ROOT)} duplicates toolchain pins: " + ", ".join(duplicates)
             )
 
-    driver_manifest = (ROOT / "crates/infiltrator-bevy-ui/Cargo.toml").read_text(encoding="utf-8")
-    for key in ("min", "target"):
-        match = re.search(rf"{key}_sdk_version\s*=\s*(\d+)", driver_manifest)
-        expected = values[f"android.{key}.sdk"]
-        if match is None or match.group(1) != expected:
-            raise ValueError(f"Bevy UI {key} SDK metadata differs from android/toolchain.properties")
-
     rust_toolchain = (ROOT / "rust-toolchain.toml").read_text(encoding="utf-8")
     rust_match = re.search(r'^channel\s*=\s*"([^"]+)"', rust_toolchain, re.MULTILINE)
     if rust_match is None:
         raise ValueError("rust-toolchain.toml is missing a pinned channel")
     for workflow in (ROOT / ".github/workflows/android.yml", ROOT / ".github/workflows/release.yml"):
         workflow_text = workflow.read_text(encoding="utf-8")
-        action_match = re.search(r"dtolnay/rust-toolchain@([0-9.]+)", workflow_text)
+        action_match = re.search(r'(?m)^\s*toolchain:\s*["\x27]?([0-9.]+)["\x27]?\s*$', workflow_text)
         if action_match is None or action_match.group(1) != rust_match.group(1):
             raise ValueError(f"{workflow.relative_to(ROOT)} Rust version differs from rust-toolchain.toml")
 
@@ -664,7 +639,6 @@ def gradle_deprecation_report(values: Mapping[str, str]) -> list[str]:
             "--warning-mode=all",
             "--stacktrace",
             ":app:tasks",
-            ":bevy-host:tasks",
             ":core-host-tests:tasks",
         ],
         cwd=ANDROID_ROOT,
@@ -815,11 +789,11 @@ def check(values: Mapping[str, str], require_emulator: bool = False) -> list[str
     if re.search(r'id\("com\.android\.application"\)\s+version\s+"[0-9.]+"', plugin_pins) is None:
         raise ValueError("Android Gradle Plugin must have an explicit version pin")
     kotlin_versions = re.findall(
-        r'id\("org\.jetbrains\.kotlin\.(?:jvm|plugin\.compose)"\)\s+version\s+"([0-9.]+)"',
+        r'id\("org\.jetbrains\.kotlin\.jvm"\)\s+version\s+"([0-9.]+)"',
         plugin_pins,
     )
-    if len(kotlin_versions) != 2 or len(set(kotlin_versions)) != 1:
-        raise ValueError("JVM and Compose Kotlin Gradle plugins must share one explicit version pin")
+    if len(kotlin_versions) != 1 or len(set(kotlin_versions)) != 1:
+        raise ValueError("Kotlin JVM Gradle plugin must have one explicit version pin")
     checks.append("Android Gradle Plugin and Kotlin plugin are explicitly pinned")
     checks.extend(ensure_gradle_compatible_scripts())
     detekt_version = ensure_reviewed_detekt_pin()
@@ -868,7 +842,6 @@ def self_test() -> None:
     assert android_gradle_plugin_versions(
         'id("com.android.application") version "9.5.3"\n'
         'id("org.jetbrains.kotlin.jvm") version "2.5.0"\n'
-        'id("org.jetbrains.kotlin.plugin.compose") version "2.5.0"'
     ) == REVIEWED_ANDROID_GRADLE_TUPLE[:2]
     require_properties(read_properties())
     _self_test_gradle_compatibility()

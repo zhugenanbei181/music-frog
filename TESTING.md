@@ -4,17 +4,28 @@
 
 本文件是全仓验证命令和阶段门的唯一入口。Android 产品细节见 [Android 文档](android/docs/README.md)，平台现状见 [平台矩阵](docs/PLATFORM_MATRIX.md)，后端共用契约见 [CORE_BACKENDS.md](docs/CORE_BACKENDS.md)，发布生态门禁见 [RELEASE_ECOSYSTEM.md](docs/RELEASE_ECOSYSTEM.md)。
 
+## 0.80 快速回归
+
+```bash
+cargo nextest run --locked -p infiltrator-nsh --no-default-features --build-jobs 4 --test-threads 4
+cargo nextest run --locked -p infiltrator-slint -p infiltrator-desktop -p infiltrator-composition -p infiltrator-cli -p concord-driver --build-jobs 4 --test-threads 4
+python3 -B -m unittest discover -s scripts/packaging_tests
+python3 -B scripts/quality/android-product-identity-guard.py --release-tag v0.80.0
+```
+
+真实 Concord 测试须单独提供已核验的目标二进制，见[驱动回环测试](crates/concord-driver/README.md)与[桌面 owner 回归](crates/infiltrator-desktop/README.md)。前者只使用本机回环，后者使用私有配置目录；二者都不能证明 Android VPN 或两个 UI 已完成全量交互。以下旧批次截图与 0.71 回执不计作新产品证据。
+
 ## 命令入口
 
 - `bash scripts/test.sh`：先运行 `scripts/quality/check-structure.sh` 和共享 UI 证据解析，再运行 workspace `cargo nextest`。
 - `bash scripts/test.sh --guards-only`：只运行质量守卫。
-- `bash scripts/test-bevy.sh`：Bevy UI 专项结构门、证据解析和 nextest。
+- `bash scripts/test-nsh.sh`：NSH 与 Slint 专项结构门、证据解析和 nextest。
 - `bash scripts/capture-slint-matrix.sh`：Slint UI 独立无感后台截图矩阵取证。
 - focused Rust 回归使用 `cargo nextest run --offline --locked -p <package> [test-filter]`。禁止使用裸 `cargo test`；test policy 会扫描并拒绝。
-- Android flavors 在一个 Gradle 调用中验证，命令以 [Android 文档](android/docs/BEVY_ANDROID_PRODUCT.md) 为准；禁止把一次 flavor 的构建结果用于证明另一个 flavor。
-- Android Core host mock/JVM 回归使用 `(cd android && ./gradlew :core-host-tests:test)`；该测试源集直接编译 app 中的 Core host 实现，不编译 Compose/Bevy/Slint UI。
+- Android flavors 在一个 Gradle 调用中验证，命令以 [Android 文档](android/docs/README.md) 为准；禁止把一次 flavor 的构建结果用于证明另一个 flavor。
+- Android Core host mock/JVM 回归使用 `(cd android && ./gradlew :core-host-tests:test)`；该测试源集直接编译 app 中的 Core host 实现，不编译 NSH/Slint UI。
 - `cargo nextest run --locked -p lurker-sandbox`：中性运行时的无头沙盒混沌矩阵，在四类确定性故障下断言 fail-closed、租约回收与自愈。
-- `python3 scripts/quality/examples-guard.py --mode compile`：中性用例展厅的 CI 编译门，四套极简用例逐个编译；`--mode smoke` 运行唯一无显示依赖的终端用例。
+- `python3 scripts/quality/examples-guard.py --mode compile`：中性用例展厅的 CI 编译门，两套极简用例逐个编译；`--mode smoke` 运行唯一无显示依赖的终端用例。
 - `python3 scripts/quality/semver-compat-guard.py --mode check`：已发布中性 crate 的 SemVer 兼容门（源码层）；`--mode tool` 追加 `cargo-semver-checks` 的类型检查分析；`--mode negative` 是守门负例。
 - `python3 scripts/developer-journey-rehearsal.py --profile fast`：开发者全旅程演练与干跑审计，全链路预算五分钟。
 
@@ -31,7 +42,7 @@
 - `python3 scripts/quality/build-surface-guard.py --mode enforce`：`build.rs` 与 `scripts/quality/build_surface_inventory.json` 台账一致，构建依赖与 manifest 一致，未声明的进程派生或文件写入被拒绝。
 - `python3 scripts/quality/feature-matrix-guard.py --mode enforce`：`scripts/quality/feature_matrix.json` 与全部 `[features]` 表一致，脚本与 CI 的 `--features` 指向已登记特性。
 - `python3 scripts/quality/mobile-cfg-discipline-guard.py --mode enforce`：跨平台条件编译纪律与诚实能力守卫，禁止平台排除通用主题/契约类型，强制公开 API 类型完整性与移动宿主能力诚实声明。
-- `python3 scripts/quality/android-interaction-receipt-guard.py --mode enforce`：Android 三 flavor 模拟器交互回执验签门禁，校验每一步骤绑定 APK 摘要、业务 ID、证明发生过的 logcat 片段与相对噪声地板的像素差。
+- `python3 scripts/quality/android-interaction-receipt-guard.py --mode enforce`：Android 双 flavor 模拟器交互回执验签门禁，校验每一步骤绑定 APK 摘要、业务 ID、证明发生过的 logcat 片段与相对噪声地板的像素差。
 - `python3 scripts/quality/capture-corpus-integrity-guard.py --mode enforce`：三表面已发布截图语料与其索引必须是同一批次——索引每一行的像素必须存在且摘要、字节数、窗口尺寸逐项相符；矩阵每一行必须有回执。语料与索引分叉时两边都会咬：多余像素只能由 `scripts/quality/capture_corpus_debt.json` 的**计数上界**兜住，且只允许收紧（`--tighten-debt`），因此收口一条分叉只能靠真正重采，不能靠改台账。发布规矩只写在 `scripts/parity/capture_attempt.sh::sweep_unindexed_pixels()` 一处，三个采集脚本共用，守卫同时核对三处都消费它。
 - `python3 scripts/quality/todo-status-freshness-guard.py --mode enforce`：任务看板的状态不得落后于它自己写入的归档台账。已归档的 ID 不得再占四板的状态表行；现在佛正文里以该 ID 开头的详情条目必须写明它是怎么结束的。批次历史行（`POINT_LEDGER`）豁免——那是叙述已经发生的事。立项动因是实测到的两条**过期待办**：`FLCLASH-001` 已归档，条目却仍写「待独立 Core 批次收口」并规定要新增 `ConnectionOperation::ResetStatistics` + 铺 adapter 矩阵，而 L3 参照基准明确记载该方案经复核被**否决**（Mihomo HTTP API 无 traffic-reset endpoint，凭空新增会把不存在的引擎能力写成第二真源）——照旧条目施工会推翻一条已裁决的架构结论；`SPACEUTIL-001` 同样已归档，条目验收却仍要求「`pill_tail` 腿通过」，而该判据 b146 已作废。
 - `python3 scripts/parity/matrix_size.py`：一次「整批」该交多少帧只有一个真源——canonical 矩阵里非空场景行的条数，由 `matrix_scenario_count(surface)` 读出，`receipt-freshness-guard.py` 与 `slint-dock-material-guard.py` 都必须调用它，不得再手打常量；判定器也不得再用「历史批次声明过的最大数」反推门槛（一次残缺批次会永久抬高门槛）。空矩阵或缺表头是**报错**而不是返回 0——返回 0 会让所有批次「刚好达标」。新增消费者必须走同一入口，`capture-corpus-integrity-guard.py::matrix_size_findings()` 逐帧核对：脚本里出现硬编码矩阵规模、绕过共享源自行数行、或 surface→矩阵文件的映射与 `SURFACES` 不一致，都会咬。
@@ -40,7 +51,6 @@
 
 - `python3 scripts/quality/ci-dependencies-guard.py --mode enforce`：`scripts/ci-python-requirements.txt` 是 CI Python 依赖的唯一真源。守卫从结构门所有 `gate` 腿出发，沿脚本之间的 import 闭包逐层扫描第三方模块（包括函数内懒加载与 `try/except ImportError` 包裹的 import），未登记的包会让该腿在 CI 里崩于 `ModuleNotFoundError` 之前，phantom 依赖也会被咬；凡是运行结构门的 workflow 必须用 `-r scripts/ci-python-requirements.txt` 安装，不得再手打包名。`--self-test` 10 项 planted 覆盖「漏登记 / 幻影依赖 / 漏写 import 名 / workflow 手打包名 / workflow 不装依赖 / 懒加载 / 守卫内 import / 仓库内模块传递依赖」。
 
-- `python3 scripts/quality/iced-dead-input-guard.py --mode enforce`：Iced 侧「已启用但无法改变状态」的控件是结构门可见的欠账，不是静默绿。守卫在 `crates/infiltrator-iced/src/view/` 上做 site-level enabled-handler 审计，覆盖 `Message::Noop` 的 `unwrap_or` / `unwrap_or_else` / `then_some(...).unwrap_or`、旧 choice 闭包与 `on_select`，并用真禁用控件作负例；`scripts/quality/iced_dead_input_inventory.json` v2 以 `file:line:form` 精确登记 7 条真实欠账，`--update-inventory` 拒绝新增、只允许 stale 删除。业务侧补齐 typed 意图读回后必须同步收紧欠账，否则守卫报 stale。`scripts/quality/tests/test_iced_dead_input_guard.py` 另有 3 项外部回归。
 
 每个守卫都支持 `--self-test` 自检，单元回归在 `scripts/quality/tests/` 下随结构门一起运行。
 

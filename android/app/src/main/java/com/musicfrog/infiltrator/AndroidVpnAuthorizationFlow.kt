@@ -88,7 +88,7 @@ internal interface AndroidVpnAuthorizationHost {
 }
 
 /**
- * Shared Compose/Bevy authorization flow. Platform Activities only adapt their
+ * Shared NSH/Slint authorization flow. Platform Activities only adapt their
  * result-launch APIs; prompt ordering, return handling, and start gating
  * are owned here.
  */

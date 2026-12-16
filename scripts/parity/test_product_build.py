@@ -14,10 +14,10 @@ class ProductBuildTests(unittest.TestCase):
         self.directory = tempfile.TemporaryDirectory(prefix='product build ')
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
-        self.source = self.root / 'crates/iced/src/main.rs'
+        self.source = self.root / 'crates/nsh/src/main.rs'
         self.source.parent.mkdir(parents=True)
         self.source.write_text('fn main() {}')
-        self.binary = self.root / 'target/debug/infiltrator-iced'
+        self.binary = self.root / 'target/debug/infiltrator-nsh'
         self.binary.parent.mkdir(parents=True)
         self.binary.write_bytes(b'original executable')
         escaped = str(self.source).replace(' ', '\\ ')
@@ -26,6 +26,14 @@ class ProductBuildTests(unittest.TestCase):
         self.addCleanup(patch.stopall)
         patch('product_build.subprocess.check_output', return_value='rustc fixture host').start()
 
+    def test_old_product_line_cannot_be_reused(self):
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
+        record["product_line"] = "0.71"
+        record["build_id"] = build_id(record)
+        self.manifest.write_text(json.dumps(record))
+        with self.assertRaisesRegex(ValueError, "archived product line"):
+            verify(self.root, self.manifest)
+
     def test_make_escapes_and_continuations_preserve_real_paths(self):
         self.assertEqual(dep_paths('binary: /src/with\\ space.rs \\\n /src/other.rs\n'),
                          ['/src/with space.rs', '/src/other.rs'])
@@ -33,31 +41,31 @@ class ProductBuildTests(unittest.TestCase):
             dep_paths('no dependency target')
 
     def test_replacing_latest_executable_or_unrelated_sources_does_not_remove_passed_build(self):
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         self.binary.write_bytes(b'another product build')
         (self.root / 'README.md').write_text('changed documentation')
-        other = self.root / 'crates/bevy/src/main.rs'
+        other = self.root / 'crates/slint/src/main.rs'
         other.parent.mkdir(parents=True)
         other.write_text('changed peer frontend')
         self.assertEqual(verify(self.root, self.manifest)['build_id'], record['build_id'])
         self.assertEqual(impact(self.root, record)['status'], 'unchanged')
         self.assertEqual((self.root / record['binary']).read_bytes(), b'original executable')
         self.source.write_text('fn main() { new_behavior(); }')
-        self.assertEqual(impact(self.root, record)['changed_inputs'], ['crates/iced/src/main.rs'])
+        self.assertEqual(impact(self.root, record)['changed_inputs'], ['crates/nsh/src/main.rs'])
         self.assertEqual(impact(self.root, record)['status'], 'review_required')
         self.assertEqual(verify(self.root, self.manifest)['build_id'], record['build_id'])
 
     def test_cargo_target_cleanup_does_not_destroy_archived_build_evidence(self):
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         shutil.rmtree(self.root / 'target')
         self.assertEqual(verify(self.root, self.manifest)['build_id'], record['build_id'])
         self.assertEqual((self.root / record['binary']).read_bytes(), b'original executable')
         self.assertTrue((self.root / record['binary']).with_name('build.json').exists())
 
     def test_modified_or_cross_peer_archive_cannot_satisfy_build_identity(self):
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         with self.assertRaisesRegex(ValueError, 'another peer'):
-            verify(self.root, self.manifest, 'bevy')
+            verify(self.root, self.manifest, 'slint')
         archived = self.root / record['binary']
         archived.chmod(0o755)
         archived.write_bytes(b'altered archive')
@@ -65,7 +73,7 @@ class ProductBuildTests(unittest.TestCase):
             verify(self.root, self.manifest)
 
     def test_missing_input_provenance_or_an_escaping_artifact_cannot_be_an_archive(self):
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         altered = dict(record, inputs={})
         altered['build_id'] = build_id(altered)
         self.manifest.write_text(json.dumps(altered))
@@ -80,7 +88,7 @@ class ProductBuildTests(unittest.TestCase):
         timestamp = self.binary.stat().st_mtime_ns + 1_000_000
         os.utime(self.source, ns=(timestamp, timestamp))
         with self.assertRaisesRegex(ValueError, 'compiled input changed'):
-            archive(self.root, 'iced', self.binary, self.manifest)
+            archive(self.root, 'nsh', self.binary, self.manifest)
 
     def test_declared_external_sources_affect_build_identity_and_impact(self):
         external = self.root.parent / (self.root.name + '-shared')
@@ -92,7 +100,7 @@ class ProductBuildTests(unittest.TestCase):
             f'{self.binary}: {str(source).replace(" ", chr(92) + " ")}\n')
         patch('product_build.local_package_roots', return_value={self.root, external}).start()
         os.utime(self.binary, ns=(source.stat().st_mtime_ns + 1_000_000,) * 2)
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         relative = os.path.relpath(source, self.root)
         self.assertIn(relative, record['inputs'])
         self.assertEqual(impact(self.root, record)['status'], 'unchanged')
@@ -111,9 +119,9 @@ class ProductBuildTests(unittest.TestCase):
         configuration.parent.mkdir()
         configuration.write_text('[build]\njobs=4\n')
         patch('product_build.local_package_roots', return_value={self.root, package}).start()
-        record = archive(self.root, 'iced', self.binary, self.manifest)
+        record = archive(self.root, 'nsh', self.binary, self.manifest)
         self.assertTrue({'Cargo.toml', 'Cargo.lock', '.cargo/config.toml',
-                         'crates/iced/Cargo.toml'} <= record['inputs'].keys())
+                         'crates/nsh/Cargo.toml'} <= record['inputs'].keys())
         (self.root / 'Cargo.toml').write_text('[workspace]\nresolver="3"\n')
         self.assertEqual(impact(self.root, record)['changed_inputs'], ['Cargo.toml'])
 
@@ -124,7 +132,7 @@ class ProductBuildTests(unittest.TestCase):
         icon = self.root / 'crates/infiltrator-shared/assets/ui/lumen/svg/one.png'
         icon.parent.mkdir(parents=True)
         icon.write_bytes(b'original icon')
-        self.binary.write_bytes(b'bevy executable')
+        self.binary.write_bytes(b'slint executable')
         self.binary.with_suffix('.d').write_text(f'slint: {str(self.source).replace(" ", chr(92)+" ")}\n')
         record = archive(self.root, 'slint', self.binary, self.manifest)
         icon.write_bytes(b'new runtime icon')

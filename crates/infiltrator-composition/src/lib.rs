@@ -556,6 +556,7 @@ where
 }
 
 pub mod active_profile_backend;
+pub mod concord;
 pub mod engine_capability_provider_registry;
 pub mod mihomo_configuration;
 pub mod mihomo_engine_backend_provider;

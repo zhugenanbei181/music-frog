@@ -48,8 +48,9 @@ tasks.register<Copy>("prepareMihomoAsset") {
         include("libmihomo.so")
         into("x86_64")
     }
-    into(layout.projectDirectory.dir("src/main/jniLibs"))
+    into(layout.buildDirectory.dir("generated/lockedJniLibs"))
 }
+sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(layout.buildDirectory.dir("generated/lockedJniLibs")))
 tasks.register<Exec>("verifyAndroidMihomoAssets") {}
 tasks.named("preBuild") {
     dependsOn("prepareMihomoAsset")

@@ -190,8 +190,7 @@ def validate_appimage_files(appimage_dir: pathlib.Path) -> list[ValidationResult
     results.append(res_apprun)
 
     # 3. .desktop — one per UI surface, equal treatment.
-    results.append(validate_desktop_file(appimage_dir / "infiltrator.desktop"))
-    results.append(validate_desktop_file(appimage_dir / "infiltrator-bevy.desktop"))
+    results.append(validate_desktop_file(appimage_dir / "infiltrator-nsh.desktop"))
     results.append(validate_desktop_file(appimage_dir / "infiltrator-slint.desktop"))
 
     return results
@@ -333,15 +332,17 @@ def validate_release_manifest_generator(manifest_script: pathlib.Path) -> Valida
 
         # Create mock build artifacts with realistic multi-format targets
         sample_artifacts = [
-            "Infiltrator-Setup-x86_64.exe",
-            "Infiltrator-Windows-x86_64.zip",
-            "Infiltrator-macOS-arm64.dmg",
-            "Infiltrator-macOS-arm64.tar.gz",
-            "Infiltrator-Linux-x86_64.AppImage",
-            "infiltrator_0.20.0_amd64.deb",
-            "Infiltrator-Linux-x86_64.tar.gz",
-            "infiltrator-arm64-v8a-release.apk",
+            f"Infiltrator-{product}-{suffix}"
+            for product in ("NSH", "Slint")
+            for suffix in (
+                "Setup-x86_64.exe", "Windows-x86_64.zip",
+                "macOS-arm64.dmg", "macOS-arm64.tar.gz",
+                "Linux-x86_64.AppImage", "Linux-aarch64.AppImage",
+                "Linux-x86_64.tar.gz", "Android-arm64-v8a-release.apk",
+            )
         ]
+        sample_artifacts.extend(f"infiltrator-{product}_0.80.0_amd64.deb"
+                                for product in ("nsh", "slint"))
         for name in sample_artifacts:
             (dist_mock / name).write_bytes(f"binary content for {name}\n".encode("utf-8"))
 
@@ -388,9 +389,12 @@ def validate_release_manifest_generator(manifest_script: pathlib.Path) -> Valida
             if len(m_artifacts) != len(sample_artifacts):
                 res.error(f"release-manifest.json artifacts count mismatch: expected {len(sample_artifacts)}, got {len(m_artifacts)}")
 
-            l_artifacts = latest_data.get("artifacts", {})
-            if not isinstance(l_artifacts, dict) or not l_artifacts:
-                res.error("latest.json 'artifacts' must be a non-empty dictionary for legacy compatibility")
+            if latest_data.get("artifacts") != {}:
+                res.error("A target-only legacy updater must never select another product's package")
+            for item in m_artifacts:
+                expected = "nsh" if "-nsh" in item["name"].casefold() else "slint"
+                if item.get("product") != expected:
+                    res.error(f"release-manifest product identity mismatch for {item['name']}")
 
             l_packages = latest_data.get("packages", [])
             if not isinstance(l_packages, list) or len(l_packages) != len(sample_artifacts):
@@ -402,6 +406,9 @@ def validate_release_manifest_generator(manifest_script: pathlib.Path) -> Valida
                 res.error(f"latest.json packages names mismatch: diff={expected_names ^ pkg_names}")
 
             for pkg in l_packages:
+                expected = "nsh" if "-nsh" in pkg["name"].casefold() else "slint"
+                if pkg.get("product") != expected:
+                    res.error(f"latest.json product identity mismatch for {pkg['name']}")
                 if not pkg.get("target_triple") or not pkg.get("sha256") or not pkg.get("url") or pkg.get("size", 0) <= 0:
                     res.error(f"Invalid package metadata record in latest.json: {pkg}")
 
@@ -419,8 +426,7 @@ def main() -> int:
     results: list[ValidationResult] = []
 
     # 1. Windows NSIS — one installer per desktop product.
-    results.append(validate_nsis_script(REPO_ROOT / "packaging/windows/nsis/infiltrator.nsi"))
-    results.append(validate_nsis_script(REPO_ROOT / "packaging/windows/nsis/infiltrator-bevy.nsi"))
+    results.append(validate_nsis_script(REPO_ROOT / "packaging/windows/nsis/infiltrator-nsh.nsi"))
     results.append(validate_nsis_script(REPO_ROOT / "packaging/windows/nsis/infiltrator-slint.nsi"))
 
     # 2. Linux AppImage

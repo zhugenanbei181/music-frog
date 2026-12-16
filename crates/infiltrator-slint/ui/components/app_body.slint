@@ -174,7 +174,8 @@ export component AppBody inherits Rectangle {
 
         // Settings
         in property <string> product-version;
-        in property <string> core-version;
+        in property <string> core-engine;
+    in property <string> core-version;
         // Whether the owner's last system-proxy recovery attempt failed, i.e. whether
         // asking for it again is a real action. The 网络设置 page used to render the
         // retry button with this input never fed from anywhere, so the control sat
@@ -537,7 +538,7 @@ export component AppBody inherits Rectangle {
                             proxy-testing-node: root.proxy-testing-node; proxy-groups: root.proxy-groups; proxy-nodes: root.proxy-nodes;
                             proxy-search <=> root.proxy-search; proxy-active-node-position <=> root.proxy-active-node-position;
                             proxy-current-node-available <=> root.proxy-current-node-available; product-version: root.product-version;
-                            core-version: root.core-version; proxy-recovery-pending: root.proxy-recovery-pending; network-mode: root.network-mode; network-mode-status: root.network-mode-status;
+                            core-engine: root.core-engine; core-version: root.core-version; proxy-recovery-pending: root.proxy-recovery-pending; network-mode: root.network-mode; network-mode-status: root.network-mode-status;
                             network-mode-status-warning: root.network-mode-status-warning; tun-capable: root.tun-capable;
                             tun-capability-detail: root.tun-capability-detail; app-settings-preview-section: root.app-settings-preview-section; lan-sharing-heading: root.lan-sharing-heading; lan-sharing-detail: root.lan-sharing-detail;
                             auto-start: root.auto-start; refresh-current-profile-on-start: root.refresh-current-profile-on-start;

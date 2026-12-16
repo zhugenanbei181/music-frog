@@ -3,7 +3,7 @@
 #
 # Structural and pattern-based: it parses configuration and matches command
 # *shapes*, never literal document snapshots. The single authoritative list of
-# quality guards is scripts/test.sh / scripts/test-bevy.sh themselves; this
+# quality guards is scripts/test.sh / scripts/test-nsh.sh themselves; this
 # checker only verifies they keep the required shape.
 set -euo pipefail
 
@@ -47,7 +47,7 @@ fi
 
 # C/D. Both runners use nextest, the shared structural gate and the dynamic
 # evidence resolver, and support the cheap `--guards-only` fast path.
-for runner in scripts/test.sh scripts/test-bevy.sh; do
+for runner in scripts/test.sh scripts/test-nsh.sh; do
   require "$runner" 'cargo[[:space:]]+nextest[[:space:]]+run'
   require "$runner" 'check-structure\.sh'
   require "$runner" 'resolve_surface_evidence\.py'
@@ -56,14 +56,14 @@ done
 require scripts/test.sh '--workspace'
 require scripts/test.sh '--build-jobs[[:space:]]+4'
 require scripts/test.sh '--test-threads[[:space:]]+4'
-require scripts/test-bevy.sh '--build-jobs[[:space:]]+4'
-require scripts/test-bevy.sh '--test-threads[[:space:]]+4'
+require scripts/test-nsh.sh '--build-jobs[[:space:]]+4'
+require scripts/test-nsh.sh '--test-threads[[:space:]]+4'
 
 # E/F. CI workflows invoke the entry points (shape, not an inlined guard list).
 require .github/workflows/test.yml 'check-test-policy\.sh'
 require .github/workflows/test.yml 'test\.sh[[:space:]]+--guards-only'
 require .github/workflows/test.yml 'test\.sh[[:space:]]+--no-run'
-require .github/workflows/bevy.yml 'test-bevy\.sh[[:space:]]+--guards-only'
+require .github/workflows/nsh.yml 'test-nsh\.sh[[:space:]]+--guards-only'
 
 if [[ "$failed" -ne 0 ]]; then
   exit 1

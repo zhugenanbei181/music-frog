@@ -6,7 +6,7 @@ Rust 是 Core、配置和业务编排的唯一边界。跨引擎契约见 [CORE_
 
 ```text
 contract → domain ────────────────┐
-shared ───────────────────────────┼→ presentation → Iced / Bevy / Slint UI
+shared ───────────────────────────┼→ presentation → NSH / Slint UI
 contract + domain + ports ────────┼→ application → composition → host/core adapters
 ```
 
@@ -15,7 +15,7 @@ contract + domain + ports ────────┼→ application → composi
 - 引擎 backend 的中性词汇（bundle、provider、availability、owner-scope binding 与 outbound/routing 操作）由 [`lurker-core-ports::engine_backend`](../crates/lurker-core-ports/src/engine_backend.rs) 唯一持有；产品扩展 [`infiltrator-ports::engine_backend`](../crates/infiltrator-ports/src/engine_backend.rs) 只增加 native configuration transaction 与 rule-provider/geo 操作。[`lurker-engine-runtime::registry`](../crates/lurker-engine-runtime/README.md) 按 `EngineId` 分派 provider 并校验返回 bundle 身份，不依赖任何 driver、产品 crate 或 UI toolkit；具体 driver 由使用者组合。
 - Core 生命周期、活动 profile 写入、controller 操作、proxy endpoint 观察和公网探测路由分别由窄 port 表达；一个宽泛 runtime trait 不承担多个 owner 的组合职责。
 - 依赖向外流动。共享层不依赖 runtime、网络、OS 或 UI toolkit；UI 不启动 core、不写 canonical 配置、不创建第二个业务 owner。
-- Bevy desktop 的 `DesktopProductSession` 组合、Core surface pump、命令 adapter 和进程入口由 `infiltrator-bevy-desktop-host` 持有；`infiltrator-bevy-ui` 只消费注入的 typed surface、command sink 与宿主能力。
+- 两个桌面入口复用 `DesktopProductSession`。每次提交或读取都解析当前会话，在真实的 owner scope 上执行；移动界面只通过 Android owner IPC。桌面 Concord 的独立进程与协议位于 `concord-driver`，不进入 UI。
 - 有副作用的操作由单一 owner 串行执行并校验 scope/revision/generation；迟到结果不得覆盖新状态。成功须有真实终态或读回。
 - 可观察业务事实只有一个 owner；前端仅保存输入草稿和呈现缓存。
 - 跨表面的纯文案、状态展示折叠和快照到视图模型映射完全由 `infiltrator-presentation` 持有，禁止在各 UI 表面复制推导逻辑。所有纯呈现模块均已收敛至 presentation，并在统一批次中完成验证。
@@ -86,4 +86,4 @@ contract + domain + ports ────────┼→ application → composi
 1. **批次切片（Batching by Cohesive Slice）**：改动严格按照阶梯分批进行。一个批次只推进一个清晰的职责切片（例如：单组契约演进、单一应用用例闭环、或一组强内聚的 presentation 投影迁移）。同批内改动一并完成单元测试与废弃符号清零，同次提交，禁止跨阶梯东拼西凑；
 2. **组团集中验收（Grouped Verification Batches）**：切片内部只使用定向测试与局部守卫进行秒级反馈；当一批相关的切片完成后，汇总为组团统一验收批次，一次性执行全仓回归、结构门禁与跨表面验证，一次性批量解锁并办结多个关联条目，避免单个小改动频繁打断工程流。
 
-Iced、Bevy 与 Slint 的共享边界和验收状态见 [UI 契约](../crates/infiltrator-contract/docs/README.md)。Android owner 与生命周期见 [Android 文档](../android/docs/README.md)；Bevy ECS 规则见 [Bevy UI 文档](../crates/infiltrator-bevy-ui/docs/README.md)。
+NSH 和 Slint 的共享边界和验收状态见 [UI 契约](../crates/infiltrator-contract/docs/README.md)。Android owner 与生命周期见 [Android 文档](../android/docs/README.md)。

@@ -5,7 +5,7 @@
 # comes from the product identity registry and from nowhere else: APP_PRODUCT
 # only selects which registered desktop product is packaged.
 #
-#   APP_PRODUCT    registered desktop product to package (default iced)
+#   APP_PRODUCT    registered desktop product to package (default nsh)
 #   BIN_PATH       the release binary to package
 #   OUTPUT_PATH    where the AppImage is written (default: dist/<prefix>-Linux-<arch>.AppImage)
 #   APPIMAGE_ARCH  target architecture: x86_64 | aarch64 (default x86_64)
@@ -23,8 +23,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BIN_PATH="${1:-target/release/infiltrator-iced}"
-APP_PRODUCT="${APP_PRODUCT:-iced}"
+BIN_PATH="${1:-target/release/infiltrator-nsh}"
+APP_PRODUCT="${APP_PRODUCT:-nsh}"
 identity_value() {
     python3 "$REPO_ROOT/scripts/product_identity.py" --get "desktop.$APP_PRODUCT.$1"
 }

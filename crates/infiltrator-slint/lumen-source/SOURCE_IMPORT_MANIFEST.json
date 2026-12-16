@@ -2,7 +2,7 @@
   "source_archive": "re-Lumen (1).zip",
   "archive_sha256": "4a5195d205b8e23e00694764e8c5d105a6ba4d43085d6b5533de42d4cfa295e4",
   "imported_files": 718,
-  "imported_bytes": 8757208,
+  "imported_bytes": 8757477,
   "files": {
     "assets/flags/ac.svg": {
       "path": "assets/flags/ac.svg",
@@ -3507,12 +3507,12 @@
     },
     "tools/ui-preview/Cargo.lock": {
       "path": "tools/ui-preview/Cargo.lock",
-      "bytes": 222204,
-      "sha256": "9825997e732c767ab3fa2a4e4cef324f8482463b0e42b2c4e06579ac64e8f58f",
+      "bytes": 222473,
+      "sha256": "e1c2ca112c05ebf11880a6523e40e810c0af42d4d8470c01acb3ffa0a3e39deb",
       "original_bytes": 194035,
       "original_sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211",
       "patched": true,
-      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh; b335 0.70.0 workspace path-dependency lock sync; 0.71.0 workspace path-dependency lock sync"
+      "patch_source": "REL-0763 Slint 1.19.1 dependency refresh; b335 0.70.0 workspace path-dependency lock sync; 0.71.0 workspace path-dependency lock sync; 0.80.0 workspace path-dependency and Concord desktop lock sync"
     },
     "tools/ui-preview/Cargo.toml": {
       "path": "tools/ui-preview/Cargo.toml",

@@ -18,7 +18,7 @@ EXPANDED = "proxies-group-expanded-compact"
 
 
 def fixture(surface: str, path: Path, *, shared: bool = False) -> tuple[list[str], dict[str, str]]:
-    # Bevy derives its interaction from the name; don't rename either peer.
+    # Preserve the explicit interaction fixture on the native route.
     # Slint's plain demo page already opens GLOBAL, unlike its workbench.
     slint = surface == "slint"
     name = "proxies-forest" if slint or shared else EXPANDED
@@ -34,13 +34,13 @@ def fixture(surface: str, path: Path, *, shared: bool = False) -> tuple[list[str
         required["window_size"] = "1180x780"
         if not slint:
             required["shape"] = "proxies"
-        if surface == "iced":
+        if surface == "nsh":
             required["interaction"] = ""
     if slint:
         required.update(interaction="", sidebar_expansion="expanded", locale="zh-CN")
     elif not shared:
         required.update(shape="proxies_workbench", window_size=SIZE)
-        if surface == "iced":
+        if surface == "nsh":
             required["interaction"] = "proxies-group-expanded"
     if (None in row or None in row.values() or "window_size" not in fields
             or any(row.get(key) != value for key, value in required.items())):

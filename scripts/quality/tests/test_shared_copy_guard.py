@@ -52,7 +52,7 @@ class SharedCopyRules(unittest.TestCase):
         self.assertTrue(any("repeats a Latin gloss" in item for item in failures))
         self.assertEqual(guard.conciseness_failures()[1], [])
 
-    def test_new_overlong_iced_label_is_rejected(self):
+    def test_new_overlong_nsh_label_is_rejected(self):
         original = guard.long_copy
         with patch.object(
             guard,
@@ -60,23 +60,14 @@ class SharedCopyRules(unittest.TestCase):
             side_effect=lambda: original() | {"crates/infiltrator-shared/src/x.rs|wordy_key"},
         ):
             failures = guard.check()
-        self.assertTrue(any("over-long Iced label" in item for item in failures))
+        self.assertTrue(any("over-long NSH label" in item for item in failures))
 
-    def test_iced_visible_literal_is_rejected(self):
-        original = guard.ICED_SOURCES
-        with patch.object(
-            guard,
-            "ICED_SOURCES",
-            [ROOT / "crates/infiltrator-iced/src/view/sidebar.rs"],
-        ):
-            violations = guard.iced_visible_copy_failures()
-        self.assertEqual(violations, [])
-        with patch.object(
-            guard,
-            "VISIBLE_COPY_ALLOWLIST",
-            set(),
-        ):
-            violations = guard.iced_visible_copy_failures()
+    def test_nsh_visible_literal_is_rejected(self):
+        path = ROOT / "crates/infiltrator-nsh/src/components/sidebar.rs"
+        with patch.object(guard, "NSH_SOURCES", [path]):
+            self.assertEqual(guard.nsh_visible_copy_failures(), [])
+            with patch.object(Path, "read_text", return_value='text("Not localized")'):
+                violations = guard.nsh_visible_copy_failures()
         self.assertTrue(any("hard-codes visible copy" in item for item in violations))
 
 

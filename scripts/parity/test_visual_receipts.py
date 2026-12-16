@@ -22,18 +22,18 @@ class VisualReceiptTests(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.root = Path(self.directory.name)
         (self.root / 'target/debug').mkdir(parents=True)
-        (self.root / 'target/debug/infiltrator-iced').write_bytes(b'test binary')
+        (self.root / 'target/debug/infiltrator-nsh').write_bytes(b'test binary')
         (self.root / 'confirm-standard').mkdir()
         Image.new('RGB', (1180,780), '#333333').save(self.root / 'confirm-standard/image.png')
         (self.root / 'confirm-standard/rendered-frame.png').write_bytes((self.root / 'confirm-standard/image.png').read_bytes())
         (self.root / 'confirm-standard/marker.log').write_text('CAPTURE_READY page=runtime skin=dark scenario=confirm activated=true bounds=100,100,200,80\n')
         self.signature = {'width': 1180, 'height': 780, 'edge_bbox': [1, 1, 100, 200],
                           'luma_grid_sha256': 'test-signature', 'luma_stddev': 14.5}
-        self.row = {'feature_id': 'confirm', 'surface': 'iced', 'viewport': 'standard',
+        self.row = {'feature_id': 'confirm', 'surface': 'nsh', 'viewport': 'standard',
                     'image': 'confirm-standard/image.png', 'marker': 'confirm-standard/marker.log', 'sha256': sha256(self.root / 'confirm-standard/image.png'),
                     'pixel_signature': self.signature, 'interaction_bounds': [100.0,100.0,200.0,80.0],
                     'interaction_pixel_signature': {'width':200,'height':80,'luma_stddev':14.5}, 'source_fingerprint': 'source',
-                    'binary_sha256': sha256(self.root / 'target/debug/infiltrator-iced'),
+                    'binary_sha256': sha256(self.root / 'target/debug/infiltrator-nsh'),
                     'app_pid': 42, 'window_id': '8', 'capture_manifest': 'capture.tsv'}
         (self.root / 'capture-metadata.txt').write_text(f"source_fingerprint=source\nbinary_sha256={self.row['binary_sha256']}\n")
         with (self.root / 'capture.tsv').open('w') as file:
@@ -58,7 +58,7 @@ class VisualReceiptTests(unittest.TestCase):
         return verified_receipts(self.path, self.root)
 
     def test_verification_binds_every_receipt_dimension(self):
-        self.assertEqual(self.verify(), {('confirm', 'iced', 'standard')})
+        self.assertEqual(self.verify(), {('confirm', 'nsh', 'standard')})
 
     def test_source_provenance_is_bound_to_the_capture_but_unrelated_worktree_changes_do_not_erase_it(self):
         self.row['source_fingerprint'] = 'forged'
@@ -66,19 +66,19 @@ class VisualReceiptTests(unittest.TestCase):
             self.verify()
         self.row['source_fingerprint'] = 'source'
         with patch('visual_receipts.source_fingerprint', return_value='unrelated worktree change'):
-            self.assertEqual(self.verify(), {('confirm', 'iced', 'standard')})
+            self.assertEqual(self.verify(), {('confirm', 'nsh', 'standard')})
 
     def frozen_product(self):
         from product_build import archive
-        binary = self.root / 'target/debug/infiltrator-iced'
-        source = self.root / 'crates/iced/src/main.rs'
+        binary = self.root / 'target/debug/infiltrator-nsh'
+        source = self.root / 'crates/nsh/src/main.rs'
         source.parent.mkdir(parents=True)
         source.write_text('fn main() {}')
         binary.write_bytes(b'test binary')
-        binary.with_suffix('.d').write_text(f'iced: {source}\n')
+        binary.with_suffix('.d').write_text(f'nsh: {source}\n')
         manifest = self.root / 'product.json'
         with patch('product_build.subprocess.check_output', return_value='test compiler'):
-            record = archive(self.root, 'iced', binary, manifest)
+            record = archive(self.root, 'nsh', binary, manifest)
         self.schema = 4
         self.row.update(build_id=record['build_id'], build_manifest='product.json',
                         build_manifest_sha256=sha256(manifest))
@@ -90,15 +90,15 @@ class VisualReceiptTests(unittest.TestCase):
 
     def test_immutable_product_pixels_survive_latest_binary_and_source_changes(self):
         record, source = self.frozen_product()
-        (self.root / 'target/debug/infiltrator-iced').write_bytes(b'new latest binary')
+        (self.root / 'target/debug/infiltrator-nsh').write_bytes(b'new latest binary')
         source.write_text('new source needing impact review')
-        self.assertEqual(self.verify(), {('confirm', 'iced', 'standard')})
+        self.assertEqual(self.verify(), {('confirm', 'nsh', 'standard')})
         from product_build import impact
         self.assertEqual(impact(self.root, record)['status'], 'review_required')
-        self.assertEqual(verified_receipts(self.path, self.root, {'iced': record['build_id']}),
-                         {('confirm', 'iced', 'standard')})
+        self.assertEqual(verified_receipts(self.path, self.root, {'nsh': record['build_id']}),
+                         {('confirm', 'nsh', 'standard')})
         with self.assertRaisesRegex(ValueError, 'selected product build'):
-            verified_receipts(self.path, self.root, {'iced': 'another build'})
+            verified_receipts(self.path, self.root, {'nsh': 'another build'})
 
     def test_archived_product_and_build_manifest_tampering_remains_rejected(self):
         record, _ = self.frozen_product()
@@ -124,13 +124,13 @@ class VisualReceiptTests(unittest.TestCase):
             self.verify()
 
     def test_legacy_binary_identity_remains_checked_without_a_repository_freshness_gate(self):
-        (self.root / 'target/debug/infiltrator-iced').write_bytes(b'new binary')
+        (self.root / 'target/debug/infiltrator-nsh').write_bytes(b'new binary')
         with self.assertRaisesRegex(ValueError, 'stale capture binary'):
             self.verify()
 
     def test_binary_replacement_during_its_digest_read_is_rejected(self):
         from visual_receipts import sha256 as real_digest
-        binary = self.root / 'target/debug/infiltrator-iced'
+        binary = self.root / 'target/debug/infiltrator-nsh'
         def changing_digest(path):
             result = real_digest(path)
             if path == binary:

@@ -79,7 +79,8 @@ export component PagesRouter inherits VerticalLayout {
 
         // Settings
         in property <string> product-version;
-        in property <string> core-version;
+        in property <string> core-engine;
+    in property <string> core-version;
         in property <bool> proxy-recovery-pending;
         in property <NetworkMode> network-mode;
         in property <string> network-mode-status;
@@ -360,7 +361,7 @@ export component PagesRouter inherits VerticalLayout {
 
         PagesSettings {
         page: root.page; android-platform: root.android-platform; compact-layout: root.compact-layout;
-        core-version: root.core-version; proxy-recovery-pending: root.proxy-recovery-pending;
+        core-engine: root.core-engine; core-version: root.core-version; proxy-recovery-pending: root.proxy-recovery-pending;
         route-mode: root.route-mode; runtime-status: root.runtime-status; has-current-profile: root.has-current-profile;
         network-mode: root.network-mode; network-mode-label: root.network-mode-label;
         network-mode-status: root.network-mode-status; network-mode-status-warning: root.network-mode-status-warning;
@@ -441,7 +442,7 @@ export component PagesRouter inherits VerticalLayout {
         PagesInfo {
         page: root.page; android-platform: root.android-platform; predictive-back-enabled: root.predictive-back-enabled;
         window-height: root.window-height; safe-top: root.safe-top; safe-bottom: root.safe-bottom;
-        content-preview: root.content-preview; product-version: root.product-version; core-version: root.core-version;
+        content-preview: root.content-preview; product-version: root.product-version; core-engine: root.core-engine; core-version: root.core-version;
         license-query <=> root.license-query; license-rows: root.license-rows;
         license-catalog-error: root.license-catalog-error; license-detail-name: root.license-detail-name;
         license-detail-version: root.license-detail-version; license-detail-identifier: root.license-detail-identifier;

@@ -184,9 +184,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"manifest reference export: error: {error}", file=sys.stderr)
         return 2
     before = " ".join(f"{surface}={report.ready_before.get(surface, 0)}"
-                      for surface in ("iced", "bevy", "slint"))
+                      for surface in ("nsh", "slint"))
     after = " ".join(f"{surface}={report.ready_after.get(surface, 0)}"
-                     for surface in ("iced", "bevy", "slint"))
+                     for surface in ("nsh", "slint"))
     print(
         f"manifest reference export: ready before {report.ready_before_total} "
         f"({before}); ready after {report.ready_after_total} ({after}); "

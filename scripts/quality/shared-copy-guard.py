@@ -25,9 +25,9 @@ GLOSS_PATTERN = re.compile(r"[（(]\s*[A-Za-z][A-Za-z0-9 .,+_&/-]{2,}\s*[)）]")
 LONG_COPY_LIMIT = 45
 SHARED_KEY_PATTERN = re.compile(r'SharedCopyKey::([A-Za-z0-9_]+)\.key\(\)|\.tr\(\s*SharedCopyKey::')
 SLINT_COPY_PATTERN = re.compile(r'@tr\("([^"]+)"\)')
-ICED_SOURCES = sorted((ROOT / "crates/infiltrator-iced/src").rglob("*.rs"))
+NSH_SOURCES = sorted((ROOT / "crates/infiltrator-nsh/src").rglob("*.rs"))
 VISIBLE_COPY_CALL = re.compile(
-    r'(?:text|badge|form_field_label|labelled)\s*\(\s*"([^"\\]*(?:\\.[^"\\]*)*)"'
+    r'(?<![\w.])(?:text|badge|form_field_label|labelled)\s*\(\s*"([^"\\]*(?:\\.[^"\\]*)*)"'
 )
 VISIBLE_COPY_ALLOWLIST = {
     "Ctrl+↵",
@@ -77,11 +77,11 @@ def verbose_glosses() -> set[str]:
 
 
 def long_copy() -> set[str]:
-    """Iced-rendered labels longer than the concise-copy budget."""
+    """NSH-rendered labels longer than the concise-copy budget."""
     rendered: set[str] = set()
-    for path in ICED_SOURCES:
+    for path in NSH_SOURCES:
         source = path.read_text(encoding="utf-8")
-        rendered.update(re.findall(r'\.tr\("([a-z0-9_]+)"\)', source))
+        rendered.update(re.findall(r'(?:\.|::)(?:tr|text)\("([a-z0-9_]+)"\)', source))
     offenders: set[str] = set()
     for path in zh_tables():
         for key, value in ENTRY_PATTERN.findall(path.read_text(encoding="utf-8")):
@@ -102,7 +102,7 @@ def conciseness_failures() -> tuple[list[str], list[str]]:
         f"verbose Chinese copy repeats a Latin gloss: {entry}"
         for entry in sorted(verbose_glosses() - recorded)
     ] + [
-        f"over-long Iced label states more than one fact: {entry}"
+        f"over-long NSH label states more than one fact: {entry}"
         for entry in sorted(long_copy() - recorded)
     ]
     repaid = sorted(recorded - current)
@@ -121,10 +121,10 @@ def write_conciseness_baseline() -> int:
     return len(entries) + len(longs)
 
 
-def iced_visible_copy_failures() -> list[str]:
+def nsh_visible_copy_failures() -> list[str]:
     """Reject user-visible literals that never reach the shared catalog."""
     failures: list[str] = []
-    for path in ICED_SOURCES:
+    for path in NSH_SOURCES:
         relative = path.relative_to(ROOT).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             stripped = line.lstrip()
@@ -134,8 +134,7 @@ def iced_visible_copy_failures() -> list[str]:
                 value = literal.strip()
                 if (
                     value not in VISIBLE_COPY_ALLOWLIST
-                    and len(value) > 2
-                    and re.search(r"[A-Za-z]{3}", value)
+                    and re.search(r"[A-Za-z]{3}|[\u3400-\u9fff]{2}", value)
                     and "{" not in value
                 ):
                     failures.append(f"{relative}:{number} hard-codes visible copy {value!r}")
@@ -182,9 +181,6 @@ def check() -> list[str]:
     for locale_dir in ("zh-CN", "en"):
         catalog = (po_entries / locale_dir / "LC_MESSAGES/musicfrog.po").read_text(encoding="utf-8")
         for message in (
-            "Ice",
-            "Lurker",
-            "Source",
             "Lumen",
             "图标中的青蛙乐手是 MusicFrog 内部标识；产品名只保留本名。",
             "AMOLED",
@@ -194,13 +190,9 @@ def check() -> list[str]:
             if f'msgid "{message}"' not in catalog:
                 violations.append(f"{locale_dir} product catalog missing message '{message}'")
 
-    for crate in ("infiltrator-iced", "infiltrator-bevy-ui", "infiltrator-slint"):
-        source = "\n".join(
-            path.read_text(encoding="utf-8")
-            for path in (ROOT / "crates" / crate / "src").rglob("*.rs")
-        )
-        if not SHARED_KEY_PATTERN.search(source) and crate != "infiltrator-slint":
-            violations.append(f"{crate} does not resolve SharedCopyKey")
+    nsh_source = "\n".join(path.read_text(encoding="utf-8") for path in NSH_SOURCES)
+    if not SHARED_KEY_PATTERN.search(nsh_source) or "Lang(&locale).tr(key)" not in nsh_source:
+        violations.append("NSH does not resolve SharedCopyKey through the shared localizer")
 
     if 'SharedCopyKey::AppDisplayName' not in slint_source():
         # Slint resolves compiler-driven @tr IDs; assert the routed product copy instead.
@@ -212,11 +204,11 @@ def check() -> list[str]:
     if '@tr("图标中的青蛙乐手是 MusicFrog 内部标识；产品名只保留本名。")' not in slint_about:
         violations.append("Slint About does not explain the internal frog icon")
 
-    for path in (ROOT / "crates/infiltrator-contract/src/a11y.rs", ROOT / "crates/infiltrator-bevy-ui/src/a11y.rs"):
+    for path in (ROOT / "crates/infiltrator-contract/src/a11y.rs", ROOT / "crates/infiltrator-nsh/src/components/sidebar.rs"):
         if "label_zh" in path.read_text(encoding="utf-8"):
             violations.append(f"{path.relative_to(ROOT)} still owns a bare-Chinese label")
     violations.extend(conciseness_failures()[0])
-    violations.extend(iced_visible_copy_failures())
+    violations.extend(nsh_visible_copy_failures())
     return violations
 
 

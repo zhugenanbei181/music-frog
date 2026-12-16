@@ -34,10 +34,8 @@ def slint_ui_tr_msgids() -> set[str]:
 class LocalizationCoverageTests(unittest.TestCase):
     def test_runtime_handlers_and_shared_interpolation_are_covered(self):
         scan_roots = {path.relative_to(ROOT) for path in guard.VIEW_SCAN_DIRS}
-        self.assertIn(Path('crates/infiltrator-iced/src'), scan_roots)
-        iced_source = Path('crates/infiltrator-iced/src')
-        self.assertTrue(Path('crates/infiltrator-iced/src/update').is_relative_to(iced_source))
-        self.assertTrue(Path('crates/infiltrator-iced/src/state').is_relative_to(iced_source))
+        for surface in ("nsh", "slint"):
+            self.assertIn(Path(f"crates/infiltrator-{surface}/src"), scan_roots)
         source = 'localize(&locale, "runtime_failure", &[("reason", data)])'
         self.assertEqual(guard.INTERPOLATION_REF_PATTERN.findall(source), ['runtime_failure'])
         source = 'localize(locale, "runtime_failure", &[])'

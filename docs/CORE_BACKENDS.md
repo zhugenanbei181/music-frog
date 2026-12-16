@@ -6,9 +6,17 @@ Mihomo 与 sing-box 均已有 production backend provider，Desktop 与 Android 
 
 Mihomo 订阅与 Geo 更新的实现、锁定版本和逐操作 run ID 见 [MIHOMO_CORE.md](../crates/mihomo-api/docs/MIHOMO_CORE.md)；这些证据只授权对应 target/revision，不外推到 sing-box 或 Android。
 
+## 0.80：Concord（Rust 原生）
+
+[concord-driver](../crates/concord-driver/README.md) 提供独立进程、配置检查、控制器就绪、代理组与路由读回。桌面 [composition](../crates/infiltrator-composition/README.md) 将 `concord` 注册为独立的 `EngineId`。按 [CLI 操作](../crates/infiltrator-cli/README.md) 选择配置后，Shell 和 Lumen 都向当前桌面会话读取绑定；切换失败保留原有 owner 保护和恢复协议。
+
+- 文档身份是 `concord-yaml`，不把已有 Mihomo 配置原地转为 Concord，也不默认两者的请求、版本或能力相同。
+- 需要按目标平台另外安装已固定摘要的上游程序。没有可用资产、原生校验失败或未验证的操作不能报告成功。
+- 移动 VPN、系统代理与 TUN 不从桌面进程的控制器就绪推导。以下旧表中的双引擎验证记录只对当时目标有效。
+
 ## Neutral core layer
 
-两个引擎、所有平台和所有 UI 共享的纯契约与纯 port 位于 `lurker-*` 中性层。它们不得依赖任何 `infiltrator-*` 产品 crate、`mihomo-*`/`singbox-*` 引擎适配器、Tokio/Reqwest 运行时或 Bevy/Iced/Slint UI 工具包，也不得包含 OS 专属代码。
+所有引擎、所有平台和所有 UI 共享的纯契约与纯 port 位于 `lurker-*` 中性层。它们不得依赖任何 `infiltrator-*` 产品 crate、`mihomo-*`/`singbox-*` 引擎适配器、Tokio/Reqwest 运行时或 NSH/Slint UI 工具包，也不得包含 OS 专属代码。
 
 | 中性 crate | 内容 | 依赖方向 |
 | --- | --- | --- |
@@ -33,7 +41,7 @@ Mihomo 订阅与 Geo 更新的实现、锁定版本和逐操作 run ID 见 [MIHO
 Profile section 的跨表面 DTO 与引擎 wire 必须分开；以下四条是 0.70 的施工裁决，任何一层都不得用临时 helper 绕过：
 
 - **Canonical DTO 归 contract**：`DnsConfiguration` / `FakeIpConfiguration` / `TunProfileConfiguration` / `SnifferConfiguration` / `RuleDefinition` / provider declaration 等可序列化形状只定义在 [`infiltrator-contract`](../crates/infiltrator-contract/Cargo.toml) 的 `profile_configuration` 与相关模块。`infiltrator-ports` 的 profile section 只使用这些 DTO，**不得再引用 `domain::{dns,fake_ip,tun,sniffer,rules,proxy_providers}`**；settings/profile/snapshot/runtime 等其它 domain value 的合法依赖暂留，完整去 domain 依赖是更大的独立切片。domain 保留纯值、纯校验与纯算法；`mihomo-config` 的 YAML wire 类型保持 adapter-private，`singbox-config` 不新增假 parser，未支持段继续 typed `Unsupported`。
-- **UI 不直写 YAML**：Iced/Bevy/Slint 只能提交 typed `ApplyProfileConfiguration`（或等价窄命令），不得在视图/更新层调用 `apply_*_patch_to_yaml`、`extract_*_from_doc` 或自行拼 Clash 文档。删除 domain 旧写入器之前，必须先完成这条边界接线。
+- **UI 不直写 YAML**：NSH/Slint 只能提交 typed `ApplyProfileConfiguration`（或等价窄命令），不得在视图/更新层调用 `apply_*_patch_to_yaml`、`extract_*_from_doc` 或自行拼 Clash 文档。删除 domain 旧写入器之前，必须先完成这条边界接线。
 - **格式化策略显式注入**：中性 formatter 只接收显式 `YamlLayoutPolicy`，负责缩进、空行 run 与尾换行；Mihomo/Clash 顶键顺序由 `mihomo-config` 的 policy 提供。禁止用 bool 开关表达布局，也禁止在 domain 保留“默认 Clash”隐式 fallback。
 - **Aggregation renderer 归 adapter seam**：domain 只产出结构化 aggregation plan（去重、聚类、组合成）；渲染 seam 由 application/port 持有、Mihomo 实现注入。`contract::aggregator` 不得继续携带裸 `yaml: String` 与字符串 `group_type`，UI 只消费 typed report。
 

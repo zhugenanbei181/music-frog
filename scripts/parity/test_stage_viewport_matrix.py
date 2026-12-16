@@ -30,7 +30,7 @@ class StageViewportMatrixTests(unittest.TestCase):
                     by_name = {row["name"]: row for row in rows}
                     for page in plan.PAGES:
                         sizes = ["1440x900", "1600x1200"]
-                        if surface == "iced":
+                        if surface == "nsh":
                             sizes.append("400x800")
                         for size in sizes:
                             name = f"viewport-{page}-{size}"
@@ -51,11 +51,11 @@ class StageViewportMatrixTests(unittest.TestCase):
         self.assertIn("width:ultra", plan.missing_buckets(rows[:-2], contract))
 
     def test_collision_cannot_overwrite_a_surface_fixture(self):
-        rows = read_rows(plan.ROOT / plan.CANONICAL_MATRIX["iced"])
+        rows = read_rows(plan.ROOT / plan.CANONICAL_MATRIX["nsh"])
         rows = [r for r in rows if r["name"] != "viewport-overview-1440x900"]
         rows.append(dict(rows[0], name="viewport-overview-1440x900", page="other"))
         with self.assertRaisesRegex(ValueError, "conflicting scenario"):
-            plan.staged_rows("iced", rows)
+            plan.staged_rows("nsh", rows)
 
 
 if __name__ == "__main__":

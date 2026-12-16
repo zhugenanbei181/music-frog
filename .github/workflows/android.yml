@@ -8,8 +8,7 @@ name: android
 # aarch64. It builds all registered APK flavors and runs their JVM and Android
 # Emulator suites on an isolated Gradle Managed Device.
 #
-# Note: Gradle's shared cargoBuild creates the Android Rust service library for
-# both ABIs; Bevy and Slint flavor tasks build their native UI libraries too.
+# The shared cargoBuild task generates bindings. Each flavor owns its JNI library.
 on:
   workflow_dispatch:
     inputs:
@@ -20,8 +19,7 @@ on:
         type: choice
         options:
           - all
-          - compose
-          - bevy
+          - nsh
           - slint
       run_emulator:
         description: 'Run Gradle Managed Device emulator suite'
@@ -48,7 +46,7 @@ jobs:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     # 显式钉最新 LTS（ubuntu-26.04 已 GA），不跟 ubuntu-latest 的静默迁移走。
     runs-on: ubuntu-26.04
-    # Compose、Bevy 与 Slint Gradle flavors 共用同一套 Android owner 和工具链。
+    # NSH 与 Slint Gradle flavors 共用同一套 Android owner 和工具链。
     timeout-minutes: 240
 
     steps:
@@ -140,7 +138,7 @@ jobs:
           # numeric version, which 404s for the r29 series. The SDK manager
           # knows the canonical `ndk;<version>` package and installs to
           # $ANDROID_HOME/ndk/<version> — exactly where gradle's `ndkVersion`
-          # and the Bevy build look. `yes |` dies with SIGPIPE once sdkmanager
+          # and the native builds look. `yes |` dies with SIGPIPE once sdkmanager
           # stops reading; neutralize pipefail for the pipeline only.
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION"

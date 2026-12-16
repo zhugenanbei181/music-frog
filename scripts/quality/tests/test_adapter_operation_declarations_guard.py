@@ -66,6 +66,42 @@ class AdapterOperationDeclarationGuardTests(unittest.TestCase):
     def test_current_engine_declarations_cover_all_core_operations(self):
         self.assertEqual(GUARD.source_problems(ROOT), [])
 
+    def test_concord_lock_rejects_cross_target_build_and_digest_drift(self):
+        spec = GUARD.ENGINE_ADAPTERS["concord"]
+        evidence = GUARD.load_json(ROOT / spec["evidence"])
+        self.assertEqual(GUARD.concord_evidence_problems(evidence), [])
+        observed, = [a for a in evidence["assets"] if a["operations"]]
+        self.assertEqual(observed["binary_target"], "x86_64-unknown-linux-gnu")
+        self.assertEqual(set(observed["operations"]), {
+            "outbound.list", "outbound.select", "routing.get_intent", "routing.set_intent",
+        })
+        for field, invalid in (
+            ("version", "v0.1.0+3"), ("adapter_revision", 2), ("binary_sha256", ""),
+            ("operations", observed["operations"] + ["outbound.probe"]),
+        ):
+            with self.subTest(field=field):
+                modified = dict(observed, **{field: invalid})
+                self.assertTrue(GUARD.concord_evidence_problems({"assets": [modified]}))
+        other = next(a for a in evidence["assets"] if not a["operations"])
+        other["operations"] = observed["operations"]
+        self.assertTrue(GUARD.concord_evidence_problems(evidence))
+
+    def test_concord_cannot_claim_unbound_version_owner_or_outbound_probe(self):
+        spec = GUARD.ENGINE_ADAPTERS["concord"]
+        evidence = GUARD.load_json(ROOT / spec["evidence"])
+        declarations = GUARD.load_json(ROOT / spec["declaration"])
+        catalog = [record["operation"] for record in declarations["operations"]]
+        for key, support in (
+            (("version", "inspect"), {"status": "owner_managed", "owner": "version_management"}),
+            (("outbound", "probe"), {"status": "supported", "evidence_id": "outbound.probe"}),
+            (("lifecycle", "start"), {"status": "unsupported", "reason": "not bound"}),
+        ):
+            changed = copy.deepcopy(declarations)
+            record = next(r for r in changed["operations"] if GUARD.operation_key(r["operation"]) == key)
+            record["support"] = support
+            problems = GUARD.validate_declaration("concord", changed, catalog, evidence)
+            self.assertTrue(any("in the Concord composition" in p for p in problems), problems)
+
     def test_scope_bound_mihomo_logs_stream_uses_typed_runtime_stream_port(self):
         spec = GUARD.ENGINE_ADAPTERS["mihomo"]
         declaration = GUARD.load_json(ROOT / spec["declaration"])

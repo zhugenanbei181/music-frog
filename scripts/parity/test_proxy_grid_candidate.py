@@ -39,10 +39,19 @@ class Candidate(unittest.TestCase):
     def test_child_only_and_original_pair_inherited(self):
         for surface in plan.CANONICAL_MATRIX:
             path = plan.ROOT / f"scripts/capture-{surface}-matrix.sh"
+            if surface == "nsh" and not path.exists():
+                # A plan does not supply the native compositor backend.
+                from accept_surface_interactions import run_capture
+                with tempfile.TemporaryDirectory() as directory:
+                    run, result = run_capture(surface, [], Path(directory))
+                    self.assertIsNone(run)
+                    self.assertEqual(result.returncode, 127)
+                    self.assertIn("not been registered", result.stderr)
+                continue
             subprocess.run(["bash", "-n", str(path)], check=True)
             source = path.read_text()
             launches = [line for line in source.splitlines() if 'setsid "$APP"' in line]
-            self.assertEqual(len(launches), 2 if surface == "bevy" else 1)
+            self.assertEqual(len(launches), 1)
             for line in launches:
                 self.assertIn('"${node_grid_env[@]}" setsid "$APP"', line)
             start = source.index("  local -a node_grid_env=")

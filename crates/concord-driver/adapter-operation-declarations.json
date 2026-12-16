@@ -1,0 +1,456 @@
+{
+  "schema_version": 1,
+  "engine": "concord",
+  "operations": [
+    {
+      "operation": {
+        "category": "profile",
+        "operation": "validate"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord checks immutable documents during admission only; no live configuration transaction or editor command is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "profile",
+        "operation": "apply"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord checks immutable documents during admission only; no live configuration transaction or editor command is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "profile",
+        "operation": "apply_feature"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord checks immutable documents during admission only; no live configuration transaction or editor command is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "read_configuration"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "apply_configuration"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "read_hosts"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "write_hosts"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "query"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "dns",
+        "operation": "flush_cache"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "rules",
+        "operation": "trace"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "rules",
+        "operation": "apply"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "subscription",
+        "operation": "refresh"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "subscription",
+        "operation": "import"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "subscription",
+        "operation": "update"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "provider",
+        "operation": "list_proxy"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "provider",
+        "operation": "update_proxy"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "provider",
+        "operation": "healthcheck_proxy"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "provider",
+        "operation": "list_rule"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "provider",
+        "operation": "update_rule"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "outbound",
+        "operation": "list"
+      },
+      "support": {
+        "status": "supported",
+        "evidence_id": "outbound.list"
+      }
+    },
+    {
+      "operation": {
+        "category": "outbound",
+        "operation": "select"
+      },
+      "support": {
+        "status": "supported",
+        "evidence_id": "outbound.select"
+      }
+    },
+    {
+      "operation": {
+        "category": "outbound",
+        "operation": "probe"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No delay-probe adapter has been verified for the pinned Concord build."
+      }
+    },
+    {
+      "operation": {
+        "category": "connection",
+        "operation": "list"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "connection",
+        "operation": "close"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "logs",
+        "operation": "read"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "logs",
+        "operation": "stream"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "logs",
+        "operation": "set_level"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "geo",
+        "operation": "update_databases"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "fake_ip_cache",
+        "operation": "read"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "fake_ip_cache",
+        "operation": "flush"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "tun",
+        "operation": "inspect"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "The Concord desktop owner does not manage TUN or a mobile VPN."
+      }
+    },
+    {
+      "operation": {
+        "category": "tun",
+        "operation": "configure"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "The Concord desktop owner does not manage TUN or a mobile VPN."
+      }
+    },
+    {
+      "operation": {
+        "category": "tun",
+        "operation": "start"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "The Concord desktop owner does not manage TUN or a mobile VPN."
+      }
+    },
+    {
+      "operation": {
+        "category": "tun",
+        "operation": "stop"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "The Concord desktop owner does not manage TUN or a mobile VPN."
+      }
+    },
+    {
+      "operation": {
+        "category": "lifecycle",
+        "operation": "start"
+      },
+      "support": {
+        "status": "owner_managed",
+        "owner": "core_lifecycle"
+      }
+    },
+    {
+      "operation": {
+        "category": "lifecycle",
+        "operation": "stop"
+      },
+      "support": {
+        "status": "owner_managed",
+        "owner": "core_lifecycle"
+      }
+    },
+    {
+      "operation": {
+        "category": "lifecycle",
+        "operation": "restart"
+      },
+      "support": {
+        "status": "owner_managed",
+        "owner": "core_lifecycle"
+      }
+    },
+    {
+      "operation": {
+        "category": "proxy_control",
+        "operation": "get_routing_intent"
+      },
+      "support": {
+        "status": "supported",
+        "evidence_id": "routing.get_intent"
+      }
+    },
+    {
+      "operation": {
+        "category": "proxy_control",
+        "operation": "set_routing_intent"
+      },
+      "support": {
+        "status": "supported",
+        "evidence_id": "routing.set_intent"
+      }
+    },
+    {
+      "operation": {
+        "category": "core_garbage_collection",
+        "operation": "trigger"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "No Concord production adapter and target evidence are registered for this operation."
+      }
+    },
+    {
+      "operation": {
+        "category": "version",
+        "operation": "inspect"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord requires a manually installed, digest-pinned standalone binary. No version-management adapter is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "version",
+        "operation": "install"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord requires a manually installed, digest-pinned standalone binary. No version-management adapter is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "version",
+        "operation": "activate"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord requires a manually installed, digest-pinned standalone binary. No version-management adapter is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "version",
+        "operation": "uninstall"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord requires a manually installed, digest-pinned standalone binary. No version-management adapter is bound."
+      }
+    },
+    {
+      "operation": {
+        "category": "version",
+        "operation": "rollback"
+      },
+      "support": {
+        "status": "unsupported",
+        "reason": "Concord requires a manually installed, digest-pinned standalone binary. No version-management adapter is bound."
+      }
+    }
+  ]
+}

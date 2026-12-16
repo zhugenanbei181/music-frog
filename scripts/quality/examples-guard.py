@@ -2,8 +2,7 @@
 """Examples gallery guard: structure, line budget and CI compile gate (PUB-006.9).
 
 The gallery under `examples/` is the public face of the neutral Lurker crates:
-four standalone minimal programs (`minimal-cli`, `minimal-slint`,
-`minimal-iced`, `minimal-bevy`) that a third party can read, copy and run.
+two standalone minimal programs (minimal-cli and minimal-slint) that a third party can read, copy and run.
 
 The guard enforces the four properties the gallery promises.
 
@@ -28,8 +27,8 @@ compile
     against the neutral crates and its toolkit.
 
 smoke
-    Runs the headless CLI example and checks its output. The three UI
-    examples need a display, so only the terminal example is executed.
+    Runs the headless CLI example and checks its output. The UI
+    example needs a display, so only the terminal example is executed.
 
 Usage
 -----
@@ -54,8 +53,6 @@ ROOT = Path(__file__).resolve().parents[2]
 GALLERY = (
     ("minimal-cli", "lurker-example-minimal-cli", None),
     ("minimal-slint", "lurker-example-minimal-slint", "slint"),
-    ("minimal-iced", "lurker-example-minimal-iced", "iced"),
-    ("minimal-bevy", "lurker-example-minimal-bevy", "bevy"),
 )
 
 # The published neutral crates an example may depend on.
@@ -75,8 +72,6 @@ BUILD_COMPANIONS = {"slint-build": "slint"}
 # The product template that owns the toolkit requirement of each gallery entry.
 TEMPLATE_OF = {
     "slint": "templates/slint",
-    "iced": "templates/iced",
-    "bevy": "templates/bevy",
 }
 
 # The line budget of one gallery example source file.

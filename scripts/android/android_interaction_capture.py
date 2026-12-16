@@ -8,8 +8,8 @@ accessibility assertion and the owner state readback.
 
 Usage
 -----
-    python3 scripts/android/android_interaction_capture.py --flavor compose
-    python3 scripts/android/android_interaction_capture.py --flavor bevy --serial emulator-5554
+    python3 scripts/android/android_interaction_capture.py --flavor nsh
+    python3 scripts/android/android_interaction_capture.py --flavor slint --serial emulator-5554
     python3 scripts/android/android_interaction_capture.py --merge .evidence/android/captures/<stamp>
     python3 scripts/android/android_interaction_capture.py --probe
 
@@ -43,9 +43,7 @@ from capture_device import (  # noqa: E402
 )
 from capture_evidence import build_document, merge_documents, write_document  # noqa: E402
 from capture_flow import CaptureFlow, FlowError, FlowOptions, git_provenance  # noqa: E402
-from capture_scenarios import load_scenarios  # noqa: E402
-
-FLAVORS = ("compose", "bevy", "slint")
+from capture_scenarios import FLAVORS, load_scenarios  # noqa: E402
 
 DEFAULT_SCENARIOS = pathlib.Path(__file__).resolve().parent / "android_interaction_scenarios.tsv"
 DEFAULT_ANCHORS = pathlib.Path(__file__).resolve().parent / "android_interaction_anchors.tsv"

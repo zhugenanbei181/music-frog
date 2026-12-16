@@ -30,6 +30,7 @@ pub(crate) enum Lifecycle {
 
 async fn lifecycle(action: Lifecycle) -> anyhow::Result<()> {
     let runtime = Runtime::detect().await?;
+    runtime.require_standalone_service().await?;
     if matches!(action, Lifecycle::Start | Lifecycle::Restart) {
         // mihomo-rs parity: `service start` creates the default profile and
         // controller settings on first launch instead of failing.

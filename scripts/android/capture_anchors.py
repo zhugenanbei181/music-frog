@@ -1,7 +1,7 @@
 """The calibrated navigation anchors of the native Android surfaces.
 
-The Bevy and Slint products render a native surface: they publish no
-accessibility tree, so their bottom navigation cannot be found by label.  The
+The Slint product renders a native surface: it publishes no
+accessibility tree, so its bottom navigation cannot be found by label.  The
 anchors below are fractions of the screen, derived from the product's own
 layout rules and recorded with the source that defines them.  A flavor that has
 no anchor is never guessed: the step reports itself as unproven.

@@ -32,7 +32,7 @@ pub(super) fn log_level_intent(level: CoreLogLevel) -> CommandIntent {
 /// selected, and the current-value line shows the parsed level
 /// uppercased, the raw readback, or unobserved.
 pub(super) fn log_level_switcher(current_level: Memo<Option<String>>) -> impl IntoElement {
-    let mut buttons = view().flex_row().gap_2();
+    let mut buttons = view().flex_row().flex_wrap().gap_2();
     for level in CoreLogLevel::ALL {
         buttons = buttons.child(
             button()
@@ -43,6 +43,7 @@ pub(super) fn log_level_switcher(current_level: Memo<Option<String>>) -> impl In
                         .and_then(CoreLogLevel::from_key)
                         == Some(level)
                 })
+                .disabled(move || current_level.with(Option::is_none))
                 .on_press(move || super::dispatch_intent(log_level_intent(level)))
                 .px_3()
                 .py_1()
@@ -57,6 +58,7 @@ pub(super) fn log_level_switcher(current_level: Memo<Option<String>>) -> impl In
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .child(
@@ -103,7 +105,7 @@ pub(super) fn tun_stack_intent(stack: TunStack) -> CommandIntent {
 /// renders inert: selected when the readback names it, but never
 /// pressable, so this surface can never send it to the core.
 pub(super) fn tun_stack_switcher(current_stack: Memo<Option<String>>) -> impl IntoElement {
-    let mut buttons = view().flex_row().gap_2();
+    let mut buttons = view().flex_row().flex_wrap().gap_2();
     for choice in TunStack::choices() {
         let stack = choice.stack;
         let mut entry = button()
@@ -116,7 +118,9 @@ pub(super) fn tun_stack_switcher(current_stack: Memo<Option<String>>) -> impl In
             .bg(move || theme().sidebar_accent)
             .child(text(stack.label()).text_color(move || theme().foreground));
         if choice.selectable {
-            entry = entry.on_press(move || super::dispatch_intent(tun_stack_intent(stack)));
+            entry = entry
+                .disabled(move || current_stack.with(Option::is_none))
+                .on_press(move || super::dispatch_intent(tun_stack_intent(stack)));
         }
         buttons = buttons.child(entry);
     }

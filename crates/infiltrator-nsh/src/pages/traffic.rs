@@ -1,10 +1,8 @@
 //! The Traffic page (surface-local): live rates through the shared
 //! traffic readout projection plus the owner's rolling
-//! traffic-history buckets as text rows.
-//! The waveform/bar charts of the other surfaces are not drawn here
-//! yet; the same bucket facts render as rows so no number is invented
-//! or hidden. Clearing history is the typed `ClearTrafficHistory`
-//! intent, shown only when the owner recorded data.
+//! traffic history as dual-series bars. Sizes only reflect host-supplied
+//! normalized fractions, with actual byte counts alongside. Clearing
+//! history is the typed `ClearTrafficHistory` intent, shown only when the owner recorded data.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -21,11 +19,11 @@ use crate::store;
 pub(crate) fn traffic() -> NavPage {
     let heading = store::tr("nav_traffic");
     let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
+        let locale = store::locale();
+        store::read(|s| rows_for(&locale, s))
     });
-    let has_history =
-        computed(move || store::snapshot().is_some_and(|snapshot| history_has_data(&snapshot)));
+    let has_history = computed(move || store::read(|s| s.is_some_and(history_has_data)));
+    let clear_requested = signal(false);
     nav_page()
         .title(heading.clone())
         .header(
@@ -44,73 +42,255 @@ pub(crate) fn traffic() -> NavPage {
                 .child(
                     when(
                         move || has_history.get(),
-                        move || {
-                            let mut action = button()
-                                .px_3()
-                                .py_1()
-                                .rounded(move || theme().radius)
-                                .child(
-                                    text(store::tr("traffic_clear_history_btn"))
-                                        .text_color(move || theme().foreground),
-                                );
-                            action = action.on_press(|| {
-                                spawn(async move {
-                                    if let Err(error) = store::dispatch(clear_intent()).await {
-                                        log::warn!("nsh traffic: dispatch failed: {error}");
-                                    }
-                                });
-                            });
-                            action
-                        },
+                        move || clear_button(clear_requested),
                     )
                     .otherwise(view),
                 ),
         )
         .child(
+            scroll().flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        text(move || {
+                            let locale = store::locale();
+                            store::read(|s| live_line(&locale, s))
+                        })
+                        .text_color(move || theme().foreground),
+                    )
+                    .child(waveform())
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        |row, _depth| match row.get_untracked() {
+                            Row::Section { title } => view().child(
+                                text(title)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme().foreground),
+                            ),
+                            Row::Entry {
+                                label,
+                                detail,
+                                bars,
+                            } => view()
+                                .flex_col()
+                                .gap_1()
+                                .px_3()
+                                .py_1()
+                                .child(text(label).text_color(move || theme().foreground))
+                                .child(text(detail).text_color(move || theme().muted_foreground))
+                                .when_some(bars, |v, bars| v.child(history_chart(bars))),
+                        },
+                    )),
+            ),
+        )
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Bars {
+    up: f32,
+    down: f32,
+}
+
+impl Bars {
+    fn new(up: f32, down: f32) -> Self {
+        let clamp = |n: f32| {
+            if n.is_finite() {
+                n.clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        Self {
+            up: clamp(up),
+            down: clamp(down),
+        }
+    }
+}
+
+fn history_chart(bars: Bars) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_1()
+        .child(
+            view().h(px(5.0)).bg(move || theme().muted).child(
+                view()
+                    .h_full()
+                    .w(relative(bars.up))
+                    .bg(move || theme().chart_1),
+            ),
+        )
+        .child(
+            view().h(px(5.0)).bg(move || theme().muted).child(
+                view()
+                    .h_full()
+                    .w(relative(bars.down))
+                    .bg(move || theme().chart_2),
+            ),
+        )
+}
+
+/// The host owns the sample window. Give both directions the same scale
+/// and keep each timeline slot reactive as the rolling window advances.
+fn waveform_bars(snapshot: &SurfaceSnapshot) -> Vec<(usize, Bars)> {
+    let window = &snapshot.traffic_waveform;
+    if !window.is_drawable() {
+        return vec![];
+    }
+    let peak = window
+        .samples
+        .iter()
+        .flat_map(|s| [s.upload_bps, s.download_bps])
+        .filter(|n| n.is_finite())
+        .fold(0.0, f64::max);
+    let scale = if peak > 0.0 { peak } else { 1.0 };
+    window
+        .samples
+        .iter()
+        .enumerate()
+        .map(|(index, s)| {
+            (
+                index,
+                Bars::new(
+                    (s.upload_bps / scale) as f32,
+                    (s.download_bps / scale) as f32,
+                ),
+            )
+        })
+        .collect()
+}
+
+fn waveform() -> impl IntoElement {
+    let samples = computed(move || store::read(|s| s.map(waveform_bars)).unwrap_or_default());
+    when(
+        move || samples.with(|s| !s.is_empty()),
+        move || {
             view()
-                .flex_1()
-                .gap_2()
-                .p_4()
+                .flex_col()
+                .gap_1()
+                .child(
+                    view()
+                        .flex_row()
+                        .gap_3()
+                        .child(
+                            text(move || format!("↑ {}", store::tr("overview_upload")))
+                                .text_color(move || theme().chart_1),
+                        )
+                        .child(
+                            text(move || format!("↓ {}", store::tr("overview_download")))
+                                .text_color(move || theme().chart_2),
+                        ),
+                )
+                .child(
+                    view()
+                        .test_id("traffic-waveform")
+                        .flex_row()
+                        .h(px(108.0))
+                        .bg(move || theme().muted)
+                        .child(each(
+                            move || samples.get(),
+                            |pair: &(usize, Bars)| pair.0,
+                            |slot, _| {
+                                view()
+                                    .flex_1()
+                                    .flex_row()
+                                    .items_end()
+                                    .h_full()
+                                    .child(
+                                        view()
+                                            .flex_1()
+                                            .h(move || relative(slot.get().1.up))
+                                            .bg(move || theme().chart_1),
+                                    )
+                                    .child(
+                                        view()
+                                            .flex_1()
+                                            .h(move || relative(slot.get().1.down))
+                                            .bg(move || theme().chart_2),
+                                    )
+                            },
+                        )),
+                )
+        },
+    )
+    .otherwise(view)
+}
+
+fn clear_button(confirmation: Signal<bool>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(
+            button()
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .on_press(move || {
+                    if !confirmation.get() {
+                        confirmation.set(true);
+                        return;
+                    }
+                    confirmation.set(false);
+                    if store::read(|s| s.is_some_and(history_has_data)) {
+                        spawn(async move {
+                            let _ = store::dispatch(clear_intent()).await;
+                        });
+                    }
+                })
                 .child(
                     text(move || {
-                        let snapshot = store::snapshot();
-                        live_line(&store::locale(), snapshot.as_ref())
+                        store::tr(if confirmation.get() {
+                            "common_confirm"
+                        } else {
+                            "traffic_clear_history_btn"
+                        })
                     })
-                    .text_color(move || theme().foreground),
-                )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().child(
-                            text(title)
-                                .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || theme().destructive),
+                ),
+        )
+        .child(
+            when(
+                move || confirmation.get(),
+                move || {
+                    button()
+                        .on_press(move || confirmation.set(false))
+                        .px_2()
+                        .py_1()
+                        .child(
+                            text(move || store::tr("btn_cancel"))
                                 .text_color(move || theme().foreground),
-                        ),
-                        Row::Entry { label, detail } => view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_1()
-                            .child(text(label).text_color(move || theme().foreground))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
-                    },
-                )),
+                        )
+                },
+            )
+            .otherwise(view),
         )
 }
 
 /// One rendered line: a section header or one history bucket entry.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 enum Row {
-    Section { title: String },
-    Entry { label: String, detail: String },
+    Section {
+        title: String,
+    },
+    Entry {
+        label: String,
+        detail: String,
+        bars: Option<Bars>,
+    },
 }
 
 impl Row {
     fn key(&self) -> String {
         match self {
             Self::Section { title } => format!("section:{title}"),
-            Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
+            Self::Entry {
+                label,
+                detail,
+                bars,
+            } => format!("entry:{label}:{detail}:{bars:?}"),
         }
     }
 }
@@ -175,6 +355,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let history = &snapshot.traffic_history;
     if !history_has_data(snapshot) {
         return vec![Row::Entry {
+            bars: None,
             label: lang.text("traffic_no_stats").into_owned(),
             detail: String::new(),
         }];
@@ -211,6 +392,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         }
         if history.week_has_data {
             rows.push(Row::Entry {
+                bars: None,
                 label: lang.text("traffic_week_average").into_owned(),
                 detail: format!(
                     "\u{2191} {} \u{00b7} \u{2193} {}",
@@ -225,6 +407,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
 
 fn bar_row(bar: &TrafficBarSnapshot) -> Row {
     Row::Entry {
+        bars: Some(Bars::new(bar.upload_fraction, bar.download_fraction)),
         label: bar.label.clone(),
         detail: format!(
             "↑ {} · ↓ {}",
@@ -270,6 +453,25 @@ mod tests {
     }
 
     #[test]
+    fn waveform_shares_scale_and_uses_finite_lengths() {
+        use infiltrator_contract::traffic_waveform::TrafficSample;
+        let mut snapshot = fixture_snapshot();
+        assert!(waveform_bars(&snapshot).is_empty());
+        for (up, down) in [(512.0, 1024.0), (f64::NAN, -1.0)] {
+            snapshot.traffic_waveform.samples.push(TrafficSample {
+                sampled_at_epoch_ms: None,
+                upload_bps: up,
+                download_bps: down,
+            });
+        }
+        assert_eq!(
+            waveform_bars(&snapshot),
+            vec![(0, Bars::new(0.5, 1.0)), (1, Bars::new(0.0, 0.0))]
+        );
+        assert_eq!(Bars::new(f32::INFINITY, 1.5), Bars::new(0.0, 1.0));
+    }
+
+    #[test]
     fn rows_carry_today_section_and_bar_facts() {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot));
@@ -281,7 +483,7 @@ mod tests {
             other => panic!("first row must be the today section: {other:?}"),
         }
         match &rows[1] {
-            Row::Entry { label, detail } => {
+            Row::Entry { label, detail, .. } => {
                 assert_eq!(label, "08:00");
                 assert!(detail.contains("512 B"), "{detail}");
             }
@@ -317,7 +519,7 @@ mod tests {
         snapshot.traffic_history.week_bars = vec![bar("Mon", 1000, 2000)];
         let rows = rows_for("zh-CN", Some(&snapshot));
         match rows.last() {
-            Some(Row::Entry { label, detail }) => {
+            Some(Row::Entry { label, detail, .. }) => {
                 assert_eq!(
                     *label,
                     Lang("zh-CN").text("traffic_week_average").into_owned()

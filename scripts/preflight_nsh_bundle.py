@@ -33,15 +33,16 @@ def require(condition: bool, message: str) -> None:
 def inspect_tree(root: Path) -> str:
     registry = read_properties(root / "product-identity.properties")
     for surface in ("desktop", "android"):
-        for product in product_ids(registry, surface):
-            require(product not in ("nsh", NAME) and
-                    registry.get(f"{surface}.{product}.binary_name") != NAME,
-                    "NSH must not be a registered release product")
+        products = product_ids(registry, surface)
+        require(set(products) == {"nsh", "slint"}, f"unexpected {surface} product set")
+    require(registry["desktop.nsh.binary_name"] == NAME, "mismatched NSH product binary")
     names = [s.strip() for s in registry["rust.non_product_binaries"].split(",")]
-    require(names.count(NAME) == 1, "expected one explicit non-product classification")
-    for workflow in ("release", "release-neutral-crates"):
-        text = (root / ".github/workflows" / f"{workflow}.yml").read_text(encoding="utf-8")
-        require(NAME not in text, "unexpected NSH reference in a publication workflow")
+    require(NAME not in names, "NSH cannot also be a non-product binary")
+    release = (root / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    require(f"--bin {NAME}" in release and ":app:assembleNshRelease" in release,
+            "release must build NSH desktop and Android separately")
+    neutral = (root / ".github/workflows/release-neutral-crates.yml").read_text(encoding="utf-8")
+    require(NAME not in neutral, "desktop product cannot ship in the neutral crate set")
     manifest = root / MANIFEST
     crate = tomllib.loads(manifest.read_text(encoding="utf-8"))
     package = crate["package"]

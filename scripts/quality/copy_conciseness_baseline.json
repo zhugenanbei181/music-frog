@@ -30,8 +30,5 @@
     "crates/infiltrator-shared/src/locales_table_workflow_zh.rs|rule_trace_field_network",
     "crates/infiltrator-shared/src/locales_table_workflow_zh.rs|settings_artifact_integrity_title"
   ],
-  "long_copy": [
-    "crates/infiltrator-shared/src/locales_table_ext.rs|settings_font_attribution_copy",
-    "crates/infiltrator-shared/src/locales_table_workflow_zh.rs|filter_advanced_ph"
-  ]
+  "long_copy": []
 }

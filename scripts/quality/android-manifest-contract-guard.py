@@ -246,7 +246,7 @@ def source_problems(root: Path = ROOT) -> list[str]:
         root,
         problems,
     )
-    check_leanback_contract(manifests, applications, launcher_names, namespace, problems)
+    check_leanback_contract(manifests, applications, problems)
     return problems
 
 
@@ -484,8 +484,6 @@ def has_leanback_launcher(activity: ET.Element) -> bool:
 def check_leanback_contract(
     manifests: list[SourceManifest],
     applications: dict[str, ET.Element | None],
-    launcher_names: dict[str, str],
-    namespace: str,
     problems: list[str],
 ) -> None:
     features = [
@@ -494,36 +492,15 @@ def check_leanback_contract(
         for item in manifest.root.findall("uses-feature")
         if item.get(ANDROID_NAME) == LEANBACK_FEATURE
     ]
-    if features != [("compose", "false")]:
-        problems.append(
-            "optional Android TV Leanback capability must be declared once by the Compose flavor"
-        )
-
-    compose_application = applications.get("compose")
-    compose_name = component_name(launcher_names.get("compose"), namespace)
-    compose_activities = (
-        compose_application.findall("activity") if compose_application is not None else []
-    )
-    compose_launcher = next(
-        (
-            activity
-            for activity in compose_activities
-            if component_name(activity.get(ANDROID_NAME), namespace) == compose_name
-        ),
-        None,
-    )
-    if compose_launcher is None or not has_leanback_launcher(compose_launcher):
-        problems.append(
-            "Compose launcher must expose a MAIN/LEANBACK_LAUNCHER intent filter"
-        )
-
-    for product in ("bevy", "slint"):
-        application = applications.get(product)
-        activities = application.findall("activity") if application is not None else []
-        if any(has_leanback_launcher(activity) for activity in activities):
-            problems.append(
-                f"{product} must not advertise the Compose-owned Leanback launcher"
-            )
+    # The retired TV launcher has no tested native replacement. Neither
+    # product should request TV distribution until there is device evidence.
+    if features:
+        problems.append("Unverified Android TV Leanback capability in production")
+    for product, application in applications.items():
+        if application is not None and any(
+            has_leanback_launcher(activity) for activity in application.findall("activity")
+        ):
+            problems.append(f"{product} must not advertise an unverified Leanback launcher")
 
 
 def check_product_activities(
@@ -609,13 +586,16 @@ def check_product_activities(
                 f"{label} android:configChanges must be {sorted(REQUIRED_CONFIG_CHANGES)!r}, "
                 f"got {sorted(actual_config_changes)!r}"
             )
-        if product == "compose":
-            check_attributes(activity, (("launchMode", "singleTask"),), label, problems)
-        if product == "bevy":
+        check_attributes(activity, (("launchMode", "singleTask"),), label, problems)
+        if product == "nsh" and any(
+            item.get(ANDROID_NAME) == "android.app.lib_name" for item in activity.findall("meta-data")
+        ):
+            problems.append(f"{label}: NshView must not start a second NativeActivity library")
+        if product == "slint":
             check_metadata_value(
                 activity,
                 "android.app.lib_name",
-                "infiltrator_bevy_android",
+                "infiltrator_android",
                 label,
                 problems,
             )

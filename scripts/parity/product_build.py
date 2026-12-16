@@ -10,15 +10,12 @@ import subprocess
 import tempfile
 from pathlib import Path
 
-PRODUCTS = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
-# Runtime resources that belong to the product identity and are not compiled
-# into the binary. The shared asset tree is the current home of the fonts and
-# the Lumen icons; the Slint surface loads the icons at runtime through
-# `@image-url`, while Iced and Bevy embed their fonts into the binary and
-# therefore have no runtime root.
+from surface_catalogue import PRODUCT_LINE, SURFACE_PACKAGES
+
+PRODUCTS = SURFACE_PACKAGES
+# Slint also loads Lumen icons at runtime via @image-url.
 RUNTIME_ROOTS = {
-    "iced": (),
-    "bevy": (),
+    "nsh": (),
     "slint": ("crates/infiltrator-shared/assets",),
 }
 
@@ -148,7 +145,7 @@ def inputs(root, binary, surface):
 
 
 def build_id(record):
-    identity = {key: record[key] for key in ("surface", "product", "binary_sha256", "inputs", "runtime_files", "rust")}
+    identity = {key: record[key] for key in ("product_line", "surface", "product", "binary_sha256", "inputs", "runtime_files", "rust")}
     return hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
@@ -164,7 +161,7 @@ def archive(root, surface, binary, output):
         if any(path.is_relative_to(owner) for owner in owners) and path.stat().st_mtime_ns > compiled_at:
             raise ValueError(f"compiled input changed after this artifact was produced; rebuild {surface}: {path}")
     binary_digest = digest(binary)
-    record = {"schema_version": 1, "surface": surface, "product": PRODUCTS[surface],
+    record = {"schema_version": 1, "product_line": PRODUCT_LINE, "surface": surface, "product": PRODUCTS[surface],
               "binary_sha256": binary_digest, "inputs": source_inputs,
               "runtime_files": {str(Path((root / name).name) / path.relative_to(root / name)): source_inputs[str(path.relative_to(root))]
                                 for name in RUNTIME_ROOTS[surface] for path in (root / name).rglob("*") if path.is_file()},
@@ -192,7 +189,7 @@ def archive(root, surface, binary, output):
             temporary.replace(frozen)
         finally:
             temporary.unlink(missing_ok=True)
-    # The Bevy asset server reads an immutable copy, rather than the live widget directory.
+    # Runtime assets are immutable copies, not the live source directory.
     for name in RUNTIME_ROOTS[surface]:
         source = root / name
         target = destination / "runtime" / source.name
@@ -222,6 +219,8 @@ def verify(root, manifest, expected_surface=None):
         raise ValueError("incomplete product build manifest")
     if not isinstance(record["inputs"], dict) or not record["inputs"] or not isinstance(record["runtime_files"], dict):
         raise ValueError("product build manifest lacks actual input provenance")
+    if record.get("product_line") != PRODUCT_LINE:
+        raise ValueError("archived product line cannot certify current pixels")
     if record.get("schema_version") != 1 or record.get("build_id") != build_id(record):
         raise ValueError("altered or unknown product build identity")
     if record["surface"] not in PRODUCTS or record["product"] != PRODUCTS[record["surface"]]:

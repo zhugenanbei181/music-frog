@@ -68,13 +68,13 @@ class AndroidOwnerClientGuardTests(unittest.TestCase):
         }
         for path, fragments in guard.SNAPSHOT_ROUTE_REQUIREMENTS.items():
             sources[path] = "\n".join(fragments)
-        sources["android/app/src/main/java/com/musicfrog/infiltrator/ui/common/OwnerSurfaceSnapshotReader.kt"] = (
+        sources["crates/infiltrator-android/src/nsh_host.rs"] = (
             "localLifecycleRegistry.readSnapshot()"
         )
 
         self.assertTrue(
             any(
-                "OwnerSurfaceSnapshotReader.kt" in problem
+                "nsh_host.rs" in problem
                 and "canonical owner SurfaceSnapshot route" in problem
                 for problem in guard.source_problems_from_sources(sources)
             )

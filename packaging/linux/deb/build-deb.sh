@@ -6,7 +6,7 @@
 # else: APP_PRODUCT only selects which registered desktop product is
 # packaged, every field is read back from the registry.
 #
-#   APP_PRODUCT   registered desktop product to package (default iced)
+#   APP_PRODUCT   registered desktop product to package (default nsh)
 #   BIN_PATH      the release binary to package
 #   VERSION       the package version (default: the workspace version)
 #   ARCH          the Debian architecture: amd64 | arm64 (default amd64)
@@ -18,8 +18,8 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BIN_PATH="${1:-target/release/infiltrator-iced}"
-APP_PRODUCT="${APP_PRODUCT:-iced}"
+BIN_PATH="${1:-target/release/infiltrator-nsh}"
+APP_PRODUCT="${APP_PRODUCT:-nsh}"
 identity_value() {
     python3 "$REPO_ROOT/scripts/product_identity.py" --get "desktop.$APP_PRODUCT.$1"
 }

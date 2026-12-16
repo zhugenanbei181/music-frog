@@ -1,11 +1,13 @@
 """The batch acceptance classifies every cell and never lets one failure hide the rest."""
 import csv
 import json
+import subprocess
+from unittest.mock import patch
 import tempfile
 import unittest
 from pathlib import Path
 
-from accept_surface_interactions import (BASELINE_PREFIX, MARKER_ROUTES, anchor_reason,
+from accept_surface_interactions import (run_anchors, BASELINE_PREFIX, MARKER_ROUTES, anchor_reason,
                                          anchor_selection, baseline_images, baseline_page,
                                          capture_matrix, classify_cell,
                                          surface_registry_state)
@@ -40,12 +42,11 @@ class MatrixTests(unittest.TestCase):
         # The desktop capture scripts validate both facts: the selector the
         # surface opens and the contract page shape the frame is judged by. A
         # four-column row would be refused before the build starts.
-        rows = capture_matrix(["alpha"], {"alpha": "mixin"}, 1, "bevy",
-                              {"alpha": {"iced_page": "mixin", "bevy_page": "mixin",
-                                         "slint_page": "editor"}})
+        rows = capture_matrix(["alpha"], {"alpha": "profiles"}, 1, "nsh",
+                              {"alpha": {"nsh_page": "profiles", "slint_page": "filters"}})
         business = [row for row in rows if row["name"] == "alpha-standard"][0]
-        self.assertEqual(business["page"], "mixin", "the selector the surface opens")
-        self.assertEqual(business["shape"], "editor", "the shape the frame is judged by")
+        self.assertEqual(business["page"], "profiles", "the selector the surface opens")
+        self.assertEqual(business["shape"], "filters", "the shape the frame is judged by")
         self.assertNotIn("shape", capture_matrix(["alpha"], {"alpha": "editor"}, 1, "slint")[0])
 
     def test_the_baseline_page_survives_the_selector_shape_split(self):
@@ -59,10 +60,10 @@ class MatrixTests(unittest.TestCase):
 
     def test_a_shared_shell_business_never_gets_a_capture_row(self):
         # `shell-keyboard-focus` is carried by the window shell, not by a page.
-        # Writing an interaction row would make capture-iced refuse the matrix
+        # Writing an interaction row would make capture-nsh refuse the matrix
         # and claim pixels the surface never mounts.
         feature = sorted(NON_RENDERED_SHARED_FEATURES)[0]
-        rows = capture_matrix([feature], {feature: "overview"}, 1, "iced")
+        rows = capture_matrix([feature], {feature: "overview"}, 1, "nsh")
         self.assertFalse([row for row in rows if row["interaction"] == feature])
         self.assertTrue(all(row["name"].startswith(BASELINE_PREFIX) for row in rows))
 
@@ -70,39 +71,56 @@ class MatrixTests(unittest.TestCase):
 class AnchorTests(unittest.TestCase):
     def evidence(self):
         return [
-            dict(feature_id="alpha", surface="iced", level="contract", status="anchored",
-                 test_id="infiltrator-iced::headless::a", paths="success", reason="-"),
-            dict(feature_id="alpha", surface="iced", level="scenario", status="anchored",
-                 test_id="infiltrator-iced::headless::b", paths="success", reason="-"),
-            dict(feature_id="alpha", surface="bevy", level="contract", status="pending",
-                 test_id="-", paths="-", reason="no bevy anchor yet"),
-            dict(feature_id="beta", surface="iced", level="contract", status="anchored",
+            dict(feature_id="alpha", surface="nsh", level="contract", status="anchored",
+                 test_id="infiltrator-nsh::headless::a", paths="success", reason="-"),
+            dict(feature_id="alpha", surface="nsh", level="scenario", status="anchored",
+                 test_id="infiltrator-nsh::headless::b", paths="success", reason="-"),
+            dict(feature_id="alpha", surface="slint", level="contract", status="pending",
+                 test_id="-", paths="-", reason="no slint anchor yet"),
+            dict(feature_id="beta", surface="nsh", level="contract", status="anchored",
                  test_id="infiltrator-application::doctor::c", paths="success", reason="-"),
         ]
 
     def test_the_discovery_covers_every_anchored_package_but_only_runs_the_selection(self):
         wanted, pending, owners = anchor_selection(self.evidence(), {"alpha"})
-        self.assertEqual(wanted, {"infiltrator-iced": {"infiltrator-iced::headless::a",
-                                                        "infiltrator-iced::headless::b"}})
-        self.assertEqual(owners, {"infiltrator-iced", "infiltrator-application"})
-        self.assertEqual(pending, {("alpha", "bevy"): ["contract: no bevy anchor yet"]})
+        self.assertEqual(wanted, {"infiltrator-nsh": {"infiltrator-nsh::headless::a",
+                                                        "infiltrator-nsh::headless::b"}})
+        self.assertEqual(owners, {"infiltrator-nsh", "infiltrator-application"})
+        self.assertEqual(pending, {("alpha", "slint"): ["contract: no slint anchor yet"]})
 
     def test_a_single_surface_run_does_not_discover_the_other_surfaces(self):
-        wanted, pending, owners = anchor_selection(self.evidence(), {"alpha"}, {"iced"})
-        self.assertEqual(wanted, {"infiltrator-iced": {"infiltrator-iced::headless::a",
-                                                        "infiltrator-iced::headless::b"}})
-        self.assertEqual(owners, {"infiltrator-iced", "infiltrator-application"})
+        wanted, pending, owners = anchor_selection(self.evidence(), {"alpha"}, {"nsh"})
+        self.assertEqual(wanted, {"infiltrator-nsh": {"infiltrator-nsh::headless::a",
+                                                        "infiltrator-nsh::headless::b"}})
+        self.assertEqual(owners, {"infiltrator-nsh", "infiltrator-application"})
         self.assertEqual(pending, {})
+
+    def test_unfinished_nextest_output_never_becomes_a_pass(self):
+        package = "infiltrator-nsh"
+        name = "pages::connections::tests::grouping"
+        test_id = f"{package}::{name}"
+        for code, text, expected in (
+                (0, "", "unknown"), (1, "Summary [1s] 1 test run", "unknown"),
+                (0, "Summary [1s] 2 tests run", "unknown"),
+                (0, "Summary [1s] 1 test run", "passed"),
+                (1, f"FAIL [ 0.100s] (1/1) {package} {name}", "failed")):
+            with self.subTest(code=code, output=text), tempfile.TemporaryDirectory() as directory, patch(
+                    "accept_surface_interactions.discovery_index",
+                    return_value=({}, {test_id: (package, name)})), patch(
+                    "accept_surface_interactions.subprocess.run",
+                    return_value=subprocess.CompletedProcess([], code, "", text)):
+                result = run_anchors(Path(directory), {package: {test_id}}, {package})
+                self.assertEqual(result[package]["tests"][test_id], expected)
 
     def test_a_missing_or_failing_anchor_leaves_the_cell_uncertified(self):
         evidence = self.evidence()
-        results = {"infiltrator-iced": {"tests": {"infiltrator-iced::headless::a": "passed",
-                                                 "infiltrator-iced::headless::b": "failed"}}}
-        reason = anchor_reason(evidence, results, "alpha", "iced")
+        results = {"infiltrator-nsh": {"tests": {"infiltrator-nsh::headless::a": "passed",
+                                                 "infiltrator-nsh::headless::b": "failed"}}}
+        reason = anchor_reason(evidence, results, "alpha", "nsh")
         self.assertIn("behaviour anchor failed", reason)
-        results["infiltrator-iced"]["tests"]["infiltrator-iced::headless::b"] = "passed"
-        self.assertEqual(anchor_reason(evidence, results, "alpha", "iced"), "")
-        self.assertIn("no behaviour anchor", anchor_reason(evidence, results, "alpha", "bevy"))
+        results["infiltrator-nsh"]["tests"]["infiltrator-nsh::headless::b"] = "passed"
+        self.assertEqual(anchor_reason(evidence, results, "alpha", "nsh"), "")
+        self.assertIn("no behaviour anchor", anchor_reason(evidence, results, "alpha", "slint"))
 
 
 class SurfaceStateTests(unittest.TestCase):
@@ -126,11 +144,10 @@ class SurfaceStateTests(unittest.TestCase):
         self.assertEqual(state["businesses_without_a_scenario_anchor"], ["beta"])
         self.assertEqual(state["missing_capability"], "no sheet yet")
 
-    def test_the_marker_route_rename_is_explicit(self):
-        self.assertEqual(MARKER_ROUTES["iced"]["filter"], "editor")
-        self.assertEqual(MARKER_ROUTES["iced"]["rules-providers"], "rules")
-        self.assertEqual(MARKER_ROUTES["bevy"]["app-routing"], "app_routing")
-
+    def test_native_routes_must_not_impersonate_a_peer_page(self):
+        self.assertEqual(MARKER_ROUTES, {"nsh": {}, "slint": {}})
+        with self.assertRaises(ValueError):
+            capture_matrix(["alpha"], {"alpha": "settings"}, 1, "retired")
 
 @unittest.skipUnless(HAS_PIL, "Pillow is required for pixel classification tests")
 class ClassificationTests(unittest.TestCase):
@@ -155,7 +172,7 @@ class ClassificationTests(unittest.TestCase):
         (self.scenario / "marker.log").write_text(text)
 
     def classify(self):
-        return classify_cell(self.run, "iced", "alpha", "standard", "settings", self.rows, self.baselines)
+        return classify_cell(self.run, "nsh", "alpha", "standard", "settings", self.rows, self.baselines)
 
     def test_a_failed_capture_is_reported_with_the_capture_reason(self):
         self.rows["alpha-standard"]["status"] = "failed-marker (no CAPTURE_READY within 120x0.25s)"
@@ -172,7 +189,7 @@ class ClassificationTests(unittest.TestCase):
     def test_a_surface_panic_is_a_product_fault(self):
         self.rows["alpha-standard"]["status"] = "failed-window (no pid+identity match via niri IPC)"
         (self.scenario / "app.log").write_text(
-            "thread 'main' panicked at crates/infiltrator-bevy-ui/src/interaction_capture/logs.rs:137:22:\n"
+            "thread 'main' panicked at crates/infiltrator-slint/src/interaction_capture/logs.rs:137:22:\n"
             "actual isolated logs lifecycle: Failure { code: NotReady }\n")
         cell = self.classify()
         self.assertEqual(cell["status"], "uncertified")
@@ -223,7 +240,7 @@ class ClassificationTests(unittest.TestCase):
         baselines = {("settings", "standard"): {"primary": self.baseline / "image.png",
                                                  "replicate": replicate / "image.png"}}
         self.marker("CAPTURE_READY page=settings skin=dark scenario=alpha activated=true bounds=10,10,100,40\n")
-        cell = classify_cell(self.run, "iced", "alpha", "standard", "settings", self.rows, baselines)
+        cell = classify_cell(self.run, "nsh", "alpha", "standard", "settings", self.rows, baselines)
         self.assertEqual(cell["status"], "uncertified")
         self.assertIn("no demo interaction", cell["reason"])
         self.assertGreater(cell["noise_pixels"], 0)

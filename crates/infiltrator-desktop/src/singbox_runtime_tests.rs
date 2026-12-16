@@ -325,7 +325,7 @@ fn target_mismatched_capability_matrix_fails_before_runtime_construction() {
 
 #[test]
 fn surface_advertises_the_connected_lifecycle_and_connection_capabilities() {
-    let capabilities = desktop_core_lifecycle_capabilities(true);
+    let capabilities = desktop_core_lifecycle_capabilities(true, false);
     assert!(capabilities.supports(Capability::CoreLifecycle));
     assert!(!capabilities.supports(Capability::Profiles));
     assert!(!capabilities.supports(Capability::RoutingIntent));
@@ -335,7 +335,7 @@ fn surface_advertises_the_connected_lifecycle_and_connection_capabilities() {
 
 #[test]
 fn surface_does_not_advertise_connections_without_evidence() {
-    let capabilities = desktop_core_lifecycle_capabilities(false);
+    let capabilities = desktop_core_lifecycle_capabilities(false, false);
     assert!(!capabilities.supports(Capability::Connections));
 }
 

@@ -1,26 +1,137 @@
-//! The app shell: the sidebar beside the navigation stack. The sidebar
-//! owns no page logic; the stack owns no destination list.
-
-use nsh_base::nav_stack;
+//! The page stack stays mounted when the window crosses a breakpoint.
+//! Only the chrome changes; drafts and the native back stack survive.
+use infiltrator_contract::responsive_viewport::{SidebarForm, ViewportTier};
+use infiltrator_contract::shared_copy::SharedCopyKey;
+use infiltrator_contract::shell_sidebar_preference::{
+    SidebarExpansionCapability, SidebarExpansionPreference, resolve_sidebar_expansion,
+};
+use infiltrator_contract::theme_palette::ResolvedThemePalette;
+use nsh_base::{Theme, button, nav_stack, theme};
 use nsh_core::prelude::*;
 
-use crate::components::sidebar::sidebar;
+use crate::components::sidebar::{dock, sidebar};
 use crate::pages::overview::overview;
-use crate::{nav, pages, route::Route};
+use crate::{nav, pages, route::Route, store};
 
 pub(crate) fn shell() -> impl IntoElement {
+    let palette = computed(|| store::read(|s| s.map(|s| s.theme_readback.clone())));
+    effect(move || {
+        if let Some(resolved) = palette.get() {
+            set_tokens(tokens_for(&resolved));
+            set_color_scheme(if resolved.skin.is_dark() {
+                Appearance::Dark
+            } else {
+                Appearance::Light
+            });
+        }
+    });
+    let form = computed(navigation_form);
+    view()
+        .flex_col()
+        .flex_1()
+        .child(when(|| store::notice_line().is_some(), notice).otherwise(view))
+        .child(
+            view()
+                .flex_row()
+                .flex_1()
+                .child(dynamic(move || sidebar(form.get())))
+                .child(nav_stack().flex_1().child(overview()).child(each(
+                    nav::open_routes,
+                    |route: &Route| *route,
+                    |route, depth| {
+                        pages::page(route.get_untracked())
+                            .on_dismiss(move || nav::truncate(depth.get_untracked()))
+                    },
+                ))),
+        )
+        .child(when(move || !form.get().has_column(), dock).otherwise(view))
+}
+
+fn notice() -> impl IntoElement {
     view()
         .flex_row()
-        .flex_1()
-        .child(sidebar())
-        .child(nav_stack().flex_1().child(overview()).child(each(
-            nav::open_routes,
-            |route: &Route| *route,
-            |route, depth| {
-                pages::page(route.get_untracked())
-                    // Back on iOS and Android is the system's: it pops the page
-                    // natively, and the route (with what is above it) follows.
-                    .on_dismiss(move || nav::truncate(depth.get_untracked()))
-            },
-        )))
+        .items_center()
+        .gap_2()
+        .px_3()
+        .py_2()
+        .bg(|| theme().card)
+        .child(
+            text(|| store::notice_line().unwrap_or_default())
+                .flex_1()
+                .text_color(|| theme().destructive),
+        )
+        .child(button().on_press(store::clear_notice).px_3().py_2().child(
+            text(|| store::tr(SharedCopyKey::CommonClose.key())).text_color(|| theme().foreground),
+        ))
+}
+
+pub(crate) fn navigation_form() -> SidebarForm {
+    let preference = store::read(|s| s?.pages.settings.data.as_ref().map(|d| d.sidebar_expansion))
+        .unwrap_or_default();
+    form_for(
+        window().width.0,
+        cfg!(any(target_os = "android", target_os = "ios")),
+        preference,
+    )
+}
+
+fn form_for(width: f32, touch: bool, preference: SidebarExpansionPreference) -> SidebarForm {
+    let capability = SidebarExpansionCapability::from_form(
+        ViewportTier::from_width(width).shell_navigation(touch),
+    );
+    resolve_sidebar_expansion(preference, capability).form()
+}
+
+fn tokens_for(resolved: &ResolvedThemePalette) -> Tokens {
+    let mut tokens = Theme::default().into_tokens();
+    let c = resolved.palette.core;
+    for (key, value) in [
+        ("background", c.canvas),
+        ("foreground", c.ink),
+        ("card", c.card),
+        ("card-foreground", c.ink),
+        ("popover", c.card),
+        ("popover-foreground", c.ink),
+        ("muted", c.control_bg),
+        ("muted-foreground", c.ink_dim),
+        ("primary", c.accent),
+        ("primary-foreground", c.on_accent),
+        ("secondary", c.control_bg),
+        ("secondary-foreground", c.ink),
+        ("accent", c.control_bg),
+        ("accent-foreground", c.ink),
+        ("border", c.card_border),
+        ("input", c.card_border),
+        ("sidebar", c.sidebar),
+        ("sidebar-foreground", c.ink),
+        ("sidebar-accent", c.control_bg),
+        ("sidebar-accent-foreground", c.ink),
+        ("ring", resolved.palette.interaction.focus_ring),
+        ("destructive", c.danger),
+    ] {
+        tokens.set_color(
+            key,
+            Rgba {
+                r: value.r,
+                g: value.g,
+                b: value.b,
+                a: value.a,
+            }
+            .into(),
+        );
+    }
+    tokens
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn navigation_follows_width_touch_and_owner_preference() {
+        use SidebarExpansionPreference::{Collapsed, Expanded};
+        assert_eq!(form_for(390., true, Expanded), SidebarForm::BottomNav);
+        assert_eq!(form_for(740., false, Expanded), SidebarForm::Rail);
+        assert!(form_for(1024., false, Expanded).shows_labels());
+        assert_eq!(form_for(1420., false, Collapsed), SidebarForm::Rail);
+    }
 }

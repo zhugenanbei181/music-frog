@@ -8,6 +8,40 @@ import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.TaskAction
 import java.util.Properties
 
+abstract class GenerateNshRuntime : DefaultTask() {
+    @get:javax.inject.Inject
+    abstract val execOperations: org.gradle.process.ExecOperations
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val generator: RegularFileProperty
+
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val cargoLock: RegularFileProperty
+
+    @get:Input
+    abstract val offline: Property<Boolean>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        execOperations.exec {
+            commandLine(
+                "python3",
+                generator.get().asFile.absolutePath,
+                "--lock",
+                cargoLock.get().asFile.absolutePath,
+                "--output",
+                outputDirectory.get().asFile.absolutePath,
+            )
+            if (offline.get()) args("--offline")
+        }
+    }
+}
+
 abstract class GenerateProductIcon : DefaultTask() {
     @get:Nested
     abstract val densities: ListProperty<ProductIconDensity>
@@ -72,27 +106,22 @@ fun generatedIdentityValue(key: String): String {
 }
 
 val productVersionName = generatedIdentityValue("version.name")
-val composeVersionCode = generatedIdentityValue("compose.version_code").toInt()
-val bevyVersionCode = generatedIdentityValue("bevy.version_code").toInt()
+val nshVersionCode = generatedIdentityValue("nsh.version_code").toInt()
 val slintVersionCode = generatedIdentityValue("slint.version_code").toInt()
-val composeApplicationId = identityValue("compose.application_id")
-val bevyApplicationId = identityValue("bevy.application_id")
+val nshApplicationId = identityValue("nsh.application_id")
 val slintApplicationId = identityValue("slint.application_id")
 val androidNamespace = identityValue("android.namespace")
-val composeDisplayName = identityValue("compose.display_name")
-val bevyDisplayName = identityValue("bevy.display_name")
+val nshDisplayName = identityValue("nsh.display_name")
 val slintDisplayName = identityValue("slint.display_name")
-val composeIconResource = identityValue("compose.icon_resource")
+val nshIconResource = identityValue("nsh.icon_resource")
+val slintIconResource = identityValue("slint.icon_resource")
 val productIconDensities = productIdentity.getProperty("product.android_icon_density")
     ?.split(',')
     ?.map { entry -> entry.trim().substringBefore(':') }
     ?.filter { density -> density.isNotEmpty() }
     ?.takeIf { densities -> densities.isNotEmpty() }
     ?: error("Missing or empty product.android_icon_density in $productIdentityFile")
-val bevyIconResource = identityValue("bevy.icon_resource")
-val slintIconResource = identityValue("slint.icon_resource")
-val composeLauncherActivity = identityValue("compose.launcher_activity")
-val bevyLauncherActivity = identityValue("bevy.launcher_activity")
+val nshLauncherActivity = identityValue("nsh.launcher_activity")
 val slintLauncherActivity = identityValue("slint.launcher_activity")
 
 val androidToolchainFile = rootProject.file("toolchain.properties")
@@ -210,7 +239,6 @@ if (releaseArtifactRequested) {
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.plugin.compose")
     // BANDROID-044.2: ktlint and Detekt are enforced gates for every Kotlin
     // source set of this module. Neither tool uses a baseline, a per-file
     // suppression or a raised issue threshold.
@@ -232,11 +260,11 @@ android {
     ndkVersion = toolchainValue("android.ndk.version")
 
     defaultConfig {
-        applicationId = composeApplicationId
+        applicationId = nshApplicationId
         minSdk = toolchainInt("android.min.sdk")
         //noinspection OldTargetApi
         targetSdk = toolchainInt("android.target.sdk")
-        versionCode = composeVersionCode
+        versionCode = nshVersionCode
         versionName = productVersionName
         // All device tests refuse physical devices and keep the emulator guest
         // offline while the product UI starts (Overview performs an IP check).
@@ -249,28 +277,16 @@ android {
 
     flavorDimensions += "surface"
     productFlavors {
-        create("compose") {
+        create("nsh") {
             dimension = "surface"
-            applicationId = composeApplicationId
-            versionCode = composeVersionCode
+            applicationId = nshApplicationId
+            versionCode = nshVersionCode
             versionName = productVersionName
-            resValue("string", "app_name", composeDisplayName)
+            resValue("string", "app_name", nshDisplayName)
             resValue(
                 "string",
                 "notification_activity",
-                launcherActivityClass(composeLauncherActivity),
-            )
-        }
-        create("bevy") {
-            dimension = "surface"
-            applicationId = bevyApplicationId
-            versionCode = bevyVersionCode
-            versionName = productVersionName
-            resValue("string", "app_name", bevyDisplayName)
-            resValue(
-                "string",
-                "notification_activity",
-                launcherActivityClass(bevyLauncherActivity),
+                launcherActivityClass(nshLauncherActivity),
             )
         }
         create("slint") {
@@ -327,6 +343,10 @@ android {
         }
     }
 
+    // Stale host binaries from older checkouts in src/main must never
+    // replace the flavor-specific UI bridge.
+    sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(layout.buildDirectory.dir("generated/lockedJniLibs")))
+
     packaging {
         jniLibs {
             // Extract native libs so they're available in nativeLibraryDir
@@ -336,7 +356,6 @@ android {
     }
 
     buildFeatures {
-        compose = true
         buildConfig = true
         resValues = true
     }
@@ -355,7 +374,7 @@ android {
         }
     }
 
-    // BANDROID-044.1: Android Lint is a real gate for the Compose, Bevy and
+    // BANDROID-044.1: Android Lint is a real gate for the NSH and
     // Slint Debug variants. It never runs `assemble` as a proxy, it never
     // reads a baseline file, and a warning is an error so that a new finding
     // cannot slip through. The narrow, documented suppressions live in
@@ -395,8 +414,8 @@ android {
 // ---------------------------------------------------------------------------
 // BANDROID-044.1 / BANDROID-044.2: the static analysis gates.
 //
-// `lintComposeDebug`, `lintBevyDebug` and `lintSlintDebug` are the AGP Lint
-// tasks of the three product flavors; `androidLintGate` is the stable
+// `lintNshDebug` and `lintSlintDebug` are the AGP Lint
+// tasks of the two product flavors; `androidLintGate` is the stable
 // aggregate the CI workflow and the local check entry point call, so a
 // renamed AGP task cannot silently turn the gate into a no-op.
 //
@@ -404,11 +423,11 @@ android {
 // rules. Neither tool is allowed a baseline, a per-file suppression or a
 // raised issue threshold.
 // ---------------------------------------------------------------------------
-val lintGateVariants = listOf("ComposeDebug", "BevyDebug", "SlintDebug")
+val lintGateVariants = listOf("NshDebug", "SlintDebug")
 
 tasks.register("androidLintGate") {
     group = "verification"
-    description = "Runs Android Lint for the Compose, Bevy and Slint Debug variants."
+    description = "Runs Android Lint for the NSH and Slint Debug variants."
     lintGateVariants.forEach { variant ->
         dependsOn(tasks.named("lint$variant"))
     }
@@ -423,11 +442,6 @@ ktlint {
     // `standard:indent` rule then disagrees with its own formatter.
     additionalEditorconfig.put("ktlint_code_style", "intellij_idea")
     additionalEditorconfig.put("max_line_length", "140")
-    // Jetpack Compose composable functions are PascalCase by convention.
-    additionalEditorconfig.put(
-        "ktlint_function_naming_ignore_when_annotated_with",
-        "Composable",
-    )
     // The typed owners name their enum entries in UpperCamel, and the binary
     // target observations keep the Rust target triple spelling.
     additionalEditorconfig.put(
@@ -458,7 +472,8 @@ detekt {
             "src/main/java",
             "src/test/java",
             "src/androidTest/java",
-            "src/androidTestCompose/java",
+            "src/nsh/java",
+            "src/slint/java",
         ).asFileTree.matching {
             include("**/*.kt")
             exclude("**/infiltrator_android/**")
@@ -507,7 +522,22 @@ androidComponents {
                 .singleOrNull { (dimension, _) -> dimension == "surface" }
                 ?.second
                 ?: return@onVariants
-        val iconResource = identityValue("$product.icon_resource")
+        if (product == "nsh") {
+            val runtime = tasks.register<GenerateNshRuntime>(
+                "generate${variant.name.replaceFirstChar { it.uppercase() }}NshRuntime",
+            ) {
+                generator.set(rootProject.layout.projectDirectory.file("prepare_nsh_runtime.py"))
+                cargoLock.set(rootProject.layout.projectDirectory.file("../Cargo.lock"))
+                offline.set(gradle.startParameter.isOffline)
+                outputDirectory.set(layout.buildDirectory.dir("generated/nshJava/${variant.name}"))
+            }
+            variant.sources.java?.addGeneratedSourceDirectory(runtime, GenerateNshRuntime::outputDirectory)
+        }
+        val iconResource = when (product) {
+            "nsh" -> nshIconResource
+            "slint" -> slintIconResource
+            else -> error("Unregistered surface: $product")
+        }
         val generationTask =
             tasks.register<GenerateProductIcon>(
                 "generate${variant.name.replaceFirstChar { it.uppercase() }}ProductIcon",
@@ -575,7 +605,7 @@ tasks.register<Copy>("prepareMihomoAsset") {
         include("libmihomo.so")
         into("x86_64")
     }
-    into(layout.projectDirectory.dir("src/main/jniLibs"))
+    into(layout.buildDirectory.dir("generated/lockedJniLibs"))
 }
 
 tasks.register<Exec>("cargoBuild") {
@@ -604,9 +634,8 @@ tasks.register<Exec>("cargoBuild") {
         environment("ANDROID_NDK_ROOT", ndkDir)
     }
 
-    // 4. 构建脚本只保留 sh（Windows 走 Git Bash / WSL 的 bash）；release
-    // APK 必须携带 release 优化的 Rust native libraries。
-    commandLine("bash", scriptShPath, "--release")
+    // Only the UniFFI bindings are shared, not the native launchers.
+    commandLine("bash", scriptShPath)
 
     standardOutput = System.out
     errorOutput = System.err
@@ -635,19 +664,24 @@ tasks.named("preBuild") {
     dependsOn("verifyAndroidMihomoAssets")
 }
 
-// The Slint NativeActivity is linked into the same Rust library as the
-// existing Android bridge. Its flavor-specific library enables `slint-ui`;
-// Compose and Bevy continue to package the standard host library.
+// One feature-specific bridge per APK, never a second library with a
+// competing Android host registry. ABI staging is separate for each UI.
+val buildNshAndroidRust =
+    tasks.register<Exec>("buildNshAndroidRust") {
+        workingDir = rootProject.projectDir.parentFile
+        commandLine("bash", rootProject.file("../scripts/android-slint-build.sh").absolutePath, "nsh")
+        mustRunAfter("cargoBuild")
+    }
 val buildSlintAndroidRust =
     tasks.register<Exec>("buildSlintAndroidRust") {
         workingDir = rootProject.projectDir.parentFile
-        commandLine("bash", rootProject.file("../scripts/android-slint-build.sh").absolutePath)
-        // The shared host task also writes libinfiltrator_android.so. Serialize
-        // feature-specific builds so Cargo's per-target output cannot be copied
-        // into the wrong Android source set.
-        mustRunAfter("cargoBuild")
+        commandLine("bash", rootProject.file("../scripts/android-slint-build.sh").absolutePath, "slint")
+        mustRunAfter("cargoBuild", buildNshAndroidRust)
     }
 tasks.configureEach {
+    if (name.startsWith("mergeNsh") && name.endsWith("JniLibFolders")) {
+        dependsOn(buildNshAndroidRust)
+    }
     if (name.startsWith("mergeSlint") && name.endsWith("JniLibFolders")) {
         dependsOn(buildSlintAndroidRust)
     }
@@ -659,23 +693,9 @@ tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach 
 }
 
 dependencies {
-    // Only the Bevy product flavor packages the native Activity driver.
-    add("bevyImplementation", project(":bevy-host"))
-
-    // BANDROID-024: Android dependency baseline tracks the latest stable
-    // releases. Compose artifacts are versioned by the BOM; the rest are pinned
-    // explicitly. Re-check Google Maven / Maven Central before changing these.
-    implementation(platform(libs.compose.bom))
-    implementation(libs.activity.compose)
-    implementation(libs.material3.wsc)
-    implementation(libs.material3)
-    implementation(libs.compose.ui)
-    implementation(libs.compose.ui.tooling.preview)
-    debugImplementation(libs.compose.ui.tooling)
+    implementation(libs.coroutines.android)
     implementation(libs.core.ktx)
     implementation(libs.appcompat)
-    implementation(libs.lifecycle.viewmodel.compose)
-    implementation(libs.lifecycle.runtime.compose)
     // JNA 依赖必须带 @aar 以加载原生库
     implementation(libs.jna) { artifact { type = "aar" } }
 
@@ -686,7 +706,4 @@ dependencies {
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.test.runner)
     androidTestImplementation(libs.uiautomator)
-    androidTestImplementation(platform(libs.compose.bom))
-    androidTestImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(libs.compose.ui.test.manifest)
 }

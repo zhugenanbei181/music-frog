@@ -96,6 +96,14 @@ impl EngineId {
         Self::new("sing-box").expect("sing-box engine ID is valid")
     }
 
+    /// Stable wire/storage identity of the Rust-native Concord engine.
+    pub const CONCORD: &'static str = "concord";
+
+    /// Returns the engine ID for the Rust-native Concord backend.
+    pub fn concord() -> Self {
+        Self::new(Self::CONCORD).expect("Concord engine ID is valid")
+    }
+
     /// Validates and builds an engine ID.
     ///
     /// Fails with [`CoreIdentityError::EmptyEngineId`] for an empty value and

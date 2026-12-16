@@ -27,9 +27,7 @@ PRODUCT_CATALOGS = {
 DASHBOARD_PROJECTION = ROOT / "crates/infiltrator-presentation/src/dashboard_hero_projection.rs"
 DASHBOARD_CONSUMERS = (
     ROOT / "crates/infiltrator-slint/src/lumen_projection/dashboard.rs",
-    ROOT / "crates/infiltrator-bevy-ui/src/pages/overview_rates.rs",
-    ROOT / "crates/infiltrator-bevy-ui/src/pages/overview_restamp.rs",
-    ROOT / "crates/infiltrator-bevy-ui/src/pages/overview.rs",
+    ROOT / "crates/infiltrator-nsh/src/pages/overview.rs",
 )
 DASHBOARD_COPY_KEYS = (
     '"峰值 {value}"',
@@ -53,7 +51,7 @@ def ui_source_roots() -> list[pathlib.Path]:
         for target in manifest.get("target", {}).values():
             for section in ("dependencies", "dev-dependencies", "build-dependencies"):
                 dependency_names.update(target.get(section, {}))
-        if dependency_names.intersection({"bevy", "iced", "slint"}):
+        if dependency_names.intersection({"nsh-core", "nsh-base", "slint"}):
             source = manifest_path.parent / "src"
             if source.is_dir():
                 roots.append(source)
@@ -377,7 +375,15 @@ def check_dashboard_projection_locale_boundary() -> list[str]:
     for path in DASHBOARD_CONSUMERS:
         relative = path.relative_to(ROOT)
         consumer = production_code(read(relative))
-        uses_values = any(literal in consumer for literal in DASHBOARD_COPY_KEYS)
+        # The native overview projects current rates, not Slint's peak and
+        # cumulative hero labels. Check the native keys it actually consumes.
+        if path.parent.parent.parent.name == "infiltrator-nsh":
+            uses_values = all(key in consumer for key in (
+                'lang.tr("overview_upload")', 'lang.tr("overview_download")',
+                'lang.tr("overview_connections")', 'routing_intent_status_copy(',
+            ))
+        else:
+            uses_values = any(literal in consumer for literal in DASHBOARD_COPY_KEYS)
         if not uses_values:
             violations.append(
                 f"{relative}: dashboard consumer does not resolve the shared copy owner"

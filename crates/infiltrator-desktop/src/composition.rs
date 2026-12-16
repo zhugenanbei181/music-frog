@@ -8,6 +8,7 @@ pub(crate) mod engine_runtime;
 pub(crate) mod mihomo_backend;
 
 use self::engine_runtime::{DesktopRuntimeOutcome, DesktopRuntimeRequest, desktop_runtime_factory};
+use infiltrator_composition::concord::capability::ConcordCapabilities;
 
 use crate::certificate_authority::DesktopCertificateAuthority;
 use crate::host::DesktopHostCapabilities;
@@ -111,8 +112,7 @@ use tokio::sync::Mutex;
 
 use self::mihomo_backend::DesktopMihomoBackend;
 
-/// Engine-neutral handles returned to the owning desktop session. The
-/// registered Mihomo provider remains the only concrete runtime owner here.
+/// Engine-neutral handles returned to the owning desktop session.
 pub(crate) struct DesktopProductBackend {
     pub application: Arc<CoreApplication>,
     pub profiles: ProfileApplication,
@@ -183,6 +183,12 @@ async fn open_product_backend_with_source(
         "mihomo" => DesktopRuntimeRequest::MihomoProduct {
             surface,
             config_manager,
+            preflight,
+        },
+        EngineId::CONCORD => DesktopRuntimeRequest::ConcordProduct {
+            surface,
+            reference_store: config_manager.shared_engine_profile_store(),
+            profile_store: profile_stores.for_engine(&engine_id)?,
             preflight,
         },
         "sing-box" => {
@@ -638,6 +644,7 @@ pub(crate) fn desktop_core_capability_provider(
     let registry = EngineCoreCapabilityProviderRegistry::new([
         (mihomo_engine_id, mihomo),
         (sing_box_engine_id, sing_box),
+        (EngineId::concord(), Arc::new(ConcordCapabilities)),
     ])?;
     Ok(Arc::new(registry))
 }

@@ -5,11 +5,20 @@
 
 use async_trait::async_trait;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::core_capabilities::{
+    CapabilityAccess, CoreCapabilityStatus, CoreOperation,
+};
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_core_ports::error::PortError;
 use nsh_core::prelude::*;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// The host half of the surface: what the desktop composition injects.
 ///
@@ -22,6 +31,16 @@ pub trait NshHost: Send + Sync {
     async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError>;
     /// Submit one typed intent. The host owns its execution and readback.
     async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError>;
+
+    /// Desktop compares this rendered scope with the live session binding.
+    /// Mobile bridges that already fence their requests may use submit.
+    async fn submit_rendered(
+        &self,
+        _scope: Option<CoreScope>,
+        intent: CommandIntent,
+    ) -> Result<CommandResult, PortError> {
+        self.submit(intent).await
+    }
 }
 
 /// The host slot plus the latest published snapshot, held behind one signal
@@ -36,7 +55,7 @@ impl NshHostState {
     /// The surface identity this host publishes. A snapshot authored for a
     /// different surface is refused at publish time; rendering it would put
     /// another surface's name on this window.
-    pub const SURFACE: SurfaceKind = SurfaceKind::NshDesktop;
+    pub const SURFACE: SurfaceKind = crate::SURFACE;
 
     pub fn new(host: Arc<dyn NshHost>) -> Self {
         Self {
@@ -63,9 +82,8 @@ fn state() -> Signal<NshHostState> {
 /// the root mounts; a second install replaces the first, which is how a
 /// headless test swaps fakes.
 pub fn install_host(host: Arc<dyn NshHost>) {
-    state().update(|state| {
-        state.host = Some(host);
-    });
+    state().set(NshHostState::new(host));
+    clear_notice();
 }
 
 /// The host queued from a non-engine thread (the binary's `main`).
@@ -87,9 +105,12 @@ pub(crate) fn install_queued_host() {
         return;
     };
     install_host(host);
+    // NSH cancels this task with its root. Poll only the host's mirror,
+    // never the network. Await each sample instead of stacking timer jobs.
     spawn(async move {
-        if let Err(error) = refresh().await {
-            log::warn!("nsh surface: initial snapshot read failed: {error}");
+        loop {
+            let _ = refresh().await;
+            timer(Duration::from_millis(500)).await;
         }
     });
 }
@@ -106,7 +127,9 @@ pub fn publish_snapshot(snapshot: SurfaceSnapshot) {
         );
         return;
     }
-    state().update(|state| state.set_snapshot(snapshot));
+    if !state().with_untracked(|s| s.snapshot.as_ref() == Some(&snapshot)) {
+        state().update(|state| state.set_snapshot(snapshot));
+    }
 }
 
 /// The latest published snapshot, tracked where it is read.
@@ -114,13 +137,17 @@ pub fn snapshot() -> Option<SurfaceSnapshot> {
     state().with(|state| state.snapshot.clone())
 }
 
+/// Project a small field without cloning the entire logs and metrics tree.
+pub(crate) fn read<T>(project: impl FnOnce(Option<&SurfaceSnapshot>) -> T) -> T {
+    state().with(|s| project(s.snapshot.as_ref()))
+}
+
 /// The snapshot's language preference, or the product default
 /// (Simplified Chinese) when no snapshot has been published. Tracked
 /// where it is read; pure formatting helpers take the returned locale
 /// explicitly instead of reading the signal themselves.
 pub(crate) fn locale() -> String {
-    snapshot()
-        .and_then(|snapshot| snapshot.language_settings.preference)
+    read(|snapshot| snapshot.and_then(|s| s.language_settings.preference))
         .map(|preference| preference.as_setting().to_owned())
         .unwrap_or_else(|| "zh-CN".to_owned())
 }
@@ -138,21 +165,180 @@ pub fn tr(key: &str) -> String {
 /// Without a host this is a typed `Unsupported`, so a caller can show it
 /// instead of spinning forever.
 pub async fn refresh() -> Result<(), PortError> {
-    let Some(host) = state().with(|state| state.host()) else {
+    let Some(host) = state().with_untracked(|s| s.host()) else {
         return Err(no_host());
     };
-    let snapshot = host.read_snapshot().await?;
-    publish_snapshot(snapshot);
-    Ok(())
+    // A delayed read from the previous host or a superseded request may
+    // finish after a post-command read. It must not replace that response.
+    let ticket = global::<ReadTicket>();
+    let read = Arc::new(());
+    ticket.set(ReadTicket(read.clone()));
+    let result = host.read_snapshot().await;
+    if !current_host(&host) || !ticket.with_untracked(|t| Arc::ptr_eq(&t.0, &read)) {
+        return Ok(());
+    }
+    match result {
+        Ok(snapshot) => {
+            publish_snapshot(snapshot);
+            if matches!(notice().get_untracked(), Notice::Read(_)) {
+                clear_notice();
+            }
+            Ok(())
+        }
+        Err(error) => {
+            if !matches!(notice().get_untracked(), Notice::Command(_)) {
+                notice().set(Notice::Read(safe_reason(&error)));
+            }
+            Err(error)
+        }
+    }
 }
 
-/// Submits one typed intent to the installed host. The surface never
-/// executes an intent itself; without a host the answer is `Unsupported`.
-pub async fn dispatch(intent: CommandIntent) -> Result<CommandResult, PortError> {
-    let Some(host) = state().with(|state| state.host()) else {
-        return Err(no_host());
+#[derive(Default)]
+struct ReadTicket(Arc<()>);
+
+fn current_host(host: &Arc<dyn NshHost>) -> bool {
+    state().with_untracked(|s| s.host.as_ref().is_some_and(|h| Arc::ptr_eq(host, h)))
+}
+
+#[derive(Clone, Default)]
+enum Notice {
+    #[default]
+    Clear,
+    Read(String),
+    Command(String),
+}
+
+fn notice() -> Signal<Notice> {
+    global::<Notice>()
+}
+
+pub(crate) fn clear_notice() {
+    notice().set(Notice::Clear);
+}
+
+pub(crate) fn notice_line() -> Option<String> {
+    notice().with(|n| match n {
+        Notice::Clear => None,
+        Notice::Read(line) | Notice::Command(line) => Some(line.clone()),
+    })
+}
+
+fn safe_reason(error: &PortError) -> String {
+    let message = match error {
+        PortError::Rejected(failure) => failure.message.clone(),
+        other => other.to_string(),
     };
-    host.submit(intent).await
+    redact_line(&message, &[]).chars().take(300).collect()
+}
+
+/// The UI can only advertise operations in the current engine's published
+/// matrix. This is an affordance, not a substitute for owner authorization.
+pub(crate) fn capability(
+    snapshot: &SurfaceSnapshot,
+    operation: CoreOperation,
+) -> Option<CapabilityAccess> {
+    let identity = snapshot.core.identity.as_ref()?;
+    let page = &snapshot.core_capability_snapshot;
+    let matrix = page.data.as_ref()?;
+    if !matches!(page.status, PageStatus::Ready)
+        || matrix.scope.engine_id != identity.engine
+        || matrix.scope.host != snapshot.capabilities.host
+    {
+        return None;
+    }
+    match &matrix.resolution(operation)?.status {
+        CoreCapabilityStatus::Available { access, .. } => Some(*access),
+        _ => None,
+    }
+}
+
+/// Lock at gesture time, not after the first async poll. The same latch can
+/// guard mutually exclusive actions (e.g. rollback vs. checking updates).
+pub(crate) fn run_once(busy: Signal<bool>, intent: CommandIntent) {
+    if busy.get_untracked() {
+        return;
+    }
+    busy.set(true);
+    let command = dispatch(intent);
+    spawn(async move {
+        let _ = command.await;
+        busy.set(false);
+    });
+}
+
+/// Normalize host refusals before any view reducer sees a "success".
+/// A failed follow-up read does not turn a completed write into a retry.
+pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandResult, PortError>> {
+    let (host, scope) = state().with_untracked(|s| {
+        (
+            s.host(),
+            s.snapshot
+                .as_ref()
+                .and_then(|snapshot| snapshot.core.scope()),
+        )
+    });
+    async move {
+        let Some(host) = host else {
+            let error = no_host();
+            notice().set(Notice::Command(safe_reason(&error)));
+            return Err(error);
+        };
+        if !current_host(&host) {
+            return Err(PortError::Rejected(Failure::new(
+                ErrorCode::InvalidState,
+                "The command belongs to a previous surface host",
+                false,
+            )));
+        }
+        let result = match host.submit_rendered(scope, intent).await {
+            Ok(CommandResult::Rejected { failure, .. }) => Err(PortError::Rejected(failure)),
+            other => other,
+        };
+        if !current_host(&host) {
+            return Err(PortError::Rejected(Failure::new(
+                ErrorCode::InvalidState,
+                "The command belongs to a previous surface host",
+                false,
+            )));
+        }
+        if let Err(error) = &result {
+            notice().set(Notice::Command(safe_reason(error)));
+        } else {
+            clear_notice();
+        }
+        let _ = refresh().await;
+        result
+    }
+}
+
+/// Operations that require a receipt must not accept an acknowledgement
+/// or the result of another operation as that receipt.
+pub(crate) fn dispatch_output(
+    intent: CommandIntent,
+) -> impl Future<Output = Result<CommandOutput, Failure>> {
+    // Capture the same host fence as dispatch(), before the task can yield.
+    let command = dispatch(intent.clone());
+    async move {
+        let checked = match command.await {
+            Ok(CommandResult::Produced { output, .. }) => {
+                output.validate_for(&intent).map(|()| *output)
+            }
+            Ok(_) => Err(Failure::new(
+                ErrorCode::NotReady,
+                "command produced no output",
+                true,
+            )),
+            Err(PortError::Rejected(failure)) => return Err(failure),
+            Err(error) => return Err(Failure::new(ErrorCode::NotReady, safe_reason(&error), true)),
+        };
+        if let Err(failure) = &checked {
+            notice().set(Notice::Command(safe_reason(&PortError::Rejected(
+                failure.clone(),
+            ))));
+        }
+        checked
+    }
 }
 
 fn no_host() -> PortError {
@@ -164,7 +350,6 @@ mod tests {
     use super::*;
     use infiltrator_contract::command::{CommandIntent, RequestId};
     use infiltrator_contract::surface::HostKind;
-    use lurker_core_contract::error::Failure;
     use nsh_core::element::Runtime;
     use std::sync::Mutex;
     use tokio::runtime::Builder;
@@ -203,6 +388,31 @@ mod tests {
     }
 
     #[test]
+    fn retired_host_is_not_called_and_missing_receipts_are_visible() {
+        let runtime = Runtime::default();
+        let _entered = runtime.enter();
+        let first = Arc::new(FakeHost::default());
+        let second = Arc::new(FakeHost::default());
+        install_host(first.clone());
+        let command = dispatch(CommandIntent::StartCore);
+        install_host(second.clone());
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        assert!(runtime.block_on(command).is_err());
+        assert!(first.submitted.lock().unwrap().is_empty());
+        assert!(second.submitted.lock().unwrap().is_empty());
+        let result = runtime.block_on(dispatch_output(CommandIntent::PrepareLogExport));
+        assert!(
+            result.is_err(),
+            "a plain Completed is not an export receipt"
+        );
+        assert!(notice_line().is_some());
+        runtime
+            .block_on(dispatch(CommandIntent::StartCore))
+            .unwrap();
+        assert!(notice_line().is_none());
+    }
+
+    #[test]
     fn a_snapshot_for_another_surface_is_refused() {
         // Signals exist only inside a reactive runtime; enter one the way
         // the engine thread does, then drive the async surface from a
@@ -210,14 +420,14 @@ mod tests {
         let runtime = Runtime::default();
         let _entered = runtime.enter();
         let fake = Arc::new(FakeHost::default());
-        *fake.snapshot_surface.lock().unwrap() = SurfaceKind::BevyDesktop;
+        *fake.snapshot_surface.lock().unwrap() = SurfaceKind::SlintDesktop;
         install_host(fake.clone() as Arc<dyn NshHost>);
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             refresh().await.unwrap();
             assert!(
                 snapshot().is_none(),
-                "a Bevy-authored snapshot must not render here"
+                "a Slint-authored snapshot must not render here"
             );
         });
 

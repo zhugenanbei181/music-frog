@@ -37,6 +37,7 @@ pub(crate) fn doctor() -> NavPage {
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -46,58 +47,69 @@ pub(crate) fn doctor() -> NavPage {
                     text(move || store::tr("nav_doctor"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
-                )
-                .child(action_button(
-                    store::tr("doctor_diagnose_action"),
-                    run_intent(),
-                ))
-                .child(action_button(
-                    store::tr("doctor_btn_bootstrap"),
-                    bootstrap_intent(),
-                ))
-                .child(
-                    when(
-                        move || any_fixable.get(),
-                        move || {
-                            action_button(
-                                store::tr("doctor_btn_fix"),
-                                CommandIntent::RepairAllDoctorIssues,
-                            )
-                        },
-                    )
-                    .otherwise(view),
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    text(store::tr("doctor_suite_title"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| {
-                        let Row {
-                            check_id,
-                            label,
-                            detail,
-                            fix_available,
-                        } = row.get_untracked();
-                        check_row(check_id, label, detail, fix_available)
-                    },
-                )),
+            scroll().test_id("doctor-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(action_button(
+                                store::tr("doctor_diagnose_action"),
+                                run_intent(),
+                            ))
+                            .child(action_button(
+                                store::tr("doctor_btn_bootstrap"),
+                                bootstrap_intent(),
+                            ))
+                            .child(
+                                when(
+                                    move || any_fixable.get(),
+                                    move || {
+                                        action_button(
+                                            store::tr("doctor_btn_fix"),
+                                            CommandIntent::RepairAllDoctorIssues,
+                                        )
+                                    },
+                                )
+                                .otherwise(view),
+                            ),
+                    )
+                    .child(
+                        text(move || {
+                            let snapshot = store::snapshot();
+                            summary_line(&store::locale(), snapshot.as_ref())
+                        })
+                        .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        text(store::tr("doctor_suite_title"))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        |row, _depth| {
+                            dynamic(move || {
+                                let Row {
+                                    check_id,
+                                    label,
+                                    detail,
+                                    fix_available,
+                                } = row.get();
+                                check_row(check_id, label, detail, fix_available)
+                            })
+                        },
+                    )),
+            ),
         )
 }
 
@@ -125,6 +137,7 @@ fn check_row(
 ) -> impl IntoElement {
     let mut row = view()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap_3()
         .px_3()

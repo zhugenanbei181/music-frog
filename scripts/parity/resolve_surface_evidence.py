@@ -12,10 +12,11 @@ import json
 import subprocess
 import sys
 from evidence_progress import progress
+from surface_catalogue import PRODUCT_LINE, SURFACE_PACKAGES
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SURFACES = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
+SURFACES = SURFACE_PACKAGES
 MANIFEST_FIELDS = ("feature_id", "surface", "status", "reason", "standard_scenario", "compact_scenario")
 EVIDENCE_FIELDS = ("feature_id", "surface", "level", "status", "test_id", "paths", "reason")
 
@@ -51,6 +52,19 @@ def discovered_tests(payload):
     return found
 
 
+def discovery_command(evidence, selected=()):
+    """Only build the registered owners in scope, using their current defaults."""
+    surfaces = set(selected or SURFACES)
+    packages = {SURFACES[surface] for surface in surfaces}
+    for row in evidence:
+        if row["surface"] in surfaces and row["status"] == "anchored":
+            packages.update(test.split("::", 1)[0] for test in row["test_id"].split(";"))
+    command = ["cargo", "nextest", "list", "--locked"]
+    for package in sorted(packages):
+        command.extend(["-p", package])
+    return command + ["--build-jobs", "4", "--message-format", "json"]
+
+
 def discovery_coverage(payload):
     """The packages this discovery could enumerate, if it declares them."""
     covered = payload.get("covered_packages")
@@ -62,6 +76,7 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
              covered_packages=None):
     invalid, dangling, pending = [], [], []
     unverified = []
+    unverified_cells = set()
     out_of_scope_findings = []
     cells, anchors = {}, {}
     # An acceptance may cover a subset of the surfaces (a peer that is not
@@ -111,6 +126,11 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
         tests = row["test_id"].split(";")
         if len(set(tests)) != len(tests) or any(not test.strip() for test in tests):
             invalid.append(f"duplicate or empty test ID: {key}")
+        if specs is not None and row["level"] == "scenario" and key[0] in specs:
+            if set(row["paths"].split(",")) != set(specs[key[0]]["required_paths"]):
+                invalid.append(f"incomplete or unknown interaction paths: {key}")
+            if not specs[key[0]].get(f"{key[1]}_page"):
+                invalid.append(f"{key[1]} scenario anchor without a carrier page: {key}")
         if scope and row["surface"] not in scope:
             # A scoped acceptance did not discover this surface's packages and
             # cannot judge their anchors.  The registry structure is still
@@ -122,17 +142,12 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
                 if owner is None:
                     package = test.split("::", 1)[0]
                     if covered is not None and package not in covered:
+                        unverified_cells.add(key[:2])
                         unverified.append(f"{key}: {test} (package {package} was not discovered)")
                     else:
                         dangling.append(f"{key}: {test}")
                 elif owner != SURFACES.get(row["surface"]) and not (row["level"] == "contract" and owner in {"infiltrator-contract", "lurker-core-contract", "infiltrator-domain", "infiltrator-application", "infiltrator-core", "infiltrator-presentation", "lurker-ui-presentation", "mihomo-config", "mihomo-driver", "singbox-driver"}):
                     invalid.append(f"wrong package for {key}: {owner}")
-        if specs is not None and row["level"] == "scenario" and key[0] in specs:
-            if set(row["paths"].split(",")) != set(specs[key[0]]["required_paths"]):
-                invalid.append(f"incomplete or unknown interaction paths: {key}")
-        if specs is not None and row["surface"] == "slint" and row["level"] == "scenario" \
-                and row["status"] == "anchored" and not specs.get(key[0], {}).get("slint_page"):
-            invalid.append(f"slint scenario anchor without a carrier page: {key}")
     expected_anchors = {(feature, surface, level) for feature, surface in expected for level in ("contract", "scenario")}
     for key in expected_anchors - anchors.keys():
         invalid.append(f"missing evidence cell: {key}")
@@ -144,7 +159,7 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
             # reported, not judged here: this run cannot hold its receipts.
             # Its pixel judgement belongs to the acceptance run that covers
             # that surface.  Judging it here would make every single-surface
-            # acceptance fail on the two surfaces it never captured, and the
+            # acceptance fail on the peer surface it never captured, and the
             # anchors of the out-of-scope surface were not run either.
             out_of_scope_findings.append(f"ready outside acceptance scope: {key}")
             continue
@@ -159,7 +174,8 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
         for viewport in ("standard", "compact"):
             if receipts is None or (*key, viewport) not in receipts:
                 invalid.append(f"ready without verified {viewport} pixels: {key}")
-    aligned = {key for key in cells if discovery is not None and receipts is not None
+    aligned = {key for key in cells if key[1] in scope and key not in unverified_cells
+               and discovery is not None and receipts is not None
                and all(anchors.get((*key, level), {}).get("status") == "anchored" for level in ("contract", "scenario"))
                and all((*key, viewport) in receipts for viewport in ("standard", "compact"))}
     unclosed = set(cells) - aligned
@@ -178,7 +194,7 @@ def validate(manifest, evidence, catalogue=None, discovery=None, require_complet
                 continue
             if (feature, surface) not in scope_aligned:
                 invalid.append(f"required feature lacks L1/L2/L3 closure: {(feature, surface)}")
-    return {"status": "fail" if invalid or dangling else "pass", "invalid": sorted(invalid),
+    return {"product_line": PRODUCT_LINE, "status": "fail" if invalid or dangling else "pass", "invalid": sorted(invalid),
             "dangling": sorted(dangling), "pending": sorted(pending),
             "unverified": sorted(unverified),
             "out_of_scope_findings": sorted(out_of_scope_findings),
@@ -203,7 +219,7 @@ def main():
     parser.add_argument("--discovery-json", type=Path, help="use a saved nextest JSON from this build")
     parser.add_argument("--catalogue-json", type=Path, help="use a saved output of the compiled parity_catalogue example")
     parser.add_argument("--receipts", type=Path)
-    parser.add_argument("--product-builds", type=Path, help="explicit iced/bevy build IDs selected for this acceptance")
+    parser.add_argument("--product-builds", type=Path, help="explicit NSH/Slint build IDs selected for this acceptance")
     parser.add_argument("--require-complete", action="store_true")
     parser.add_argument("--require-features", default="", help="comma-separated features requiring both peers and both viewports")
     parser.add_argument("--require-surfaces", default="",
@@ -224,13 +240,15 @@ def main():
     if args.structure_only and (args.require_complete or args.require_features or args.discovery_json or args.catalogue_json or args.receipts or args.product_builds):
         parser.error("structure-only cannot be used for evidence acceptance")
     try:
+        manifest = read_table(args.manifest, MANIFEST_FIELDS)
+        evidence = read_table(args.evidence, EVIDENCE_FIELDS)
         catalogue, discovery, receipts = None, None, None
         covered_packages = None
         if not args.structure_only:
             catalogue = json.loads(args.catalogue_json.read_text()) if args.catalogue_json else command_json([
-                "cargo", "run", "--quiet", "-p", "infiltrator-contract", "--example", "parity_catalogue"])
-            payload = json.loads(args.discovery_json.read_text()) if args.discovery_json else command_json([
-                "cargo", "nextest", "list", "--workspace", "--features", "infiltrator-iced/capture-tools,infiltrator-bevy-ui/capture-tools", "--build-jobs", "4", "--message-format", "json"])
+                "cargo", "run", "--locked", "--quiet", "-p", "infiltrator-contract", "--example", "parity_catalogue"])
+            payload = json.loads(args.discovery_json.read_text()) if args.discovery_json else command_json(
+                discovery_command(evidence, accepted_surfaces))
             discovery = discovered_tests(payload)
             covered_packages = discovery_coverage(payload)
             if args.receipts:
@@ -243,9 +261,9 @@ def main():
                     if any(not isinstance(value, str) or len(value) != 64 or any(char not in "0123456789abcdef" for char in value)
                            for value in selected_builds.values()):
                         raise ValueError("product selection must bind every accepted surface to concrete build IDs")
+                if json.loads(args.receipts.read_text()).get("schema_version") != 4:
+                    raise ValueError("legacy receipts cannot certify the current product line")
                 receipts = verified_receipts(args.receipts, ROOT, selected_builds)
-        manifest = read_table(args.manifest, MANIFEST_FIELDS)
-        evidence = read_table(args.evidence, EVIDENCE_FIELDS)
         report = validate(manifest, evidence,
                           catalogue, discovery, args.require_complete, receipts,
                           tuple(filter(None, args.require_features.split(","))),

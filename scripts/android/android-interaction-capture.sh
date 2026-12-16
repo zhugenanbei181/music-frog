@@ -7,8 +7,8 @@
 # assertion and the owner state readback.
 #
 # Usage:
-#   bash scripts/android/android-interaction-capture.sh --flavor compose
-#   bash scripts/android/android-interaction-capture.sh --flavor bevy --serial emulator-5554
+#   bash scripts/android/android-interaction-capture.sh --flavor nsh
+#   bash scripts/android/android-interaction-capture.sh --flavor slint --serial emulator-5554
 #   bash scripts/android/android-interaction-capture.sh --merge .evidence/android/captures/<stamp>
 #   bash scripts/android/android-interaction-capture.sh --probe
 set -euo pipefail

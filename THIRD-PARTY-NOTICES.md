@@ -6,6 +6,13 @@ This repository redistributes or vendored-builds the following third-party
 content. Each item keeps its upstream license. / 本仓库包含以下第三方内容，
 均遵循其上游许可协议。
 
+## Optional Concord desktop integration / 可选桌面集成
+
+[Concord](https://github.com/concord-net/concord/releases/tag/v0.1.0%2B3)
+(v0.1.0+3, GPL-3.0-or-later) is a separate program supplied by the user.
+This branch includes an independent driver and checksums; it does not
+vendor, link or bundle the upstream executable. See the [driver guide](crates/concord-driver/README.md).
+
 ## 1. mihomo core binaries (fetched, not tracked)
 
 - Source: official releases of [MetaCubeX/mihomo](https://github.com/MetaCubeX/mihomo),
@@ -122,173 +129,16 @@ About view; this notice does not claim that an upstream license text was
 included in the archive. The vendored Material Slint component package keeps
 its own license at `crates/infiltrator-slint/lumen-source/material-1.1.0/LICENSE.md`.
 
-## 6. Bevy 0.20.1 engine family (`bevy` facade + sub-crates)
+## 7. Native Shell UI framework (NSH)
 
-- Source: crates.io, upstream [bevyengine/bevy](https://github.com/bevyengine/bevy),
-  pinned by `Cargo.lock` to **0.20.1**. The crates are not vendored into
-  this repository; they are pulled from crates.io at build time. / 不随仓库分发，
-  构建时由 cargo 自 crates.io 拉取。License 逐个实证自本机
-  `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/<name>-<version>/Cargo.toml`
-  的 `license` 字段。
-- Members (all at 0.20.1): `bevy` (facade), `bevy_internal`, `bevy_a11y`,
-  `bevy_android`, `bevy_app`, `bevy_asset`, `bevy_asset_macros`, `bevy_camera`,
-  `bevy_clipboard`, `bevy_color`, `bevy_core_pipeline`, `bevy_curve`,
-  `bevy_derive`, `bevy_diagnostic`, `bevy_ecs`, `bevy_ecs_macro_logic`,
-  `bevy_ecs_macros`, `bevy_encase_derive`, `bevy_extract`,
-  `bevy_extract_macros`, `bevy_gizmos`, `bevy_gizmos_macros`,
-  `bevy_gizmos_render`, `bevy_image`, `bevy_input`, `bevy_input_focus`,
-  `bevy_light`, `bevy_log`, `bevy_macro_utils`, `bevy_material`,
-  `bevy_material_macros`, `bevy_math`, `bevy_mesh`, `bevy_picking`,
-  `bevy_platform`, `bevy_ptr`, `bevy_reflect`, `bevy_reflect_derive`,
-  `bevy_render`, `bevy_render_macros`, `bevy_scene`, `bevy_scene_macros`,
-  `bevy_shader`, `bevy_shape`, `bevy_sprite`, `bevy_sprite_render`,
-  `bevy_tasks`, `bevy_text`, `bevy_time`, `bevy_transform`, `bevy_ui`,
-  `bevy_ui_render`, `bevy_ui_widgets`, `bevy_utils`, `bevy_window`,
-  `bevy_winit`.
-- License: **MIT OR Apache-2.0** (dual-licensed, same expression for every
-  member above), © Bevy contributors — see the upstream repository for the
-  full license texts. / 上游全体子 crate 统一双许可 MIT OR Apache-2.0。
-- Companion crates maintained alongside Bevy (also **MIT OR Apache-2.0**):
-  `variadics_please` 2.0.0 ([bevyengine/variadics_please](https://github.com/bevyengine/variadics_please),
-  used by `bevy_app`/`bevy_ecs`/`bevy_render` etc.) and `web-task` 1.1.3
-  ([NthTensor/web-task](https://github.com/NthTensor/web-task), wasm task
-  backend of `bevy_tasks`).
+The [NSH](https://github.com/longbridge/nsh) family of native UI crates
+(`nsh-core` 0.9.0, `nsh-base` 0.9.0 and the matching platform hosts)
+is used under Apache-2.0. Android builds stage the upstream Java runtime
+from the pinned crate; see [Android packaging](android/docs/README.md).
+Older Bevy / Iced packages and their notices remain in the 0.71 history;
+these renderers are not distributed by the 0.80 workspace.
 
-## 7. wgpu 30 / naga 30 rendering stack (added by `bevy_render`)
-
-- Source: crates.io, upstream [gfx-rs/wgpu](https://github.com/gfx-rs/wgpu)
-  (all `wgpu*` and `naga` crates). Pinned by
-  `Cargo.lock`. / 同上，构建时自 crates.io 拉取，license 实证自本机 vendored
-  源码的 `Cargo.toml`。
-- Note: the iced client already brought `wgpu`/`naga` **27.x**; the entries
-  below are the **30.x** set added with bevy 0.20.1. Both generations
-  coexist in `Cargo.lock`. / 27.x 系 iced 原有；下述为 bevy 新增的 30.x
-  条目，两代并存。
-- Core (all **MIT OR Apache-2.0**): `wgpu` 30.0.2, `wgpu-core` 30.0.2,
-  `wgpu-hal` 30.0.2, `wgpu-types` 30.0.2, `wgpu-core-deps-apple` 30.0.2,
-  `wgpu-core-deps-windows-linux-android` 30.0.2, `wgpu-naga-bridge` 30.0.2,
-  `naga` 30.0.2, `naga-types` 30.0.2.
-- WESL shader language support (new with the 0.20 render stack, all **MIT OR
-  Apache-2.0**, upstream [wesl-lang/wesl](https://github.com/wesl-lang/wesl)):
-  `wesl` 0.6.0, `wesl-core` 0.1.0, `wesl-macros` 0.6.0, `wgsl-parse` 0.6.0,
-  `wgsl-types` 0.6.0, and their parser dependency `unsynn` 0.3.0.
-- Transitive additions (new name or new version entry, added by the stack
-  above):
-  - `codespan-reporting` 0.13.1 — **Apache-2.0**
-    ([brendanzab/codespan](https://github.com/brendanzab/codespan); the older
-    0.12.0 entry predates bevy). Pulls `termcolor` 1.4.1 — **Unlicense OR
-    MIT** ([BurntSushi/termcolor](https://github.com/BurntSushi/termcolor)).
-  - `spirv` 0.4.0+sdk-1.4.341.0 — **Apache-2.0** (SPIRV-Registry headers
-    binding, via `naga`).
-  - `bit-set` 0.10.0 / `bit-vec` 0.9.1 — **Apache-2.0 OR MIT** (via `naga`;
-    the older `bit-set` 0.8.0 / `bit-vec` 0.8.0 pair is still locked by
-    `naga` 27 for the iced stack).
-  - `pp-rs` 0.2.1 — **BSD-3-Clause** (optional preprocessor used by `naga`
-    only when its `glsl-in` feature is enabled; this workspace does not
-    enable it, so `pp-rs` is not in `Cargo.lock` and is listed for
-    completeness only).
-  - `petgraph` 0.8.3 — **MIT OR Apache-2.0** (via `tree_magic_mini` /
-    `wl-clipboard-rs`); `weak-table` 0.4.0 — **MIT** (via `bevy_render`).
-  - `gpu-allocator` 0.28.0 — **MIT OR Apache-2.0**
-    ([Traverse-Research/gpu-allocator](https://github.com/Traverse-Research/gpu-allocator));
-    `presser` 0.3.1, `range-alloc` 0.1.5, `raw-window-metal` 1.1.0 — **MIT OR
-    Apache-2.0** (via `wgpu-hal`).
-  - `objc2-metal` 0.3.2 — **Zlib OR Apache-2.0 OR MIT** (macOS Metal
-    bindings, version bump via `wgpu-hal`).
-  - `rectangle-pack` 0.4.2 — **MIT/Apache-2.0** (via `bevy_image`).
-
-## 8. Text & layout stack added with `bevy_text` / `bevy_ui`
-
-- Source: crates.io; license fields verified from the vendored registry
-  checkouts as above. / 来源 crates.io，license 逐个实证自本机 vendored 源码。
-- Parley family (upstream
-  [linebender/parley](https://github.com/linebender/parley), used by
-  `bevy_text`): `parley` 0.11.1, `parley_data` 0.11.1, `fontique` 0.11.1,
-  `parlance` 0.1.2 — all **Apache-2.0 OR MIT**. Slint 1.19.1 brings a
-  **second, newer** line of the same family (`parley` 0.12.0,
-  `parley_data` 0.12.0, `parley_engine` 0.12.0, `parley_emoji` 0.12.0,
-  `fontique` 0.12.0); `parley_emoji` 0.12.0 is **MIT**. Both lines
-  coexist in `Cargo.lock` because Bevy pins the 0.11 line and Slint the
-  0.12 line.
-- Font parsing ([googlefonts/fontations](https://github.com/googlefonts/fontations),
-  version bumps via parley/cosmic-text): `skrifa` 0.44.0, `read-fonts` 0.41.0,
-  `font-types` 0.12.7 (older `skrifa` 0.37.0, `read-fonts` 0.35.0,
-  `font-types` 0.10.1 entries predate the upgrade) — **MIT OR Apache-2.0**;
-  shaping via `harfrust` 0.12.0 — **MIT**
-  ([harfbuzz/harfrust](https://github.com/harfbuzz/harfrust)); the older
-  `harfrust` 0.3.2 entry predates the upgrade.
-- ICU4X segmentation (unicode-org/icu4x, via `parley`): `icu_segmenter` 2.3.0,
-  `icu_segmenter_data` 2.3.0, `icu_locale_fallback` 2.3.0,
-  `icu_locale_fallback_data` 2.3.0 — **Unicode-3.0**. Note: Unicode-3.0
-  (ICU/Unicode Consortium permissive license) is *not* in the license-guard
-  whitelist set; it is registered here verbatim. / Unicode-3.0 不在
-  license-guard 白名单内，此处原样登记；该许可为 Unicode 联盟的宽松许可。
-- Layout ([DioxusLabs/taffy](https://github.com/DioxusLabs/taffy), used by
-  `bevy_ui`): `taffy` 0.14.0 — **MIT**. Slint 1.19.1 pulls its own
-  `taffy` 0.15.1; the same MIT license applies and both versions are
-  locked.
-
-## 9. Accessibility & clipboard stack added with `bevy_a11y` / `bevy_winit` / `bevy_clipboard`
-
-- Source: crates.io; licenses verified from the vendored registry checkouts
-  as above. / 来源 crates.io，license 逐个实证自本机 vendored 源码。
-- AccessKit ([AccessKit/accesskit](https://github.com/AccessKit/accesskit)):
-  `accesskit` 0.24.1, `accesskit_consumer` 0.38.0, `accesskit_macos` 0.26.3,
-  `accesskit_windows` 0.34.0, `accesskit_unix` 0.22.1,
-  `accesskit_atspi_common` 0.19.1, `accesskit_ios` 0.1.2 — all
-  **MIT OR Apache-2.0**; `accesskit_winit` 0.33.2 —
-  **Apache-2.0** (Apache only, unlike the rest of the family).
-- Clipboard ([1Password/arboard](https://github.com/1Password/arboard), via
-  `bevy_clipboard`): `arboard` 3.7.0 — **MIT OR Apache-2.0**; its Linux
-  backend `wl-clipboard-rs` 0.9.5 — **MIT/Apache-2.0**
-  ([YaLTeR/wl-clipboard-rs](https://github.com/YaLTeR/wl-clipboard-rs));
-  `os_pipe` 1.2.3 — **MIT**; `tree_magic_mini` 3.2.2 — **MIT**.
-- Note: `winit` itself is not a new dependency (the iced client already uses
-  it); `bevy_winit` reuses the same locked version. / winit 非新增，iced 原有。
-
-## 10. Other supporting crates added with the bevy stack
-
-All pinned by `Cargo.lock`; licenses verified from the vendored registry
-checkouts (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`). /
-其余随 bevy 栈入锁的中小依赖，license 均实证自本机 vendored 源码。
-
-- Log/trace stack (via `bevy_log` / `bevy_app`): `tracing-subscriber` 0.3.23
-  (**MIT**), `tracing-log` 0.2.0 (**MIT**), `matchers` 0.2.0 (**MIT**),
-  `nu-ansi-term` 0.50.3 (**MIT**), `sharded-slab` 0.1.7 (**MIT**),
-  `lazy_static` 1.5.1 (**MIT OR Apache-2.0**), `thread_local` 1.1.10
-  (**MIT OR Apache-2.0**), `tracing-oslog` 0.3.0 (**Zlib**, macOS only),
-  `tracing-wasm` 0.2.1 (**MIT OR Apache-2.0**, wasm only), `valuable` 0.1.1
-  (**MIT**, via `tracing-core`), `console_error_panic_hook` 0.1.7
-  (**Apache-2.0/MIT**, wasm panic hook via `bevy_app`).
-- Engine utilities: `approx` 0.5.1 (**Apache-2.0**), `assert_type_match`
-  0.1.1, `atomicow` 1.2.0, `critical-section` 1.2.0, `disqualified` 1.1.0,
-  `fixedbitset` 0.5.9, `inventory` 0.3.25, `nonmax` 0.5.5,
-  `rand_distr` 0.6.0, `ron` 0.12.3
-  ([ron-rs/ron](https://github.com/ron-rs/ron), asset/scene format),
-  `radsort` 0.1.1, `hexasphere` 19.0.0, `const_soft_float` 0.1.4,
-  `constgebra` 0.1.4, `const-fnv1a-hash` 1.1.0 (**MIT**), `heapless` 0.9.4 +
-  `hash32` 0.3.1, `send_wrapper` 0.6.0 (**MIT/Apache-2.0**),
-  `stackfuture` 0.3.1 (**MIT**), `offset-allocator` 0.2.0 (**MIT**) —
-  all **MIT OR Apache-2.0** unless stated otherwise.
-- Shader/buffer layout: `encase` 0.12.1, `encase_derive` 0.12.1,
-  `encase_derive_impl` 0.12.1
-  ([teoxoy/encase](https://github.com/teoxoy/encase)) — **MIT-0** (MIT without
-  the attribution paragraph; registered verbatim, not in the license-guard
-  whitelist set). `const_panic` 0.2.17 (**Zlib**) and `typewit` 1.15.2
-  (**Zlib**) via encase/stackfuture.
-- Hashing: `blake3` 1.8.9
-  ([BLAKE3-team/BLAKE3](https://github.com/BLAKE3-team/BLAKE3), via
-  `bevy_asset`) — **CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH
-  LLVM-exception**.
-- Signals: `ctrlc` 3.5.3 (**MIT/Apache-2.0**,
-  [Detegr/rust-ctrlc](https://github.com/Detegr/rust-ctrlc.git), via
-  `bevy_app`) and `nix` 0.32.0 (**MIT**, version bump via `ctrlc`; older
-  `nix` 0.23/0.29/0.31 lines remain locked by `single-instance`, `tun2`
-  and `rtnetlink`/`tun2proxy` respectively).
-- Misc (via `derive_more-impl`): `convert_case` 0.10.0 (**MIT**),
-  `unicode-xid` 0.2.6 (**MIT OR Apache-2.0**).
-
-## 11. Optional ECMAScript engine (`boa_engine`, DUAL-10-01 §5)
+## 8. Optional ECMAScript engine (`boa_engine`, DUAL-10-01 §5)
 
 - Source: [`boa-dev/boa`](https://github.com/boa-dev/boa), crate
   `boa_engine` **0.22.0**, declared as an **optional** workspace dependency and
@@ -307,7 +157,7 @@ checkouts (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`). /
   seam. The sandbox does not currently enforce a heap quota or instruction-budget
   timeout.
 
-## 12. Slint UI framework (`slint`, `slint-build`)
+## 9. Slint UI framework (`slint`, `slint-build`)
 
 - Source: crates.io, upstream [slint-ui/slint](https://github.com/slint-ui/slint),
   pinned to the latest stable `1.19.1` release in `Cargo.toml` and `Cargo.lock`.
@@ -319,7 +169,7 @@ checkouts (`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`). /
   Slint's upstream license materials; the Rust crates are fetched at build time
   and are not vendored in this repository.
 
-## 13. Android host tunnelling stack (`tun2proxy`, `tun2`, `tun`, `socks5-impl`)
+## 10. Android host tunnelling stack (`tun2proxy`, `tun2`, `tun`, `socks5-impl`)
 
 - Source: crates.io, pinned by `Cargo.lock`: `tun2proxy` 0.8.7 and `tun2` 4.0.0
   are direct dependencies of the Android host crate

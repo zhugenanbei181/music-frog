@@ -15,6 +15,6 @@ if [[ "${MUSICFROG_SKIP_PARITY:-0}" != "1" ]]; then
   python3 scripts/parity/resolve_surface_evidence.py --report-json target/parity/evidence.json
 fi
 if [[ "${1:-}" == "--no-run" ]]; then
-  exec cargo nextest run --locked --workspace --features infiltrator-iced/capture-tools,infiltrator-bevy-ui/capture-tools --build-jobs 4 --test-threads 4 --no-run
+  exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --build-jobs 4 --test-threads 4 --no-run
 fi
-exec cargo nextest run --locked --workspace --features infiltrator-iced/capture-tools,infiltrator-bevy-ui/capture-tools --no-fail-fast --build-jobs 4 --test-threads 4
+exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --no-fail-fast --build-jobs 4 --test-threads 4

@@ -1,8 +1,11 @@
 //! The app's flows, with the steps a user takes.
 
+use infiltrator_contract::aggregator::{AggregationDocument, AggregationReport};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::profile_document::ProfileDocumentSnapshot;
 use infiltrator_contract::profile_editor_read::ProfileReadStatus;
+use infiltrator_contract::profile_options::ProfileOptionsSnapshot;
+use infiltrator_contract::snapshot_history::{SNAPSHOT_DEFAULT_KEEP, SnapshotHistorySnapshot};
 use infiltrator_contract::subscription_import::SubscriptionFilterDraft;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::{
@@ -22,6 +25,7 @@ use lurker_core_ports::error::PortError;
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 #[test]
 fn the_overview_says_the_core_is_unobserved_without_a_host() {
@@ -41,7 +45,46 @@ struct FakeHost {
 #[async_trait::async_trait]
 impl NshHost for FakeHost {
     async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
-        Ok(fixture_snapshot())
+        let mut snapshot = fixture_snapshot();
+        for command in self.submitted.lock().unwrap().iter() {
+            match command {
+                CommandIntent::LoadProfileOptions { profile: Some(id) } if id == "id-Alpha" => {
+                    let editor = &mut snapshot.profile_editor;
+                    let source = editor.read.verified_workspace_identity.clone().unwrap();
+                    editor.options = Some(ProfileOptionsSnapshot::new(
+                        source,
+                        "mode: rule\n",
+                        Default::default(),
+                    ));
+                    editor.read.options = ProfileReadStatus::Ready;
+                }
+                CommandIntent::LoadSnapshotHistory {
+                    profile: Some(id),
+                    keep: SNAPSHOT_DEFAULT_KEEP,
+                } if id == "id-Alpha" => {
+                    snapshot
+                        .pages
+                        .profiles
+                        .data
+                        .as_mut()
+                        .unwrap()
+                        .snapshot_history = Some(SnapshotHistorySnapshot::empty(id));
+                }
+                CommandIntent::PreviewProfileAggregation { draft } => {
+                    snapshot.pages.profiles.data.as_mut().unwrap().aggregation =
+                        Some(AggregationReport {
+                            draft: draft.clone(),
+                            source_count: 1,
+                            input_nodes: 1,
+                            total_nodes: 1,
+                            yaml: AggregationDocument::mihomo_yaml("proxies: []\n"),
+                            ..Default::default()
+                        });
+                }
+                _ => {}
+            }
+        }
+        Ok(snapshot)
     }
 
     async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError> {
@@ -107,12 +150,14 @@ fn fixture_snapshot() -> SurfaceSnapshot {
     );
     let workspace =
         ProfileWorkspaceIdentity::new(document_identity, ProfileSidecarRevision::Absent);
+    snapshot.profile_editor.read.observed_workspace_identity = Some(workspace.clone());
+    snapshot.profile_editor.read.verified_workspace_identity = Some(workspace.clone());
     snapshot.profile_editor.document = Some(ProfileDocumentSnapshot::new(
         workspace,
         "mixed-port: 7890\n",
         ProfileWriteProtection::Editable,
     ));
-    snapshot.profile_editor.read.profile = Some("Alpha".to_owned());
+    snapshot.profile_editor.read.profile = Some("id-Alpha".to_owned());
     snapshot.profile_editor.read.document = ProfileReadStatus::Ready;
     snapshot
 }
@@ -136,7 +181,94 @@ fn the_editor_opens_the_loaded_document_from_the_profiles_page() {
     assert!(
         submitted
             .iter()
-            .any(|intent| matches!(intent, CommandIntent::LoadProfileDocument { .. })),
+            .any(|intent| matches!(intent, CommandIntent::LoadProfileDocument { profile: Some(id) } if id == "id-Alpha")),
         "the edit press must load the document through the host: {submitted:?}"
     );
+}
+
+#[test]
+fn editor_tabs_load_the_selected_profile_through_the_host() {
+    let host = Arc::new(FakeHost {
+        submitted: Mutex::new(Vec::new()),
+    });
+    queue_host(host.clone());
+    let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
+    app.wait_for("核心概览").unwrap();
+    app.press("配置订阅").unwrap();
+    app.wait_for("Alpha · 本地").unwrap();
+    app.press("编辑").unwrap();
+    app.wait_for("text:mixed-port: 7890").unwrap();
+    app.press("覆写 Mixin").unwrap();
+    app.wait_for("text:mode: rule").unwrap();
+    app.press("订阅过滤").unwrap();
+    app.wait_for("text:YAML/JSON 高级策略；输入 {} 清除。")
+        .unwrap();
+    app.press("配置历史").unwrap();
+    app.wait_for("暂无应用快照。").unwrap();
+    app.press("脚本控制台").unwrap();
+    app.wait_for("脚本源码").unwrap();
+    app.press("Remove Ads & Tracking Rules (移除广告与垃圾节点)")
+        .unwrap();
+    app.wait_for("执行脚本").unwrap();
+    app.wait_for("审阅导出内容").unwrap();
+    app.press("配置 YAML").unwrap();
+    app.wait_for("text:mixed-port: 7890").unwrap();
+    let commands = host.submitted.lock().unwrap();
+    assert!(commands.contains(&CommandIntent::LoadProfileOptions {
+        profile: Some("id-Alpha".into())
+    }));
+    assert!(commands.contains(&CommandIntent::LoadSnapshotHistory {
+        profile: Some("id-Alpha".into()),
+        keep: SNAPSHOT_DEFAULT_KEEP
+    }));
+}
+
+#[test]
+fn catalog_delete_requires_confirmation_and_cancel_never_submits() {
+    let host = Arc::new(FakeHost {
+        submitted: Mutex::new(Vec::new()),
+    });
+    queue_host(host.clone());
+    let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
+    app.wait_for("核心概览").unwrap();
+    app.press("配置订阅").unwrap();
+    app.wait_for("Alpha · 本地").unwrap();
+    app.press("删除").unwrap();
+    app.wait_for("删除配置").unwrap();
+    app.press("取消").unwrap();
+    app.wait_for_gone("删除配置", Duration::from_secs(1))
+        .unwrap();
+    assert!(host.submitted.lock().unwrap().is_empty());
+}
+
+#[test]
+fn aggregation_preview_and_save_use_the_same_catalog_identity() {
+    let host = Arc::new(FakeHost {
+        submitted: Mutex::new(Vec::new()),
+    });
+    queue_host(host.clone());
+    let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
+    app.wait_for("核心概览").unwrap();
+    app.press("配置订阅").unwrap();
+    app.wait_for("Alpha · 本地").unwrap();
+    app.press("多订阅配置聚合器").unwrap();
+    app.wait_for("id:aggregation-target").unwrap();
+    app.type_text("id:aggregation-target", "Beta").unwrap();
+    app.wait_for("预览聚合结果").unwrap();
+    app.press("预览聚合结果").unwrap();
+    app.wait_for("保存为新配置").unwrap();
+    app.press("保存为新配置").unwrap();
+    app.wait_for_gone("id:aggregation-target", Duration::from_secs(2))
+        .unwrap();
+    let commands = host.submitted.lock().unwrap();
+    let [
+        CommandIntent::PreviewProfileAggregation { draft },
+        CommandIntent::CreateAggregatedProfile { draft: created },
+    ] = commands.as_slice()
+    else {
+        panic!("expected preview and explicit create, got {commands:?}");
+    };
+    assert_eq!(draft, created);
+    assert_eq!(draft.target_name, "Beta");
+    assert_eq!(draft.source_profiles, ["id-Alpha"]);
 }

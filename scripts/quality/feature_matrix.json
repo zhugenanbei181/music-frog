@@ -8,6 +8,11 @@
       "features": [
         { "name": "default", "kind": "product", "members": [] },
         {
+          "name": "nsh-ui",
+          "kind": "product",
+          "members": ["dep:infiltrator-nsh", "dep:nsh-android"]
+        },
+        {
           "name": "slint-ui",
           "kind": "product",
           "members": ["dep:infiltrator-slint", "dep:slint"]
@@ -26,58 +31,6 @@
       ]
     },
     {
-      "package": "infiltrator-bevy-desktop-host",
-      "features": [
-        { "name": "default", "kind": "product", "members": [] },
-        {
-          "name": "capture-tools",
-          "kind": "capture",
-          "members": ["infiltrator-bevy-ui/capture-tools"]
-        },
-        {
-          "name": "capture-controller",
-          "kind": "capture",
-          "members": ["capture-tools", "infiltrator-bevy-ui/capture-controller"]
-        },
-        {
-          "name": "static-openssl",
-          "kind": "platform",
-          "members": ["infiltrator-bevy-ui/static-openssl"]
-        }
-      ]
-    },
-    {
-      "package": "infiltrator-bevy-ui",
-      "features": [
-        { "name": "default", "kind": "product", "members": ["script-engine-boa"] },
-        {
-          "name": "script-engine-boa",
-          "kind": "product",
-          "members": [
-            "dep:infiltrator-application",
-            "infiltrator-application/script-engine-boa"
-          ]
-        },
-        {
-          "name": "capture-tools",
-          "kind": "capture",
-          "members": [
-            "dep:infiltrator-composition",
-            "dep:infiltrator-application",
-            "dep:infiltrator-test-support",
-            "infiltrator-composition/capture-fixtures",
-            "zhuge-ui-kit-bevy/capture-tools"
-          ]
-        },
-        { "name": "capture-controller", "kind": "capture", "members": ["capture-tools"] },
-        {
-          "name": "static-openssl",
-          "kind": "platform",
-          "members": ["dep:openssl", "openssl/vendored"]
-        }
-      ]
-    },
-    {
       "package": "infiltrator-composition",
       "features": [
         {
@@ -92,32 +45,13 @@
       "features": [{ "name": "network-tests", "kind": "test", "members": [] }]
     },
     {
-      "package": "infiltrator-iced",
+      "package": "infiltrator-nsh",
       "features": [
-        { "name": "default", "kind": "product", "members": ["script-engine-boa"] },
         {
           "name": "static-openssl",
           "kind": "platform",
           "members": ["dep:openssl", "openssl/vendored"]
         },
-        {
-          "name": "script-engine-boa",
-          "kind": "product",
-          "members": ["infiltrator-application/script-engine-boa"]
-        },
-        {
-          "name": "capture-tools",
-          "kind": "capture",
-          "members": [
-            "infiltrator-composition/capture-fixtures",
-            "dep:infiltrator-test-support"
-          ]
-        }
-      ]
-    },
-    {
-      "package": "infiltrator-nsh",
-      "features": [
         { "name": "default", "kind": "product", "members": ["desktop-backend"] },
         {
           "name": "desktop-backend",

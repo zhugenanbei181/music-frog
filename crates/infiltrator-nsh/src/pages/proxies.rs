@@ -99,6 +99,7 @@ pub(crate) fn proxies() -> NavPage {
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -108,68 +109,73 @@ pub(crate) fn proxies() -> NavPage {
                     text(move || store::tr("nav_proxies"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
-                )
-                .child(
-                    when(
-                        move || can_probe.get(),
-                        move || {
-                            let mut action = button()
-                                .px_3()
-                                .py_1()
-                                .rounded(move || theme().radius)
-                                .child(
-                                    text(store::tr("runtime_delay_test_all"))
-                                        .text_color(move || theme().foreground),
-                                );
-                            action = action.on_press(|| {
-                                let snapshot = store::snapshot();
-                                let Some(intent) = snapshot.as_ref().and_then(probe_all_intent)
-                                else {
-                                    return;
-                                };
-                                spawn(async move {
-                                    if let Err(error) = store::dispatch(intent).await {
-                                        log::warn!("nsh proxies: dispatch failed: {error}");
-                                    }
-                                });
-                            });
-                            action
-                        },
-                    )
-                    .otherwise(view),
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    input()
-                        .value(move || query.get())
-                        .on_change(move |text: &str| query.set(text.to_owned()))
-                        .placeholder(store::tr("proxies_search_placeholder"))
-                        .px_3()
-                        .py_2(),
-                )
-                .child(sort_switcher(current_sort))
-                .child(health_toggle(current_health))
-                .child(layout_toggle(current_layout))
-                .child(hidden_toggle(current_show_hidden))
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    when(
-                        move || current_layout.get() == Some(OutboundLayout::Grid),
-                        move || list::row_list(rows, true, expanded_detail),
+            scroll().test_id("proxies-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        view().flex_row().flex_wrap().items_center().gap_2().child(
+                            when(
+                                move || can_probe.get(),
+                                move || {
+                                    let mut action = button()
+                                        .px_3()
+                                        .py_1()
+                                        .rounded(move || theme().radius)
+                                        .child(
+                                            text(store::tr("runtime_delay_test_all"))
+                                                .text_color(move || theme().foreground),
+                                        );
+                                    action = action.on_press(|| {
+                                        let snapshot = store::snapshot();
+                                        let Some(intent) =
+                                            snapshot.as_ref().and_then(probe_all_intent)
+                                        else {
+                                            return;
+                                        };
+                                        spawn(async move {
+                                            if let Err(error) = store::dispatch(intent).await {
+                                                log::warn!("nsh proxies: dispatch failed: {error}");
+                                            }
+                                        });
+                                    });
+                                    action
+                                },
+                            )
+                            .otherwise(view),
+                        ),
                     )
-                    .otherwise(move || list::row_list(rows, false, expanded_detail)),
-                ),
+                    .child(
+                        input()
+                            .value(move || query.get())
+                            .on_change(move |text: &str| query.set(text.to_owned()))
+                            .placeholder(store::tr("proxies_search_placeholder"))
+                            .px_3()
+                            .py_2(),
+                    )
+                    .child(sort_switcher(current_sort))
+                    .child(health_toggle(current_health))
+                    .child(layout_toggle(current_layout))
+                    .child(hidden_toggle(current_show_hidden))
+                    .child(
+                        text(move || {
+                            let snapshot = store::snapshot();
+                            summary_line(&store::locale(), snapshot.as_ref())
+                        })
+                        .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        when(
+                            move || current_layout.get() == Some(OutboundLayout::Grid),
+                            move || list::row_list(rows, true, expanded_detail),
+                        )
+                        .otherwise(move || list::row_list(rows, false, expanded_detail)),
+                    ),
+            ),
         )
 }
 
@@ -250,7 +256,7 @@ const SORT_LABEL_KEYS: [&str; 5] = [
 /// The sort choices; the owner's published order is selected and a
 /// press writes exactly that order back as a preference intent.
 fn sort_switcher(current_sort: Memo<Option<OutboundSortOrder>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().gap_2();
+    let mut switcher = view().flex_row().flex_wrap().gap_2();
     for (index, order) in PROXY_SORT_OPTIONS.iter().copied().enumerate() {
         let key = SORT_LABEL_KEYS[index];
         switcher = switcher.child(

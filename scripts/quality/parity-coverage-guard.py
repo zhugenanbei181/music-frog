@@ -4,7 +4,7 @@
 `crates/infiltrator-contract/src/parity.rs` is the authoritative business
 catalogue. `scripts/parity/feature_evidence.tsv` (business × surface × level)
 and `scripts/parity/cross_surface_manifest.tsv` (business × surface) must
-assign every business to every product surface (Iced, Bevy, Slint).
+assign every business to every product surface (NSH, Slint).
 
 This guard states the full expected coverage and fails when
   * a cell is missing (a business is not assigned to a surface),
@@ -43,7 +43,7 @@ EVIDENCE = Path("scripts/parity/feature_evidence.tsv")
 MANIFEST = Path("scripts/parity/cross_surface_manifest.tsv")
 PLATFORM_MATRIX = Path("docs/PLATFORM_MATRIX.md")
 
-SURFACES = ("iced", "bevy", "slint")
+SURFACES = ("nsh", "slint")
 LEVELS = ("contract", "scenario")
 EVIDENCE_FIELDS = ("feature_id", "surface", "level", "status", "test_id", "paths", "reason")
 MANIFEST_FIELDS = ("feature_id", "surface", "status", "reason", "standard_scenario", "compact_scenario")
@@ -55,15 +55,15 @@ MANIFEST_STATUSES = ("pending", "implemented", "ready")
 # surfaces it ships; `docs/PLATFORM_MATRIX.md` stays the only authority for
 # the platform conclusions and must register every leg.
 PLATFORM_LEGS: dict[str, tuple[str, ...]] = {
-    "linux": ("iced", "bevy", "slint"),
-    "windows": ("iced", "bevy", "slint"),
-    "macos": ("iced", "bevy"),
-    "android": ("bevy", "slint"),
+    "linux": ("nsh", "slint"),
+    "windows": ("nsh", "slint"),
+    "macos": ("nsh", "slint"),
+    "android": ("nsh", "slint"),
     "ios": (),
 }
 
 CATALOGUE_ENTRY = re.compile(
-    r'=>\s*\(\s*"(?P<id>[^"]*)"\s*,\s*"(?P<iced>[^"]*)"\s*,\s*"(?P<bevy>[^"]*)"\s*,\s*'
+    r'=>\s*\(\s*"(?P<id>[^"]*)"\s*,\s*"(?P<nsh>[^"]*)"\s*,\s*'
     r'"(?P<slint>[^"]*)"\s*,\s*\[(?P<paths>[^\]]*)\]\s*\)'
 )
 CATALOGUE_PATH = re.compile(r'"([^"]*)"')
@@ -106,8 +106,7 @@ def parse_catalogue(text: str) -> dict[str, dict[str, object]]:
         if feature in catalogue:
             raise ValueError(f"duplicate catalogue business: {feature}")
         catalogue[feature] = {
-            "iced_page": entry.group("iced"),
-            "bevy_page": entry.group("bevy"),
+            "nsh_page": entry.group("nsh"),
             "slint_page": entry.group("slint"),
             "required_paths": CATALOGUE_PATH.findall(entry.group("paths")),
         }
@@ -176,9 +175,9 @@ def evaluate(
             problems.append(f"invalid status in manifest cell: {feature}/{surface}: {row['status']}")
         if row["status"] == "pending" and _blank(row["reason"]):
             problems.append(f"pending manifest cell without a reason: {feature}/{surface}")
-        if surface == "slint" and row["status"] in ("implemented", "ready") \
-                and feature in catalogue and not catalogue[feature]["slint_page"]:
-            problems.append(f"slint manifest cell without a carrier page: {feature}/{surface}")
+        if surface in SURFACES and row["status"] in ("implemented", "ready") \
+                and feature in catalogue and not catalogue[feature][f"{surface}_page"]:
+            problems.append(f"{surface} manifest cell without a carrier page: {feature}/{surface}")
 
     for row in evidence_rows:
         feature, surface, level = row["feature_id"], row["surface"], row["level"]
@@ -199,9 +198,9 @@ def evaluate(
             problems.append(f"anchored evidence cell without a test anchor: {feature}/{surface}/{level}")
         if row["status"] == "pending" and _blank(row["reason"]):
             problems.append(f"pending evidence cell without a reason: {feature}/{surface}/{level}")
-        if surface == "slint" and level == "scenario" and row["status"] == "anchored" \
-                and feature in catalogue and not catalogue[feature]["slint_page"]:
-            problems.append(f"slint scenario anchor without a carrier page: {feature}/{surface}/{level}")
+        if surface in SURFACES and level == "scenario" and row["status"] == "anchored" \
+                and feature in catalogue and not catalogue[feature][f"{surface}_page"]:
+            problems.append(f"{surface} scenario anchor without a carrier page: {feature}/{surface}/{level}")
         if (feature, surface) not in report.manifest:
             problems.append(f"evidence cell without a manifest cell: {feature}/{surface}/{level}")
 
@@ -348,8 +347,8 @@ def synthetic_catalogue() -> str:
     return """//! Synthetic catalogue.
 
 features! {
-    Alpha => ("alpha", "home", "home", "home", ["success", "error"]),
-    Beta => ("beta", "settings", "settings", "", ["success"]),
+    Alpha => ("alpha", "home", "home", ["success", "error"]),
+    Beta => ("beta", "settings", "", ["success"]),
 }
 """
 
@@ -401,18 +400,18 @@ def self_test() -> int:
 
     def drop_cell(rows, cells):
         rows.remove(next(row for row in rows
-                         if row["feature_id"] == "alpha" and row["surface"] == "iced"
+                         if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                          and row["level"] == "scenario"))
 
-    assert any("missing evidence cell: alpha/iced/scenario" in problem
+    assert any("missing evidence cell: alpha/nsh/scenario" in problem
                for problem in problems_with(drop_cell))
 
     def duplicate_cell(rows, cells):
         rows.append(dict(next(row for row in rows
-                              if row["feature_id"] == "alpha" and row["surface"] == "iced"
+                              if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                               and row["level"] == "scenario")))
 
-    assert any("duplicated evidence cell: alpha/iced/scenario" in problem
+    assert any("duplicated evidence cell: alpha/nsh/scenario" in problem
                for problem in problems_with(duplicate_cell))
 
     def unknown_surface(rows, cells):
@@ -423,18 +422,18 @@ def self_test() -> int:
                for problem in problems_with(unknown_surface))
 
     def unknown_business(rows, cells):
-        row = next(row for row in rows if row["surface"] == "iced" and row["level"] == "contract")
+        row = next(row for row in rows if row["surface"] == "nsh" and row["level"] == "contract")
         row["feature_id"] = "not-in-the-catalogue"
 
     assert any("unknown business in evidence cell" in problem
                for problem in problems_with(unknown_business))
 
     def empty_anchor(rows, cells):
-        row = next(row for row in rows if row["feature_id"] == "alpha" and row["surface"] == "iced"
+        row = next(row for row in rows if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                    and row["level"] == "scenario")
         row["test_id"] = "-"
 
-    assert any("anchored evidence cell without a test anchor: alpha/iced/scenario" in problem
+    assert any("anchored evidence cell without a test anchor: alpha/nsh/scenario" in problem
                for problem in problems_with(empty_anchor))
 
     def pending_without_reason(rows, cells):
@@ -455,16 +454,16 @@ def self_test() -> int:
 
     def drop_manifest_cell(rows, cells):
         cells.remove(next(cell for cell in cells
-                          if cell["feature_id"] == "alpha" and cell["surface"] == "bevy"))
+                          if cell["feature_id"] == "alpha" and cell["surface"] == "nsh"))
 
-    assert any("missing manifest cell: alpha/bevy" in problem
+    assert any("missing manifest cell: alpha/nsh" in problem
                for problem in problems_with(drop_manifest_cell))
 
     def duplicate_manifest_cell(rows, cells):
         cells.append(dict(next(cell for cell in cells
-                                if cell["feature_id"] == "alpha" and cell["surface"] == "bevy")))
+                                if cell["feature_id"] == "alpha" and cell["surface"] == "nsh")))
 
-    assert any("duplicated manifest cell: alpha/bevy" in problem
+    assert any("duplicated manifest cell: alpha/nsh" in problem
                for problem in problems_with(duplicate_manifest_cell))
 
     def pending_manifest_without_reason(rows, cells):
@@ -475,15 +474,15 @@ def self_test() -> int:
                for problem in problems_with(pending_manifest_without_reason))
 
     def ready_without_evidence(rows, cells):
-        cell = next(cell for cell in cells if cell["feature_id"] == "alpha" and cell["surface"] == "iced")
+        cell = next(cell for cell in cells if cell["feature_id"] == "alpha" and cell["surface"] == "nsh")
         cell["status"] = "ready"
-        row = next(row for row in rows if row["feature_id"] == "alpha" and row["surface"] == "iced"
+        row = next(row for row in rows if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                    and row["level"] == "scenario")
         row["status"] = "pending"
         row["test_id"] = "-"
         row["reason"] = "still a gap"
 
-    assert any("ready manifest cell without anchored scenario evidence: alpha/iced" in problem
+    assert any("ready manifest cell without anchored scenario evidence: alpha/nsh" in problem
                for problem in problems_with(ready_without_evidence))
 
     def slint_manifest_without_carrier(rows, cells):
@@ -496,6 +495,11 @@ def self_test() -> int:
     unleg = evaluate(catalogue, evidence, manifest, registered_platforms=set())
     assert any("platform leg is not registered" in problem for problem in unleg.problems)
 
+    missing_native = {key: dict(value) for key, value in catalogue.items()}
+    missing_native["alpha"]["nsh_page"] = ""
+    native = evaluate(missing_native, evidence, manifest, registered_platforms=registered)
+    assert any("nsh scenario anchor without a carrier page: alpha/nsh/scenario" in problem
+               for problem in native.problems)
     print("parity coverage guard self-test: PASS")
     return 0
 

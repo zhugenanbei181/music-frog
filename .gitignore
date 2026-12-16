@@ -73,7 +73,6 @@ android/.externalNativeBuild/
 android/*.iml
 android/build/
 android/app/build/
-android/bevy-host/build/
 android/core-host-tests/build/
 android/buildSrc/build/
 android/buildSrc/.gradle/
@@ -81,6 +80,7 @@ android/app/.cxx/
 android/app/.externalNativeBuild/
 android/app/src/main/jniLibs/
 android/app/src/slint/jniLibs/
+android/app/src/nsh/jniLibs/
 android/local.properties
 android/app/src/main/assets/mihomo/mihomo-android-arm64-v8
 android/app/src/main/java/infiltrator_android/

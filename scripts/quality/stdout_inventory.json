@@ -16,12 +16,6 @@
   ],
   "files": [
     {
-      "path": "android/bevy-host/driver/src/android_jni.rs",
-      "sites": 2,
-      "category": "platform_diagnostic",
-      "rationale": "JNI bootstrap failures that happen before the Android logger exists."
-    },
-    {
       "path": "crates/infiltrator-admin/src/admin_api/admin_api_test_cases/download.rs",
       "sites": 2,
       "category": "test_support",
@@ -34,88 +28,10 @@
       "rationale": "Slint Android bootstrap failures that must reach logcat before the UI starts."
     },
     {
-      "path": "crates/infiltrator-bevy-ui/src/capture.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports the written receipt path to the operator."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/doctor.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports that the doctor scenario cannot run."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/filter.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports a filter step that produced no rows."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/geometry.rs",
-      "sites": 2,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports unusable widget geometry while recording."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/profiles_business.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports the import-gesture stage progress once per stage so a stuck scenario names the stage it stalled at."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/proxies.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports the group-fold stage progress once per stage so a stuck scenario names the stage it stalled at."
-    },
-    {
-        "path": "crates/infiltrator-bevy-ui/src/interaction_capture/rule_list.rs",
-        "sites": 1,
-        "category": "capture_tooling",
-        "rationale": "Capture harness reports the rule-list capture stage progress once per stage so a stuck scenario names the stage it stalled at."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/interaction_capture/rule_trace.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports a rule trace that stopped early."
-    },
-    {
-      "path": "crates/infiltrator-bevy-ui/src/lifecycle.rs",
-      "sites": 1,
-      "category": "platform_diagnostic",
-      "rationale": "Window lifecycle failure that leaves no other observable channel."
-    },
-    {
       "path": "crates/infiltrator-desktop/src/service_test/real.rs",
       "sites": 2,
       "category": "test_support",
       "rationale": "Real-service test helper prints the service state it observed."
-    },
-    {
-      "path": "crates/infiltrator-iced/src/app.rs",
-      "sites": 1,
-      "category": "platform_diagnostic",
-      "rationale": "Tray backend failure reported before the iced runtime is running."
-    },
-    {
-      "path": "crates/infiltrator-iced/src/capture_frame.rs",
-      "sites": 1,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports a frame that could not be written."
-    },
-    {
-      "path": "crates/infiltrator-iced/src/capture_geometry.rs",
-      "sites": 3,
-      "category": "capture_tooling",
-      "rationale": "Capture harness reports unusable widget geometry while recording."
-    },
-    {
-      "path": "crates/infiltrator-iced/src/desktop_composition.rs",
-      "sites": 2,
-      "category": "platform_diagnostic",
-      "rationale": "Desktop composition failures that must reach the terminal when no logger is installed."
     },
     {
       "path": "crates/infiltrator-platform/src/crash_reporter.rs",

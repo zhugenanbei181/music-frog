@@ -1,74 +1,231 @@
-//! The Runtime page (surface-local): the running core's lifecycle,
-//! selected version and release-channel observations from the host's
-//! snapshot. Lifecycle copy uses the same shared projection as the
-//! Overview page. Kernel install/rollback actions are not wired yet.
-
+//! Engine-neutral metadata, checks and journal-backed rollback.
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::core_capabilities::{CapabilityAccess, CoreOperation, VersionOperation};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::version::CoreChannelStatus;
+use infiltrator_presentation::settings_status_projection::{
+    format_core_resources, format_integrity, format_offline_startup, format_rollback_target,
+};
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
-use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_copy};
-use nsh_base::{nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
-use crate::store;
+use super::overview::{lifecycle_line, version_line};
+use crate::{nav, route::Route, store};
+
+pub(super) fn entry() -> impl IntoElement {
+    button()
+        .on_press(|| nav::push(Route::Runtime))
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .child(text(|| store::tr("settings_kernel_mgmt")).text_color(|| theme().foreground))
+}
 
 pub(crate) fn runtime() -> NavPage {
-    let heading = store::tr("nav_runtime");
-    let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
-    });
+    let rows = computed(|| store::read(|s| rows_for(&store::locale(), s)));
     nav_page()
-        .title(heading.clone())
+        .title(store::tr("settings_kernel_mgmt"))
         .header(
             view()
                 .flex_row()
                 .items_center()
-                .gap_3()
                 .p_3()
                 .border_b_1()
-                .border_b_color(move || theme().border)
+                .border_b_color(|| theme().border)
                 .child(
-                    text(move || store::tr("nav_runtime"))
+                    text(|| store::tr("settings_kernel_mgmt"))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
+                        .text_color(|| theme().foreground),
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        lifecycle_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().foreground),
-                )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().child(
-                            text(title)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
-                        ),
-                        Row::Entry { label, detail } => view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_1()
-                            .child(text(label).text_color(move || theme().foreground))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
-                    },
-                )),
+            scroll().flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .child(
+                        text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
+                            .text_color(|| theme().foreground),
+                    )
+                    .child(version_actions())
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        |row, _| match row.get_untracked() {
+                            Row::Section { title } => view().child(
+                                text(title)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(|| theme().foreground),
+                            ),
+                            Row::Entry { label, detail } => view()
+                                .flex_col()
+                                .gap_1()
+                                .px_3()
+                                .py_2()
+                                .rounded(|| theme().radius)
+                                .bg(|| theme().card)
+                                .child(text(label).text_color(|| theme().foreground))
+                                .child(text(detail).text_color(|| theme().muted_foreground)),
+                        },
+                    )),
+            ),
         )
 }
 
-/// One rendered line: a section header or one runtime fact.
+/// A second press must refer to exactly the version pair the user saw.
+/// A poll can change the journal even without changing the Core session.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Rollback {
+    scope: CoreScope,
+    revision: u64,
+    current: Option<String>,
+    target: String,
+}
+
+fn rollback(snapshot: &SurfaceSnapshot) -> Option<Rollback> {
+    let scope = snapshot.core.scope()?;
+    let versions = &snapshot.versions;
+    let journal = &versions.rollback;
+    if scope.identity.engine != versions.engine_id || scope.identity.engine != journal.engine_id {
+        return None;
+    }
+    Some(Rollback {
+        scope,
+        revision: versions.revision,
+        current: journal.current.clone(),
+        target: journal.target.clone().filter(|v| !v.trim().is_empty())?,
+    })
+}
+
+fn available_rollback(snapshot: Option<&SurfaceSnapshot>) -> Option<Rollback> {
+    let s = snapshot?;
+    if store::capability(s, CoreOperation::Version(VersionOperation::Rollback))
+        != Some(CapabilityAccess::Supported)
+    {
+        return None;
+    }
+    rollback(s)
+}
+
+fn version_actions() -> impl IntoElement {
+    let busy = signal(false);
+    let armed = signal(None::<Rollback>);
+    let candidate = computed(|| store::read(available_rollback));
+    let inspect = computed(|| {
+        store::read(|s| {
+            s.is_some_and(|s| {
+                store::capability(s, CoreOperation::Version(VersionOperation::Inspect)).is_some()
+            })
+        })
+    });
+    effect(move || {
+        let latest = candidate.get();
+        if armed.get_untracked() != latest {
+            armed.set(None);
+        }
+    });
+    view()
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(
+            button()
+                .test_id("runtime-check")
+                .disabled(move || busy.get() || !inspect.get())
+                .on_press(move || {
+                    if inspect.get() {
+                        armed.set(None);
+                        store::run_once(busy, CommandIntent::CheckUpdates);
+                    }
+                })
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(
+                    text(|| store::tr("settings_check_update")).text_color(move || {
+                        if inspect.get() {
+                            theme().foreground
+                        } else {
+                            theme().muted_foreground
+                        }
+                    }),
+                ),
+        )
+        .child(
+            button()
+                .test_id("runtime-rollback")
+                .disabled(move || {
+                    busy.get() || candidate.with(Option::is_none) || armed.with(Option::is_some)
+                })
+                .on_press(move || armed.set(candidate.get()))
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(
+                    text(|| store::tr("settings_core_rollback_title")).text_color(move || {
+                        if candidate.with(Option::is_some) {
+                            theme().foreground
+                        } else {
+                            theme().muted_foreground
+                        }
+                    }),
+                ),
+        )
+        .child(
+            button()
+                .test_id("runtime-confirm")
+                .disabled(move || {
+                    busy.get() || armed.with(Option::is_none) || armed.get() != candidate.get()
+                })
+                .on_press(move || {
+                    if armed.with(Option::is_some) && armed.get() == store::read(available_rollback)
+                    {
+                        armed.set(None);
+                        store::run_once(busy, CommandIntent::RollbackCore);
+                    }
+                })
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .child(
+                    text(move || {
+                        armed.with(|a| {
+                            a.as_ref().map_or_else(String::new, |a| {
+                                format!(
+                                    "{} · {} → {}",
+                                    store::tr("core_rollback_action"),
+                                    a.current.as_deref().unwrap_or("—"),
+                                    a.target
+                                )
+                            })
+                        })
+                    })
+                    .text_color(|| theme().destructive),
+                ),
+        )
+        .child(
+            when(
+                move || armed.with(Option::is_some),
+                move || {
+                    button()
+                        .px_3()
+                        .py_2()
+                        .on_press(move || armed.set(None))
+                        .child(text(|| store::tr("btn_cancel")).text_color(|| theme().foreground))
+                },
+            )
+            .otherwise(view),
+        )
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Section { title: String },
@@ -84,80 +241,75 @@ impl Row {
     }
 }
 
-/// Lifecycle copy plus any observed failure reason, through the same
-/// shared projection the Overview hero renders. No snapshot reads as
-/// unobserved, never as stopped.
-fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let lifecycle = &snapshot.core.lifecycle;
-    let state = lifecycle_copy(lifecycle, &lang);
-    let reason = failure_copy(
-        lifecycle,
-        snapshot
-            .core
-            .failure
-            .as_ref()
-            .map(|failure| failure.message.as_str()),
-        &lang,
-    );
-    if reason.is_empty() {
-        state
-    } else {
-        format!("{state}: {reason}")
-    }
-}
-
-/// Version entry plus one row per observed release channel. The
-/// selected version falls back to the rollback journal's current
-/// version, both owner facts, before reporting unobserved.
 fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
+    let Some(s) = snapshot else {
         return Vec::new();
     };
-    let version = snapshot
-        .core
-        .core_version
-        .clone()
-        .or_else(|| snapshot.versions.rollback.current.clone());
-    let version_detail = match version {
-        Some(version) => format!("{} {version}", lang.text("core_version")),
-        None => lang.text("core_source_live_unknown_version").into_owned(),
+    let entry = |key: &str, detail: String| Row::Entry {
+        label: lang.text(key).into_owned(),
+        detail,
     };
-    let mut rows = vec![Row::Entry {
-        label: lang.text("overview_core").into_owned(),
-        detail: version_detail,
-    }];
-    if !snapshot.versions.channels.is_empty() {
+    let mut rows = vec![entry("overview_core", version_line(locale, Some(s)))];
+    if let Some(settings) = s
+        .pages
+        .settings
+        .data
+        .as_ref()
+        .filter(|data| !data.core_channel.trim().is_empty())
+    {
+        rows.push(entry(
+            "settings_core_channel_title",
+            settings.core_channel.clone(),
+        ));
+    }
+    let versions = &s.versions;
+    let same_engine = s
+        .core
+        .identity
+        .as_ref()
+        .is_none_or(|id| id.engine == versions.engine_id);
+    if same_engine && !versions.channels.is_empty() {
         rows.push(Row::Section {
             title: lang.text("settings_kernel_mgmt").into_owned(),
         });
-        for channel in &snapshot.versions.channels {
+        for channel in &versions.channels {
             let detail = match &channel.status {
-                CoreChannelStatus::Ready { release } => {
-                    format!(
-                        "{} · {}",
-                        channel.channel.channel_id.as_str(),
-                        release.version
-                    )
-                }
-                CoreChannelStatus::Failed { failure } => {
-                    format!(
-                        "{} · {}",
-                        channel.channel.channel_id.as_str(),
-                        failure.message
-                    )
-                }
+                CoreChannelStatus::Ready { release } => release.version.clone(),
+                CoreChannelStatus::Failed { failure } => redact_line(&failure.message, &[]),
             };
             rows.push(Row::Entry {
                 label: channel.engine_id.as_str().to_owned(),
-                detail,
+                detail: format!("{} · {detail}", channel.channel.channel_id.as_str()),
             });
         }
     }
+    if same_engine {
+        if let Some(failure) = &versions.channel_failure {
+            rows.push(entry(
+                "settings_check_update",
+                redact_line(&failure.message, &[]),
+            ));
+        }
+        if versions.rollback.engine_id == versions.engine_id {
+            rows.push(entry(
+                "settings_core_rollback_title",
+                format_rollback_target(versions, &lang),
+            ));
+        }
+        rows.push(entry(
+            "settings_artifact_integrity_title",
+            format_integrity(&versions.verification, &lang),
+        ));
+    }
+    rows.push(entry(
+        "settings_core_resources_title",
+        format_core_resources(&s.resources, &lang),
+    ));
+    rows.push(entry(
+        "settings_offline_startup_title",
+        format_offline_startup(&s.offline_startup, &lang),
+    ));
     rows
 }
 
@@ -200,7 +352,7 @@ mod tests {
     fn rows_carry_version_and_channel_facts() {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot));
-        assert_eq!(rows.len(), 3);
+        assert!(rows.len() >= 6);
         match &rows[0] {
             Row::Entry { detail, .. } => {
                 assert!(detail.contains("1.19.0"), "{detail}");
@@ -215,6 +367,37 @@ mod tests {
             other => panic!("last row must be the channel: {other:?}"),
         }
         assert!(!lifecycle_line("zh-CN", Some(&snapshot)).is_empty());
+    }
+
+    #[test]
+    fn a_replaced_engine_cannot_inherit_the_previous_rollback_or_version() {
+        use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreVersion};
+        let mut s = fixture_snapshot();
+        s.versions.rollback.target = Some("1.18.0".into());
+        s.core.identity = Some(CoreIdentity::new(
+            s.versions.engine_id.clone(),
+            CoreInstanceId::new("local").unwrap(),
+            None,
+        ));
+        let first = rollback(&s).expect("journal matches");
+        s.versions.revision += 1;
+        assert_ne!(Some(first), rollback(&s));
+        s.core.core_version = None;
+        s.core.identity = Some(CoreIdentity::new(
+            EngineId::new("concord").unwrap(),
+            CoreInstanceId::new("rust").unwrap(),
+            Some(CoreVersion::new("0.80").unwrap()),
+        ));
+        assert!(rollback(&s).is_none());
+        let rendered = rows_for("zh-CN", Some(&s));
+        let Row::Entry { detail, .. } = &rendered[0] else {
+            panic!()
+        };
+        assert!(
+            detail.contains("concord") && detail.contains("0.80"),
+            "{detail}"
+        );
+        assert!(!rendered.iter().any(|row| row.key().contains("mihomo")));
     }
 
     #[test]

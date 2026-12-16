@@ -140,7 +140,7 @@ export component PageProxies inherits VerticalLayout {
     }
     if root.selected-group == "" && !root.compact-layout: SurfaceCard {
         Text { text: @tr("策略模式"); color: LumenTheme.text-primary; font-size: DesignType.subheading-size; font-weight: DesignType.subheading-weight; }
-        Text { text: @tr("应用后会从 Mihomo 核心回读实际值"); color: LumenTheme.text-secondary; font-size: LumenTheme.supporting-size; wrap: word-wrap; }
+        Text { text: @tr("应用后会从当前内核回读实际值"); color: LumenTheme.text-secondary; font-size: LumenTheme.supporting-size; wrap: word-wrap; }
         HorizontalLayout {
             alignment: start;
             SegmentedControl {
@@ -165,7 +165,7 @@ export component PageProxies inherits VerticalLayout {
     }
     if root.selected-group == "" && root.proxy-groups.length == 0: SurfaceCard {
         Text { text: root.runtime-status == RuntimeStatus.running ? @tr("正在读取代理组…") : @tr("暂无代理组"); color: LumenTheme.text-primary; font-size: DesignType.subheading-size; font-weight: DesignType.subheading-weight; }
-        Text { text: root.runtime-status == RuntimeStatus.running ? @tr("正在读取当前 Mihomo 状态。") : @tr("选择当前配置后，可先查看配置中的代理组和节点。启动 Mihomo 后即可切换。"); color: LumenTheme.text-secondary; font-size: LumenTheme.supporting-size; wrap: word-wrap; }
+        Text { text: root.runtime-status == RuntimeStatus.running ? @tr("正在读取当前内核状态。") : @tr("选择当前配置后，可先查看配置中的代理组和节点。启动内核后即可切换。"); color: LumenTheme.text-secondary; font-size: LumenTheme.supporting-size; wrap: word-wrap; }
     }
     if root.selected-group == "": VerticalLayout {
         width: parent.width;

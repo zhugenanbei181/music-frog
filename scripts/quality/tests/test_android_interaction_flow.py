@@ -64,7 +64,7 @@ import pathlib
 import sys
 
 STATE = pathlib.Path(os.environ["FAKE_ADB_STATE"])
-PACKAGE = "com.musicfrog.infiltrator"
+PACKAGE = "com.musicfrog.infiltrator.nsh"
 
 
 def load():
@@ -141,7 +141,7 @@ def main(argv):
                 state["color"] = [0, 0, 0]
                 state["nodes"] = [["Overview", 100], ["Profiles", 2100], ["Proxies", 2100], ["Settings", 2100]]
                 state["logcat"].append("I/MihomoApp  ( 1234): Initializing application...")
-                state["logcat"].append("I/ActivityTaskManager: Displayed com.musicfrog.infiltrator/.MainActivity: +120ms")
+                state["logcat"].append("I/ActivityTaskManager: Displayed com.musicfrog.infiltrator.nsh/com.musicfrog.infiltrator.NshActivity: +120ms")
                 save(state)
                 print("Status: ok")
                 return 0
@@ -153,7 +153,7 @@ def main(argv):
                     if top <= y <= top + 120:
                         label = text
                         break
-                if label == "Start":
+                if label == "Start VPN":
                     state["color"] = [60, 60, 60]
                     state["nodes"] = [["Connection request", 900], ["OK", 1500], ["Cancel", 1700]]
                     state["logcat"].append("I/ActivityTaskManager: START u0 {cmp=com.android.vpndialogs/.ConfirmDialog}")
@@ -163,28 +163,28 @@ def main(argv):
                     state["logcat"].append("I/PermissionController: Granting notification permission")
                 elif label == "Allow":
                     state["color"] = [180, 180, 180]
-                    state["nodes"] = [["Overview", 100], ["Start", 400], ["Profiles", 2100]]
+                    state["nodes"] = [["Overview", 100], ["Start VPN", 400], ["Profiles", 2100]]
                     state["logcat"].append("I/MihomoVpnService: VPN cleanup reached owner terminal state: Stopped")
                 elif label == "Profiles":
                     state["color"] = [200, 200, 200]
                     state["nodes"] = [["Profiles", 100], ["Overview", 2100], ["Proxies", 2100], ["Settings", 2100]]
                 elif label == "Overview":
                     state["color"] = [0, 0, 0]
-                    state["nodes"] = [["Overview", 100], ["Start", 400], ["Profiles", 2100], ["Proxies", 2100], ["Settings", 2100]]
+                    state["nodes"] = [["Overview", 100], ["Start VPN", 400], ["Profiles", 2100], ["Proxies", 2100], ["Settings", 2100]]
                 save(state)
                 return 0
             if command[1:2] == ["swipe"]:
                 state["color"] = [240, 240, 240]
-                state["nodes"] = [["Overview", 100], ["Overview", 300], ["Start", 500], ["Profiles", 2100]]
+                state["nodes"] = [["Overview", 100], ["Overview", 300], ["Start VPN", 500], ["Profiles", 2100]]
                 state["logcat"].append("I/MihomoVpnService: VPN cleanup reached owner terminal state: Stopped")
                 save(state)
                 return 0
         if command[:1] == ["dumpsys"]:
             if command[1:2] == ["activity"]:
-                print("  mResumedActivity: ActivityRecord{a1 u0 %s/.MainActivity t42}" % PACKAGE)
+                print("  mResumedActivity: ActivityRecord{a1 u0 %s/.NshActivity t42}" % PACKAGE)
                 return 0
             if command[1:2] == ["window"]:
-                print("  mCurrentFocus=Window{abc123 u0 %s/%s.MainActivity}" % (PACKAGE, PACKAGE))
+                print("  mCurrentFocus=Window{abc123 u0 %s/%s.NshActivity}" % (PACKAGE, PACKAGE))
                 return 0
             if command[1:2] == ["package"]:
                 print("    permission android.permission.POST_NOTIFICATIONS: granted=true")
@@ -245,7 +245,7 @@ class AndroidInteractionFlowTests(unittest.TestCase):
         scenarios = capture_scenarios.load_scenarios(scenarios_path)
         anchors = capture_anchors.load_anchors(ANDROID / "android_interaction_anchors.tsv")
         options = capture_flow.FlowOptions(
-            flavor="compose",
+            flavor="nsh",
             apk=self.apk,
             output=self.output,
             adb=self.adb,
@@ -286,7 +286,7 @@ class AndroidInteractionFlowTests(unittest.TestCase):
         scenarios = capture_scenarios.load_scenarios(ANDROID / "android_interaction_scenarios.tsv")
         anchors = capture_anchors.load_anchors(ANDROID / "android_interaction_anchors.tsv")
         options = capture_flow.FlowOptions(
-            flavor="compose",
+            flavor="nsh",
             apk=self.apk,
             output=self.output,
             adb=self.adb,

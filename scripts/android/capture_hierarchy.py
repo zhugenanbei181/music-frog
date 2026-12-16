@@ -1,8 +1,8 @@
 """Read the Android UI hierarchy and resolve a node the flow can tap.
 
-The Compose product publishes its semantics, and so do the system dialogs the
+The NSH product publishes its semantics, and so do the system dialogs the
 flow has to answer (the VPN consent dialog and the notification permission
-dialog).  The native Bevy and Slint surfaces publish nothing, so their
+dialog).  Slint navigation uses a native surface, so its
 navigation is resolved from the calibrated anchors instead.
 """
 

@@ -1,0 +1,5 @@
+Native Shell (NSH): https://github.com/longbridge/nsh
+License: Apache License 2.0 (see LICENSE-APACHE-2.0.txt).
+The Android Java peer comes from nsh-platform-android at the version and
+checksum recorded in Cargo.lock. MusicFrog changes Native.java to use the
+shared library loaded by MihomoApplication instead of loading libnsh.so.

@@ -19,7 +19,7 @@ fn declarations_cover_the_typed_registry_without_duplicate_or_missing_cells() {
         let cells: Vec<_> = line.split('\t').collect();
         assert_eq!(cells.len(), 6, "malformed manifest row: {line}");
         assert!(ids.contains(cells[0]), "unknown feature: {}", cells[0]);
-        assert!(["iced", "bevy", "slint"].contains(&cells[1]));
+        assert!(["nsh", "slint"].contains(&cells[1]));
         assert!(
             surfaces.insert((cells[0], cells[1])),
             "duplicate surface cell"
@@ -27,32 +27,40 @@ fn declarations_cover_the_typed_registry_without_duplicate_or_missing_cells() {
     }
     let expected_surfaces: BTreeSet<_> = ids
         .iter()
-        .flat_map(|id| [(*id, "iced"), (*id, "bevy"), (*id, "slint")])
+        .flat_map(|id| [(*id, "nsh"), (*id, "slint")])
         .collect();
     assert_eq!(surfaces, expected_surfaces);
-    // A Slint cell may only claim an implemented surface when the third UI
-    // actually carries that business; otherwise the gap stays recorded pending.
+    // A route is not proof. With no route, even a capture plan is invalid.
+    let page = |id: &str, surface: &str| {
+        let spec = FeatureId::ALL
+            .iter()
+            .find(|feature| feature.spec().id == id)
+            .expect("registered feature")
+            .spec();
+        match surface {
+            "nsh" => spec.nsh_page,
+            "slint" => spec.slint_page,
+            _ => panic!("unregistered surface: {surface}"),
+        }
+    };
     for line in manifest.lines().skip(1) {
         let cells: Vec<_> = line.split('\t').collect();
-        if cells[1] != "slint" {
-            continue;
-        }
-        let feature = FeatureId::ALL
-            .iter()
-            .find(|feature| feature.spec().id == cells[0])
-            .expect("registered feature");
-        let carries = !feature.spec().slint_page.is_empty();
-        if !carries {
-            assert_eq!(
-                cells[2], "pending",
-                "a Slint cell without a carrier page must stay pending: {line}"
-            );
+        if page(cells[0], cells[1]).is_empty() {
+            assert_eq!(cells[2], "pending", "no carrier: {line}");
         }
     }
     let mut levels = BTreeSet::new();
     for line in evidence.lines().skip(1) {
         let cells: Vec<_> = line.split('\t').collect();
         assert_eq!(cells.len(), 7, "malformed evidence row: {line}");
+        if cells[2] == "scenario" && cells[3] == "anchored" {
+            assert!(!page(cells[0], cells[1]).is_empty(), "no carrier: {line}");
+            let prefix = format!("infiltrator-{}::", cells[1]);
+            assert!(
+                cells[4].split(';').all(|test| test.starts_with(&prefix)),
+                "cross-surface anchor: {line}"
+            );
+        }
         assert!(
             levels.insert((cells[0], cells[1], cells[2])),
             "duplicate evidence cell"

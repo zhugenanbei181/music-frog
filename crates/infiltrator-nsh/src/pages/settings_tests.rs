@@ -1,3 +1,4 @@
+use super::palette::{draft_intent, parse_seed, save_intent};
 use super::switchers::{
     log_level_intent, published_log_level_raw, published_tun_stack_raw, tun_stack_intent,
 };
@@ -5,13 +6,14 @@ use super::*;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::palette_preference::PalettePreferenceSnapshot;
+use infiltrator_contract::palette_preference::SeedColorSource;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SettingsPageSnapshot;
 use infiltrator_contract::theme::ThemeSkin;
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::page::PageData;
 
-fn fixture_snapshot() -> SurfaceSnapshot {
+pub(super) fn fixture_snapshot() -> SurfaceSnapshot {
     let mut snapshot = SurfaceSnapshot::unavailable(
         SurfaceKind::NshDesktop,
         HostKind::Desktop,
@@ -66,6 +68,7 @@ fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     assert_eq!(rows[1].action, RowAction::ReadOnly);
     assert_eq!(rows[3].detail, "已关闭");
     assert_eq!(rows[4].action, RowAction::ReadOnly);
+    assert_eq!(rows[4].observed, None);
     // LAN sharing and auth unobserved in the fixture: not pressable.
     assert_eq!(rows[5].observed, None);
     assert_eq!(rows[5].action, RowAction::ReadOnly);

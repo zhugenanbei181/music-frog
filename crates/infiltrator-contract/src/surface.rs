@@ -17,6 +17,7 @@ pub enum SurfaceKind {
     NshDesktop,
     BevyAndroid,
     SlintAndroid,
+    NshAndroid,
     AndroidCompose,
     IosCompose,
     AdminRest,
@@ -31,7 +32,7 @@ impl SurfaceKind {
             Self::BevyDesktop | Self::BevyAndroid => "Lurker",
             Self::AndroidCompose | Self::IosCompose => "Source",
             Self::SlintDesktop | Self::SlintAndroid => "Lumen",
-            Self::NshDesktop => "Shell",
+            Self::NshDesktop | Self::NshAndroid => "Shell",
             Self::AdminRest => "Admin",
             Self::Cli => "Cli",
         }
@@ -49,5 +50,6 @@ mod tests {
         assert_eq!(SurfaceKind::AndroidCompose.product_name(), "Source");
         assert_eq!(SurfaceKind::SlintDesktop.product_name(), "Lumen");
         assert_eq!(SurfaceKind::NshDesktop.product_name(), "Shell");
+        assert_eq!(SurfaceKind::NshAndroid.product_name(), "Shell");
     }
 }

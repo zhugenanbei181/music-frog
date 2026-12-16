@@ -33,15 +33,15 @@ MOD_RS_GUARD = ROOT / "scripts/quality/mod-rs-guard.py"
 IMPORT_GUARD = ROOT / "scripts/quality/import-guard.py"
 STANDARD = ROOT / "docs/CODE_QUALITY_BASELINE.md"
 BUSES = {
-    "crates/infiltrator-iced/src/types/message.rs": "Message",
-    "crates/infiltrator-bevy-ui/src/command.rs": "UiCommand",
+    "crates/infiltrator-nsh/src/store.rs": "NshHost",
+    "crates/infiltrator-slint/src/lib.rs": "SlintAction",
 }
 # A bus this close to the budget may add one variant that carries a typed
 # intent enum, never a new family of loose variants. Anything else is a split
 # along a business seam into a real sibling module.
 BUDGET = 800
 NEAR_BUDGET = 780
-INTENT_MODULES = ("crates/infiltrator-iced/src/types/message/proxy_page_intent.rs",)
+INTENT_MODULES = ("crates/infiltrator-contract/src/command.rs",)
 
 
 def text(relative: str) -> str:
@@ -86,6 +86,8 @@ def findings(root: pathlib.Path = ROOT) -> list[str]:
             found.append(f"CODE_QUALITY_BASELINE.md no longer publishes {phrase!r}")
     for relative, enum_name in BUSES.items():
         source = text(relative)
+        if enum_name not in source:
+            found.append(f"{relative}: missing {enum_name} command boundary")
         lines = non_comment_lines(source)
         if lines > BUDGET:
             found.append(f"{relative}: {lines} code lines is over the {BUDGET}-line budget")
@@ -95,7 +97,7 @@ def findings(root: pathlib.Path = ROOT) -> list[str]:
             for module in INTENT_MODULES:
                 if not (root / module).is_file():
                     found.append(f"{module}: the typed intent sibling module is missing")
-            if "ProxyPageIntent" not in source and relative.endswith("message.rs"):
+            if "CommandIntent" not in source:
                 found.append(f"{relative}: a near-budget bus carries no typed intent variant")
     return found
 

@@ -158,112 +158,6 @@
       ]
     },
     {
-      "id": "iced-local-virtual-viewport",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "VirtualViewport",
-      "rationale": "The local Iced viewport type and duplicate algorithm were replaced by the shared zhuge-ui-core VirtualWindow and its bounded fixed-extent geometry.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/iced_six_advancements_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-local-variable-extent-index",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "DynamicHeightIndex",
-      "rationale": "Variable-extent prefix indexing moved to the shared toolkit-neutral zhuge-ui-core owner as VariableExtentIndex; Bevy retains only scroll physics, identity, and entity-recycling adapters.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/list_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/advanced_fifteen_routes_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-dynamic-constructor",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "new_dynamic",
-      "rationale": "The ambiguous dynamic-row constructor was replaced by the explicit new_variable_extent typed mode.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/list_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-measured-row-bool-outcome",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "update_measured_row_height",
-      "rationale": "The boolean measurement result was replaced by RowMeasurementOutcome and shared ExtentUpdate typed outcomes.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/list_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-implicit-row-height-reset",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "set_row_height",
-      "rationale": "The setter could silently replace a measured variable index; set_fixed_extent now reports when the selected height mode rejects the operation.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/list_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-duplicate-physics-step",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "tick_physics",
-      "rationale": "The unused list-local physics implementation was retired; Bevy ScrollArea owns touch drag and bounded coast motion.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_touch_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_inertia_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-duplicate-inertial-scroller",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "InertialScroller",
-      "rationale": "The unused list-local fling API duplicated touch drag/coast motion owned by the ScrollArea adapter.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_touch_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_inertia_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-duplicate-fling-message",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "VirtualListFling",
-      "rationale": "The unused list-specific fling message was retired; ScrollArea gesture input is the sole product scroll-motion path.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_touch_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_inertia_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-duplicate-advance-physics",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "advance_physics",
-      "rationale": "The unused list-local physics update API was retired; the ScrollArea adapter owns typed touch/coast transitions.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_touch_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_inertia_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-list-duplicate-smooth-scroll",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "smooth_scroll_to_index",
-      "rationale": "The unused second list motion API was retired; list geometry remains in the shared UI core and gesture motion in ScrollArea.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_touch_tests.rs",
-        "crates/infiltrator-bevy-widgets/tests/headless/scrollarea_inertia_tests.rs"
-      ]
-    },
-    {
       "id": "android-vpn-state-manager",
       "kind": "public_symbol",
       "language": "kotlin",
@@ -358,68 +252,6 @@
       "replacement_behavior_tests": [
         "crates/infiltrator-cli/src/commands_test.rs",
         "crates/infiltrator-application/src/command_outbound_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-ui-application-surface-entry",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "run_with_application_and_surface",
-      "rationale": "The erased Bevy host-composition entry had no production consumer and was replaced by injected host-owned SurfaceSource and UiCommandSink composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-desktop-host/tests/product_entry_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-ui-android-application-control-entry",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "run_with_application_surface_pump_and_control",
-      "rationale": "Android product control now enters through the typed owner IPC UiCommandSink; Bevy UI no longer accepts the AndroidControlApplication host adapter.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-ui/tests/headless/core_control_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-ui-application-command-pump-constructor",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "for_surface",
-      "rationale": "The convenience constructor created an application command sink inside the Bevy UI crate and had no production consumer; hosts now inject UiCommandSink explicitly.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-ui/tests/headless/core_control_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-ui-application-control-attachment",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "with_android_control",
-      "rationale": "Android lifecycle control is handled by the NativeActivity owner's typed IPC client rather than an application control adapter attached to a Bevy UI sink.",
-      "replacement_behavior_tests": [
-        "android/bevy-host/driver/src/owner_client_tests.rs"
-      ]
-    },
-    {
-      "id": "bevy-ui-command-scope-observation",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "command_scope_observation",
-      "rationale": "The UI surface contract no longer exposes an application-owned scope lock; owner snapshots carry their accepted scope and hosts provide typed command clients.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-ui/tests/headless/surface_tests.rs",
-        "crates/infiltrator-bevy-ui/tests/headless/core_control_tests.rs"
-      ]
-    },
-    {
-      "id": "composition-demo-identities",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "demo_identities",
-      "rationale": "Cross-surface fixture identities moved from host composition into the shared contract so UI packages no longer depend on runtime composition for demo literals.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-ui/tests/headless/proxy_identity_tests.rs",
-        "crates/infiltrator-iced/tests/headless/proxy_inspection_tests.rs"
       ]
     },
     {
@@ -536,28 +368,6 @@
       "replacement_behavior_tests": [
         "crates/infiltrator-application/src/command_application_settings_tests.rs",
         "crates/infiltrator-application/src/speedtest_application_tests.rs"
-      ]
-    },
-    {
-      "id": "core-proxy-probe-draft-value",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "ProxyProbeDraft",
-      "rationale": "The duplicated raw draft was replaced by RuntimeProbeSettingsDraft and the shared settings editor state model.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/headless/probe_settings_tests.rs",
-        "crates/infiltrator-bevy-ui/tests/headless/probe_settings_tests.rs"
-      ]
-    },
-    {
-      "id": "core-proxy-probe-settings-snapshot",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "ProxyProbeSettingsSnapshot",
-      "rationale": "The mixed options/boolean/failure snapshot was replaced by RuntimeProbeSettingsState with explicit Available and Unavailable cases.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/headless/probe_settings_tests.rs",
-        "crates/infiltrator-bevy-ui/tests/headless/probe_settings_tests.rs"
       ]
     },
     {
@@ -701,19 +511,7 @@
       "text": "RunSpeedtest",
       "rationale": "The name-based command was replaced by StartSpeedtest carrying a typed SpeedtestTarget.",
       "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/speedtest_application_tests.rs",
-        "crates/infiltrator-bevy-ui/tests/headless/overview_tests/overview_speedtest.rs"
-      ]
-    },
-    {
-      "id": "iced-string-run-node-speedtest-message",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "RunNodeSpeedtest",
-      "rationale": "The string message was replaced by the typed StartSpeedtest surface intent built from the accepted outbound inventory.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/iced_six_advancements_wave3_tests.rs",
-        "crates/infiltrator-bevy-ui/tests/headless/overview_tests/overview_speedtest.rs"
+        "crates/infiltrator-application/src/speedtest_application_tests.rs"
       ]
     },
     {
@@ -768,36 +566,12 @@
       ]
     },
     {
-      "id": "iced-speedtest-snapshot-message",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "SpeedtestSnapshotUpdated",
-      "rationale": "UI-pushed speedtest snapshots were retired; Iced now reads the Core owner snapshot after typed command receipts.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/iced_six_advancements_wave3_tests.rs"
-      ]
-    },
-    {
       "id": "core-speedtest-composition-injection",
       "kind": "public_symbol",
       "language": "rust",
       "text": "with_speedtest",
       "rationale": "UI composition no longer injects an independent speedtest application; CoreApplication owns the shared speedtest service.",
       "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/core_application/speedtest_actor_tests.rs"
-      ]
-    },
-    {
-      "id": "core-speedtest-not-running-cancel-outcome",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "NotRunning",
-      "rationale": "Cancellation now distinguishes an already-finished run from an unknown/stale run using RunAlreadyFinished and StaleRun.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/core_application/speedtest_actor_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-contract/src/speedtest.rs",
         "crates/infiltrator-application/src/core_application/speedtest_actor_tests.rs"
       ]
     },
@@ -872,84 +646,13 @@
       ]
     },
     {
-      "id": "android-local-webdav-settings-read",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "webdav_settings",
-      "rationale": "The direct WebDAV UniFFI read entry was retired; Compose reads the revision-fenced settings snapshot through AndroidOwnerOperation.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
       "id": "android-local-webdav-settings-write",
       "kind": "public_symbol",
       "language": "rust",
       "text": "webdav_settings_save",
       "rationale": "The direct WebDAV UniFFI write entry was retired; settings writes now return the owner snapshot and advance the owner data revision.",
       "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt",
         "crates/infiltrator-android/src/uniffi_api/owner_operation_tests.rs"
-      ]
-    },
-    {
-      "id": "android-local-webdav-test",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "webdav_test",
-      "rationale": "The direct WebDAV connection-test entry was retired; tests now carry a typed operation result and accepted owner settings snapshot.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
-      "id": "android-local-webdav-sync-now",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "webdav_sync_now",
-      "rationale": "The direct WebDAV sync entry was retired; sync-now now returns a typed summary with the owner snapshot and revision.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
-      "id": "android-local-webdav-settings-read-kotlin",
-      "kind": "public_symbol",
-      "language": "kotlin",
-      "text": "webdavSettings",
-      "rationale": "The generated direct WebDAV Kotlin binding was retired; Compose now calls the typed AndroidOwnerOperation gateway.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
-      "id": "android-local-webdav-settings-write-kotlin",
-      "kind": "public_symbol",
-      "language": "kotlin",
-      "text": "webdavSettingsSave",
-      "rationale": "The generated direct WebDAV Kotlin binding was retired; Compose now calls the typed AndroidOwnerOperation gateway.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
-      "id": "android-local-webdav-test-kotlin",
-      "kind": "public_symbol",
-      "language": "kotlin",
-      "text": "webdavTest",
-      "rationale": "The generated direct WebDAV Kotlin binding was retired; Compose now calls the typed AndroidOwnerOperation gateway.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
-      ]
-    },
-    {
-      "id": "android-local-webdav-sync-now-kotlin",
-      "kind": "public_symbol",
-      "language": "kotlin",
-      "text": "webdavSyncNow",
-      "rationale": "The generated direct WebDAV Kotlin binding was retired; Compose now calls the typed AndroidOwnerOperation gateway.",
-      "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/sync/SyncRepositoryTest.kt"
       ]
     },
     {
@@ -1128,7 +831,6 @@
       "text": "fake_ip_cache_clear",
       "rationale": "The per-action UniFFI entry was retired; cache clearing now uses the typed AndroidOwnerOperation through the :vpn owner.",
       "replacement_behavior_tests": [
-        "android/app/src/test/java/com/musicfrog/infiltrator/ui/settings/fakeip/FakeIpRepositoryTest.kt",
         "crates/infiltrator-android/src/uniffi_api/owner_operation_tests.rs"
       ],
       "source_roots": [
@@ -1535,7 +1237,6 @@
       "text": "UpdateProxyProvider",
       "rationale": "The unsupported product update message was removed with its proxy-provider row; rule-provider actions carry the observed typed controller reference.",
       "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/view_rules_tests.rs",
         "crates/infiltrator-application/src/command_application_tests/rule_edit_cases.rs"
       ],
       "source_roots": [
@@ -1677,451 +1378,6 @@
       ]
     },
     {
-      "id": "application-rule-form-binding-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_form_binding",
-      "rationale": "The rule_form_binding owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_form_binding_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-list-editor-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_list_editor",
-      "rationale": "The rule_list_editor owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/rule_list_application_test.rs",
-        "crates/infiltrator-presentation/src/rule_list_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-list-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_list_projection",
-      "rationale": "The rule_list_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_list_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-row-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_row_projection",
-      "rationale": "The rule_row_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_row_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-condition-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_condition_projection",
-      "rationale": "The rule_condition_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_trace_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-trace-actions-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_trace_actions",
-      "rationale": "The rule_trace_actions owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_trace_actions_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-trace-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_trace_projection",
-      "rationale": "The rule_trace_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_trace_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-statistics-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_statistics_projection",
-      "rationale": "The rule_statistics_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_statistics_projection_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-statistics-workbench-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_statistics_workbench",
-      "rationale": "The rule_statistics_workbench owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_statistics_workbench_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-statistics-inspector-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_statistics_inspector_projection",
-      "rationale": "The rule_statistics_inspector_projection owner moved from infiltrator-application to infiltrator-presentation; application now owns only rule command side effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/rule_statistics_workbench_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-domain-rules-converter",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "domain_rules",
-      "rationale": "The rule definition to domain entry mapping is a domain value conversion, not an application API.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/rule_list_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/rule_list_application.rs"
-      ]
-    },
-    {
-      "id": "application-rule-definitions-converter",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_definitions",
-      "rationale": "The domain entry to rule definition mapping is a domain value conversion, not an application API.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/rule_list_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/rule_list_application.rs"
-      ]
-    },
-    {
-      "id": "application-log-export-actions-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "log_export_actions",
-      "rationale": "The shared typed log-export workbench moved to infiltrator-presentation; application retains only export I/O and command effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/log_export_actions_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-log-export-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "log_export_projection",
-      "rationale": "The shared log-export view projection moved to infiltrator-presentation.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/log_export_actions_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-script-workbench-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "script_workbench",
-      "rationale": "The shared typed script workbench moved to infiltrator-presentation; application retains script execution and export I/O.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/script_workbench_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-script-export-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "script_export_projection",
-      "rationale": "The shared script-export view projection moved to infiltrator-presentation.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/script_workbench_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-snapshot-restore-workbench-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "snapshot_restore_workbench",
-      "rationale": "The shared typed snapshot-restore workbench moved to infiltrator-presentation; application retains snapshot storage and command effects.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/snapshot_restore_workbench_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-snapshot-restore-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "snapshot_restore_projection",
-      "rationale": "The shared snapshot-restore view projection moved to infiltrator-presentation.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/snapshot_restore_workbench_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-mixin-studio-projection-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "mixin_studio_projection",
-      "rationale": "Shared Mixin Studio display projection moved from application to infiltrator-presentation.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/mixin_studio_projection_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "ports-mixin-studio-projection-type",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "ProfileMixinStudioProjection",
-      "rationale": "The adapter-authored Mixin facts are a serialized contract observation; ports no longer owns a cross-layer projection DTO.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-contract/src/profile_mixin_studio_tests.rs",
-        "crates/mihomo-config/src/profile_options_codec_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-ports/src/profile_document_codec.rs"
-      ]
-    },
-    {
-      "id": "ports-mixin-toggle-projection-type",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "ProfileMixinToggleProjection",
-      "rationale": "Mixin toggle availability is a contract-owned typed observation, not a ports-owned projection type.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-contract/src/profile_mixin_studio_tests.rs",
-        "crates/mihomo-config/src/profile_options_codec_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-ports/src/profile_document_codec.rs"
-      ]
-    },
-    {
-      "id": "application-dns-cache-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "dns_cache_fixtures",
-      "rationale": "DNS-cache port fakes now live in engine-neutral infiltrator-test-support; Application no longer exports a capture fixture module.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/dns_cache_behavior_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-dns-hosts-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "dns_hosts_fixtures",
-      "rationale": "Hosts store fakes and serialized fixtures now live in infiltrator-test-support; product codec selection stays in composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/configuration_dns_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-dns-leak-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "dns_leak_fixtures",
-      "rationale": "DNS leak port fakes moved to infiltrator-test-support; Application exposes only the use case.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/dns_leak_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-dns-query-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "dns_query_fixtures",
-      "rationale": "DNS query fakes moved to infiltrator-test-support and remain shared by Core behavior tests and capture consumers.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/dns_query_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-doctor-capture-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "doctor_capture_fixtures",
-      "rationale": "The doctor capture port fake moved to infiltrator-test-support; product snapshot assembly remains in composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-composition/src/surface_reader_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-filter-capture-store-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "filter_capture_store",
-      "rationale": "The deterministic filter profile store moved to infiltrator-test-support.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/script_export_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-language-capture-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "language_choice_fixtures",
-      "rationale": "Language process/store fakes moved to infiltrator-test-support.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-composition/src/surface_reader_profile_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-connection-grouping-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "connection_grouping_fixtures",
-      "rationale": "Shared connection facts moved to infiltrator-test-support; application-specific surface projection is private test-only composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/connection_grouping_presentation_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-log-capture-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "log_capture_fixtures",
-      "rationale": "The fake Core process and fixed log rows moved to infiltrator-test-support; CoreApplication log population moved to composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-desktop/src/log_export_core_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-routing-intent-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "routing_intent_fixtures",
-      "rationale": "The routing-intent test controller moved to infiltrator-test-support and now uses an explicit Accept/Reject enum.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/routing_intent_native_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-list-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_list_fixtures",
-      "rationale": "The engine-neutral RuleWorkspace fixture moved to infiltrator-test-support; RuleDocumentSnapshot projection moved to composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/rules_provider_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-rule-trace-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "rule_trace_fixtures",
-      "rationale": "Rule-trace store and deterministic observations moved to infiltrator-test-support; Mihomo codec injection belongs to composition.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/rule_trace_statistics_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-subscription-filter-fixtures-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "subscription_filter_fixture",
-      "rationale": "Subscription-filter fixture data and observations moved to infiltrator-test-support.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/subscription_filter_editor_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
       "id": "application-system-toggle-projection-owner",
       "kind": "public_symbol",
       "language": "rust",
@@ -2145,32 +1401,6 @@
       ],
       "source_roots": [
         "crates/infiltrator-application/src"
-      ]
-    },
-    {
-      "id": "application-routing-intent-snapshot-projection",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "from_surface",
-      "rationale": "Lifecycle-aware snapshot projection is now a pure infiltrator-presentation operation; Application retains only routing port I/O and capability checks.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/routing_intent_projection_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/routing_intent_application.rs"
-      ]
-    },
-    {
-      "id": "application-routing-intent-verified-snapshot-projection",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "with_verified_intent",
-      "rationale": "Verified intent snapshot reduction moved to infiltrator-presentation; Application does not mutate UI snapshots.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/routing_intent_projection_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/routing_intent_application.rs"
       ]
     },
     {
@@ -2262,32 +1492,6 @@
       ],
       "source_roots": [
         "crates/infiltrator-application/src"
-      ]
-    },
-    {
-      "id": "application-profile-edit-session-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "profile_edit_session",
-      "rationale": "The pure profile editor session reducer moved to infiltrator-presentation; Application retains profile persistence use cases.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/profile_application_tests/source_bound_edits.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
-      "id": "application-profile-edit-session-type",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "ProfileEditSession",
-      "rationale": "ProfileEditSession is presentation state, not an Application service; saves still submit typed intents to Application.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/profile_application_tests/source_bound_edits.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
       ]
     },
     {
@@ -2642,71 +1846,6 @@
       ]
     },
     {
-      "id": "iced-doctor-running-flag",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "is_running",
-      "rationale": "Doctor check progress is represented by DoctorPanelOperation instead of an independent flag.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/doctor_flow_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-iced/src/types/doctor.rs"
-      ]
-    },
-    {
-      "id": "iced-doctor-fixing-flag",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "is_fixing",
-      "rationale": "Doctor repair progress is represented by DoctorPanelOperation instead of an independent flag.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/doctor_flow_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-iced/src/types/doctor.rs"
-      ]
-    },
-    {
-      "id": "iced-doctor-bootstrap-flag",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "is_bootstrapping",
-      "rationale": "Doctor bootstrap progress is represented by DoctorPanelOperation instead of an independent flag.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-iced/tests/gui/doctor_flow_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-iced/src/types/doctor.rs"
-      ]
-    },
-    {
-      "id": "bevy-duplicate-group-order-editor",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "TypedGroupOrderEditor",
-      "rationale": "Bevy consumes the same shared ProxyGroupOrderEditor as Iced; the duplicate reducer is retired.",
-      "replacement_behavior_tests": [
-        "crates/lurker-ui-presentation/src/proxy_group_order_editor_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-bevy-ui/src/pages/proxy_group_order.rs"
-      ]
-    },
-    {
-      "id": "application-runtime-probe-settings-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "runtime_probe_settings",
-      "rationale": "Runtime probe settings validation and read-model projection are owned by the shared Presentation layer; Application retains settings I/O.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/runtime_probe_settings_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
       "id": "application-runtime-probe-settings-editor-module",
       "kind": "public_symbol",
       "language": "rust",
@@ -2798,19 +1937,6 @@
       ]
     },
     {
-      "id": "application-protocol-form-module",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "protocol_form",
-      "rationale": "Protocol field projection and staged input state are shared Presentation behavior; Application owns protocol commands and persistence use cases.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-presentation/src/protocol_form_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-application/src/lib.rs"
-      ]
-    },
-    {
       "id": "application-protocol-field-projection",
       "kind": "public_symbol",
       "language": "rust",
@@ -2834,84 +1960,6 @@
       ],
       "source_roots": [
         "crates/infiltrator-application/src"
-      ]
-    },
-    {
-      "id": "iced-direct-protocol-profile-write",
-      "kind": "public_symbol",
-      "language": "rust",
-      "text": "save_draft_to_active_profile",
-      "rationale": "Iced submits SaveCustomNodeDraft through the shared typed command owner; it no longer invokes the Application persistence method directly.",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-application/src/protocol_codec_application_test.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-iced/src/update/protocol_codec.rs"
-      ]
-    },
-    {
-      "id": "shared-bezier-easing-solver",
-      "text": "BezierEasing",
-      "rationale": "The cubic-Bézier easing solve is owned by zhuge-ui-core::easing::CubicBezier; this local Newton/bisection solver had no production consumer and held the same fact a second time with different convergence rules.",
-      "kind": "public_symbol",
-      "language": "rust",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/easing_owner_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-shared/src"
-      ]
-    },
-    {
-      "id": "shared-cubic-bezier-evaluator",
-      "text": "cubic_bezier",
-      "rationale": "The one-dimensional Bernstein evaluator existed only to feed the retired local easing solver; an eased surface takes its value from the shared owner instead.",
-      "kind": "public_symbol",
-      "language": "rust",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/easing_owner_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-shared/src"
-      ]
-    },
-    {
-      "id": "shared-cubic-bezier-point-evaluator",
-      "text": "cubic_bezier_point",
-      "rationale": "Plane curve evaluation with no consumer: chart geometry evaluates its own segments in pixel space, and easing takes its value from the shared owner.",
-      "kind": "public_symbol",
-      "language": "rust",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/easing_owner_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-shared/src"
-      ]
-    },
-    {
-      "id": "shared-cubic-bezier-tangent-evaluator",
-      "text": "cubic_bezier_tangent",
-      "rationale": "Curve tangent with no consumer; a surface that needs a tangent owns that drawing fact in its own geometry, never in the shared easing family.",
-      "kind": "public_symbol",
-      "language": "rust",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-bevy-widgets/tests/headless/easing_owner_tests.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-shared/src"
-      ]
-    },
-    {
-      "id": "contract-cubic-bezier-solve",
-      "text": "solve",
-      "rationale": "The contract-local Newton/bisection cubic-Bézier solve was a second numeric authority. Its four M3 curves now bind zhuge-ui-core::easing::CubicBezier::sample, with Rust bit-exact transition-grid parity evidence in the private convergence receipt.",
-      "kind": "public_symbol",
-      "language": "rust",
-      "replacement_behavior_tests": [
-        "crates/infiltrator-contract/tests/motion_owner_guard.rs"
-      ],
-      "source_roots": [
-        "crates/infiltrator-contract/src/motion_spec.rs"
       ]
     }
   ]

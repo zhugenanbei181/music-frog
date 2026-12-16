@@ -13,8 +13,8 @@ import generate_unified_matrix as matrix
 class UnifiedMatrixTests(unittest.TestCase):
     def test_business_rows_default_to_forest_and_theme_rows_stay_complete(self):
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "bevy.tsv"
-            matrix.generate_surface_tsv("bevy", output)
+            output = Path(directory) / "slint.tsv"
+            matrix.generate_surface_tsv("slint", output)
             with output.open(encoding="utf-8", newline="") as stream:
                 rows = list(csv.DictReader(stream, delimiter="\t"))
 
@@ -37,10 +37,10 @@ class UnifiedMatrixTests(unittest.TestCase):
             )
         self.assertEqual(len({row["name"] for row in rows}), len(rows))
 
-    def test_every_iced_shape_is_a_page_shape_the_contract_exports(self):
+    def test_every_nsh_shape_is_a_page_shape_the_contract_exports(self):
         with tempfile.TemporaryDirectory() as directory:
-            output = Path(directory) / "iced.tsv"
-            matrix.generate_surface_tsv("iced", output)
+            output = Path(directory) / "nsh.tsv"
+            matrix.generate_surface_tsv("nsh", output)
             with output.open(encoding="utf-8", newline="") as stream:
                 rows = list(csv.DictReader(stream, delimiter="\t"))
 
@@ -59,7 +59,7 @@ class UnifiedMatrixTests(unittest.TestCase):
 
     def test_the_desktop_matrices_carry_a_shape_and_slint_needs_none(self):
         # Slint's capture selector already IS the contract page shape, so its
-        # matrix carries no shape column. The two desktop surfaces open routes
+        # matrix carries no shape column. The native surface opens routes
         # and sections, so each names the shape its frames are judged by, and
         # every one of those shapes comes from the exported table.
         with tempfile.TemporaryDirectory() as directory:
@@ -69,30 +69,24 @@ class UnifiedMatrixTests(unittest.TestCase):
         self.assertEqual(header[:4], ["name", "page", "skin", "window_size"])
         self.assertNotIn("shape", header)
         self.assertNotIn("traffic_audit", header)
-        for surface in ("bevy", "iced"):
+        for surface in ("nsh",):
             with tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / f"{surface}.tsv"
                 matrix.generate_surface_tsv(surface, output)
-                rows = list(csv.DictReader(output.open(encoding="utf-8", newline=""),
-                                           delimiter="\t"))
+                with output.open(encoding="utf-8", newline="") as stream:
+                    rows = list(csv.DictReader(stream, delimiter="\t"))
             self.assertEqual(rows[0]["shape"] in matrix.exported_shapes(), True, surface)
             self.assertTrue(all(row["shape"] in matrix.exported_shapes() for row in rows),
                             f"{surface}: a shape the contract does not own")
 
-    def test_a_bevy_section_selector_borrows_the_shape_of_the_route_it_mounts(self):
-        # `editor`, `mixin` and `filter` open the profiles page's editor card,
-        # `about` opens the settings page's attribution dialog, and the four
-        # overview card selectors stay on the overview: none of them is a page
-        # morphology, so none may borrow a looser budget than its route.
-        self.assertEqual(matrix.bevy_shape("editor"), "profiles")
-        self.assertEqual(matrix.bevy_shape("mixin"), "profiles")
-        self.assertEqual(matrix.bevy_shape("filter"), "profiles")
-        self.assertEqual(matrix.bevy_shape("about"), "about")
-        self.assertEqual(matrix.bevy_shape("policy-groups"), "overview")
-        self.assertEqual(matrix.bevy_shape("app-routing"), "app_routing")
-        self.assertEqual(matrix.bevy_shape("proxies"), "proxies")
+    def test_native_selector_never_borrows_an_unrelated_shape(self):
+        self.assertEqual(matrix.shape_for_selector("nsh", "editor"), "editor")
+        self.assertEqual(matrix.business_shape("proxies", "proxies_workbench"), "proxies_workbench")
+        self.assertEqual(matrix.business_shape("settings", ""), "settings")
         with self.assertRaises(ValueError):
-            matrix.bevy_shape("no-such-page")
+            matrix.business_shape("", "")
+        with self.assertRaises(ValueError):
+            matrix.shape_for_selector("nsh", "no-such-page")
 
     def test_shared_shell_businesses_do_not_get_rendered_capture_rows(self):
         features = {feature[0] for feature in matrix.parse_features()}
@@ -103,11 +97,7 @@ class UnifiedMatrixTests(unittest.TestCase):
         )
 
     def test_shape_for_selector_answers_for_every_surface(self):
-        # The harness writes a filtered matrix for a surface it did not
-        # generate, so one resolver must answer for all three.
-        self.assertEqual(matrix.shape_for_selector("bevy", "mixin"), "profiles")
-        self.assertEqual(matrix.shape_for_selector("iced", "mixin"), "editor")
-        self.assertEqual(matrix.shape_for_selector("iced", "profiles-grid"), "profiles")
+        self.assertEqual(matrix.shape_for_selector("nsh", "profiles"), "profiles")
         self.assertEqual(matrix.shape_for_selector("slint", "proxies_workbench"),
                          "proxies_workbench")
         with self.assertRaises(ValueError):
@@ -158,8 +148,9 @@ class UnifiedMatrixTests(unittest.TestCase):
 
     def test_the_committed_matrices_match_the_generator(self):
         """Regenerating the two matrices this batch owns is a no-op."""
-        for surface in ("slint", "iced"):
-            path = matrix.ROOT / f"scripts/capture_{surface}_scenarios.tsv"
+        self.assertEqual(set(matrix.SURFACES), {"slint", "nsh"})
+        for surface in matrix.SURFACES:
+            path = matrix.ROOT / matrix.CANONICAL_MATRIX[surface]
             committed = path.read_text(encoding="utf-8").splitlines()
             merged, _ = matrix.merge_rows(matrix.generated_rows(surface), committed)
             self.assertEqual(merged, committed, surface)

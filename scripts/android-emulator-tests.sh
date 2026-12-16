@@ -112,7 +112,7 @@ ANDROID_FLAVORS="${ANDROID_FLAVORS:-all}"
 ANDROID_RUN_EMULATOR="${ANDROID_RUN_EMULATOR:-true}"
 
 if [[ "$ANDROID_FLAVORS" == "all" ]]; then
-    SELECTED_FLAVORS=(compose bevy slint)
+    SELECTED_FLAVORS=(nsh slint)
 else
     # shellcheck disable=SC2206
     SELECTED_FLAVORS=($ANDROID_FLAVORS)
@@ -193,16 +193,10 @@ fi
 
 for f in "${SELECTED_FLAVORS[@]}"; do
     case "$f" in
-        compose|Compose)
-            GRADLE_TASKS+=(:app:assembleComposeDebug :app:testComposeDebugUnitTest)
+        nsh|Nsh)
+            GRADLE_TASKS+=(:app:assembleNshDebug :app:testNshDebugUnitTest)
             if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then
-                GRADLE_TASKS+=(:app:pixel6Api36ComposeDebugAndroidTest)
-            fi
-            ;;
-        bevy|Bevy)
-            GRADLE_TASKS+=(:app:assembleBevyDebug :app:testBevyDebugUnitTest)
-            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then
-                GRADLE_TASKS+=(:app:pixel6Api36BevyDebugAndroidTest)
+                GRADLE_TASKS+=(:app:pixel6Api36NshDebugAndroidTest)
             fi
             ;;
         slint|Slint)
@@ -250,17 +244,11 @@ archive_managed_device_evidence() {
 GUARD_ARGS=(--aapt "$SDK_ROOT/build-tools/$BUILD_TOOLS/aapt")
 for f in "${SELECTED_FLAVORS[@]}"; do
     case "$f" in
-        compose|Compose)
-            apk="$ANDROID_DIR/app/build/outputs/apk/compose/debug/app-compose-universal-debug.apk"
-            GUARD_ARGS+=(--apk "compose=$apk")
-            printf 'apk_compose_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
-            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence compose; fi
-            ;;
-        bevy|Bevy)
-            apk="$ANDROID_DIR/app/build/outputs/apk/bevy/debug/app-bevy-universal-debug.apk"
-            GUARD_ARGS+=(--apk "bevy=$apk")
-            printf 'apk_bevy_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
-            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence bevy; fi
+        nsh|Nsh)
+            apk="$ANDROID_DIR/app/build/outputs/apk/nsh/debug/app-nsh-universal-debug.apk"
+            GUARD_ARGS+=(--apk "nsh=$apk")
+            printf 'apk_nsh_sha256=%s\n' "$(sha256sum "$apk" | awk '{print $1}')" >> "$EVIDENCE_DIR/provenance.txt"
+            if [[ "$ANDROID_RUN_EMULATOR" == "true" ]]; then archive_managed_device_evidence nsh; fi
             ;;
         slint|Slint)
             apk="$ANDROID_DIR/app/build/outputs/apk/slint/debug/app-slint-universal-debug.apk"

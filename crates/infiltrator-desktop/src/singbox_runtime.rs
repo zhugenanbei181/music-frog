@@ -1,5 +1,6 @@
 //! Desktop-owned sing-box lifecycle composition.
 
+use crate::core_owner_runtime::ControllerAddress;
 use crate::core_owner_runtime::{DesktopCoreOwnerRuntime, DesktopCoreOwnerRuntimeInputs};
 use crate::host::DesktopHostCapabilities;
 use infiltrator_application::command_application::CommandApplication;
@@ -344,10 +345,11 @@ impl SingBoxRuntime {
             DesktopCoreOwnerRuntimeInputs {
                 application,
                 binary_path: selection.binary_path,
-                controller_url: controller.endpoint(),
+                controller_url: ControllerAddress::Configured(controller.endpoint()),
                 profiles,
                 configuration_transaction,
                 routing_intent_port: Some(routing_intent_port),
+                routing_intent_write_supported: false,
                 connection_port,
                 controller_endpoint: Some(controller_endpoint),
             },

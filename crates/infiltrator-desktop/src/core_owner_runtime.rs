@@ -1,4 +1,4 @@
-//! Engine-neutral Desktop Core owner runtime used by the sing-box startup path and engine-switch handoff.
+//! Engine-neutral Desktop Core owner runtime used by the sing-box/Concord startup paths and engine-switch handoff.
 
 use crate::surface::core_surface_pump;
 use async_trait::async_trait;
@@ -32,6 +32,7 @@ use lurker_core_contract::active_profile_reference::ActiveProfileReferenceWriteA
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
+use lurker_core_ports::core_process::CoreProcess;
 use lurker_core_ports::core_scope::CoreScopeSource;
 use lurker_core_ports::error::PortError;
 use lurker_core_ports::routing_intent::RoutingIntentPort;
@@ -39,11 +40,19 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+/// Address materialization belongs to the selected process. An engine that
+/// allocates a private controller at start cannot publish a guessed endpoint.
+pub(crate) enum ControllerAddress {
+    Configured(String),
+    Process(Arc<dyn CoreProcess>),
+}
+
 pub(crate) struct DesktopCoreOwnerRuntime {
     application: Arc<CoreApplication>,
     binary_path: PathBuf,
-    controller_url: String,
+    controller_url: ControllerAddress,
     routing_intent_port: Option<Arc<dyn RoutingIntentPort>>,
+    routing_intent_write_supported: bool,
     connection_port: Option<Arc<dyn ConnectionPort>>,
     controller_endpoint: Option<ControllerEndpointApplication>,
     profiles: ProfileApplication,
@@ -54,10 +63,11 @@ pub(crate) struct DesktopCoreOwnerRuntime {
 pub(crate) struct DesktopCoreOwnerRuntimeInputs {
     pub(crate) application: Arc<CoreApplication>,
     pub(crate) binary_path: PathBuf,
-    pub(crate) controller_url: String,
+    pub(crate) controller_url: ControllerAddress,
     pub(crate) profiles: ProfileApplication,
     pub(crate) configuration_transaction: Arc<dyn ProfileConfigurationTransactionPort>,
     pub(crate) routing_intent_port: Option<Arc<dyn RoutingIntentPort>>,
+    pub(crate) routing_intent_write_supported: bool,
     pub(crate) connection_port: Option<Arc<dyn ConnectionPort>>,
     pub(crate) controller_endpoint: Option<ControllerEndpointApplication>,
 }
@@ -132,6 +142,7 @@ impl DesktopCoreOwnerRuntime {
             binary_path: inputs.binary_path,
             controller_url: inputs.controller_url,
             routing_intent_port: inputs.routing_intent_port,
+            routing_intent_write_supported: inputs.routing_intent_write_supported,
             connection_port: inputs.connection_port,
             controller_endpoint: inputs.controller_endpoint,
             profiles: inputs.profiles,
@@ -161,7 +172,10 @@ impl DesktopCoreOwnerRuntime {
         core_surface_pump(
             Arc::clone(&self.application),
             surface,
-            desktop_core_lifecycle_capabilities(self.connection_port.is_some()),
+            desktop_core_lifecycle_capabilities(
+                self.connection_port.is_some(),
+                self.routing_intent_port.is_some() && self.routing_intent_write_supported,
+            ),
             sample_interval,
             self.routing_intent_port.clone(),
             self.connection_port.clone(),
@@ -173,6 +187,7 @@ impl DesktopCoreOwnerRuntime {
 
 pub(crate) fn desktop_core_lifecycle_capabilities(
     connections_supported: bool,
+    routing_intent_write_supported: bool,
 ) -> CapabilitySnapshot {
     let entries = [
         Capability::CoreLifecycle,
@@ -201,6 +216,7 @@ pub(crate) fn desktop_core_lifecycle_capabilities(
         availability: match capability {
             Capability::CoreLifecycle => Availability::Supported,
             Capability::Connections if connections_supported => Availability::Supported,
+            Capability::RoutingIntent if routing_intent_write_supported => Availability::Supported,
             _ => Availability::Unsupported {
                 reason: "desktop Core-only handoff has not connected this operation".to_owned(),
             },
@@ -243,7 +259,12 @@ impl RuntimeHttpProxyEndpointPort for DesktopCoreOwnerRuntime {
 
 impl HostRuntime for DesktopCoreOwnerRuntime {
     fn controller_url(&self) -> String {
-        self.controller_url.clone()
+        match &self.controller_url {
+            ControllerAddress::Configured(url) => url.clone(),
+            ControllerAddress::Process(process) => {
+                process.controller_endpoint().unwrap_or_default()
+            }
+        }
     }
 
     fn core_binary_path(&self) -> PathBuf {

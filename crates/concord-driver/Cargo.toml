@@ -1,0 +1,24 @@
+[package]
+name = "concord-driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+description = "Neutral desktop driver for the standalone Rust Concord core."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/zhugenanbei181/music-frog"
+
+[dependencies]
+lurker-core-contract = { version = "1.0.0-rc.1", path = "../lurker-core-contract" }
+lurker-core-ports = { version = "1.0.0-rc.1", path = "../lurker-core-ports" }
+async-trait.workspace = true
+getrandom = "0.4"
+reqwest = { workspace = true, default-features = false }
+serde_json.workspace = true
+serde_yaml_ng.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

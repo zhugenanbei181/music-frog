@@ -48,7 +48,7 @@ jobs:
     needs: [test-gate]
     name: Build (${{ matrix.target }})
     runs-on: ${{ matrix.os }}
-    # 每条腿编译 iced + bevy + slint 三个二进制（共享同一 target/cache）。macOS 与 iOS
+    # 每条腿编译 NSH + Slint 两个二进制（共享同一 target/cache）。macOS 与 iOS
     # Apple target 暂停进入自动 CI/release；恢复前不得在 matrix 加回 Apple runner。
     timeout-minutes: 150
     strategy:
@@ -60,63 +60,55 @@ jobs:
           # Windows x64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            binary_name: infiltrator-iced.exe
-            bevy_binary_name: infiltrator-bevy-ui.exe
+            nsh_binary_name: infiltrator-nsh.exe
             slint_binary_name: infiltrator-slint.exe
             pkg_format: nsis
-            artifact_name: Infiltrator-Windows-x86_64
-            bevy_artifact_name: Infiltrator-Bevy-Windows-x86_64
+            nsh_artifact_name: Infiltrator-NSH-Windows-x86_64
             slint_artifact_name: Infiltrator-Slint-Windows-x86_64
           # Windows ARM64
           - os: windows-latest
             target: aarch64-pc-windows-msvc
-            binary_name: infiltrator-iced.exe
-            bevy_binary_name: infiltrator-bevy-ui.exe
+            nsh_binary_name: infiltrator-nsh.exe
             slint_binary_name: infiltrator-slint.exe
             pkg_format: zip
-            artifact_name: Infiltrator-Windows-aarch64
-            bevy_artifact_name: Infiltrator-Bevy-Windows-aarch64
+            nsh_artifact_name: Infiltrator-NSH-Windows-aarch64
             slint_artifact_name: Infiltrator-Slint-Windows-aarch64
           # Linux x64 —— cargo-zigbuild 将 glibc 链接目标指定为 2.17；
           # runner 跟最新 LTS，发布产物另行检查符号和运行兼容性。
           # OpenSSL 经 static-openssl feature 静态内联，产物不依赖用户机
-          # libssl（deb control 的 Depends 已同步）。iced 与 bevy 共用同一
+          # libssl（deb control 的 Depends 已同步）。NSH 与 Slint 共用同一
           # runner/cache，各自出独立安装包（一碗水端平）。
           - os: ubuntu-26.04
             target: x86_64-unknown-linux-gnu
             zig_target: x86_64-unknown-linux-gnu.2.17
             tool: zigbuild
-            binary_name: infiltrator-iced
-            bevy_binary_name: infiltrator-bevy-ui
+            nsh_binary_name: infiltrator-nsh
             slint_binary_name: infiltrator-slint
             pkg_format: linux-all
             deb_arch: amd64
             appimage_arch: x86_64
-            artifact_name: Infiltrator-Linux-x86_64
-            bevy_artifact_name: Infiltrator-Bevy-Linux-x86_64
+            nsh_artifact_name: Infiltrator-NSH-Linux-x86_64
             slint_artifact_name: Infiltrator-Slint-Linux-x86_64
           # Linux arm64 —— 原生 ARM64 runner（避免在 x86_64 上交叉链接 GTK/wayland
-          # 系统库），同一 zigbuild glibc 2.17 定桩与 static-openssl。三个产品各自
+          # 系统库），同一 zigbuild glibc 2.17 定桩与 static-openssl。两个产品各自
           # 出 AppImage / deb(arm64) / tarball。
           - os: ubuntu-26.04-arm
             target: aarch64-unknown-linux-gnu
             zig_target: aarch64-unknown-linux-gnu.2.17
             tool: zigbuild
-            binary_name: infiltrator-iced
-            bevy_binary_name: infiltrator-bevy-ui
+            nsh_binary_name: infiltrator-nsh
             slint_binary_name: infiltrator-slint
             pkg_format: linux-all
             deb_arch: arm64
             appimage_arch: aarch64
-            artifact_name: Infiltrator-Linux-aarch64
-            bevy_artifact_name: Infiltrator-Bevy-Linux-aarch64
+            nsh_artifact_name: Infiltrator-NSH-Linux-aarch64
             slint_artifact_name: Infiltrator-Slint-Linux-aarch64
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7.0.1
 
-      # Linux 腿在同一台机上编译 iced + bevy + slint 三个 release 二进制并打包；
+      # Linux 腿在同一台机上编译 NSH + Slint 两个 release 二进制并打包；
       # 托管 runner 根分区约 14 GB 装不下缓存恢复 + 构建，先回收用不到的重型工具链。
       - name: Free runner disk space
         if: runner.os == 'Linux'
@@ -196,39 +188,23 @@ jobs:
             libudev-dev \
             libssl-dev \
             pkg-config \
-            libgtk-3-dev \
+            libgtk-4-dev \
             file \
             dpkg-dev
 
       # zigbuild 对 .2.17 定桩目标会把产物写进 base triple 的目录
       # （target/x86_64-unknown-linux-gnu/release，已实测），与普通构建一致。
-      - name: Build Release Binary (zig-pinned glibc floor)
+      - name: Build NSH Release Binary (zig-pinned glibc floor)
         if: matrix.tool == 'zigbuild'
         run: >
           cargo zigbuild --locked --release --target ${{ matrix.zig_target }}
-          -p infiltrator-iced --features static-openssl --bin infiltrator-iced
+          -p infiltrator-nsh --features static-openssl --bin infiltrator-nsh
 
-      - name: Build Release Binary
+      - name: Build NSH Release Binary
         if: matrix.tool != 'zigbuild'
         run: >
           cargo build --locked --release --target ${{ matrix.target }}
-          -p infiltrator-iced --bin infiltrator-iced
-
-      # -----------------------------------------------------------------------
-      # Bevy unified surface: identical platform matrix, its own binary and
-      # its own equal package set. Shares this leg's toolchain/cache.
-      # -----------------------------------------------------------------------
-      - name: Build Bevy Release Binary (zig-pinned glibc floor)
-        if: matrix.tool == 'zigbuild'
-        run: >
-          cargo zigbuild --locked --release --target ${{ matrix.zig_target }}
-          -p infiltrator-bevy-desktop-host --features static-openssl --bin infiltrator-bevy-ui
-
-      - name: Build Bevy Release Binary
-        if: matrix.tool != 'zigbuild'
-        run: >
-          cargo build --locked --release --target ${{ matrix.target }}
-          -p infiltrator-bevy-desktop-host --bin infiltrator-bevy-ui
+          -p infiltrator-nsh --bin infiltrator-nsh
 
       - name: Build Slint Release Binary (zig-pinned glibc floor)
         if: matrix.tool == 'zigbuild'
@@ -242,52 +218,27 @@ jobs:
           cargo build --locked --release --target ${{ matrix.target }}
           -p infiltrator-slint --bin infiltrator-slint
 
-      - name: Package Windows Artifacts (NSIS & ZIP)
+      - name: Package NSH Windows Artifacts (NSIS & ZIP)
         if: runner.os == 'Windows'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          BIN_PATH="target/${{ matrix.target }}/release/infiltrator-iced.exe"
+          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.nsh_binary_name }}"
           test -s "$BIN_PATH"
 
-          ZIP_NAME="${{ matrix.artifact_name }}.zip"
-          PACKAGE_DIR="dist/windows-iced"
+          ZIP_NAME="${{ matrix.nsh_artifact_name }}.zip"
+          PACKAGE_DIR="dist/windows-nsh"
           mkdir -p "$PACKAGE_DIR"
-          cp "$BIN_PATH" "$PACKAGE_DIR/infiltrator-iced.exe"
+          cp "$BIN_PATH" "$PACKAGE_DIR/infiltrator-nsh.exe"
           bash scripts/fetch-mihomo.sh --target "${{ matrix.target }}" --stage "$PACKAGE_DIR/mihomo.exe"
           (cd "$PACKAGE_DIR" && 7z a -tzip "../${ZIP_NAME}" .)
           test -s "dist/${ZIP_NAME}"
 
           if [ "${{ matrix.target }}" = "x86_64-pc-windows-msvc" ]; then
-            bash packaging/windows/nsis/build-nsis.sh iced "${GITHUB_REF_NAME#v}" \
-              "$BIN_PATH" "dist/Infiltrator-Setup-x86_64.exe"
-            test -s "dist/Infiltrator-Setup-x86_64.exe"
-          fi
-
-          find dist -maxdepth 1 -type f -size +0c -print
-
-      - name: Package Bevy Windows Artifacts (NSIS & ZIP)
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.bevy_binary_name }}"
-          test -s "$BIN_PATH"
-
-          ZIP_NAME="${{ matrix.bevy_artifact_name }}.zip"
-          PACKAGE_DIR="dist/windows-bevy"
-          mkdir -p "$PACKAGE_DIR"
-          cp "$BIN_PATH" "$PACKAGE_DIR/infiltrator-bevy-ui.exe"
-          bash scripts/fetch-mihomo.sh --target "${{ matrix.target }}" --stage "$PACKAGE_DIR/mihomo.exe"
-          (cd "$PACKAGE_DIR" && 7z a -tzip "../${ZIP_NAME}" .)
-          test -s "dist/${ZIP_NAME}"
-
-          if [ "${{ matrix.target }}" = "x86_64-pc-windows-msvc" ]; then
-            bash packaging/windows/nsis/build-nsis.sh bevy "${GITHUB_REF_NAME#v}" \
-              "$BIN_PATH" "dist/Infiltrator-Bevy-Setup-x86_64.exe"
-            test -s "dist/Infiltrator-Bevy-Setup-x86_64.exe"
+            bash packaging/windows/nsis/build-nsis.sh nsh "${GITHUB_REF_NAME#v}" \
+              "$BIN_PATH" "dist/Infiltrator-NSH-Setup-x86_64.exe"
+            test -s "dist/Infiltrator-NSH-Setup-x86_64.exe"
           fi
 
           find dist -maxdepth 1 -type f -size +0c -print
@@ -317,60 +268,32 @@ jobs:
 
           find dist -maxdepth 1 -type f -size +0c -print
 
-      - name: Package Linux Artifacts (AppImage, Deb & Tarball)
+      - name: Package NSH Linux Artifacts (AppImage, Deb & Tarball)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
-          BIN_PATH="target/${{ matrix.target }}/release/infiltrator-iced"
+          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.nsh_binary_name }}"
           test -s "$BIN_PATH"
           chmod +x "$BIN_PATH"
-          ICED_PACKAGE="$(python3 scripts/product_identity.py --get desktop.iced.linux_package_id)"
-          ICED_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get desktop.iced.release_artifact_prefix)"
+          NSH_PACKAGE="$(python3 scripts/product_identity.py --get desktop.nsh.linux_package_id)"
+          NSH_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get desktop.nsh.release_artifact_prefix)"
 
-          PACKAGE_DIR="dist/linux-iced"
+          PACKAGE_DIR="dist/linux-nsh"
           mkdir -p "$PACKAGE_DIR"
-          cp "$BIN_PATH" "$PACKAGE_DIR/infiltrator-iced"
+          cp "$BIN_PATH" "$PACKAGE_DIR/${{ matrix.nsh_binary_name }}"
           bash scripts/fetch-mihomo.sh --target "${{ matrix.target }}" --stage "$PACKAGE_DIR/mihomo"
-          tar -czf "dist/${{ matrix.artifact_name }}.tar.gz" -C "$PACKAGE_DIR" .
-          test -s "dist/${{ matrix.artifact_name }}.tar.gz"
+          tar -czf "dist/${{ matrix.nsh_artifact_name }}.tar.gz" -C "$PACKAGE_DIR" .
+          test -s "dist/${{ matrix.nsh_artifact_name }}.tar.gz"
 
-          bash packaging/linux/deb/build-deb.sh "$BIN_PATH" \
-            "${GITHUB_REF_NAME#v}" "${{ matrix.deb_arch }}" "dist"
-          test -s "dist/${ICED_PACKAGE}_${GITHUB_REF_NAME#v}_${{ matrix.deb_arch }}.deb"
-
-          APPIMAGE_ARCH="${{ matrix.appimage_arch }}" bash packaging/linux/appimage/build-appimage.sh "$BIN_PATH"
-          test -s "dist/${ICED_ARTIFACT_PREFIX}-Linux-${{ matrix.appimage_arch }}.AppImage"
-
-          find dist -maxdepth 1 -type f -size +0c -print
-
-      - name: Package Bevy Linux Artifacts (AppImage, Deb & Tarball)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          BIN_PATH="target/${{ matrix.target }}/release/${{ matrix.bevy_binary_name }}"
-          test -s "$BIN_PATH"
-          chmod +x "$BIN_PATH"
-          BEVY_PACKAGE="$(python3 scripts/product_identity.py --get desktop.bevy.linux_package_id)"
-          BEVY_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get desktop.bevy.release_artifact_prefix)"
-
-          PACKAGE_DIR="dist/linux-bevy"
-          mkdir -p "$PACKAGE_DIR"
-          cp "$BIN_PATH" "$PACKAGE_DIR/${{ matrix.bevy_binary_name }}"
-          bash scripts/fetch-mihomo.sh --target "${{ matrix.target }}" --stage "$PACKAGE_DIR/mihomo"
-          tar -czf "dist/${{ matrix.bevy_artifact_name }}.tar.gz" -C "$PACKAGE_DIR" .
-          test -s "dist/${{ matrix.bevy_artifact_name }}.tar.gz"
-
-          APP_PRODUCT=bevy \
+          APP_PRODUCT=nsh \
             bash packaging/linux/deb/build-deb.sh "$BIN_PATH" \
               "${GITHUB_REF_NAME#v}" "${{ matrix.deb_arch }}" "dist"
-          test -s "dist/${BEVY_PACKAGE}_${GITHUB_REF_NAME#v}_${{ matrix.deb_arch }}.deb"
+          test -s "dist/${NSH_PACKAGE}_${GITHUB_REF_NAME#v}_${{ matrix.deb_arch }}.deb"
 
-          APP_PRODUCT=bevy APPIMAGE_ARCH="${{ matrix.appimage_arch }}" bash packaging/linux/appimage/build-appimage.sh "$BIN_PATH"
-          test -s "dist/${BEVY_ARTIFACT_PREFIX}-Linux-${{ matrix.appimage_arch }}.AppImage"
+          APP_PRODUCT=nsh APPIMAGE_ARCH="${{ matrix.appimage_arch }}" bash packaging/linux/appimage/build-appimage.sh "$BIN_PATH"
+          test -s "dist/${NSH_ARTIFACT_PREFIX}-Linux-${{ matrix.appimage_arch }}.AppImage"
 
           find dist -maxdepth 1 -type f -size +0c -print
 
@@ -406,15 +329,15 @@ jobs:
       - name: Upload Desktop Artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ${{ matrix.artifact_name }}
+          name: desktop-${{ matrix.target }}
           path: dist/
 
   # ---------------------------------------------------------------------------
-  # 2. Android APK Build Job (Compose + Bevy + Slint share one host and SDK/NDK/JDK)
+  # 2. Android APK Build Job (NSH + Slint share one host and SDK/NDK/JDK)
   # ---------------------------------------------------------------------------
   build-android:
     needs: [test-gate]
-    name: Build Android APKs (Compose + Bevy + Slint)
+    name: Build Android APKs (NSH + Slint)
     # 显式钉最新 LTS（ubuntu-26.04 已 GA），不跟 ubuntu-latest 的静默迁移走。
     runs-on: ubuntu-26.04
     # 三种产品由同一 Gradle application module 的独立 flavor 构建，
@@ -531,7 +454,7 @@ jobs:
           # numeric version, which 404s for the r29 series. The SDK manager
           # knows the canonical `ndk;<version>` package and installs to
           # $ANDROID_HOME/ndk/<version> — exactly where gradle's `ndkVersion`
-          # and the Bevy build look. `yes |` dies with SIGPIPE once sdkmanager
+          # and the UI builds look. `yes |` dies with SIGPIPE once sdkmanager
           # stops reading; neutralize pipefail for the pipeline only.
           set +o pipefail
           yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION"
@@ -585,8 +508,7 @@ jobs:
           chmod +x android/gradlew
           # Gradle resolves the project from the CWD, so run inside android/.
           ( cd android && ./gradlew --no-daemon --stacktrace :core-host-tests:test )
-          ( cd android && ./gradlew --no-daemon --stacktrace :app:assembleComposeRelease )
-          ( cd android && ./gradlew --no-daemon --stacktrace :app:assembleBevyRelease )
+          ( cd android && ./gradlew --no-daemon --stacktrace :app:assembleNshRelease )
           ( cd android && ./gradlew --no-daemon --stacktrace :app:assembleSlintRelease )
 
       # The keystore has to outlive the build that signs with it, and only then
@@ -604,39 +526,31 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p dist-android dist-android-bevy dist-android-slint
+          mkdir -p dist-android-nsh dist-android-slint
           PRODUCT_VERSION="$(python3 scripts/product_identity.py --get version.name)"
-          COMPOSE_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get compose.release_artifact_prefix)"
-          BEVY_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get bevy.release_artifact_prefix)"
+          NSH_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get nsh.release_artifact_prefix)"
           SLINT_ARTIFACT_PREFIX="$(python3 scripts/product_identity.py --get slint.release_artifact_prefix)"
-          echo "COMPOSE_ARTIFACT_PREFIX=$COMPOSE_ARTIFACT_PREFIX" >> "$GITHUB_ENV"
-          echo "BEVY_ARTIFACT_PREFIX=$BEVY_ARTIFACT_PREFIX" >> "$GITHUB_ENV"
+          echo "NSH_ARTIFACT_PREFIX=$NSH_ARTIFACT_PREFIX" >> "$GITHUB_ENV"
           echo "SLINT_ARTIFACT_PREFIX=$SLINT_ARTIFACT_PREFIX" >> "$GITHUB_ENV"
           AAPT="$ANDROID_HOME/build-tools/${{ steps.android-toolchain.outputs.android_build_tools }}/aapt"
-          COMPOSE_APK="android/app/build/outputs/apk/compose/release/app-compose-universal-release.apk"
-          BEVY_APK="android/app/build/outputs/apk/bevy/release/app-bevy-universal-release.apk"
+          NSH_APK="android/app/build/outputs/apk/nsh/release/app-nsh-universal-release.apk"
           SLINT_APK="android/app/build/outputs/apk/slint/release/app-slint-universal-release.apk"
           # Steps run in separate shells, so the signing identity step below can
           # only see these through the environment file, not through the locals.
           # Re-stating the paths there would give one fact two owners.
           {
-            echo "COMPOSE_APK=$COMPOSE_APK"
-            echo "BEVY_APK=$BEVY_APK"
+            echo "NSH_APK=$NSH_APK"
             echo "SLINT_APK=$SLINT_APK"
           } >> "$GITHUB_ENV"
-          test -s "$COMPOSE_APK"
-          test -s "$BEVY_APK"
+          test -s "$NSH_APK"
           test -s "$SLINT_APK"
           python3 scripts/quality/android-product-identity-guard.py \
-            --aapt "$AAPT" --apk "compose=$COMPOSE_APK"
-          python3 scripts/quality/android-product-identity-guard.py \
-            --aapt "$AAPT" --apk "bevy=$BEVY_APK"
+            --aapt "$AAPT" --apk "nsh=$NSH_APK"
           python3 scripts/quality/android-product-identity-guard.py \
             --aapt "$AAPT" --apk "slint=$SLINT_APK"
-          cp "$COMPOSE_APK" "dist-android/${COMPOSE_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
-          cp "$BEVY_APK" "dist-android-bevy/${BEVY_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
+          cp "$NSH_APK" "dist-android-nsh/${NSH_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
           cp "$SLINT_APK" "dist-android-slint/${SLINT_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"
-          find dist-android dist-android-bevy dist-android-slint -type f -name '*.apk' -size +0c -print
+          find dist-android-nsh dist-android-slint -type f -name '*.apk' -size +0c -print
 
       # A release APK must carry *the* project signing identity, not merely a
       # signature. `release/signing-identity.json` holds the one recorded
@@ -649,10 +563,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # An unset variable here would expand to "" and hand the tool three
+          # An unset variable here would expand to "" and hand the tool two
           # empty paths; the job would go green having verified nothing. Fail
           # loudly instead.
-          for name in COMPOSE_APK BEVY_APK SLINT_APK; do
+          for name in NSH_APK SLINT_APK; do
             if [ -z "${!name:-}" ]; then
               printf '::error::%s is empty: the APK paths did not reach this step, so the signing identity was never checked.\n' "$name" >&2
               exit 1
@@ -660,21 +574,14 @@ jobs:
           done
           python3 scripts/release_signing_identity.py \
             --verify \
-            --apk "compose=$COMPOSE_APK" \
-            --apk "bevy=$BEVY_APK" \
+            --apk "nsh=$NSH_APK" \
             --apk "slint=$SLINT_APK"
 
-      - name: Upload Compose Android Artifacts
+      - name: Upload NSH Android Artifacts
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: ${{ env.COMPOSE_ARTIFACT_PREFIX }}-APKs
-          path: dist-android/
-
-      - name: Upload Bevy Android Artifacts
-        uses: actions/upload-artifact@v7.0.2
-        with:
-          name: ${{ env.BEVY_ARTIFACT_PREFIX }}-APKs
-          path: dist-android-bevy/
+          name: ${{ env.NSH_ARTIFACT_PREFIX }}-APKs
+          path: dist-android-nsh/
 
       - name: Upload Slint Android Artifacts
         uses: actions/upload-artifact@v7.0.2
@@ -706,14 +613,14 @@ jobs:
           set -euo pipefail
           apk_count="$(find all-artifacts -type f -name '*.apk' -size +0c | wc -l)"
           desktop_count="$(find all-artifacts -type f \( -name '*.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.zip' \) -size +0c | wc -l)"
-          bevy_count="$(find all-artifacts -type f -iname '*bevy*' -size +0c | wc -l)"
+          nsh_count="$(find all-artifacts -type f -iname '*nsh*' -size +0c | wc -l)"
           slint_count="$(find all-artifacts -type f -iname '*slint*' -size +0c | wc -l)"
-          # All three UI products ship across the supported desktop matrix and
+          # Both UI products ship across the supported desktop matrix and
           # each has a separately identified Android APK.
-          test "$apk_count" -ge 3
-          test "$desktop_count" -ge 18
-          test "$bevy_count" -ge 7
-          test "$slint_count" -ge 6
+          test "$apk_count" -eq 2
+          test "$desktop_count" -eq 18
+          test "$nsh_count" -eq 10
+          test "$slint_count" -eq 10
           find all-artifacts -type f -size +0c -print
 
       - name: Consolidate & Generate Checksums / Manifests
@@ -725,9 +632,9 @@ jobs:
           # Filter out intermediate build artifacts (bare core binaries, internal plists, license txts, build json metadata).
           # Registered artifact prefixes come from product-identity.properties so a
           # renamed product flows through automatically; .deb keeps the Debian
-          # package naming convention (infiltrator_<version>_<arch>.deb).
+          # package naming convention (infiltrator-<ui>_<version>_<arch>.deb).
           name_expr=()
-          for key in desktop.iced desktop.bevy desktop.slint compose bevy slint; do
+          for key in desktop.nsh desktop.slint nsh slint; do
             prefix="$(python3 scripts/product_identity.py --get "${key}.release_artifact_prefix")"
             name_expr+=(-name "${prefix}*" -o)
           done
@@ -780,12 +687,12 @@ jobs:
           Engine-neutral proxy client for desktop and Android that manages the **Mihomo** and **sing-box** cores.
 
           ### Desktop
-          - Iced / Bevy / Slint surfaces
+          - NSH / Slint surfaces
           - Linux: AppImage, `.deb` and tarball for x86_64 and aarch64
           - Windows: NSIS installer (x86_64) and ZIP for x86_64 / arm64
 
           ### Android
-          - Compose / Bevy / Slint APKs (arm64-v8a, x86_64)
+          - NSH / Slint APKs (arm64-v8a, x86_64)
 
           Every package bundles the pinned, hash-verified Mihomo kernel; sing-box is managed through the engine-neutral Core. See `release-manifest.json` and `SHA256SUMS.txt` for artifact integrity.
           EOF

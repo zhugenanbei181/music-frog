@@ -1,0 +1,184 @@
+name	page	shape	skin	window_size	interaction	sidebar_expansion
+app-routing-policy-editor-standard	app_routing	app_routing	forest	1180x780	app-routing-policy-editor	expanded
+app-routing-policy-editor-compact	app_routing	app_routing	forest	720x480	app-routing-policy-editor	expanded
+connections-close-all-confirm-standard	connections	connections_workbench	forest	1180x780	connections-close-all-confirm	expanded
+connections-close-all-confirm-compact	connections	connections_workbench	forest	720x480	connections-close-all-confirm	expanded
+connections-details-drawer-standard	connections	connections_workbench	forest	1180x780	connections-details-drawer	expanded
+connections-details-drawer-compact	connections	connections_workbench	forest	720x480	connections-details-drawer	expanded
+connections-grouping-standard	connections	connections_workbench	forest	1180x780	connections-grouping	expanded
+connections-grouping-compact	connections	connections_workbench	forest	720x480	connections-grouping	expanded
+connections-search-highlight-standard	connections	connections	forest	1180x780	connections-search-highlight	expanded
+connections-search-highlight-compact	connections	connections	forest	720x480	connections-search-highlight	expanded
+core-version-rollback-confirm-standard	runtime	settings_workbench	forest	1180x780	core-version-rollback-confirm	expanded
+core-version-rollback-confirm-compact	runtime	settings_workbench	forest	720x480	core-version-rollback-confirm	expanded
+dns-fake-ip-flush-confirm-standard	dns	dns	forest	1180x780	dns-fake-ip-flush-confirm	expanded
+dns-fake-ip-flush-confirm-compact	dns	dns	forest	720x480	dns-fake-ip-flush-confirm	expanded
+dns-hosts-editor-standard	dns	dns	forest	1180x780	dns-hosts-editor	expanded
+dns-hosts-editor-compact	dns	dns	forest	720x480	dns-hosts-editor	expanded
+dns-leak-alert-standard	dns	dns	forest	1180x780	dns-leak-alert	expanded
+dns-leak-alert-compact	dns	dns	forest	720x480	dns-leak-alert	expanded
+dns-query-details-standard	dns	dns	forest	1180x780	dns-query-details	expanded
+dns-query-details-compact	dns	dns	forest	720x480	dns-query-details	expanded
+doctor-failure-recovery-standard	doctor	doctor	forest	1180x780	doctor-failure-recovery	expanded
+doctor-failure-recovery-compact	doctor	doctor	forest	720x480	doctor-failure-recovery	expanded
+doctor-repair-progress-standard	doctor	doctor	forest	1180x780	doctor-repair-progress	expanded
+doctor-repair-progress-compact	doctor	doctor	forest	720x480	doctor-repair-progress	expanded
+editor-large-document-window-standard	editor	editor	forest	1180x780	editor-large-document-window	expanded
+editor-large-document-window-compact	editor	editor	forest	720x480	editor-large-document-window	expanded
+editor-snippet-insertion-standard	editor	editor	forest	1180x780	editor-snippet-insertion	expanded
+editor-snippet-insertion-compact	editor	editor	forest	720x480	editor-snippet-insertion	expanded
+editor-yaml-error-navigation-standard	editor	editor	forest	1180x780	editor-yaml-error-navigation	expanded
+editor-yaml-error-navigation-compact	editor	editor	forest	720x480	editor-yaml-error-navigation	expanded
+lifecycle-recovery-panel-standard	doctor	doctor	forest	1180x780	lifecycle-recovery-panel	expanded
+lifecycle-recovery-panel-compact	doctor	doctor	forest	720x480	lifecycle-recovery-panel	expanded
+logs-redacted-export-standard	logs	logs_workbench	forest	1180x780	logs-redacted-export	expanded
+logs-redacted-export-compact	logs	logs_workbench	forest	720x480	logs-redacted-export	expanded
+logs-scroll-lock-standard	logs	logs_workbench	forest	1180x780	logs-scroll-lock	expanded
+logs-scroll-lock-compact	logs	logs_workbench	forest	720x480	logs-scroll-lock	expanded
+logs-search-highlight-standard	logs	logs	forest	1180x780	logs-search-highlight	expanded
+logs-search-highlight-compact	logs	logs	forest	720x480	logs-search-highlight	expanded
+overview-card-reorder-standard	overview	overview	forest	1180x780	overview-card-reorder	expanded
+overview-card-reorder-compact	overview	overview	forest	720x480	overview-card-reorder	expanded
+overview-reconnect-mask-standard	overview	overview_workbench	forest	1180x780	overview-reconnect-mask	expanded
+overview-reconnect-mask-compact	overview	overview_workbench	forest	720x480	overview-reconnect-mask	expanded
+overview-topology-drilldown-standard	overview	overview_workbench	forest	1180x780	overview-topology-drilldown	expanded
+overview-topology-drilldown-compact	overview	overview_workbench	forest	720x480	overview-topology-drilldown	expanded
+profiles-aggregator-preview-standard	profiles	filters	forest	1180x780	profiles-aggregator-preview	expanded
+profiles-aggregator-preview-compact	profiles	filters	forest	720x480	profiles-aggregator-preview	expanded
+profiles-aggregator-wizard-standard	profiles	filters	forest	1180x780	profiles-aggregator-wizard	expanded
+profiles-aggregator-wizard-compact	profiles	filters	forest	720x480	profiles-aggregator-wizard	expanded
+profiles-delete-confirm-standard	profiles	profiles	forest	1180x780	profiles-delete-confirm	expanded
+profiles-delete-confirm-compact	profiles	profiles	forest	720x480	profiles-delete-confirm	expanded
+profiles-diff-viewer-standard	editor	editor	forest	1180x780	profiles-diff-viewer	expanded
+profiles-diff-viewer-compact	editor	editor	forest	720x480	profiles-diff-viewer	expanded
+profiles-filter-editor-standard	profiles	filters	forest	1180x780	profiles-filter-editor	expanded
+profiles-filter-editor-compact	profiles	filters	forest	720x480	profiles-filter-editor	expanded
+profiles-import-modal-standard	profiles	profiles	forest	1180x780	profiles-import-modal	expanded
+profiles-import-modal-compact	profiles	profiles	forest	720x480	profiles-import-modal	expanded
+profiles-script-export-review-standard	editor	editor	forest	1180x780	profiles-script-export-review	expanded
+profiles-script-export-review-compact	editor	editor	forest	720x480	profiles-script-export-review	expanded
+profiles-script-sandbox-standard	editor	editor	forest	1180x780	profiles-script-sandbox	expanded
+profiles-script-sandbox-compact	editor	editor	forest	720x480	profiles-script-sandbox	expanded
+profiles-snapshot-restore-confirm-standard	editor	editor	forest	1180x780	profiles-snapshot-restore-confirm	expanded
+profiles-snapshot-restore-confirm-compact	editor	editor	forest	720x480	profiles-snapshot-restore-confirm	expanded
+profiles-subscription-error-standard	profiles	filters	forest	1180x780	profiles-subscription-error	expanded
+profiles-subscription-error-compact	profiles	filters	forest	720x480	profiles-subscription-error	expanded
+proxies-custom-node-modal-standard	proxies	proxies_workbench	forest	1180x780	proxies-custom-node-modal	expanded
+proxies-custom-node-modal-compact	proxies	proxies_workbench	forest	720x480	proxies-custom-node-modal	expanded
+proxies-group-expanded-standard	proxies	proxies_workbench	forest	1180x780	proxies-group-expanded	expanded
+proxies-group-expanded-compact	proxies	proxies_workbench	forest	720x480	proxies-group-expanded	expanded
+proxies-group-reorder-standard	proxies	proxies_workbench	forest	1180x780	proxies-group-reorder	expanded
+proxies-group-reorder-compact	proxies	proxies_workbench	forest	720x480	proxies-group-reorder	expanded
+proxies-node-detail-drawer-standard	proxies	proxies_workbench	forest	1180x780	proxies-node-detail-drawer	expanded
+proxies-node-detail-drawer-compact	proxies	proxies_workbench	forest	720x480	proxies-node-detail-drawer	expanded
+proxies-probe-settings-standard	proxies	proxies_workbench	forest	1180x780	proxies-probe-settings	expanded
+proxies-probe-settings-compact	proxies	proxies_workbench	forest	720x480	proxies-probe-settings	expanded
+proxies-search-highlight-standard	proxies	proxies	forest	1180x780	proxies-search-highlight	expanded
+proxies-search-highlight-compact	proxies	proxies	forest	720x480	proxies-search-highlight	expanded
+proxies-uri-import-preview-standard	proxies	proxies_workbench	forest	1180x780	proxies-uri-import-preview	expanded
+proxies-uri-import-preview-compact	proxies	proxies_workbench	forest	720x480	proxies-uri-import-preview	expanded
+rules-list-editor-standard	rules	rules_workbench	forest	1180x780	rules-list-editor	expanded
+rules-list-editor-compact	rules	rules_workbench	forest	720x480	rules-list-editor	expanded
+rules-override-editor-standard	rules	rules_workbench	forest	1180x780	rules-override-editor	expanded
+rules-override-editor-compact	rules	rules_workbench	forest	720x480	rules-override-editor	expanded
+rules-provider-refresh-error-standard	rules	rules_workbench	forest	1180x780	rules-provider-refresh-error	expanded
+rules-provider-refresh-error-compact	rules	rules_workbench	forest	720x480	rules-provider-refresh-error	expanded
+rules-search-highlight-standard	rules	rules	forest	1180x780	rules-search-highlight	expanded
+rules-search-highlight-compact	rules	rules	forest	720x480	rules-search-highlight	expanded
+rules-statistics-inspector-standard	rules	rules_workbench	forest	1180x780	rules-statistics-inspector	expanded
+rules-statistics-inspector-compact	rules	rules_workbench	forest	720x480	rules-statistics-inspector	expanded
+rules-tracer-drawer-standard	rules	rules_workbench	forest	1180x780	rules-tracer-drawer	expanded
+rules-tracer-drawer-compact	rules	rules_workbench	forest	720x480	rules-tracer-drawer	expanded
+runtime-telemetry-observation-standard	runtime	runtime_workbench	forest	1180x780	runtime-telemetry-observation	expanded
+runtime-telemetry-observation-compact	runtime	runtime_workbench	forest	720x480	runtime-telemetry-observation	expanded
+settings-lan-security-standard	settings	settings_workbench	forest	1180x780	settings-lan-security	expanded
+settings-lan-security-compact	settings	settings_workbench	forest	720x480	settings-lan-security	expanded
+settings-language-choice-standard	settings	settings_workbench	forest	1180x780	settings-language-choice	expanded
+settings-language-choice-compact	settings	settings_workbench	forest	720x480	settings-language-choice	expanded
+settings-permission-panel-standard	settings	settings_workbench	forest	1180x780	settings-permission-panel	expanded
+settings-permission-panel-compact	settings	settings_workbench	forest	720x480	settings-permission-panel	expanded
+settings-port-conflict-repair-standard	settings	settings_workbench	forest	1180x780	settings-port-conflict-repair	expanded
+settings-port-conflict-repair-compact	settings	settings_workbench	forest	720x480	settings-port-conflict-repair	expanded
+settings-tun-permission-standard	settings	settings_workbench	forest	1180x780	settings-tun-permission	expanded
+settings-tun-permission-compact	settings	settings_workbench	forest	720x480	settings-tun-permission	expanded
+shell-command-palette-standard	overview	shell_workbench	forest	1180x780	shell-command-palette	expanded
+shell-command-palette-compact	overview	shell_workbench	forest	720x480	shell-command-palette	expanded
+shell-routing-intent-authentication-standard	overview	shell_workbench	forest	1180x780	shell-routing-intent-authentication	expanded
+shell-routing-intent-authentication-compact	overview	shell_workbench	forest	720x480	shell-routing-intent-authentication	expanded
+shell-routing-intent-control-standard	overview	shell_workbench	forest	1180x780	shell-routing-intent-control	expanded
+shell-routing-intent-control-compact	overview	shell_workbench	forest	720x480	shell-routing-intent-control	expanded
+speedtest-details-modal-standard	runtime	runtime_workbench	forest	1180x780	speedtest-details-modal	expanded
+speedtest-details-modal-compact	runtime	runtime_workbench	forest	720x480	speedtest-details-modal	expanded
+speedtest-history-comparison-standard	runtime	runtime_workbench	forest	1180x780	speedtest-history-comparison	expanded
+speedtest-history-comparison-compact	runtime	runtime_workbench	forest	720x480	speedtest-history-comparison	expanded
+speedtest-progress-cancel-standard	runtime	runtime_workbench	forest	1180x780	speedtest-progress-cancel	expanded
+speedtest-progress-cancel-compact	runtime	runtime_workbench	forest	720x480	speedtest-progress-cancel	expanded
+sync-conflict-resolver-standard	sync	sync	forest	1180x780	sync-conflict-resolver	expanded
+sync-conflict-resolver-compact	sync	sync	forest	720x480	sync-conflict-resolver	expanded
+sync-restore-confirm-standard	sync	sync	forest	1180x780	sync-restore-confirm	expanded
+sync-restore-confirm-compact	sync	sync	forest	720x480	sync-restore-confirm	expanded
+overview-dark	overview	overview	dark	1180x780		expanded
+overview-light	overview	overview	light	1180x780		expanded
+overview-forest	overview	overview	forest	1180x780		expanded
+overview-amoled	overview	overview	amoled	1180x780		expanded
+proxies-dark	proxies	proxies	dark	1180x780		expanded
+proxies-light	proxies	proxies	light	1180x780		expanded
+proxies-forest	proxies	proxies	forest	1180x780		expanded
+proxies-amoled	proxies	proxies	amoled	1180x780		expanded
+rules-dark	rules	rules	dark	1180x780		expanded
+rules-light	rules	rules	light	1180x780		expanded
+rules-forest	rules	rules	forest	1180x780		expanded
+rules-amoled	rules	rules	amoled	1180x780		expanded
+settings-dark	settings	settings	dark	1180x780		expanded
+settings-light	settings	settings	light	1180x780		expanded
+settings-forest	settings	settings	forest	1180x780		expanded
+settings-amoled	settings	settings	amoled	1180x780		expanded
+profiles-dark	profiles	profiles	dark	1180x780		expanded
+profiles-light	profiles	profiles	light	1180x780		expanded
+profiles-forest	profiles	profiles	forest	1180x780		expanded
+profiles-amoled	profiles	profiles	amoled	1180x780		expanded
+connections-dark	connections	connections	dark	1180x780		expanded
+connections-light	connections	connections	light	1180x780		expanded
+connections-forest	connections	connections	forest	1180x780		expanded
+connections-amoled	connections	connections	amoled	1180x780		expanded
+logs-dark	logs	logs	dark	1180x780		expanded
+logs-light	logs	logs	light	1180x780		expanded
+logs-forest	logs	logs	forest	1180x780		expanded
+logs-amoled	logs	logs	amoled	1180x780		expanded
+runtime-dark	runtime	runtime	dark	1180x780		expanded
+runtime-light	runtime	runtime	light	1180x780		expanded
+runtime-forest	runtime	runtime	forest	1180x780		expanded
+runtime-amoled	runtime	runtime	amoled	1180x780		expanded
+dns-dark	dns	dns	dark	1180x780		expanded
+dns-light	dns	dns	light	1180x780		expanded
+dns-forest	dns	dns	forest	1180x780		expanded
+dns-amoled	dns	dns	amoled	1180x780		expanded
+doctor-dark	doctor	doctor	dark	1180x780		expanded
+doctor-light	doctor	doctor	light	1180x780		expanded
+doctor-forest	doctor	doctor	forest	1180x780		expanded
+doctor-amoled	doctor	doctor	amoled	1180x780		expanded
+sync-dark	sync	sync	dark	1180x780		expanded
+sync-light	sync	sync	light	1180x780		expanded
+sync-forest	sync	sync	forest	1180x780		expanded
+sync-amoled	sync	sync	amoled	1180x780		expanded
+app-routing-dark	app_routing	app_routing	dark	1180x780		expanded
+app-routing-light	app_routing	app_routing	light	1180x780		expanded
+app-routing-forest	app_routing	app_routing	forest	1180x780		expanded
+app-routing-amoled	app_routing	app_routing	amoled	1180x780		expanded
+editor-dark	editor	editor	dark	1180x780		expanded
+editor-light	editor	editor	light	1180x780		expanded
+editor-forest	editor	editor	forest	1180x780		expanded
+editor-amoled	editor	editor	amoled	1180x780		expanded
+mixin-dark	editor	editor	dark	1180x780		expanded
+mixin-light	editor	editor	light	1180x780		expanded
+mixin-forest	editor	editor	forest	1180x780		expanded
+mixin-amoled	editor	editor	amoled	1180x780		expanded
+filter-dark	profiles	profiles	dark	1180x780		expanded
+filter-light	profiles	profiles	light	1180x780		expanded
+filter-forest	profiles	profiles	forest	1180x780		expanded
+filter-amoled	profiles	profiles	amoled	1180x780		expanded
+about-dark	about	about	dark	1180x780		expanded
+about-light	about	about	light	1180x780		expanded
+about-forest	about	about	forest	1180x780		expanded
+about-amoled	about	about	amoled	1180x780		expanded
+proxies-node-grid-medium	proxies	proxies	forest	720x480		expanded

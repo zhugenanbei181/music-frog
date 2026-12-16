@@ -83,7 +83,7 @@ export component PageMeta inherits VerticalLayout {
         // inset hairline the rows own and this edge-to-edge line that read as a
         // stray frame. The row's own seam is the only one.
         SettingRow { show-divider: true; label: @tr("连接"); detail: @tr("查看并管理活动连接"); destination: "Connections"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/network.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Connections"); } }
-        SettingRow { show-divider: true; label: @tr("日志"); detail: @tr("筛选和导出 Mihomo 日志"); destination: "Logs"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/file-text.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Logs"); } }
+        SettingRow { show-divider: true; label: @tr("日志"); detail: @tr("筛选和导出内核日志"); destination: "Logs"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/file-text.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Logs"); } }
         SettingRow { show-divider: true; label: @tr("运行规则"); detail: @tr("查看和临时启停规则"); destination: "Rules"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/list-checks.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Rules"); } }
         SettingRow { show-divider: true; label: @tr("流量统计"); detail: @tr("查看今日和本周流量"); destination: "Traffic"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/activity.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Traffic"); } }
         SettingRow { label: @tr("Providers"); detail: @tr("更新代理与规则提供者"); destination: "Providers"; icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/server.svg"); clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Providers"); } }
@@ -104,6 +104,7 @@ export component PageNetwork inherits VerticalLayout {
     in property <string> tun-capability-detail;
     in property <string> lan-sharing-heading;
     in property <string> lan-sharing-detail;
+    in property <string> core-engine;
     in property <string> core-version;
     in property <bool> proxy-recovery-pending;
 
@@ -118,7 +119,7 @@ export component PageNetwork inherits VerticalLayout {
     spacing: LumenTheme.space-4;
 
     SectionCard {
-        heading: @tr("代理模式"); detail: @tr("应用后由 Mihomo 核心回读实际模式。");
+        heading: @tr("代理模式"); detail: @tr("应用后由当前内核回读实际模式。");
         SegmentedControl {
             width: max(0 * LumenUiScale.unit, parent.width - 2 * LumenTheme.space-4);
             height: 48 * LumenUiScale.unit;
@@ -128,7 +129,7 @@ export component PageNetwork inherits VerticalLayout {
         }
     }
     SectionCard {
-        heading: @tr("运行模式"); detail: root.compact-layout ? @tr("Android 通过系统 VPN 接管其他应用流量；本产品核心与转发器自身流量直连以避免回环。") : @tr("桌面接管模式与 Mihomo 的 Rule/Global/Direct 代理策略相互独立。");
+        heading: @tr("运行模式"); detail: root.compact-layout ? @tr("Android 通过系统 VPN 接管其他应用流量；本产品核心与转发器自身流量直连以避免回环。") : @tr("桌面接管模式与当前内核的 Rule/Global/Direct 代理策略相互独立。");
         if root.compact-layout: HorizontalLayout {
             spacing: LumenTheme.space-2;
             PillButton {
@@ -169,8 +170,8 @@ export component PageNetwork inherits VerticalLayout {
         detail: root.lan-sharing-detail;
     }
     SectionCard {
-        heading: @tr("Mihomo 核心"); detail: root.android-platform ? (@tr("官方 Android 核心 · 随本产品 APK 提供，独立进程运行；GPL-3.0 许可与源码见关于页。当前：") + root.core-version) : (@tr("从 PATH 运行 Mihomo；当前版本：") + root.core-version);
-        HorizontalLayout { Text { text: root.android-platform ? @tr("Android ABI 核心") : @tr("执行命令：mihomo"); color: LumenTheme.text-secondary; vertical-alignment: center; horizontal-stretch: 1; } PillButton { label: @tr("检查版本"); clicked => { root.check-core(); } } }
+        heading: root.core-engine; detail: root.android-platform ? (@tr("Android 内核版本：") + root.core-version) : (@tr("当前内核版本：") + root.core-version);
+        HorizontalLayout { Text { text: root.android-platform ? @tr("Android ABI 核心") : root.core-engine; color: LumenTheme.text-secondary; vertical-alignment: center; horizontal-stretch: 1; } PillButton { label: @tr("检查版本"); clicked => { root.check-core(); } } }
     }
     SectionCard {
         heading: @tr("运行安全"); detail: @tr("控制 API 绑定 127.0.0.1，随机密钥仅驻留内存；未实现或未确认的系统接管能力不会报告为已生效。");

@@ -1,4 +1,4 @@
-name: dev acceptance 0.71
+name: dev acceptance 0.80
 on:
   push:
     branches: [dev]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dev-acceptance-071
+  group: dev-acceptance-080
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
       - name: Match main formatting gate
         run: cargo fmt --all --check
       - name: Validate version without creating a tag
-        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0
+        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.80.0
       - name: Build the shared viewport contract exporter for the pixel gate
         run: cargo build --locked -p infiltrator-contract --bin export_page_structure
       - name: Compare the committed page structure with the Rust registry
@@ -132,8 +132,7 @@ jobs:
         run: |
           set -euo pipefail
           ./gradlew --console=plain --no-configuration-cache --no-build-cache --warning-mode all \
-            :app:checkComposeDebugAarMetadata \
-            :app:checkBevyDebugAarMetadata \
+            :app:checkNshDebugAarMetadata \
             :app:checkSlintDebugAarMetadata \
             :core-host-tests:test
 
@@ -146,10 +145,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - surface: iced
-            package: infiltrator-iced
-          - surface: bevy
-            package: infiltrator-bevy-desktop-host
+          - surface: nsh
+            package: infiltrator-nsh
           - surface: slint
             package: infiltrator-slint
     env:

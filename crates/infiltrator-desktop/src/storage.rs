@@ -4,6 +4,8 @@ use crate::palette_preference_store::FilePalettePreferenceStore;
 use crate::port_conflict::DesktopPortConflict;
 use crate::speedtest_history_store::FileSpeedtestHistoryStore;
 use infiltrator_application::version_application::VersionApplication;
+use infiltrator_composition::concord;
+use infiltrator_composition::concord::binary::ConcordBinary;
 use infiltrator_contract::version::CoreArtifactVerification;
 use infiltrator_core::app_routing_io::FileAppRoutingStore;
 use infiltrator_core::doctor_port::MihomoDoctor;
@@ -93,7 +95,12 @@ pub fn engine_profile_stores(
         Arc::new(SingBoxProfileConfigurationCodec::new()),
         ProfileDocumentExtension::Json,
     )?);
-    let stores: [Arc<dyn ProfileStore>; 2] = [
+    let concord = concord::profile_store(
+        mihomo.config_root().to_path_buf(),
+        DefaultCredentialStore::default(),
+    )?;
+    let stores: [Arc<dyn ProfileStore>; 3] = [
+        concord,
         mihomo.shared_engine_profile_store(),
         sing_box_manager.shared_engine_profile_store(),
     ];
@@ -172,6 +179,10 @@ fn version_factory_for(home: PathBuf) -> anyhow::Result<EngineVersionBackendFact
             Arc::clone(handle),
         ));
     let mut factories = vec![(MihomoVersionPort::engine_identifier(), mihomo_factory)];
+    factories.push((
+        EngineId::concord(),
+        Arc::new(ConcordBinary::new(home.clone())),
+    ));
     match SingBoxEngineVersionBackendFactory::current(home) {
         Ok(factory) => factories.push((
             singbox_api::engine_id(),

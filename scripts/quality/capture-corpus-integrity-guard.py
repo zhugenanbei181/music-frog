@@ -24,6 +24,10 @@ is recapturing it, while the pixels that have no receipt are the fact under
 audit. Everything else is a hard failure: an index row whose pixel is missing,
 or whose recorded digest, size or window dimensions disagree with the bytes on
 disk, means the published evidence is lying about itself.
+
+The default gate checks the current versioned NSH/Slint corpora. No current
+pixels is a pending/skipped result, not a certification. The historical
+three-surface audit and its debt are available explicitly through --archive.
 """
 from __future__ import annotations
 
@@ -41,7 +45,10 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "parity"))
-from corpus_layout import SURFACE_CORPORA
+from corpus_layout import CURRENT_CORPORA, INDEX_NAME, SURFACE_CORPORA
+from matrix_size import ARCHIVED_MATRIX, CANONICAL_MATRIX
+from structure_gate_ownership import SKIP_EXIT_CODE
+from surface_catalogue import PRODUCT_LINE
 
 LEDGER = pathlib.Path("scripts/quality/capture_corpus_debt.json")
 MANIFEST_FIELDS = ("scenario", "page", "skin", "requested_window", "app_pid",
@@ -66,6 +73,10 @@ SURFACES = (
             pathlib.Path("scripts/capture_iced_scenarios.tsv"), 0),
     Surface("bevy", SURFACE_CORPORA["bevy"],
             pathlib.Path("scripts/capture_bevy_scenarios.tsv"), 0),
+)
+CURRENT_SURFACES = tuple(
+    Surface(name, directory, pathlib.Path(CANONICAL_MATRIX[name]), 0)
+    for name, directory in CURRENT_CORPORA.items()
 )
 CAPTURE_HARNESS = pathlib.Path("scripts/parity/capture_attempt.sh")
 CAPTURE_MATRICES = (
@@ -110,7 +121,7 @@ def png_dimensions(path: pathlib.Path) -> tuple[int, int] | None:
             head = handle.read(24)
     except OSError:
         return None
-    if head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
+    if len(head) != 24 or head[:8] != b"\x89PNG\r\n\x1a\n" or head[12:16] != b"IHDR":
         return None
     return struct.unpack(">II", head[16:24])
 
@@ -128,6 +139,8 @@ def read_matrix_names(surface: Surface, root: pathlib.Path) -> list[str]:
         reader = csv.reader(handle, delimiter="\t")
         rows = list(reader)
     column = surface.matrix_name_column
+    if not rows or len(rows[0]) <= column or not re.search(r"name|scenario", rows[0][column], re.I):
+        raise ValueError(f"{surface.matrix}: missing scenario column")
     return [row[column] for row in rows[1:] if len(row) > column and row[column]]
 
 
@@ -288,16 +301,12 @@ def matrix_size_findings(root: pathlib.Path) -> list[str]:
     shared = root / "scripts" / "parity" / "matrix_size.py"
     if not shared.is_file():
         return ["scripts/parity/matrix_size.py: the shared matrix count is missing"]
-    if str(shared.parent) not in sys.path:
-        sys.path.insert(0, str(shared.parent))
-    import matrix_size
-
-    declared = dict(matrix_size.CANONICAL_MATRIX)
     for surface in SURFACES:
-        if declared.get(surface.name) != surface.matrix.as_posix():
+        declared = ARCHIVED_MATRIX.get(surface.name)
+        if declared != surface.matrix.as_posix():
             problems.append(
-                f"matrix_size.py: surface {surface.name} must resolve to "
-                f"{surface.matrix.as_posix()}, found {declared.get(surface.name)!r}")
+                f"matrix_size.py: archived {surface.name} must resolve to "
+                f"{surface.matrix.as_posix()}, found {declared!r}")
     for script in MATRIX_SIZE_CONSUMERS:
         text = (root / script).read_text(encoding="utf-8")
         label = script.name
@@ -338,6 +347,60 @@ def violations(root: pathlib.Path) -> list[str]:
     for surface in SURFACES:
         problems.extend(corpus_findings(surface, root, debt))
     return problems
+
+
+def current_findings(root: pathlib.Path, surfaces=CURRENT_SURFACES) -> tuple[list[str], list[str]]:
+    """Check present facts, returning (violations, surfaces still awaiting pixels).
+
+    Absence and corruption must not be interchangeable: a partial publication or
+    malformed receipt fails even if another current surface has no captures.
+    """
+    problems: list[str] = []
+    pending: list[str] = []
+    for surface in surfaces:
+        out = root / surface.out_dir
+        try:
+            names = read_matrix_names(surface, root)
+            if not names or len(names) != len(set(names)):
+                problems.append(f"{surface.name}: empty or duplicate canonical scenarios")
+                continue
+            if out.resolve() != root.resolve() / surface.out_dir:
+                problems.append(f"{surface.name}: current corpus path points outside its versioned directory")
+                continue
+            if out.exists() and not out.is_dir():
+                problems.append(f"{surface.name}: current corpus is not a directory")
+                continue
+            index = out / INDEX_NAME
+            pixels = list(out.glob("*.png"))
+            if index.is_symlink() or any(pixel.is_symlink() or not pixel.is_file() for pixel in pixels):
+                problems.append(f"{surface.name}: corpus files must be regular local files, not links")
+                continue
+            if not index.exists() and not pixels:
+                pending.append(surface.name)
+                continue
+            if index.exists():
+                rows = read_index(index)
+                scenes = [row["scenario"] for row in rows]
+                if len(scenes) != len(set(scenes)):
+                    problems.append(f"{surface.name}: duplicate scenarios in the current index")
+                if undeclared := sorted(set(scenes) - set(names)):
+                    problems.append(f"{surface.name}: current index contains undeclared scenarios: "
+                                    f"{', '.join(undeclared)}")
+                for row in rows:
+                    if row.get("status") != "ok":
+                        continue
+                    if (not re.fullmatch(r"[0-9a-f]{64}", row.get("sha256") or "")
+                            or not re.fullmatch(r"[1-9][0-9]*", row.get("bytes") or "")
+                            or not re.fullmatch(r"[1-9][0-9]*x[1-9][0-9]*", row.get("requested_window") or "")
+                            or f"{row.get('width')}x{row.get('height')}" != row.get("requested_window")):
+                        problems.append(f"{surface.name}: malformed current index row {row['scenario']}")
+            # Current publications receive none of the historical divergence allowance.
+            problems.extend(corpus_findings(surface, root, {}))
+            if not pixels:
+                pending.append(surface.name)
+        except (OSError, RuntimeError, ValueError) as exc:
+            problems.append(f"{surface.name}: invalid current corpus: {exc}")
+    return problems, pending
 
 
 def corpus_counts(root: pathlib.Path) -> dict[str, tuple[int, int]]:
@@ -606,6 +669,32 @@ class Harness(unittest.TestCase):
                            'matrix_scenario_count\n', encoding="utf-8")
         self.assertEqual(matrix_size_findings(self.root), [])
 
+    def test_current_audit_distinguishes_pending_from_broken_publication(self) -> None:
+        self.assertEqual(current_findings(self.root, (self.surface,)), ([], ["slint"]))
+        image = self.pixel("alpha")
+        self.assertTrue(current_findings(self.root, (self.surface,))[0])
+        image.unlink()
+        self.index([("alpha", "1180x780", 1, "0" * 64),
+                    ("beta", "1180x780", 1, "1" * 64)])
+        self.assertEqual(current_findings(self.root, (self.surface,)), ([], ["slint"]))
+        alpha = self.pixel("alpha")
+        beta = self.pixel("beta")
+        entries = [(p.stem, "1180x780", p.stat().st_size, self.digest(p))
+                   for p in (alpha, beta)]
+        self.index(entries)
+        self.assertEqual(current_findings(self.root, (self.surface,)), ([], []))
+        self.index(entries + entries[:1])
+        self.assertTrue(current_findings(self.root, (self.surface,))[0])
+
+    def test_current_corpus_does_not_follow_a_link_to_an_archive(self) -> None:
+        (self.root / "out").rmdir()
+        archive = self.root / "archive"
+        archive.mkdir()
+        (self.root / "out").symlink_to(archive, target_is_directory=True)
+        problems, pending = current_findings(self.root, (self.surface,))
+        self.assertTrue(problems)
+        self.assertEqual(pending, [])
+
     def test_a_malformed_index_header_is_rejected(self) -> None:
         (self.root / "out" / "manifest.tsv").write_text("scenario\tpage\n", encoding="utf-8")
         with self.assertRaises(ValueError):
@@ -624,7 +713,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--mode", choices=("enforce", "report"), default="enforce")
-    parser.add_argument("--summarize", action="store_true")
+    parser.add_argument("--archive", action="store_true",
+                        help="audit the frozen 0.71 corpora and their debt, not 0.80 parity")
+    parser.add_argument("--summarize", action="store_true",
+                        help="include counts for the archived corpus audit")
     parser.add_argument("--tighten-debt", action="store_true",
                         help="lower the bounded divergence to what is on disk now")
     parser.add_argument("--root", type=pathlib.Path, default=ROOT)
@@ -633,17 +725,32 @@ def main(argv: list[str] | None = None) -> int:
     if args.self_test:
         return self_test()
     if args.tighten_debt:
+        if not args.archive:
+            parser.error("--tighten-debt requires --archive; current corpora have no inherited debt")
         return tighten_debt(args.root)
-    problems = violations(args.root)
-    if args.summarize:
-        for line in summarize(args.root):
-            print(line)
+    if args.summarize and not args.archive:
+        parser.error("--summarize requires --archive")
+    if args.archive:
+        problems = violations(args.root)
+        pending = [surface.name for surface in SURFACES
+                   if not any((args.root / surface.out_dir).glob("*.png"))]
+        if args.summarize:
+            for line in summarize(args.root):
+                print(line)
+    else:
+        problems, pending = current_findings(args.root)
     for problem in problems:
         print(f"capture-corpus-integrity: {problem}", file=sys.stderr)
-    if problems and args.mode == "enforce":
-        return 1
-    print(f"capture-corpus-integrity: findings={len(problems)} "
-          f"across {len(SURFACES)} published corpora")
+    scope = "archived 0.71" if args.archive else f"current {PRODUCT_LINE}"
+    if problems:
+        print(f"capture-corpus-integrity: {scope} findings={len(problems)}")
+        return 1 if args.mode == "enforce" else 0
+    if pending:
+        print(f"capture-corpus-integrity: skipped; {scope} pixels pending for "
+              f"{', '.join(pending)}; no visual certification")
+        return SKIP_EXIT_CODE
+    print(f"capture-corpus-integrity: {scope} pixels match their indexes "
+          "(integrity only, not visual certification)")
     return 0
 
 

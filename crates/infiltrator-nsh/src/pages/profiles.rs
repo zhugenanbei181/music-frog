@@ -8,12 +8,21 @@
 //! (URL, local path, or clipboard text; the clipboard read goes through
 //! the framework's ambient clipboard service).
 
-use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
+#[path = "profile_aggregation.rs"]
+mod aggregation;
+#[path = "profile_filter.rs"]
+pub(super) mod filter;
+#[path = "profile_settings.rs"]
+mod settings;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
+#[path = "profile_row.rs"]
+mod row;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::{
-    summary, traffic, traffic_caption, updated,
+    schedule, summary, traffic, traffic_caption, updated,
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -21,30 +30,29 @@ use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
-use crate::nav;
-use crate::route::Route;
 use crate::store;
 
 pub(crate) fn profiles() -> NavPage {
     let heading = store::tr("nav_profiles");
-    let editing = signal(None::<String>);
+    let selection = signal(RowAction::Closed);
+    let aggregating = signal(false);
+    let query = signal(String::new());
     let rename_draft = signal(String::new());
     let import_name = signal(String::new());
     let import_source = signal(String::new());
     let import_channel = signal(SubscriptionImportChannel::Url);
     let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(
-            &store::locale(),
-            snapshot.as_ref(),
-            editing.get().as_deref(),
-        )
+        let action = selection.get();
+        let locale = store::locale();
+        let rows = store::read(|snapshot| rows_for(&locale, snapshot, action.renaming()));
+        filtered_rows(&rows, &query.get())
     });
     nav_page()
         .title(heading.clone())
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -57,50 +65,70 @@ pub(crate) fn profiles() -> NavPage {
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(update_all_button())
-                .child(import_form(import_name, import_source, import_channel))
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    move |row, _depth| {
-                        let Row {
-                            profile_id,
-                            profile_name,
-                            label,
-                            detail,
-                            is_active,
-                            can_move_up,
-                            can_move_down,
-                            is_editing,
-                        } = row.get_untracked();
-                        profile_row(
-                            ProfileRowProps {
-                                profile_id,
-                                profile_name,
-                                label,
-                                detail,
-                                is_active,
-                                can_move_up,
-                                can_move_down,
-                                is_editing,
-                            },
-                            editing,
-                            rename_draft,
+            scroll().flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        text(move || {
+                            let locale = store::locale();
+                            store::read(|snapshot| summary_line(&locale, snapshot))
+                        })
+                        .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(update_all_button())
+                            .child(action("aggregator_title", move || aggregating.set(true))),
+                    )
+                    .child(
+                        when(
+                            move || aggregating.get(),
+                            move || aggregation::wizard(aggregating),
                         )
-                    },
-                )),
+                        .otherwise(view),
+                    )
+                    .child(import_form(import_name, import_source, import_channel))
+                    .child(
+                        input()
+                            .test_id("profiles-search")
+                            .value(move || query.get())
+                            .on_change(move |s: &str| query.set(s.to_owned()))
+                            .placeholder(move || store::tr("profiles_search_placeholder"))
+                            .px_3()
+                            .py_2(),
+                    )
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        move |row, _depth| row::profile_row(row, selection, rename_draft),
+                    )),
+            ),
         )
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum RowAction {
+    Closed,
+    Rename(String),
+    Settings(String),
+    Filter(String),
+    Delete(String),
+    RestoreBackup(String),
+}
+
+impl RowAction {
+    fn renaming(&self) -> Option<&str> {
+        if let Self::Rename(id) = self {
+            Some(id)
+        } else {
+            None
+        }
+    }
 }
 
 /// One catalog row: the profile's own name, its observed traffic and
@@ -116,6 +144,7 @@ struct Row {
     can_move_up: bool,
     can_move_down: bool,
     is_editing: bool,
+    has_backup: bool,
 }
 
 impl Row {
@@ -124,152 +153,29 @@ impl Row {
     }
 }
 
-struct ProfileRowProps {
-    profile_id: String,
-    profile_name: String,
-    label: String,
-    detail: String,
-    is_active: bool,
-    can_move_up: bool,
-    can_move_down: bool,
-    is_editing: bool,
+impl ProfileFilterTarget for Row {
+    fn profile_name(&self) -> &str {
+        &self.profile_name
+    }
+    fn profile_kind(&self) -> &str {
+        &self.label
+    }
 }
 
-fn profile_row(
-    props: ProfileRowProps,
-    editing: Signal<Option<String>>,
-    rename_draft: Signal<String>,
-) -> impl IntoElement {
-    let ProfileRowProps {
-        profile_id,
-        profile_name,
-        label,
-        detail,
-        is_active,
-        can_move_up,
-        can_move_down,
-        is_editing,
-    } = props;
-    let delete_id = profile_id.clone();
-    let update_id = profile_id.clone();
-    let move_id = profile_id.clone();
-    let up_id = move_id.clone();
-    let rename_id = profile_id.clone();
-    let confirm_id = profile_id.clone();
-    let rename_name = profile_name.clone();
-    let mut row = button()
-        .selected(is_active)
+fn filtered_rows(rows: &[Row], query: &str) -> Vec<Row> {
+    let mut model = ProfilesPageModel::default();
+    model.edit_filter(query);
+    model.visible_profiles(rows).into_iter().cloned().collect()
+}
+
+pub(super) fn action(label: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+    button()
+        .on_press(press)
         .px_3()
         .py_2()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(text(label).text_color(move || theme().foreground))
-                .child(text(detail).text_color(move || theme().muted_foreground)),
-        );
-    if !is_active {
-        row = row.on_press(move || {
-            let intent = CommandIntent::SwitchProfile {
-                profile_id: profile_id.clone(),
-            };
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh profiles: dispatch failed: {error}");
-                }
-            });
-        });
-    }
-    let edit = button()
-        .on_press(move || {
-            let intent = CommandIntent::LoadProfileDocument {
-                profile: Some(profile_name.clone()),
-            };
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh profiles: load dispatch failed: {error}");
-                }
-            });
-            nav::push(Route::Editor);
-        })
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("edit")).text_color(move || theme().foreground));
-    let rename = button()
-        .selected(is_editing)
-        .on_press(move || {
-            let next = toggled_editing(editing.get().as_deref(), &rename_id);
-            if next.is_some() {
-                rename_draft.set(rename_name.clone());
-            }
-            editing.set(next);
-        })
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("profiles_rename_action")).text_color(move || theme().foreground));
-    let line = view()
-        .flex_row()
-        .gap_2()
-        .child(row)
-        .child(edit)
-        .child(rename)
-        .child(update_button(update_id))
-        .child(delete_button(delete_id))
-        .child(
-            when(
-                move || can_move_up,
-                move || move_button(up_id.clone(), true),
-            )
-            .otherwise(view),
-        )
-        .child(
-            when(
-                move || can_move_down,
-                move || move_button(move_id.clone(), false),
-            )
-            .otherwise(view),
-        );
-    let mut column = view().flex_col().gap_2().child(line);
-    if is_editing {
-        column = column.child(
-            view()
-                .flex_row()
-                .gap_2()
-                .child(
-                    input()
-                        .value(move || rename_draft.get())
-                        .on_change(move |text: &str| rename_draft.set(text.to_owned()))
-                        .placeholder(store::tr("profiles_rename_action"))
-                        .px_3()
-                        .py_2(),
-                )
-                .child(
-                    button()
-                        .on_press(move || {
-                            let snapshot = store::snapshot();
-                            let Some(intent) = snapshot.as_ref().and_then(|snapshot| {
-                                rename_intent(snapshot, &confirm_id, &rename_draft.get())
-                            }) else {
-                                return;
-                            };
-                            dispatch_intent(intent);
-                            editing.set(None);
-                        })
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .child(
-                            text(store::tr("profiles_rename_action"))
-                                .text_color(move || theme().foreground),
-                        ),
-                ),
-        );
-    }
-    column
+        .child(text(move || store::tr(label)).text_color(move || theme().foreground))
 }
 
 /// The typed intent that deletes exactly this catalog row.
@@ -326,30 +232,8 @@ fn move_intent(snapshot: &SurfaceSnapshot, profile_id: &str, up: bool) -> Option
 
 fn dispatch_intent(intent: CommandIntent) {
     spawn(async move {
-        if let Err(error) = store::dispatch(intent).await {
-            log::warn!("nsh profiles: dispatch failed: {error}");
-        }
+        let _ = store::dispatch(intent).await;
     });
-}
-
-/// One catalog row's delete button, carrying its snapshot id.
-fn delete_button(profile_id: String) -> impl IntoElement {
-    button()
-        .on_press(move || dispatch_intent(delete_intent(&profile_id)))
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("delete")).text_color(move || theme().foreground))
-}
-
-/// One catalog row's update-now button, carrying its snapshot id.
-fn update_button(profile_id: String) -> impl IntoElement {
-    button()
-        .on_press(move || dispatch_intent(update_intent(&profile_id)))
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(store::tr("profiles_update_now")).text_color(move || theme().foreground))
 }
 
 /// The page-head update-all button.
@@ -360,26 +244,6 @@ fn update_all_button() -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(store::tr("profiles_update_all")).text_color(move || theme().foreground))
-}
-
-/// One catalog row's one-step move button in the given direction.
-fn move_button(profile_id: String, up: bool) -> impl IntoElement {
-    let glyph = if up { "↑" } else { "↓" };
-    button()
-        .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| move_intent(snapshot, &profile_id, up))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .child(text(glyph).text_color(move || theme().foreground))
 }
 
 /// The editing selection a rename press produces: pressing the row
@@ -462,6 +326,7 @@ fn import_form(
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(
                     input()
@@ -478,8 +343,12 @@ fn import_form(
                         .placeholder(move || {
                             store::tr(match import_channel.get() {
                                 SubscriptionImportChannel::Url => "profiles_subscription_url",
-                                SubscriptionImportChannel::LocalFile => "profiles_local_path_placeholder",
-                                SubscriptionImportChannel::Clipboard => "profiles_import_clipboard_action",
+                                SubscriptionImportChannel::LocalFile => {
+                                    "profiles_local_path_placeholder"
+                                }
+                                SubscriptionImportChannel::Clipboard => {
+                                    "profiles_import_clipboard_action"
+                                }
                             })
                         })
                         .px_3()
@@ -489,6 +358,7 @@ fn import_form(
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(channel_button(
                     SubscriptionImportChannel::Url,
@@ -515,9 +385,24 @@ fn import_form(
                             ) else {
                                 return;
                             };
-                            dispatch_intent(intent);
-                            import_name.set(String::new());
-                            import_source.set(String::new());
+                            let sent =
+                                (import_name.get(), import_source.get(), import_channel.get());
+                            spawn(async move {
+                                if matches!(
+                                    store::dispatch(intent).await,
+                                    Ok(CommandResult::Completed { .. }
+                                        | CommandResult::Produced { .. })
+                                ) && Some(sent)
+                                    == import_name
+                                        .try_get()
+                                        .zip(import_source.try_get())
+                                        .zip(import_channel.try_get())
+                                        .map(|((a, b), c)| (a, b, c))
+                                {
+                                    import_name.set(String::new());
+                                    import_source.set(String::new());
+                                }
+                            });
                         })
                         .px_3()
                         .py_1()
@@ -553,7 +438,13 @@ fn channel_button(
             import_channel.set(channel);
             if channel == SubscriptionImportChannel::Clipboard {
                 spawn(async move {
-                    import_source.set(clipboard_text().await);
+                    let before = import_source.get_untracked();
+                    let value = clipboard_text().await;
+                    if import_channel.try_get() == Some(SubscriptionImportChannel::Clipboard)
+                        && Some(before) == import_source.try_get()
+                    {
+                        import_source.set(value);
+                    }
                 });
             }
         })
@@ -617,6 +508,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
             can_move_up: index > 0,
             can_move_down: index < last_index,
             is_editing: editing == Some(profile.id.as_str()),
+            has_backup: profile.has_backup,
         })
         .collect()
 }
@@ -645,6 +537,15 @@ fn row_detail(profile: &ProfileSnapshot, lang: &Lang<'_>) -> String {
     }
     if !profile.updated_at.trim().is_empty() {
         parts.push(updated(&profile.updated_at, lang));
+    }
+    if !profile.url.is_empty() {
+        parts.push(schedule(
+            profile.auto_update_enabled,
+            profile.cron_expression.as_deref(),
+            profile.update_interval_hours,
+            profile.next_update.as_deref(),
+            lang,
+        ));
     }
     parts.join(" · ")
 }
@@ -709,6 +610,16 @@ mod tests {
             }),
         };
         snapshot
+    }
+
+    #[test]
+    fn filtering_preserves_full_catalog_reorder_bounds_and_row_id() {
+        let snapshot = fixture_snapshot();
+        let rows = rows_for("zh-CN", Some(&snapshot), Some("id-b"));
+        let visible = filtered_rows(&rows, " BETa ");
+        assert_eq!(visible.len(), 1);
+        assert_eq!(visible[0].profile_id, "id-b");
+        assert!(visible[0].can_move_up && visible[0].is_editing);
     }
 
     #[test]

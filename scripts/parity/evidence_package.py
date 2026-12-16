@@ -48,7 +48,8 @@ ROOT = PARITY_DIR.parents[1]
 sys.path.insert(0, str(PARITY_DIR))
 sys.path.insert(0, str(ROOT / "scripts" / "quality"))
 
-from corpus_layout import INDEX_NAME, SURFACE_CORPORA  # noqa: E402
+from surface_catalogue import PRODUCT_LINE
+from corpus_layout import INDEX_NAME, CURRENT_CORPORA  # noqa: E402
 from manifest_references import parse_citation  # noqa: E402
 from structure_gate_ownership import SKIP_EXIT_CODE  # noqa: E402
 
@@ -220,7 +221,7 @@ def key_values(path: pathlib.Path) -> dict[str, str]:
 
 def corpus_index(repo_root: pathlib.Path, surface: str) -> tuple[pathlib.Path, dict[str, dict[str, str]]]:
     """The committed index of one surface: the receipts a CI checkout can still read."""
-    relative = SURFACE_CORPORA[surface] / INDEX_NAME
+    relative = CURRENT_CORPORA[surface] / INDEX_NAME
     path = repo_root / relative
     rows: dict[str, dict[str, str]] = {}
     try:
@@ -357,9 +358,9 @@ def capture_facts(repo_root: pathlib.Path, report: dict) -> dict:
 
 def input_digests(repo_root: pathlib.Path, surfaces: list[str]) -> list[dict]:
     """The tracked files the verdicts are derived from, so drift is nameable."""
-    paths = [REGISTRY, EVIDENCE] + [SURFACE_CORPORA[surface] / INDEX_NAME
+    paths = [REGISTRY, EVIDENCE] + [CURRENT_CORPORA[surface] / INDEX_NAME
                                     for surface in surfaces
-                                    if surface in SURFACE_CORPORA]
+                                    if surface in CURRENT_CORPORA]
     inputs = []
     for relative in paths:
         if not (repo_root / relative).is_file() and not git(repo_root, "hash-object", "-t", "blob",
@@ -394,6 +395,8 @@ def build_package(run: pathlib.Path, out: pathlib.Path, repo_root: pathlib.Path,
     if not certification.is_file():
         raise ValueError(f"{run}: not an acceptance run (no certification.json)")
     report = json.loads(certification.read_text(encoding="utf-8"))
+    if report.get("product_line") != PRODUCT_LINE or not set(report["surfaces"]) <= set(CURRENT_CORPORA):
+        raise ValueError("archived certification cannot establish current parity")
     if "cells" not in report or "pairs" not in report:
         raise ValueError(f"{certification}: the run holds no per-cell verdicts to package")
     moment = moment or datetime.now(timezone.utc)
@@ -430,6 +433,7 @@ def build_package(run: pathlib.Path, out: pathlib.Path, repo_root: pathlib.Path,
     selection = run / "selection.json"
     package = {
         "schema_version": SCHEMA_VERSION,
+        "product_line": PRODUCT_LINE,
         "kind": PACKAGE_KIND,
         "run_id": run.name,
         "source_run": run.relative_to(repo_root).as_posix() if run.is_relative_to(repo_root) else str(run),
@@ -468,6 +472,18 @@ def package_run_argument(run: pathlib.Path, repo_root: pathlib.Path) -> str:
 
 
 # ----------------------------------------------------------------- verify
+def belongs_to_archived_catalogue(directory: pathlib.Path) -> bool:
+    """Recognize the old, unversioned three-product format, not a damaged new one."""
+    try:
+        package = json.loads((directory / PACKAGE_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False  # Let the verifier diagnose the malformed package.
+    return (isinstance(package, dict) and package.get("kind") == PACKAGE_KIND
+            and package.get("schema_version") == 1 and "product_line" not in package
+            and isinstance(package.get("captures"), dict)
+            and set(package["captures"]) == {"iced", "bevy", "slint"})
+
+
 def verify_packages(target: pathlib.Path, repo_root: pathlib.Path, max_age_days: int,
                     as_of: str | None, require_coverage: bool = False) -> int:
     target = target.resolve()
@@ -480,13 +496,18 @@ def verify_packages(target: pathlib.Path, repo_root: pathlib.Path, max_age_days:
         return SKIP_EXIT_CODE
     packages = ([target] if (target / PACKAGE_NAME).is_file()
                 else sorted(path.parent for path in target.glob(f"*/{PACKAGE_NAME}")))
+    if not (target / PACKAGE_NAME).is_file():
+        archives = [package for package in packages if belongs_to_archived_catalogue(package)]
+        if archives:
+            print(f"evidence packages: {len(archives)} archived, excluded from {PRODUCT_LINE} coverage")
+            packages = [package for package in packages if package not in archives]
     if not packages:
         if require_coverage:
             print(f"evidence packages FAILED: no {PACKAGE_NAME} under "
                   f"{target.relative_to(repo_root)} and release coverage was required")
             return 1
-        print(f"evidence packages skipped: no {PACKAGE_NAME} under "
-              f"{target.relative_to(repo_root)}; nothing has been packaged here")
+        print(f"evidence packages skipped: no current {PRODUCT_LINE} package under "
+              f"{target.relative_to(repo_root)}; archived evidence is not revalidation")
         return SKIP_EXIT_CODE
     moment = parse_iso(as_of) if as_of else datetime.now(timezone.utc)
     problems: list[str] = []
@@ -542,8 +563,12 @@ def verify_package(package_dir: pathlib.Path, repo_root: pathlib.Path,
         package = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as error:
         return [f"{label}: {PACKAGE_NAME} cannot be read: {error}"]
+    if not isinstance(package, dict):
+        return [f"{label}: malformed evidence package"]
     if package.get("kind") != PACKAGE_KIND:
         return [f"{label}: not an evidence package (kind={package.get('kind')!r})"]
+    if package.get("product_line") != PRODUCT_LINE:
+        return [f"{label}: archived product line cannot certify current parity"]
     if package.get("schema_version") != SCHEMA_VERSION:
         return [f"{label}: unsupported schema_version {package.get('schema_version')!r}"]
     frames_path = package_dir / FRAMES_NAME
@@ -773,7 +798,7 @@ class SelfTest(unittest.TestCase):
         self.run = self.repo / ".evidence" / "runs" / "selftest-run"
         self.run.mkdir(parents=True)
         (self.repo / REGISTRY.parent).mkdir(parents=True, exist_ok=True)
-        (self.repo / SURFACE_CORPORA["iced"]).mkdir(parents=True, exist_ok=True)
+        (self.repo / CURRENT_CORPORA["nsh"]).mkdir(parents=True, exist_ok=True)
         self.frames: dict[tuple[str, str], tuple[pathlib.Path, str]] = {}
         self.write_inputs()
         self.init_git()
@@ -790,25 +815,25 @@ class SelfTest(unittest.TestCase):
         for index in (1, 2):
             feature = self.feature(index)
             for viewport in VIEWPORTS:
-                directory = self.repo / ".evidence" / "captures" / "iced" / f"{feature}-{viewport}"
+                directory = self.repo / ".evidence" / "captures" / "nsh" / f"{feature}-{viewport}"
                 directory.mkdir(parents=True, exist_ok=True)
                 image = directory / "image.png"
                 image.write_bytes(f"pixels of {feature} {viewport}".encode())
                 digest = sha256(image)
                 self.frames[(feature, viewport)] = (image, digest)
-                cells.append({"feature_id": feature, "surface": "iced", "viewport": viewport,
+                cells.append({"feature_id": feature, "surface": "nsh", "viewport": viewport,
                               "status": CELL_CERTIFIED, "reason": "",
                               "image": image.relative_to(self.repo).as_posix(), "sha256": digest,
                               "build_id": "build-1", "changed_pixels": 100, "noise_pixels": 0,
                               "required_pixels": 16, "anchor_note": ""})
-            pairs[f"{feature}/iced"] = {"feature_id": feature, "surface": "iced",
+            pairs[f"{feature}/nsh"] = {"feature_id": feature, "surface": "nsh",
                                         "status": CELL_CERTIFIED,
                                         "viewports": dict.fromkeys(VIEWPORTS, CELL_CERTIFIED)}
         (self.run / "certification.json").write_text(json.dumps({
-            "schema_version": 1, "run_id": self.run.name,
+            "schema_version": 1, "product_line": PRODUCT_LINE, "run_id": self.run.name,
             "generated_at": "2026-12-03T00:00:00Z",
             "features": [self.feature(1), self.feature(2)], "anchor_only_features": [],
-            "surfaces": ["iced"], "replicates": 2, "cells": cells, "pairs": pairs,
+            "surfaces": ["nsh"], "replicates": 2, "cells": cells, "pairs": pairs,
             "certified_cells": len(cells), "certified_pairs": sorted(pairs),
             "uncertified_pairs": [], "not_certifiable_surfaces": {}, "source_coherence": [],
             "capture_runs": {},
@@ -822,12 +847,12 @@ class SelfTest(unittest.TestCase):
             reason = ("shared behaviour; " +
                       f"tracked corpus manifest rows are ok for both viewports (standard PNG "
                       f"SHA-256 {standard}; compact PNG SHA-256 {compact})")
-            lines.append(f"{feature}\ticed\tready\t{reason}\t{feature}-standard\t{feature}-compact")
+            lines.append(f"{feature}\tnsh\tready\t{reason}\t{feature}-standard\t{feature}-compact")
         (self.repo / REGISTRY).write_text("\n".join(lines) + "\n", encoding="utf-8")
         (self.repo / EVIDENCE).write_text(
             "feature_id\tsurface\tlevel\tstatus\ttest_id\tpaths\treason\n"
-            f"{self.feature(1)}\ticed\tcontract\tanchored\tsuite\t-\t-\n"
-            f"{self.feature(2)}\ticed\tcontract\tanchored\tsuite\t-\t-\n", encoding="utf-8")
+            f"{self.feature(1)}\tnsh\tcontract\tanchored\tsuite\t-\t-\n"
+            f"{self.feature(2)}\tnsh\tcontract\tanchored\tsuite\t-\t-\n", encoding="utf-8")
         index = ["scenario\tpage\tskin\trequested_window\tapp_pid\twindow_id\twidth\tbytes"
                  "\tsha256\tstatus"]
         for number in (1, 2):
@@ -835,10 +860,10 @@ class SelfTest(unittest.TestCase):
                 path, digest = self.frames[(self.feature(number), viewport)]
                 index.append(f"{self.feature(number)}-{viewport}\tpage\tdark\t1180x780\t1\t1\t1180"
                              f"\t{path.stat().st_size}\t{digest}\tok")
-        (self.repo / SURFACE_CORPORA["iced"] / INDEX_NAME).write_text(
+        (self.repo / CURRENT_CORPORA["nsh"] / INDEX_NAME).write_text(
             "\n".join(index) + "\n", encoding="utf-8")
         (self.run / "selection.json").write_text(json.dumps(
-            {"features": [self.feature(1), self.feature(2)], "surfaces": ["iced"]}), encoding="utf-8")
+            {"features": [self.feature(1), self.feature(2)], "surfaces": ["nsh"]}), encoding="utf-8")
 
     def init_git(self) -> None:
         """A real history: the package's commit check must judge a real HEAD."""
@@ -902,7 +927,7 @@ class SelfTest(unittest.TestCase):
         package_dir = self.package_dir()
         path = self.frames[(self.feature(1), "standard")][0]
         path.unlink()
-        index_path = self.repo / SURFACE_CORPORA["iced"] / INDEX_NAME
+        index_path = self.repo / CURRENT_CORPORA["nsh"] / INDEX_NAME
         index_path.write_text("\n".join(row for row in index_path.read_text().splitlines()
                                         if not row.startswith(f"{self.feature(1)}-standard")) + "\n",
                               encoding="utf-8")
@@ -914,7 +939,7 @@ class SelfTest(unittest.TestCase):
 
     def test_a_frame_the_index_denies_is_red(self) -> None:
         package_dir = self.package_dir()
-        index_path = self.repo / SURFACE_CORPORA["iced"] / INDEX_NAME
+        index_path = self.repo / CURRENT_CORPORA["nsh"] / INDEX_NAME
         rows = index_path.read_text(encoding="utf-8").splitlines()
         for position, row in enumerate(rows):
             if row.startswith(f"{self.feature(2)}-compact"):
@@ -935,7 +960,7 @@ class SelfTest(unittest.TestCase):
 
         def drop(rows: list[str]) -> list[str]:
             for position, row in enumerate(rows):
-                if row.startswith(f"{self.feature(1)}\ticed\tcompact"):
+                if row.startswith(f"{self.feature(1)}\tnsh\tcompact"):
                     rows[position] = row.replace(f"\t{CELL_CERTIFIED}\t", f"\t{CELL_UNCERTIFIED}\t", 1)
                     rows[position] = rows[position].rsplit("\t", 1)[0] + "\tmissing viewport"
             return rows
@@ -949,7 +974,7 @@ class SelfTest(unittest.TestCase):
 
         def blank(rows: list[str]) -> list[str]:
             for position, row in enumerate(rows):
-                if row.startswith(f"{self.feature(1)}\ticed\tstandard"):
+                if row.startswith(f"{self.feature(1)}\tnsh\tstandard"):
                     fields = row.split("\t")
                     fields[5] = "-"
                     rows[position] = "\t".join(fields)
@@ -964,7 +989,7 @@ class SelfTest(unittest.TestCase):
 
         def blanked(rows: list[str]) -> list[str]:
             for position, row in enumerate(rows):
-                if row.startswith(f"{self.feature(2)}\ticed\tcompact"):
+                if row.startswith(f"{self.feature(2)}\tnsh\tcompact"):
                     fields = row.split("\t")
                     fields[3] = CELL_UNCERTIFIED
                     fields[-1] = "-"
@@ -979,7 +1004,7 @@ class SelfTest(unittest.TestCase):
         package_dir = self.package_dir()
         path = self.repo / REGISTRY
         path.write_text(path.read_text(encoding="utf-8") +
-                        f"{self.feature(1)}\ticed\timplemented\tstale row\t-\t-\n", encoding="utf-8")
+                        f"{self.feature(1)}\tnsh\timplemented\tstale row\t-\t-\n", encoding="utf-8")
         self.commit_changes()
         with quiet():
             self.assertEqual(self.verify(package_dir), 1)
@@ -992,7 +1017,7 @@ class SelfTest(unittest.TestCase):
         package_dir = self.package_dir()
         path = self.repo / REGISTRY
         path.write_text(path.read_text(encoding="utf-8") +
-                        f"{self.feature(1)}\ticed\timplemented\tnot committed\t-\t-\n",
+                        f"{self.feature(1)}\tnsh\timplemented\tnot committed\t-\t-\n",
                         encoding="utf-8")
         with quiet():
             self.assertEqual(self.verify(package_dir), 0)
@@ -1008,7 +1033,7 @@ class SelfTest(unittest.TestCase):
 
         def downgrade(rows: list[str]) -> list[str]:
             for position, row in enumerate(rows):
-                if row.startswith(f"{self.feature(1)}\ticed\tstandard"):
+                if row.startswith(f"{self.feature(1)}\tnsh\tstandard"):
                     fields = row.split("\t")
                     fields[3] = CELL_UNCERTIFIED
                     fields[-1] = "the activation did not change the pixels"
@@ -1019,7 +1044,7 @@ class SelfTest(unittest.TestCase):
         pairs_path = package_dir / PAIRS_NAME
         pairs = pairs_path.read_text(encoding="utf-8").splitlines()
         for position, row in enumerate(pairs):
-            if row.startswith(f"{self.feature(1)}\ticed\t{CELL_CERTIFIED}"):
+            if row.startswith(f"{self.feature(1)}\tnsh\t{CELL_CERTIFIED}"):
                 pairs[position] = row.replace(CELL_CERTIFIED, CELL_UNCERTIFIED, 1)
         pairs_path.write_text("\n".join(pairs) + "\n", encoding="utf-8")
         with quiet():
@@ -1051,7 +1076,7 @@ class SelfTest(unittest.TestCase):
 
         def claim(rows: list[str]) -> list[str]:
             for position, row in enumerate(rows):
-                if row.startswith(f"{self.feature(1)}\ticed\tstandard"):
+                if row.startswith(f"{self.feature(1)}\tnsh\tstandard"):
                     fields = row.split("\t")
                     fields[3] = CELL_UNCERTIFIED
                     fields[-1] = "planted"
@@ -1065,6 +1090,20 @@ class SelfTest(unittest.TestCase):
             for row in pairs_path.read_text(encoding="utf-8").splitlines()) + "\n", encoding="utf-8")
         with quiet():
             self.assertEqual(self.verify(package_dir), 1)
+
+    def test_archives_cannot_substitute_for_current_receipts(self) -> None:
+        previous = self.repo / PACKAGES_DIR / "previous"
+        previous.mkdir(parents=True)
+        data = {"kind": PACKAGE_KIND, "schema_version": 1,
+                "captures": {"iced": {}, "bevy": {}, "slint": {}}}
+        (previous / PACKAGE_NAME).write_text(json.dumps(data))
+        with quiet():
+            self.assertEqual(self.verify(previous.parent), SKIP_EXIT_CODE)
+            self.assertEqual(verify_packages(previous.parent, self.repo, MAX_AGE_DAYS, None, True), 1)
+            self.assertEqual(self.verify(previous), 1)
+            data["captures"] = {"nsh": {}}
+            (previous / PACKAGE_NAME).write_text(json.dumps(data))
+            self.assertEqual(self.verify(previous.parent), 1)
 
     def test_no_packages_is_a_skip_and_never_a_green(self) -> None:
         empty = self.repo / ".evidence" / "packages"
@@ -1107,7 +1146,7 @@ class SelfTest(unittest.TestCase):
         # The corpus was republished after the capture: its pixels no longer
         # match the committed index, so packaging it would only defer the red
         # from build time to verify time. Build must refuse it outright.
-        index_path = self.repo / SURFACE_CORPORA["iced"] / INDEX_NAME
+        index_path = self.repo / CURRENT_CORPORA["nsh"] / INDEX_NAME
         index_path.write_text("\n".join(
             row.replace(row.split("\t")[-2], "f" * 64)
             if row.startswith(f"{self.feature(1)}-standard") else row
@@ -1131,7 +1170,7 @@ class SelfTest(unittest.TestCase):
         rows = pairs_path.read_text(encoding="utf-8").splitlines()
         pairs_path.write_text("\n".join(
             row.replace(f"\t{CELL_CERTIFIED}\t", f"\t{CELL_UNCERTIFIED}\t", 1)
-            if row.startswith(f"{self.feature(2)}\ticed") else row
+            if row.startswith(f"{self.feature(2)}\tnsh") else row
             for row in rows) + "\n", encoding="utf-8")
         with quiet():
             self.assertEqual(verify_packages(package_dir.parent, self.repo, MAX_AGE_DAYS,

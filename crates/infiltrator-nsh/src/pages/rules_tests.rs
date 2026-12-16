@@ -322,3 +322,54 @@ fn override_target_value_prefers_the_trimmed_draft_then_the_suggestion() {
     assert_eq!(override_target_value("", None), None);
     assert_eq!(override_target_value("  ", Some("  ")), None);
 }
+
+#[test]
+fn picker_requires_fresh_document_targets_and_never_synthesizes_defaults() {
+    let mut s = snapshot_with_document();
+    assert!(target_choices(None).is_empty());
+    assert!(target_choices(Some(&fixture_snapshot())).is_empty());
+    assert!(target_choices(Some(&s)).is_empty());
+    s.pages
+        .rules
+        .data
+        .as_mut()
+        .unwrap()
+        .document
+        .as_mut()
+        .unwrap()
+        .targets = vec!["z".into(), " ".into(), "z".into(), "a".into()];
+    let choices = target_choices(Some(&s));
+    assert_eq!(
+        choices
+            .iter()
+            .map(|c| c.target.as_str())
+            .collect::<Vec<_>>(),
+        vec!["z", "a"]
+    );
+    let picked = &choices[0];
+    assert_eq!(checked_target(&choices, None), None);
+    assert_eq!(checked_target(&choices, Some(picked)), Some("z"));
+    assert_eq!(
+        checked_target(
+            &choices,
+            Some(&RuleChoice {
+                source: picked.source.clone(),
+                target: "other".into()
+            })
+        ),
+        None
+    );
+    s.pages
+        .rules
+        .data
+        .as_mut()
+        .unwrap()
+        .document
+        .as_mut()
+        .unwrap()
+        .source
+        .document_hash = "h2".to_owned();
+    assert!(checked_target(&target_choices(Some(&s)), Some(picked)).is_none());
+    s.pages.rules.status = PageStatus::Loading;
+    assert!(target_choices(Some(&s)).is_empty());
+}

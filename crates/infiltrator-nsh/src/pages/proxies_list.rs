@@ -29,103 +29,107 @@ pub(super) fn row_list(
     list.child(each(
         move || rows.get(),
         |row: &Row| row.key(),
-        move |row, _depth| match row.get_untracked() {
-            Row::Group {
-                collection_id,
-                title,
-                current_line,
-                expanded,
-                can_move_up,
-                can_move_down,
-            } => {
-                let move_up_id = collection_id.clone();
-                let move_down_id = collection_id.clone();
-                let mut header = view()
+        move |row, _depth| {
+            dynamic(move || match row.get() {
+                Row::Group {
+                    collection_id,
+                    title,
+                    current_line,
+                    expanded,
+                    can_move_up,
+                    can_move_down,
+                } => {
+                    let move_up_id = collection_id.clone();
+                    let move_down_id = collection_id.clone();
+                    let mut header = view()
+                        .flex_col()
+                        .gap_1()
+                        .pt_3()
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    text(title)
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(
+                                    when(
+                                        move || can_move_up,
+                                        move || group_move_button(move_up_id.clone(), true),
+                                    )
+                                    .otherwise(view),
+                                )
+                                .child(
+                                    when(
+                                        move || can_move_down,
+                                        move || group_move_button(move_down_id.clone(), false),
+                                    )
+                                    .otherwise(view),
+                                )
+                                .child(group_toggle_button(collection_id, expanded)),
+                        )
+                        .child(text(current_line).text_color(move || theme().muted_foreground));
+                    if grid {
+                        header = header.w_full();
+                    }
+                    header
+                }
+                Row::Notice { text: notice } => {
+                    view().child(text(notice).text_color(move || theme().muted_foreground))
+                }
+                Row::Detail { label, detail, .. } => view()
                     .flex_col()
                     .gap_1()
-                    .pt_3()
-                    .child(
-                        view()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || theme().foreground),
+                    .px_3()
+                    .py_1()
+                    .child(text(label).text_color(move || theme().foreground))
+                    .child(text(detail).text_color(move || theme().muted_foreground)),
+                Row::Member {
+                    collection_id,
+                    outbound_id,
+                    label,
+                    selected,
+                    selectable,
+                    favorite,
+                    probeable,
+                    detail_expanded,
+                    revision,
+                } => {
+                    let mut line = view()
+                        .flex_row()
+                        .flex_wrap()
+                        .gap_2()
+                        .child(member_row(MemberRowProps {
+                            collection_id,
+                            outbound_id: outbound_id.clone(),
+                            label,
+                            selected,
+                            selectable,
+                            revision,
+                        }))
+                        .child(favorite_button(outbound_id.clone(), favorite))
+                        .child(detail_toggle_button(
+                            outbound_id.clone(),
+                            detail_expanded,
+                            expanded_detail,
+                        ))
+                        .child(
+                            when(
+                                move || probeable,
+                                move || probe_button(outbound_id.clone(), revision),
                             )
-                            .child(
-                                when(
-                                    move || can_move_up,
-                                    move || group_move_button(move_up_id.clone(), true),
-                                )
-                                .otherwise(view),
-                            )
-                            .child(
-                                when(
-                                    move || can_move_down,
-                                    move || group_move_button(move_down_id.clone(), false),
-                                )
-                                .otherwise(view),
-                            )
-                            .child(group_toggle_button(collection_id, expanded)),
-                    )
-                    .child(text(current_line).text_color(move || theme().muted_foreground));
-                if grid {
-                    header = header.w_full();
+                            .otherwise(view),
+                        );
+                    if grid {
+                        line = line.w(relative(0.5));
+                    }
+                    line
                 }
-                header
-            }
-            Row::Notice { text: notice } => {
-                view().child(text(notice).text_color(move || theme().muted_foreground))
-            }
-            Row::Detail { label, detail, .. } => view()
-                .flex_col()
-                .gap_1()
-                .px_3()
-                .py_1()
-                .child(text(label).text_color(move || theme().foreground))
-                .child(text(detail).text_color(move || theme().muted_foreground)),
-            Row::Member {
-                collection_id,
-                outbound_id,
-                label,
-                selected,
-                selectable,
-                favorite,
-                probeable,
-                detail_expanded,
-                revision,
-            } => {
-                let mut line = view()
-                    .flex_row()
-                    .gap_2()
-                    .child(member_row(MemberRowProps {
-                        collection_id,
-                        outbound_id: outbound_id.clone(),
-                        label,
-                        selected,
-                        selectable,
-                        revision,
-                    }))
-                    .child(favorite_button(outbound_id.clone(), favorite))
-                    .child(detail_toggle_button(
-                        outbound_id.clone(),
-                        detail_expanded,
-                        expanded_detail,
-                    ))
-                    .child(
-                        when(
-                            move || probeable,
-                            move || probe_button(outbound_id.clone(), revision),
-                        )
-                        .otherwise(view),
-                    );
-                if grid {
-                    line = line.w(relative(0.5));
-                }
-                line
-            }
+            })
         },
     ))
 }
@@ -153,8 +157,20 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
         .px_3()
         .py_2()
         .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(label).text_color(move || theme().foreground));
+        .bg(move || {
+            if selected {
+                theme().primary
+            } else {
+                theme().sidebar_accent
+            }
+        })
+        .child(text(label).text_color(move || {
+            if selected {
+                theme().primary_foreground
+            } else {
+                theme().foreground
+            }
+        }));
     if selectable {
         row = row.on_press(move || {
             let Some(intent) = selection_intent(revision, &collection_id, &outbound_id) else {

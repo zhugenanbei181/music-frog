@@ -21,7 +21,7 @@
 # reported as a system install.
 #
 # Usage:
-#   bash packaging/linux/smoke-install.sh --product iced --arch x86_64 \
+#   bash packaging/linux/smoke-install.sh --product nsh --arch x86_64 \
 #       --deb dist/infiltrator_0.50.0_amd64.deb \
 #       --appimage dist/Infiltrator-Linux-x86_64.AppImage
 #
@@ -34,7 +34,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-PRODUCT="iced"
+PRODUCT="nsh"
 ARCH="x86_64"
 DEB_PATH=""
 APPIMAGE_PATH=""

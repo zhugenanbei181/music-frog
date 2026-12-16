@@ -51,7 +51,7 @@ class ManifestReferenceExportTest(unittest.TestCase):
         if not include_standard:
             corpus_rows.pop(0)
         write_tsv(
-            root / ".evidence/corpora/iced/manifest.tsv",
+            root / ".evidence/corpora/0.80/nsh/manifest.tsv",
             ("scenario", "sha256", "status"),
             corpus_rows,
         )
@@ -61,7 +61,7 @@ class ManifestReferenceExportTest(unittest.TestCase):
             MANIFEST_FIELDS,
             [{
                 "feature_id": "widget",
-                "surface": "iced",
+                "surface": "nsh",
                 "status": status,
                 "reason": reason,
                 "standard_scenario": "widget-standard",
@@ -97,7 +97,7 @@ class ManifestReferenceExportTest(unittest.TestCase):
         row = read_rows(manifest)[0]
         self.assertEqual(row["status"], "implemented")
         self.assertIn("standard scenario widget-standard", row["reason"])
-        self.assertEqual(report.downgraded, ["iced/widget"])
+        self.assertEqual(report.downgraded, ["nsh/widget"])
         self.assertEqual(report.ready_after_total, 0)
 
     def test_a_non_ok_viewport_row_downgrades_and_names_it(self) -> None:

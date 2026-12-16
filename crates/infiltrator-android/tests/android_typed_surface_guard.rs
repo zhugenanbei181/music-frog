@@ -26,7 +26,11 @@ const CONTROL: &str = "crates/infiltrator-android/src/uniffi_api/control.rs";
 const OWNER: &str = "crates/infiltrator-android/src/uniffi_api/owner_operation.rs";
 const OWNER_WIRE: &str = "crates/infiltrator-android/src/uniffi_api/owner_operation/wire.rs";
 const UDL: &str = "crates/infiltrator-android/src/infiltrator_android.udl";
-const UI_ROOT: &str = "android/app/src/main/java/com/musicfrog/infiltrator/ui";
+const UI_ROOTS: [&str; 3] = [
+    "android/app/src/main/java/com/musicfrog/infiltrator",
+    "android/app/src/nsh/java/com/musicfrog/infiltrator",
+    "android/app/src/slint/java/com/musicfrog/infiltrator",
+];
 
 fn repository_file(relative: &str) -> String {
     fs::read_to_string(Path::new(CRATE_ROOT).join(relative))
@@ -419,8 +423,7 @@ fn has_declared_name(line: &str, prefix: &str, name: &str) -> bool {
 
 fn kotlin_ui_sources(root: &Path) -> Vec<(String, String)> {
     let mut files = Vec::new();
-    let ui_root = root.join(UI_ROOT);
-    let mut pending = vec![ui_root];
+    let mut pending = UI_ROOTS.map(|dir| root.join(dir)).to_vec();
     while let Some(directory) = pending.pop() {
         let Ok(entries) = fs::read_dir(&directory) else {
             continue;

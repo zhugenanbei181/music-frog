@@ -67,6 +67,7 @@ impl IntentRegistry {
             SurfaceKind::NshDesktop,
             SurfaceKind::BevyAndroid,
             SurfaceKind::SlintAndroid,
+            SurfaceKind::NshAndroid,
             SurfaceKind::AndroidCompose,
             SurfaceKind::IosCompose,
             SurfaceKind::AdminRest,
@@ -84,6 +85,7 @@ impl IntentRegistry {
                 for surface in [
                     SurfaceKind::BevyAndroid,
                     SurfaceKind::SlintAndroid,
+                    SurfaceKind::NshAndroid,
                     SurfaceKind::AndroidCompose,
                     SurfaceKind::IosCompose,
                 ] {
@@ -97,6 +99,7 @@ impl IntentRegistry {
                 for surface in [
                     SurfaceKind::BevyAndroid,
                     SurfaceKind::SlintAndroid,
+                    SurfaceKind::NshAndroid,
                     SurfaceKind::AndroidCompose,
                     SurfaceKind::IosCompose,
                 ] {
@@ -170,6 +173,14 @@ mod tests {
 
     #[test]
     fn mobile_host_capabilities_are_explicit() {
+        for surface in [SurfaceKind::NshAndroid, SurfaceKind::SlintAndroid] {
+            assert!(is_intent_supported(&UserIntent::StartProxy, surface));
+            assert!(!is_intent_supported(
+                &UserIntent::ToggleSystemProxy,
+                surface
+            ));
+            assert!(!is_intent_supported(&UserIntent::SetAutostart, surface));
+        }
         assert!(is_intent_supported(
             &UserIntent::StartProxy,
             SurfaceKind::AndroidCompose

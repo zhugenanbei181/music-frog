@@ -9,6 +9,8 @@ use infiltrator_application::runtime_query_application::RuntimeQueryApplication;
 use infiltrator_application::settings_application::SettingsApplication;
 use infiltrator_application::sync_application::SyncApplication;
 use infiltrator_application::version_application::VersionApplication;
+use infiltrator_composition::concord;
+use infiltrator_composition::concord::binary::ConcordBinary;
 use infiltrator_contract::core_capabilities::{CoreOperation, OutboundOperation};
 use infiltrator_contract::surface::HostKind;
 use infiltrator_core::doctor_port::MihomoDoctor;
@@ -139,6 +141,43 @@ impl Runtime {
         ))
     }
 
+    pub fn concord_profiles(&self) -> anyhow::Result<ProfileApplication> {
+        Ok(ProfileApplication::new(concord::profile_store(
+            self.configs_dir()?,
+            DefaultCredentialStore::default(),
+        )?))
+    }
+
+    pub fn concord_binary(&self) -> ConcordBinary {
+        ConcordBinary::new(self.home.clone())
+    }
+
+    async fn concord_selected(&self) -> anyhow::Result<bool> {
+        use lurker_core_contract::active_profile_reference::ActiveProfileReferenceState;
+        use lurker_core_contract::identity::EngineId;
+        Ok(matches!(
+            self.profile_application()?.active_profile_reference().await?,
+            ActiveProfileReferenceState::Selected(reference) if reference.engine_id == EngineId::concord()
+        ))
+    }
+
+    pub async fn require_standalone_service(&self) -> anyhow::Result<()> {
+        if self.concord_selected().await? {
+            anyhow::bail!(
+                "Concord is managed by the NSH or Slint desktop owner, not the standalone Mihomo service"
+            );
+        }
+        Ok(())
+    }
+
+    pub async fn active_profiles(&self) -> anyhow::Result<ProfileApplication> {
+        if self.concord_selected().await? {
+            self.concord_profiles()
+        } else {
+            Ok(self.profile_application()?)
+        }
+    }
+
     pub fn subscription_source(&self) -> impl SubscriptionSource {
         HttpSubscriptionSource::with_default_clients()
     }
@@ -157,6 +196,7 @@ impl Runtime {
     /// and ControllerReadiness confirm its live identity and version; the
     /// outbound adapter then publishes revisions from its own inventory reads.
     pub async fn outbound_context(&self) -> anyhow::Result<OutboundContext> {
+        self.require_standalone_service().await?;
         let endpoint_source = ProfileEndpointSource::new(Arc::new(self.config_manager()?));
         let endpoint = endpoint_source.resolve().await?;
         let client = Arc::new(MihomoClient::new(&endpoint.url, endpoint.secret.clone())?);
@@ -196,6 +236,7 @@ impl Runtime {
     }
 
     async fn runtime_controller_context(&self) -> anyhow::Result<RuntimeControllerContext> {
+        self.require_standalone_service().await?;
         let endpoint_source = ProfileEndpointSource::new(Arc::new(self.config_manager()?));
         let endpoint = endpoint_source.resolve().await?;
         let owner = CoreApplication::new(

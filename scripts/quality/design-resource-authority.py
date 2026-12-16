@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Enforce one typography/icon authority across all four UI surfaces.
+"""Enforce one typography/icon authority across NSH and Slint.
 
-Contract exports the closed tables; a generator writes Kotlin and Slint
-adapters from that JSON. This guard proves the generated files are fresh,
+Contract exports the closed tables; Slint consumes generated adapters, and
+NSH uses the same canonical SVG inventory through the Rust contract. This guard proves the generated files are fresh,
 font weights map to shipped physical faces, font bytes have one owner, and
 icon semantics resolve to the canonical shared vector inventory. Platform
 native exceptions are explicit entries with written reasons.
@@ -25,8 +25,8 @@ CATALOG = ROOT / "crates/infiltrator-shared/assets/asset-catalog.json"
 GENERATOR = ROOT / "scripts/generate_design_resources.py"
 SLINT_UI = ROOT / "crates/infiltrator-slint/ui"
 ANDROID_JAVA = ROOT / "android/app/src/main/java/com/musicfrog/infiltrator"
-ICED_SRC = ROOT / "crates/infiltrator-iced/src"
-BEVY_WIDGETS_SRC = ROOT / "crates/infiltrator-bevy-widgets/src"
+NSH_SRC = ROOT / "crates/infiltrator-nsh/src"
+SLINT_SRC = ROOT / "crates/infiltrator-slint/src"
 SHARED_SRC = ROOT / "crates/infiltrator-shared/src"
 ALLOWED_WEIGHTS = {400, 500, 600}
 FONT_PATH_RE = re.compile(r"include_bytes!\(\"\.\./\.\./infiltrator-shared/assets/fonts/")
@@ -44,8 +44,6 @@ RAW_SLINT_WEIGHT_RE = re.compile(r"font-weight:\s*\d+")
 RAW_SLINT_NUMERIC_SIZE_RE = re.compile(
     r"(?:font-size|title-size):\s*(?:[^;]*\?\s*)?\d+(?:\.\d+)?\s*\*\s*LumenUiScale\.unit"
 )
-RAW_ICED_SIZE_RE = re.compile(r"\.size\(\s*\d+(?:\.\d+)?\s*\)")
-RAW_ICED_FONT_RE = re.compile(r"\.font\((?:theme::)?(?:MONO|FONT_MEDIUM|FONT_SEMIBOLD)\)")
 BUSINESS_KOTLIN_FONT_RE = re.compile(
     r"fontSize\s*=|fontWeight\s*=|FontFamily\.Monospace"
 )
@@ -191,46 +189,26 @@ def surface_role_consumer_check() -> list[str]:
         )
         if "column-unit" in code:
             problems.append(f"{name}: page-derived column-unit regressed")
-    for path in sorted(ICED_SRC.rglob("*.rs")):
-        if path.name == "theme.rs":
-            continue
-        text = path.read_text(encoding="utf-8")
-        if RAW_ICED_SIZE_RE.search(text):
-            problems.append(
-                f"{path.relative_to(ROOT)}: raw Iced text size; use theme::text/role_text"
-            )
-        if RAW_ICED_FONT_RE.search(text):
-            problems.append(
-                f"{path.relative_to(ROOT)}: legacy Iced font constant; use TextRole"
-            )
-    theme_text = ICED_SRC / "view/theme.rs"
-    theme_src = theme_text.read_text(encoding="utf-8")
-    for name in ("role_body_text", "role_text"):
-        if not re.search(rf"pub fn {name}<'a, \w+>", theme_src):
-            problems.append(f"Iced role text entry point is missing: pub fn {name}<'a, ...>")
     for path in sorted(ANDROID_JAVA.rglob("*.kt")):
         if "ui/theme/" in path.as_posix():
             continue
         if BUSINESS_KOTLIN_FONT_RE.search(path.read_text(encoding="utf-8")):
             problems.append(
-                f"{path.relative_to(ROOT)}: business code overrides typography; use AppTypography"
+                f"{path.relative_to(ROOT)}: Android host overrides typography owned by NSH and Slint"
             )
-    bevy_text = (BEVY_WIDGETS_SRC / "text.rs").read_text(encoding="utf-8")
-    if "use infiltrator_contract::design_resources;" not in bevy_text:
-        problems.append("Bevy widgets do not import the contract design_resources authority")
-    if "design_resources::TextRole" not in bevy_text:
-        problems.append("Bevy widgets do not consume the contract TextRole")
-    if "role_typography" not in bevy_text or "typeface(role)" not in bevy_text:
-        problems.append("Bevy widgets do not resolve typography through typeface(role)")
-    # A second local role table would re-open the drift this standard closes.
-    if "pub enum Role" in bevy_text:
-        problems.append("Bevy widgets still declare a local Role table")
+    for path in sorted(NSH_SRC.rglob("*.rs")):
+        text = path.read_text(encoding="utf-8")
+        for weight in re.findall(r"FontWeight::(\w+)", text):
+            if weight not in {"NORMAL", "MEDIUM", "SEMIBOLD"}:
+                problems.append(f"{path.relative_to(ROOT)}: NSH font weight {weight} has no shipped face")
+        if re.search(r"\.(?:font_size|text_size)\(\s*(?:px\()?\d", text):
+            problems.append(f"{path.relative_to(ROOT)}: NSH raw text size bypasses shared typography")
     return problems
 
 
 def font_owner_check() -> list[str]:
     problems: list[str] = []
-    for base in (ICED_SRC, BEVY_WIDGETS_SRC):
+    for base in (NSH_SRC, SLINT_SRC):
         for path in sorted(base.rglob("*.rs")):
             if FONT_PATH_RE.search(path.read_text(encoding="utf-8")):
                 problems.append(
@@ -353,23 +331,11 @@ def icon_authority_check() -> list[str]:
     for path in sorted((ROOT / "android/app/src/main/java").rglob("*.kt")):
         if ICON_SEMANTIC_RE.search(path.read_text(encoding="utf-8")):
             problems.append(
-                f"{path.relative_to(ROOT)}: business code names a toolkit icon family; use AppIcon"
+                f"{path.relative_to(ROOT)}: Android host must not introduce a second icon family"
             )
-    semantic_enum = ANDROID_JAVA / "ui/common/AppIconSemantic.kt"
-    if not semantic_enum.is_file():
-        problems.append("Android icon semantic owner is missing")
-    else:
-        semantics = {icon["semantic"] for icon in authority["icons"]}
-        listed = set(re.findall(r"^    (\w+),$", semantic_enum.read_text(encoding="utf-8"), re.M))
-        if len(listed) != len(semantics):
-            problems.append("Android icon semantic owner is not exhaustive")
-    icon_owner = ANDROID_JAVA / "ui/common/AppIcon.kt"
-    if not icon_owner.is_file():
-        problems.append("Android canonical icon resolver is missing")
-    else:
-        for semantic in re.findall(r"AppIconSemantic\.(\w+)", icon_owner.read_text(encoding="utf-8")):
-            if semantic not in semantics:
-                problems.append(f"Android icon resolver invents semantic {semantic}")
+    sidebar = NSH_SRC / "components/sidebar.rs"
+    if not sidebar.exists() or "canonical_icon_source(item.icon.canonical_name())" not in sidebar.read_text(encoding="utf-8"):
+        problems.append("NSH must resolve navigation icons through shared IconSemantic and canonical SVGs")
     gradle = ROOT / "android/app/build.gradle.kts"
     if "material-icons-extended" in gradle.read_text(encoding="utf-8"):
         problems.append("Android still depends on a second icon family")
@@ -490,7 +456,7 @@ def mascot_asset_check() -> list[str]:
         if not licence.is_file():
             problems.append("non-redistributable mascot has no written licence status")
     # No surface may keep its own copy of the frog.
-    for surface in ("crates/infiltrator-slint", "crates/infiltrator-iced", "crates/infiltrator-bevy-ui"):
+    for surface in ("crates/infiltrator-slint", "crates/infiltrator-nsh"):
         for stray in sorted((ROOT / surface).rglob("*frog*.png")):
             problems.append(f"surface keeps a second mascot image: {stray.relative_to(ROOT)}")
     return problems

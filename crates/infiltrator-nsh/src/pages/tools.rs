@@ -35,20 +35,26 @@ pub(crate) fn tools() -> NavPage {
                         .text_color(move || theme().foreground),
                 ),
         )
-        .child(view().flex_1().gap_2().p_4().child(each(
-            move || rows.get(),
-            |row: &ToolRow| row.key(),
-            |row, _depth| {
-                let ToolRow { label_key, route } = row.get_untracked();
-                button()
-                    .on_press(move || nav::push(route))
-                    .px_3()
-                    .py_2()
-                    .rounded(move || theme().radius)
-                    .bg(move || theme().sidebar_accent)
-                    .child(text(store::tr(label_key)).text_color(move || theme().foreground))
-            },
-        )))
+        .child(
+            scroll()
+                .flex_1()
+                .child(view().flex_col().gap_2().p_4().child(each(
+                    move || rows.get(),
+                    |row: &ToolRow| row.key(),
+                    |row, _depth| {
+                        let ToolRow { label_key, route } = row.get_untracked();
+                        button()
+                            .on_press(move || nav::push(route))
+                            .px_3()
+                            .py_2()
+                            .rounded(move || theme().radius)
+                            .bg(move || theme().sidebar_accent)
+                            .child(
+                                text(store::tr(label_key)).text_color(move || theme().foreground),
+                            )
+                    },
+                ))),
+        )
 }
 
 /// One tool entry: its shared label key and the route it opens.

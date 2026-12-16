@@ -68,17 +68,17 @@ class ContentVisibilityTests(unittest.TestCase):
     def test_hidden_has_no_debt_escape(self):
         self.assertIn("hidden", self.check_line("CAPTURE_CONTENT state=hidden"))
 
-    def test_export_names_only_existing_scenes_with_matching_shapes(self):
+    def test_archived_export_names_only_existing_scenes_with_matching_shapes(self):
         import csv
         import json
-        from matrix_size import CANONICAL_MATRIX
+        from matrix_size import ARCHIVED_MATRIX
         from page_structure_version import PAGE_STRUCTURE_EXPORT_VERSION
 
         document = json.loads(judge.PAGE_STRUCTURE_FILE.read_text(encoding="utf-8"))
         self.assertEqual(document["version"], PAGE_STRUCTURE_EXPORT_VERSION)
         policy = document["primary_content"]
-        self.assertEqual(set(policy["scenarios"]), set(CANONICAL_MATRIX))
-        for surface, path in CANONICAL_MATRIX.items():
+        self.assertEqual(set(policy["scenarios"]), set(ARCHIVED_MATRIX))
+        for surface, path in ARCHIVED_MATRIX.items():
             with (judge.ROOT / path).open(encoding="utf-8", newline="") as stream:
                 rows = {row["name"]: row for row in csv.DictReader(stream, delimiter="\t")}
             for name in policy["scenarios"][surface]:
@@ -116,12 +116,22 @@ class ContentVisibilityTests(unittest.TestCase):
             self.assertEqual(judge.main(["--surface", "iced", "--run", str(run), "--enforce"]), 1)
         self.assertIn(f"{name}: content_visible: missing required receipt", error.getvalue())
 
+    def test_new_surface_does_not_inherit_archived_exceptions(self):
+        image = judge._canvas(720, 480)
+        run = judge._write_run(self.root, {"trial": image}, {"trial": "logs"},
+                               chrome=judge._chrome(720, 480))
+        for surface in ("nsh", "slint"):
+            with self.subTest(surface=surface), contextlib.redirect_stderr(io.StringIO()), patch.object(
+                    judge, "read_debt", side_effect=AssertionError("must not inherit archived debt")):
+                self.assertEqual(judge.main(["--current", "--surface", surface,
+                                             "--run", str(run), "--enforce"]), 1)
+
     def test_named_full_batch_cannot_hide_missing_required_frames(self):
         image = judge._canvas(720, 480)
         run = judge._write_run(self.root, {"other": image}, {"other": "logs"},
                                chrome=judge._chrome(720, 480))
         error = io.StringIO()
         with contextlib.redirect_stderr(error), patch.object(
-                judge, "matrix_scenario_count", return_value=1):
+                judge, "scenario_count", return_value=1):
             self.assertEqual(judge.main(["--surface", "iced", "--run", str(run), "--enforce"]), 1)
         self.assertIn("connections-table-compact: missing primary-content frame", error.getvalue())

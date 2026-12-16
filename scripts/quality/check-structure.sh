@@ -89,15 +89,10 @@ gate python3 scripts/quality/slint-dead-input-guard.py --mode enforce
 gate python3 scripts/quality/core-boundary-guard.py --mode enforce
 gate python3 scripts/quality/adapter-operation-declarations-guard.py
 gate python3 scripts/quality/workspace-pin-guard.py --mode enforce
-gate python3 scripts/quality/bevy_bsn_guard.py --mode enforce
-gate python3 scripts/quality/bevy_rem_guard.py --mode enforce
-# Bevy 场景律法（BSN 唯一构造 + rem 唯一 authored 长度）的执行器随共享包
-# zhuge-ui-kit 一起发布；此处是同一份文件的拷贝，台账记录其摘要，改动必须同步。
-gate python3 scripts/quality/bevy_scene_gate.py \
-  --root crates/infiltrator-bevy-ui/src \
-  --root crates/infiltrator-bevy-widgets/src \
-  --baseline scripts/quality/bevy_scene_ratchet.json
-gate python3 -m unittest discover -s scripts/quality/tests -p 'test_bevy_guard_owner_binding.py'
+# The current UI products are GTK-backed NSH and Slint. Enforce both
+# registered product identities and the binary staging contract.
+gate python3 scripts/preflight_nsh_bundle.py
+gate python3 -m unittest discover -s scripts/packaging_tests
 # 带宽算术唯一律（最宽带只有一个 owner）的执行器随共享包 zhuge-ui-core 一起发布；
 # 此处是同一份文件的拷贝，台账记录其摘要，改动必须同步。
 gate python3 scripts/quality/band_arithmetic_gate.py \
@@ -122,7 +117,6 @@ gate python3 scripts/quality/easing_owner_gate.py \
   --root crates \
   --baseline scripts/quality/easing_owner_ratchet.json
 gate python3 scripts/quality/test_easing_owner_gate.py
-gate python3 scripts/quality/bevy_shader_guard.py --mode enforce
 gate python3 scripts/quality/line-guard.py --self-test
 gate python3 scripts/quality/line-guard.py --mode enforce
 gate python3 scripts/quality/line-budget-integrity-guard.py --self-test
@@ -161,28 +155,13 @@ gate python3 scripts/quality/neutral-release-guard.py --self-test
 gate python3 scripts/quality/neutral-release-guard.py --mode structure
 gate python3 scripts/quality/closure-questions-guard.py --self-test
 gate python3 scripts/quality/closure-questions-guard.py
-gate python3 scripts/quality/android-bevy-driver-dependency-guard.py --self-test
-gate python3 scripts/quality/android-bevy-driver-dependency-guard.py
+gate python3 scripts/quality/android-ui-dependency-guard.py --self-test
+gate python3 scripts/quality/android-ui-dependency-guard.py
 gate python3 scripts/quality/mobile-cfg-discipline-guard.py --self-test
 gate python3 scripts/quality/mobile-cfg-discipline-guard.py --mode enforce
-gate python3 scripts/quality/bevy-desktop-host-boundary-guard.py --self-test
-gate python3 scripts/quality/bevy-desktop-host-boundary-guard.py
-# 侧栏导航律法：Bevy 的侧栏列只挂导航列，行来自契约注册表，选中态由 widget 层单一作者绘制。
-gate python3 scripts/quality/bevy-sidebar-nav-guard.py --self-test
-gate python3 scripts/quality/bevy-sidebar-nav-guard.py --mode enforce
-# 代理节点网格律法：Bevy 只读共享页身宽规则，不按窗口档私画 1/2/3/4 列。
-gate python3 scripts/quality/bevy-proxy-grid-owner-guard.py --self-test
-gate python3 scripts/quality/bevy-proxy-grid-owner-guard.py --mode enforce
 # 公共 IP 探针律法：dispatch / owner / SurfaceReader 三者必须形成真实状态闭环。
 gate python3 scripts/quality/public-ip-probe-owner-guard.py --self-test
 gate python3 scripts/quality/public-ip-probe-owner-guard.py --mode enforce
-# 同一律法在 Iced 侧栏：列只挂导航，行集唯一来自 shell_navigation 注册表，无路由→字形表。
-gate python3 scripts/quality/iced-sidebar-nav-guard.py --self-test
-gate python3 scripts/quality/iced-sidebar-nav-guard.py --mode enforce
-gate python3 scripts/quality/iced-observation-routes-guard.py --self-test
-gate python3 scripts/quality/iced-observation-routes-guard.py --mode enforce
-gate python3 scripts/quality/iced-dead-input-guard.py --self-test
-gate python3 scripts/quality/iced-dead-input-guard.py --mode enforce
 gate python3 scripts/quality/android-owner-client-guard.py --self-test
 gate python3 scripts/quality/android-owner-client-guard.py
 gate python3 scripts/quality/android-vpn-lifecycle-guard.py --self-test
@@ -229,9 +208,13 @@ gate python3 scripts/quality/ci-dependencies-guard.py --mode enforce
 gate python3 scripts/parity/matrix_size.py
 gate python3 scripts/parity/space_utilization.py --self-test
 gate python3 scripts/parity/space_utilization.py --check-export
+# Unversioned space legs audit historical batches only; they never establish 0.80 parity.
 gate python3 scripts/parity/space_utilization.py --enforce
 gate python3 scripts/parity/space_utilization.py --surface iced --enforce
 gate python3 scripts/parity/space_utilization.py --surface bevy --enforce
+# Missing current captures are pending, not a green verdict for either product.
+gate python3 scripts/parity/space_utilization.py --surface nsh --current --enforce
+gate python3 scripts/parity/space_utilization.py --surface slint --current --enforce
 # The unified matrix is a committed artifact: this leg proves the generated
 # rows are still there, in generated order, with the columns they own. Bevy
 # joined this check when its matrix gained the shape column that names the
@@ -309,11 +292,9 @@ gate python3 scripts/quality/implicit-state-audit.py --self-test
 gate python3 scripts/quality/implicit-state-audit.py --mode enforce
 gate python3 scripts/quality/rule-target-owner-guard.py --self-test
 gate python3 scripts/quality/rule-target-owner-guard.py --mode enforce
-gate python3 scripts/quality/iced-connection-view-guard.py --self-test
-gate python3 scripts/quality/iced-connection-view-guard.py --mode enforce
 gate python3 -m unittest discover -s scripts/parity -p 'test_*.py'
-# REL-0789: a checkout with no committed packages is reported as skipped (never a green);
-# any committed package must still verify against its frames, the registry and its inputs.
+# No current product-line package is a skip, including an archive-only checkout.
+# Current packages still verify against their frames, the registry and their inputs.
 gate python3 scripts/parity/evidence_package.py --self-test
 gate python3 scripts/parity/evidence_package.py --verify .evidence/packages
 gate python3 scripts/parity/resolve_surface_evidence.py --structure-only --report-json target/parity/structure.json

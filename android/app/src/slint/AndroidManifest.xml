@@ -5,8 +5,9 @@
         android:label="@string/app_name"
         android:roundIcon="@drawable/ic_app_icon">
         <activity
-            android:name="android.app.NativeActivity"
+            android:name=".SlintActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:label="@string/app_name"
             android:theme="@style/Theme.Infiltrator"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|mnc|colorMode|density|fontScale|fontWeightAdjustment|keyboard|layoutDirection|locale|navigation|smallestScreenSize|touchscreen|uiMode">

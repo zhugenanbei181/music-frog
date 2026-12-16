@@ -2,7 +2,7 @@
 
 > 层级：L2
 
-本文是 Iced、Bevy、Slint、Android Compose 四类 UI 表面共享字体、字重、图标与视觉资产的唯一强制标准。规则按自底向上顺序落地：权威表 → 字节/文件 owner → 生成适配 → 被动消费 → 强制门禁。任何表面不得在页面、视图、组件或宿主层自行推导字体、字重、图标身份。
+本文是 NSH 与 Slint 两种 UI 在桌面和 Android 上共享字体、字重、图标与视觉资产的唯一强制标准。规则按自底向上顺序落地：权威表 → 字节/文件 owner → 生成适配 → 被动消费 → 强制门禁。任何表面不得在页面、视图、组件或宿主层自行推导字体、字重、图标身份。
 
 ## 1. 唯一权威（Single Authority）
 
@@ -22,7 +22,7 @@
 - 权重只允许 `400 / 500 / 600`，必须与随包物理面一一对应。禁止 `700`、`650`、`550`、`450`、`Bold`、工具包合成假粗、可变字体插值来「近似」层级；层级差异用角色、字号、颜色或留白表达。
 - `infiltrator_shared::effect_assets::FontFace` 是物理字体字节的唯一 owner。`FontFace::bytes()`、`FontFace::all_bytes()`、`FontFace::catalog_id()` 与 `FontFace::assert_catalog_alignment()` 保证 catalog 记录、文件路径与嵌入字节双向闭合。
 - `crates/infiltrator-shared/assets/asset-catalog.json` 是字体身份与许可证的唯一库存。禁止在各 surface crate 内 `include_bytes!` 跨 crate 相对字体路径、复制 `.ttf/.otf` 或运行时网络取字体。
-- `android/app/src/main/res/font` 是生成目录，不得 git 跟踪字体副本。Gradle `GenerateSharedFonts` 从 shared catalog 拷贝 **7 张面**，Android `AppFontFamily` 由生成器按 catalog ID 注册 400/500/600。
+- `android/app/src/main/res/font` 是生成目录，不得 git 跟踪字体副本。Gradle `GenerateSharedFonts` 从 shared catalog 拷贝 **7 张面**。Android 宿主不另建 Kotlin 页面字体表。
 - Slint 的 7 个字体 `import` 由 `scripts/generate_design_resources.py` 从 authority/catalog 写入 `components/design-type.slint`；`theme.slint` 及其他 surface 文件不得再写跨 crate 字体路径，也不得把单张 CJK 面当整个家族。
 
 ### 2.1 当前裁决：单角色单物理面、CJK 三面齐备
@@ -42,8 +42,8 @@
 ## 3. 图标（求同存异）
 
 - 所有 UI 表面只请求 `IconSemantic` 或其生成物对应枚举，不得在业务视图里写 `Icons.*`、`Material Symbols`、文件名、字形 codepoint 或本地文件名猜测。
-- `assets/ui/iced/svg/` 的 canonical Lucide SVG 是 Tier A 唯一矢量源。Iced、Bevy 白模 PNG、Slint `Image`、Android `CanonicalIcons.kt` 均从该源读取或生成；渲染格式变体由 `scripts/generate_shared_icons.py` 派生，不属于第二套图标。
-- `infiltrator_shared::effects_assets::white_ink_icon` 与 `infiltrator_shared::assets::iced_icon_svg/bevy_icon_png` 是合法 adapter；任何 surface 不得另建同义图标 helper、转发 facade 或文件目录。
+- `assets/ui/iced/svg/` 是沿用原路径的 canonical Lucide SVG 库，是 Tier A 唯一矢量源。NSH 的 `canonical_icon_source` 和 Slint 的 `Image` 从同一来源解析，Android 不再生成独立 Kotlin 图标族。
+- NSH 使用 `infiltrator_shared::effect_assets::canonical_icon_source` 和契约的 `IconSemantic::canonical_name`。任何表面不得另建同义图标 helper、转发 facade 或文件目录。
 - 允许存异的前提是写入 `PLATFORM_NATIVE_ICONS` 且带理由。当前仅登记：国旗全彩资产、产品启动图标 OS 密度/ICO 变体、Android 通知/磁贴小图标、Slint 测速旋转帧。未登记差异一律视为违规。
 - 禁止 `-dark.svg`、`-active.svg`、`-white.svg` 等颜色/状态派生文件作为独立资产入库；颜色、active、disabled 由 renderer `colorize`/tint 表达。禁止 `material-icons-extended` 或任何第二套通用图标族进入产品依赖。
 
@@ -77,20 +77,10 @@
   `SOURCE_IMPORT_MANIFEST.json` 钉住），不是本仓清单，不得被当作可消费的资产。
 - 上游 FlClash 根本不画圆形国旗（行内是 emoji 或两字母文字徽记），因此这条不是「存异」，
   而是把本仓自造的容器形状改回事实：旗帜归旗帜、圆徽归徽记（选中态对勾仍是圆形）。
-- 清单只有一个，消费它的表面不止一个（b219 起）：`scripts/generate_flag_assets.py` 从同一
-  `asset-catalog.json` 生成 `crates/infiltrator-iced/src/flag_assets_generated.rs`，Iced 的
-  `view/flag_plate.rs` 因此画的是**同一批 4:3 矢量**，不再画平台 emoji 字形。Bevy 与 Android
-  仍不消费这份清单（Bevy 的旗位现在只剩两字母文字，栅格板与重采另批收口；Android 只出地区
-  文字）。任何新消费者只能吃同一矩形几何与同一 owner，不得另建第二套圆角或裁剪。
-- **跨表面通则**：任何表面都不得把国旗放进声明了圆角或裁剪的容器里，也不得把国旗画成 Uni-
-  code regional-indicator 字形——b219 的已发布 Iced 帧证明后者同样是本条反馈：`proxies-dark`
-  的 HK 节点是波浪边 emoji、未识别节点是**字面圆形 🌐**，形状与可用性都押在系统 emoji 字体上。
-  现状逐表面为——Slint 画共享 4:3 资产（`CountryChip` / `FlagIcon`，零圆角），Iced 画同一批
-  矢量的 `flag_plate`（零圆角、无旗时是方形代码板），Bevy 旗位为 ASCII 代码文字，Android 不画
-  国旗 artwork。两条都由 `scripts/quality/flag-plate-guard.py`（FLAGART-001）与 SLINT-020 咬。
+- Slint 的 `CountryChip` / `FlagIcon` 使用同一批 4:3 矢量。NSH 如需展示国旗，必须读取同一个 catalog，保留原始比例、零圆角；缺失旗面时使用地区文字，不以系统 emoji 冒充图形证据。
 - **旗码覆盖率也是资产身份的一部分（b226）**：258 面 4:3 清单若只有 36 个契约地区可达，
-  222 面旗在运行时仍会退化成「—」方板。`scripts/generate_flag_assets.py` 同时生成 Iced 字节表
-  与 contract `flag_codes_generated.rs`，`NodeRegion::Catalogued(&'static str)` 以 catalog 码作为
+  222 面旗在运行时仍会退化成「—」方板。`scripts/generate_flag_assets.py` 从共享目录生成
+  contract `flag_codes_generated.rs`，`NodeRegion::Catalogued(&'static str)` 以 catalog 码作为
   typed 地区身份；只有 `XX-01` / `XX 01` / `[XX]` 这类节点编号前缀才触发 catalog 解析，普通英文
   词不因两字母恰好是 ISO 码而变成国家。domain 的 `normalize_country_code` /
   `extract_country_code` 改读 `NodeRegion`，旧 `matches_alias` 私有别名匹配器退休；
@@ -98,7 +88,7 @@
 
 ## 4. 适配物生成（唯一写入者）
 
-- `scripts/generate_design_resources.py` 是 Kotlin 字体/字重/排版/语义枚举与 Slint `DesignType` global 的唯一写入者；`scripts/generate_shared_icons.py` 是 Android canonical `ImageVector` 的唯一写入者。
+- `scripts/generate_design_resources.py` 只生成 Slint 的 `design-type.slint`、`layout-tokens.slint`、`mascot-assets.slint`。NSH 直接使用共享 Rust 资源；Android 仅负责宿主和系统资源，不生成第三套 UI。
 - 生成物头部必须声明来源，禁止手工编辑。修改生成物必须先改 contract 或生成器；`--check` 必须在结构门通过。
 - 旧手写适配物必须在新入口迁移完成的同一切片删除，不得保留新旧双轨、兼容常量或 fallback。
 
@@ -107,23 +97,23 @@
 `scripts/quality/design-resource-authority.py` 是资源标准的判据实现，由 `scripts/quality/check-structure.sh` 在每次结构门强制运行；`.github/workflows/main-gate.yml` 与 Android CI 必须执行同一结构门。判定项：
 
 1. `design-authority.json` 与 contract exporter 重新生成的字节完全一致；
-2. 所有 Kotlin/Slint 生成物 `--check` 完全一致；
-3. `.slint font-weight` 与 Kotlin `FontWeight.*` 只出现随包闭集；
+2. Slint 的三个适配物在生成器 `--check` 下完全一致；
+3. Slint 的 `font-weight` 和 NSH 的 `FontWeight` 只使用随包闭集；
 4. Rust surface 不含跨 crate 字体 `include_bytes!`，catalog 字体 ID 与 contract 字体 ID 完全一致；
 5. Android `res/font` 无 git 跟踪实体，Gradle 生成器已注册；
-6. Android 业务源码除 `AppIcon.kt`/`CanonicalIcons.kt` 外不出现 `Icons.`，Gradle 不含第二套图标族依赖；
+6. Android 宿主不引入额外的 `Icons.*`，Gradle 不含第二套图标族依赖；
 7. Slint 只引用 canonical SVG；`ui/lumen/svg/` 仅允许 `PLATFORM_NATIVE_ICONS` 登记的帧；
 8. `IconSemantic` 全部为 Canonical 且每个 catalog ID/文件存在；`PLATFORM_NATIVE_ICONS` 每项理由非空；
-9. Android 语义枚举与 resolver 穷尽覆盖 contract 目录，不创造未登记语义。
+9. NSH 导航从契约语义解析图标，不能硬编码第二份本地对照表；
 10. 吉祥物主 plate ≥1024px 且通过透明角、alpha (0,255)、真实高频边缘细节门；同一 catalog ID 的 512px hero 绘制档由 shared owner 唯一登记，生成适配物字节一致，surface 目录无第二份青蛙 PNG；资产身份变化必须重采双视口真实像素回执。
 11. 国旗清单只有一个形状（§3.1）：由 `scripts/quality/slint-flag-shape-guard.py`（SLINT-020）在结构门强制——`FlagImages.flags` 必须逐条等于 catalog `flag.*` / `source` 的顺序、`flag_assets::index_for_code` 必须与之一致、shared 目录不得再有 `circle-144` 记录或 `flags/circle-png/`、`FlagIcon` 不得 `clip`/圆角/`cover`，调用点不得喂退役的 `diameter` 入口。
-12. 旗面只有一个清单、且没有任何表面画 emoji 旗（§3.1，b219；b226 补齐覆盖率）：由 `scripts/quality/flag-plate-guard.py`（FLAGART-001）在结构门强制——`crates/infiltrator-iced/src/flag_assets_generated.rs` 与 contract `flag_codes_generated.rs` 的代码集都必须逐条等于 catalog `flag.*` / `source`、`generate_flag_assets.py --check` 必须 fresh、contract 必须逐个测试 258 个码可从节点名解析、domain `filter.rs` 不得恢复私有 `matches_alias` 且必须消费 `NodeRegion`、身份层源码（Iced `view/`、Bevy `pages/`、Slint `ui/` 与投影、presentation、shared `country_flags`）不得出现 regional-indicator 旗形或 🌐 兜底、退役入口 `node_flag_emoji` / `emoji_flag` / `flag_icon_token` / `proxy_flag_icon_token` 不得回归、`flag_plate` 必须画矢量且圆角为 0。`COUNTRY_DEFS` 现仅提供本地化显示词，不再裁决「节点属于哪个地区」。
+12. 旗码与共享 catalog 一致，两个表面都不得用区域指示符 emoji 替代旗面。由 `scripts/quality/flag-plate-guard.py`（FLAGART-001）和 SLINT-020 校验。
 
 验收证据最少包含：
 
-- `L`：`cargo nextest run -p infiltrator-contract -p infiltrator-shared -p infiltrator-iced -p infiltrator-bevy-widgets -p infiltrator-slint`、定向 `cargo check --all-targets`、`design-resource-authority.py --skip-exporter`、Gradle `compileComposeDebugKotlin` 与 `testComposeDebugUnitTest`；
-- `L`：结构门全绿，且 `python3 scripts/generate_design_resources.py --check` / `python3 scripts/generate_shared_icons.py --check` 全绿；
-- `D`：字体、字重、图标形状或吉祥物资产发生身份变化时，必须重采 Iced/Bevy/Slint standard+compact 双视口真实像素回执，Android 三 flavor 交互截图回执由 `resolve_surface_evidence.py` 与 `visual_receipts.py` 判定；缺任一项只能写「部分」，不得宣称通过；
+- `L`：`cargo nextest run -p infiltrator-contract -p infiltrator-shared -p infiltrator-nsh -p infiltrator-slint`、定向 `cargo check --all-targets`、`design-resource-authority.py --skip-exporter`、Gradle `testNshDebugUnitTest` 与 `testSlintDebugUnitTest`；
+- `L`：结构门与 `python3 scripts/generate_design_resources.py --check` 均通过；
+- `D`：字体、字重、图标形状或吉祥物资产发生身份变化时，必须重采 NSH/Slint standard+compact 双视口真实像素回执，Android 两个 flavor 交互截图回执由 `resolve_surface_evidence.py` 与 `visual_receipts.py` 判定；缺任一项只能写「部分」，不得宣称通过；
 - `C`：tag CI 与 main-gate 工作流执行同一结构门与导出一致性检查，记录 run ID。
 
 ## 6. 违规判定

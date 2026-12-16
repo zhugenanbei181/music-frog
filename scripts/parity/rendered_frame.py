@@ -1,4 +1,4 @@
-"""Bind compositor pixels to the native renderer readback of the activated Iced state."""
+"""Bind compositor pixels to the native renderer readback of the activated NSH state."""
 from pathlib import Path
 import argparse
 import re

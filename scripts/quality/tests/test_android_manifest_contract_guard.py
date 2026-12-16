@@ -28,8 +28,8 @@ def fixture_repo(root: Path) -> Path:
         "Cargo.toml",
         "product-identity.properties",
         "android/app/src/main/AndroidManifest.xml",
-        "android/app/src/compose/AndroidManifest.xml",
-        "android/app/src/bevy/AndroidManifest.xml",
+        "android/app/src/nsh/AndroidManifest.xml",
+        "android/app/src/slint/AndroidManifest.xml",
     ):
         source = REPO / relative
         destination = root / relative
@@ -120,7 +120,7 @@ class AndroidManifestContractRules(unittest.TestCase):
             def add_duplicate(manifest):
                 application(manifest).append(copy.deepcopy(vpn))
 
-            mutate_manifest(root, "android/app/src/compose/AndroidManifest.xml", add_duplicate)
+            mutate_manifest(root, "android/app/src/nsh/AndroidManifest.xml", add_duplicate)
             problems = GUARD.source_problems(root)
         self.assertTrue(any("Android service com.musicfrog.infiltrator.MihomoVpnService is declared more than once" in item for item in problems))
         self.assertTrue(any("must be owned by the main manifest" in item and "MihomoVpnService" in item for item in problems))
@@ -164,7 +164,7 @@ class AndroidManifestContractRules(unittest.TestCase):
         self.assertTrue(any("required Android boot receiver declaration is missing" in item for item in problems))
         self.assertTrue(any("InfiltratorTileService" in item and "BIND_QUICK_SETTINGS_TILE" in item for item in problems))
 
-    def test_compose_activity_launch_mode_and_exported_state_are_required(self):
+    def test_nsh_activity_launch_mode_and_exported_state_are_required(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
 
@@ -173,33 +173,34 @@ class AndroidManifestContractRules(unittest.TestCase):
                 activity.set(f"{GUARD.ANDROID}launchMode", "standard")
                 activity.set(f"{GUARD.ANDROID}exported", "false")
 
-            mutate_manifest(root, "android/app/src/compose/AndroidManifest.xml", break_activity)
+            mutate_manifest(root, "android/app/src/nsh/AndroidManifest.xml", break_activity)
             problems = GUARD.source_problems(root)
         self.assertTrue(any("android:launchMode must be 'singleTask'" in item for item in problems))
         self.assertTrue(any("android:exported must be 'true'" in item for item in problems))
 
-    def test_compose_owns_the_optional_leanback_launcher(self):
+    def test_native_flavors_do_not_advertise_an_unverified_tv_launcher(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
 
-            def remove_compose_leanback_category(manifest):
-                activity = application(manifest).find("activity")
-                for intent_filter in list(activity.findall("intent-filter")):
-                    if any(
-                        category.get(GUARD.ANDROID_NAME) == GUARD.LEANBACK_LAUNCHER
-                        for category in intent_filter.findall("category")
-                    ):
-                        activity.remove(intent_filter)
+            def add_tv_launcher(manifest):
+                launcher = application(manifest).find("activity/intent-filter")
+                ET.SubElement(launcher, "category", {GUARD.ANDROID_NAME: GUARD.LEANBACK_LAUNCHER})
 
-            mutate_manifest(
-                root,
-                "android/app/src/compose/AndroidManifest.xml",
-                remove_compose_leanback_category,
-            )
+            mutate_manifest(root, "android/app/src/nsh/AndroidManifest.xml", add_tv_launcher)
             problems = GUARD.source_problems(root)
-        self.assertTrue(
-            any("Compose launcher must expose a MAIN/LEANBACK_LAUNCHER" in item for item in problems)
-        )
+        self.assertTrue(any("unverified Leanback launcher" in item for item in problems))
+
+    def test_nsh_must_not_load_a_second_native_library(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = fixture_repo(Path(directory))
+
+            def add_library(manifest):
+                launcher = application(manifest).find("activity")
+                ET.SubElement(launcher, "meta-data", {GUARD.ANDROID_NAME: "android.app.lib_name"})
+
+            mutate_manifest(root, "android/app/src/nsh/AndroidManifest.xml", add_library)
+            problems = GUARD.source_problems(root)
+        self.assertTrue(any("second NativeActivity library" in item for item in problems))
 
     def test_leanback_capability_cannot_be_declared_by_a_shared_source_set(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -218,10 +219,10 @@ class AndroidManifestContractRules(unittest.TestCase):
             )
             problems = GUARD.source_problems(root)
         self.assertTrue(
-            any("Leanback capability must be declared once by the Compose flavor" in item for item in problems)
+            any("Unverified Android TV Leanback capability" in item for item in problems)
         )
 
-    def test_bevy_native_activity_library_binding_is_required(self):
+    def test_slint_native_activity_library_binding_is_required(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
 
@@ -230,9 +231,9 @@ class AndroidManifestContractRules(unittest.TestCase):
                 metadata = activity.find("meta-data")
                 metadata.set(GUARD.ANDROID_VALUE, "wrong_library")
 
-            mutate_manifest(root, "android/app/src/bevy/AndroidManifest.xml", break_library_binding)
+            mutate_manifest(root, "android/app/src/slint/AndroidManifest.xml", break_library_binding)
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("android.app.lib_name" in item and "infiltrator_bevy_android" in item for item in problems))
+        self.assertTrue(any("android.app.lib_name" in item and "infiltrator_android" in item for item in problems))
 
     def test_unregistered_production_manifest_cannot_silently_change_the_apk(self):
         with tempfile.TemporaryDirectory() as directory:

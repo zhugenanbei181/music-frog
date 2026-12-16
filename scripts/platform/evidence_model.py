@@ -259,26 +259,27 @@ def render_section(ledgers: list[PlatformLedger]) -> str:
     """Render the generated matrix section."""
     lines = [
         SECTION_START,
-        "## 构建-安装-运行证据矩阵（生成）",
+        "## 双产品构建、安装与运行证据（生成）",
         "",
         "本节由 `scripts/platform/build-evidence-matrix.py` 从证据登记册 "
         "`scripts/platform/evidence/*.json` 生成，登记册是唯一真源；"
         "`scripts/quality/platform-evidence-guard.py` 校验本节与登记册逐字一致。",
         "",
-        "每一格给出状态、证据身份（产物 SHA-256、run id 或命令）与闭合该腿的命令；"
-        "`Unsupported` 格给出原因与阻塞方。交叉编译检查（`cross_compile`）"
-        "不能单独证明任何一腿，因此带交叉编译的腿仍是 `Unsupported`。",
+        "登记状态 `Unsupported` 表示尚无可采信的完整证据，具体区分待验证、暂缓和不适用。"
+        "命令是复核入口，不代表已执行。交叉编译、无头测试、环境检查及 dry-run 都不能替代目标机回执。"
+        "[0.71 及以前的原始登记册](../scripts/platform/history/0.71/) 仅作历史参考，不计入本表。",
         "",
-        "| 平台 | 构建 | 安装 | 运行 | 目标机 / 设备 | 平台结论 |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| 平台 | 产品 | 构建 | 安装 | 运行 | 目标机 / 设备 | 平台结论 |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for ledger in ledgers:
         cells = []
         for name in LEGS:
             leg = ledger.leg(name)
             cells.append(_cell(leg) if leg is not None else "**Unsupported** · 原因：腿缺失")
+        products = "、".join(f"`{product}`" for product in ledger.products) or "不适用"
         lines.append(
-            f"| {ledger.label} | " + " | ".join(cells) + f" | {ledger.verdict()} |")
+            f"| {ledger.label} | {products} | " + " | ".join(cells) + f" | {ledger.verdict()} |")
     lines.append("")
     lines.append(SECTION_END)
     return "\n".join(lines)

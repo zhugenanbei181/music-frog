@@ -152,7 +152,10 @@ pub fn owns_surface_local(surface: SurfaceKind, id: &str) -> bool {
     match id {
         SURFACE_LOCAL_TRAFFIC => matches!(
             surface,
-            SurfaceKind::SlintDesktop | SurfaceKind::IcedDesktop | SurfaceKind::NshDesktop
+            SurfaceKind::SlintDesktop
+                | SurfaceKind::IcedDesktop
+                | SurfaceKind::NshDesktop
+                | SurfaceKind::NshAndroid
         ),
         SURFACE_LOCAL_REQUESTS => matches!(surface, SurfaceKind::BevyDesktop),
         // An id outside the closed set owns nothing: a row that navigates
@@ -442,6 +445,7 @@ mod tests {
             SurfaceKind::SlintDesktop,
             SurfaceKind::IcedDesktop,
             SurfaceKind::NshDesktop,
+            SurfaceKind::NshAndroid,
         ] {
             let ids: Vec<_> = desktop_items(surface)
                 .iter()
@@ -475,6 +479,7 @@ mod tests {
             SurfaceKind::SlintDesktop,
             SurfaceKind::IcedDesktop,
             SurfaceKind::NshDesktop,
+            SurfaceKind::NshAndroid,
         ] {
             assert!(
                 !desktop_items(surface)
@@ -528,6 +533,7 @@ mod tests {
             SurfaceKind::SlintDesktop,
             SurfaceKind::IcedDesktop,
             SurfaceKind::NshDesktop,
+            SurfaceKind::NshAndroid,
         ] {
             for item in desktop_items(surface) {
                 match item.target {

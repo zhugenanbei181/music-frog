@@ -89,6 +89,14 @@ class DesignResourceGuardTests(unittest.TestCase):
             self.assertTrue((FONT_DIR / "HarmonyOS-Sans-LICENSE.txt").is_file())
             self.assertIn(subfamily, {"Regular", "Medium", "Semibold"})
 
+    def test_generator_produces_only_the_active_non_rust_adapters(self) -> None:
+        paths = self.generator.generated_files(self.authority)
+        self.assertEqual(
+            {path.name for path in paths},
+            {"design-type.slint", "layout-tokens.slint", "mascot-assets.slint"},
+        )
+        self.assertTrue(all(path.is_relative_to(ROOT / "crates/infiltrator-slint/ui") for path in paths))
+
     def test_generated_adapters_and_closed_guards_agree(self) -> None:
         self.assertEqual(self.design_guard.generated_check(), [])
         self.assertEqual(self.design_guard.all_violations(include_freshness=False), [])

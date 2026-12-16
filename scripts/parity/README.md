@@ -2,7 +2,7 @@
 
 > 层级：L3
 
-本目录只实现多端验收注册表、nextest 锚点、构建身份和像素回执的解析与执行。三个产品表面共享同一份业务目录（`infiltrator-contract::parity`）：Iced、Bevy 与 Slint。
+本目录只实现多端验收注册表、nextest 锚点、构建身份和像素回执的解析与执行。0.80 只登记 NSH 与 Slint，共享 `infiltrator-contract::parity` 业务目录。结构门通过只说明声明齐全，不说明功能、像素或平台验收通过。
 
 ```bash
 # 只检查声明结构
@@ -12,10 +12,10 @@ python3 scripts/parity/resolve_surface_evidence.py --structure-only
 python3 scripts/parity/resolve_surface_evidence.py --report-json target/parity/evidence.json
 
 # 验收一个业务（单表面）
-bash scripts/parity/accept-surface-interactions.sh 'registered-feature-id'
+bash scripts/parity/accept-surface-interactions.sh 'connections-grouping' --surfaces slint
 
 # 批量验收：多个业务、两个表面、失败不中断
-bash scripts/parity/accept-surface-interactions.sh 'a,b,c' --surfaces iced,bevy
+bash scripts/parity/accept-surface-interactions.sh 'connections-grouping,logs-scroll-lock' --surfaces nsh,slint
 
 # 批量验收：注册表里的全部业务
 bash scripts/parity/accept-surface-interactions.sh --all
@@ -34,22 +34,18 @@ bash scripts/parity/accept-surface-interactions.sh --all
 1. **L1/L2 行为锚点**：注册表里该业务的 contract 与 scenario 锚点存在、可发现且测试通过。缺失或失败会写明
    缺哪一层、哪个测试。
 2. **L3 真实像素**：私有合成器栈里真实截图，进程 PID、窗口 ID、PNG 摘要、构建清单摘要、原生 bounds 全部绑定；
-   Iced 还要通过原生渲染帧比对（`rendered_frame.py`）。
+   NSH 还要通过原生渲染帧比对（`rendered_frame.py`）。
 3. **L3 交互真实性**：表面必须真的激活了该业务。判据是黑盒像素差：同一页面同一视口的「未激活基线」截图与
    「已激活」截图在交互 region 内必须有可测差异；两次基线截图之间的差异是噪声地板，交互差异必须压过噪声地板。
    只挂载路由、只回退到页面级观察的表面会被判为 `no demo interaction`，不会因为写了 `activated=true` 就蒙混过关。
 
 ## 表面与载体
 
-- 注册表 `feature_evidence.tsv` 与 `cross_surface_manifest.tsv` 按 `(业务, 表面, 层级)` 记录：每个业务在 Iced、Bevy、Slint 各有一格 contract 与一格 scenario，共 60 × 3 × 2 = 360 行证据、180 行清单。
-- 契约目录 `FeatureSpec::slint_page` 登记该业务在 Slint 表面的载体页面；**空值表示 Slint 尚未实现该业务**，其 scenario 格必须保持 `pending` 并写明缺失能力，resolver 会拒绝任何「无载体却已锚定」的 Slint scenario。
-- 窗口外壳的共享行为不自动构成表面业务。`shell-keyboard-focus` 由各产品窗口壳与工具包承载，Slint 没有独立页面或可渲染业务载体，因此其 Slint 格保持 `pending`，不进入业务 capture 矩阵，也不得借概览页假装已实现。
-- **验收范围与外壳格（b329）**：`accept_surface_interactions.py --surfaces iced` 只判决本次选中的表面；其它表面的
-  `ready` 格只进 `out_of_scope_findings`，不因「这次没采它」被判红。`NON_RENDERED_SHARED_FEATURES`
-  里的共享外壳业务不生成捕获行，也不参与像素 closure；0.70 的像素分母是 **59 业务 × 3 面 = 177 格**，
-  外壳三格（Iced/Bevy anchor-only、Slint pending）单列。
-- 验收脚本按载体计算：没有载体页面的业务不阻塞其它表面的验收，但会作为已登记缺口打印出来。
-- 视觉回执由 `visual_receipts.py` 校验，`--iced-run`/`--bevy-run`/`--slint-run` 各自绑定一个真实 capture run；缺任一视口的像素回执都不能算作平权通过。
+- `feature_evidence.tsv` 有 60 × 2 × 2 = 240 格，`cross_surface_manifest.tsv` 有 120 格。每个业务分别登记共享契约和当前产品自己的场景测试。动态发现只编译所选产品及锚点所属的包。忽略、未发现或其他表面的同名测试均不算通过。
+- `FeatureSpec::nsh_page` 与 `slint_page` 是捕获目标，不是已实现的声明。空值不得引用场景测试。`shell-keyboard-focus` 属于窗口外壳，无独立业务页，两格均保持 `pending`，不伪造像素。其余 59 个业务分别要求标准与紧凑视口，合计 236 张业务帧。
+- `generate_unified_matrix.py --check` 检查两份计划。NSH 的 `capture_nsh_scenarios.tsv` 仅是计划；当前尚无原生批量捕获后端。该路径会明确返回未认证，不能借用 Slint 截图或把无头测试视为像素回执。已有 NSH 连接分组用例只证明按主机、进程分组后的页面投影。
+- `--surfaces slint` 等单表面验收只判决选中的产品；另一表面仍是独立缺口。全量 `visual_receipts.py` 使用 `--nsh-run` 和 `--slint-run`，核验各自进程、窗口及构建身份。
+- 0.71 的未分版本语料、旧图别名和空间债务仅供归档审计。0.80 的索引使用 `.evidence/corpora/0.80/<surface>/manifest.tsv`。产品构建身份绑定版本线，旧包、旧的选择记录、旧回执均不能转成 0.80 认证。`space_utilization.py --current --surface <surface> --run <run> --enforce` 从零例外开始；NSH 缺少导出的主内容规则时不会假报通过。
 - `cross_surface_manifest.tsv` 的 `ready` 行由 `export_manifest_references.py` 从 tracked corpus `manifest.tsv` 重导出：
   standard 与 compact 两行必须同时存在且 `status=ok`，理由只引用两条全长度 SHA-256；任一行缺失或非 `ok` 即降为 `implemented`。
   结构门用 `parity-reference-guard.py` 复核每条引用。这些引用证明索引行可查，不证明 PNG 字节已在本地存在，也不替代
@@ -84,5 +80,5 @@ python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-ro
 ```
 
 - `package.json`：commit/树指纹、捕获命令与工具版本、生成时间、被引用 tracked 输入的 SHA-256、按表面的 cells/pairs/ready/pending 结论；`frames.tsv` 是逐格状态 + 帧路径 + SHA-256；`pairs.tsv` 是逐业务/表面结论 + registry 自身引用的双视口摘要。
-- 校验从帧表重算结论，逐帧复核摘要：开发树上有 PNG 就复算字节，CI 树上没有 PNG 就读 tracked corpus manifest。缺帧、摘要不符、结论与表不一致、registry 冲突、tracked 输入变动、过期或新提交历史都会非零退出；`.evidence/packages/` 完全缺席在日常结构门按 skip 协议退出，绝不当作绿色认证；发布批次的 `--require-registry-coverage` 把缺席和 registry ready 未覆盖都判红。
+- 校验从帧表重算结论，逐帧复核摘要：开发树上有 PNG 就复算字节，CI 树上没有 PNG 就读 tracked corpus manifest。缺帧、摘要不符、结论与表不一致、registry 冲突、tracked 输入变动、过期或新提交历史都会非零退出；目录中只含旧版归档或完全缺少当前版本包时，日常结构门按 skip 协议退出，绝不当作绿色认证；发布批次的 `--require-registry-coverage` 把缺席和 registry ready 未覆盖都判红。
 - 输入摘要与结论绑定**已提交字节**；工作树里未提交的 manifest 编辑只打印 note，一旦提交就会改变摘要并被咬住。构建时会拒绝逐帧摘要与已提交 corpus manifest 不一致的旧 run。`.gitignore` 只放行这三个文件名；包目录里出现的 PNG、日志或草稿继续被忽略。原始捕获和发布语料仍然不入库。

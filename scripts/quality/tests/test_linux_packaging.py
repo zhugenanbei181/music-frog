@@ -38,11 +38,11 @@ VERIFY_SPEC.loader.exec_module(VERIFY)
 from product_identity import read_properties, render_template  # noqa: E402
 
 
-def identity(product: str = "iced") -> dict[str, str]:
+def identity(product: str = "nsh") -> dict[str, str]:
     return read_properties()
 
 
-def synthetic_tree(root: Path, product: str = "iced") -> Path:
+def synthetic_tree(root: Path, product: str = "nsh") -> Path:
     """A package tree that carries the registered product identity."""
     values = identity(product)
     binary = values[f"desktop.{product}.binary_name"]
@@ -67,7 +67,7 @@ def synthetic_tree(root: Path, product: str = "iced") -> Path:
     return tree
 
 
-def control_text(product: str = "iced", version: str = "0.1.0") -> str:
+def control_text(product: str = "nsh", version: str = "0.1.0") -> str:
     values = identity(product)
     return (f"Package: {values[f'desktop.{product}.linux_package_id']}\n"
             f"Version: {version}\n"
@@ -92,12 +92,12 @@ class DebArchiveRules(unittest.TestCase):
                 md5sums=DEB.build_md5sums(tree),
             )
             parsed = DEB.read_package(package)
-        self.assertEqual(parsed.control["Package"], "infiltrator")
+        self.assertEqual(parsed.control["Package"], "infiltrator-nsh")
         self.assertEqual(parsed.control["Version"], "0.1.0")
         self.assertEqual(parsed.scripts, ("postinst",))
-        self.assertIn("usr/bin/infiltrator-iced", parsed.data_entries)
-        self.assertIn("usr/libexec/musicfrog/infiltrator-iced/mihomo", parsed.data_entries)
-        self.assertIn("usr/share/applications/infiltrator.desktop", parsed.data_entries)
+        self.assertIn("usr/bin/infiltrator-nsh", parsed.data_entries)
+        self.assertIn("usr/libexec/musicfrog/infiltrator-nsh/mihomo", parsed.data_entries)
+        self.assertIn("usr/share/applications/infiltrator-nsh.desktop", parsed.data_entries)
 
     def test_the_archive_layout_is_the_debian_one(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -129,10 +129,10 @@ class DebArchiveRules(unittest.TestCase):
             DEB.write_package(package, control_text(), {}, tree, md5sums=DEB.build_md5sums(tree))
             destination = root / "installed"
             DEB.extract_data(package, destination)
-            binary = destination / "usr" / "bin" / "infiltrator-iced"
+            binary = destination / "usr" / "bin" / "infiltrator-nsh"
             self.assertTrue(os.access(binary, os.X_OK))
             self.assertTrue((destination / "usr" / "share" / "applications" /
-                             "infiltrator.desktop").is_file())
+                             "infiltrator-nsh.desktop").is_file())
 
     def test_the_ar_members_are_readable_by_the_system_tool(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -156,9 +156,9 @@ class LinuxArtifactIdentityRules(unittest.TestCase):
             tree = synthetic_tree(root)
             package = root / "infiltrator.deb"
             DEB.write_package(package, control_text(), {}, tree, md5sums=DEB.build_md5sums(tree))
-            values = identity("iced")
+            values = identity("nsh")
             verdict = VERIFY.Verdict()
-            VERIFY.verify_deb(verdict, package, values, "iced", "amd64", "0.1.0")
+            VERIFY.verify_deb(verdict, package, values, "nsh", "amd64", "0.1.0")
         failed = [finding for finding in verdict.findings if not finding.ok]
         self.assertEqual(failed, [], [finding.as_dict() for finding in failed])
 
@@ -168,9 +168,9 @@ class LinuxArtifactIdentityRules(unittest.TestCase):
             tree = synthetic_tree(root)
             package = root / "infiltrator.deb"
             DEB.write_package(package, control_text(), {}, tree, md5sums=DEB.build_md5sums(tree))
-            values = identity("iced")
+            values = identity("nsh")
             verdict = VERIFY.Verdict()
-            VERIFY.verify_deb(verdict, package, values, "bevy", "amd64", "0.1.0")
+            VERIFY.verify_deb(verdict, package, values, "slint", "amd64", "0.1.0")
         failed = [finding.check for finding in verdict.findings if not finding.ok]
         self.assertIn("control.package", failed)
         self.assertIn("binary.present", failed)
@@ -180,13 +180,13 @@ class LinuxArtifactIdentityRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             tree = synthetic_tree(root)
-            core = tree / "usr" / "libexec" / "musicfrog" / "infiltrator-iced" / "mihomo"
+            core = tree / "usr" / "libexec" / "musicfrog" / "infiltrator-nsh" / "mihomo"
             core.unlink()
             package = root / "infiltrator.deb"
             DEB.write_package(package, control_text(), {}, tree, md5sums=DEB.build_md5sums(tree))
-            values = identity("iced")
+            values = identity("nsh")
             verdict = VERIFY.Verdict()
-            VERIFY.verify_deb(verdict, package, values, "iced", "amd64", "0.1.0")
+            VERIFY.verify_deb(verdict, package, values, "nsh", "amd64", "0.1.0")
         failed = [finding.check for finding in verdict.findings if not finding.ok]
         self.assertIn("core.present", failed)
 

@@ -69,39 +69,22 @@ if NDK_DIR="$(find_ndk 2>/dev/null)"; then
 fi
 
 # ---------------------------------------------------------------------------
-# L0: compile the Android cdylib, Slint Android adapter, and Bevy UI crates for both ABIs.
-# The Bevy crates are checked --no-default-features because the Android
-# (mobile) surface is compiled without the desktop-only default features.
-# ---------------------------------------------------------------------------
+# L0/L1: build both UIs separately; they each provide the native entry point.
 for target in aarch64-linux-android x86_64-linux-android; do
-  echo "[android-check] cargo check -p infiltrator-android --target $target"
-  cargo check -p infiltrator-android --target "$target"
-
-  echo "[android-check] cargo check -p infiltrator-android --features slint-ui --target $target"
-  cargo check -p infiltrator-android --features slint-ui --target "$target"
-
-  echo "[android-check] cargo check -p infiltrator-bevy-ui -p infiltrator-bevy-widgets --no-default-features --target $target"
-  cargo check -p infiltrator-bevy-ui -p infiltrator-bevy-widgets \
-    --no-default-features --target "$target"
+  cargo check --locked -p infiltrator-android --target "$target"
+  for ui in nsh-ui slint-ui; do
+    cargo check --locked -p infiltrator-android --features "$ui" --target "$target"
+  done
 done
-
-# ---------------------------------------------------------------------------
-# L1: lint the canonical aarch64 ABI with warnings denied.
-# ---------------------------------------------------------------------------
-echo "[android-check] cargo clippy -p infiltrator-android --target aarch64-linux-android -- -D warnings"
-cargo clippy -p infiltrator-android --target aarch64-linux-android -- -D warnings
-
-echo "[android-check] cargo clippy -p infiltrator-android --features slint-ui --target aarch64-linux-android -- -D warnings"
-cargo clippy -p infiltrator-android --features slint-ui --target aarch64-linux-android -- -D warnings
-
-echo "[android-check] cargo clippy -p infiltrator-bevy-ui -p infiltrator-bevy-widgets --no-default-features --target aarch64-linux-android -- -D warnings"
-cargo clippy -p infiltrator-bevy-ui -p infiltrator-bevy-widgets \
-  --no-default-features --target aarch64-linux-android -- -D warnings
+cargo clippy --locked -p infiltrator-android --target aarch64-linux-android -- -D warnings
+for ui in nsh-ui slint-ui; do
+  cargo clippy --locked -p infiltrator-android --features "$ui" --target aarch64-linux-android -- -D warnings
+done
 
 # ---------------------------------------------------------------------------
 # BANDROID-044.5: the Android static analysis quality gates. The gate runs the
 # architecture red-line guard, the Kotlin file budget, ktlint, Detekt and the
-# Android Lint tasks of the Compose, Bevy and Slint Debug variants. It is a
+# Android Lint tasks of the NSH and Slint Debug variants. It is a
 # real gate: no baseline file, no per-file suppression, no raised threshold.
 # ---------------------------------------------------------------------------
 echo "[android-check] Android static analysis quality gates"

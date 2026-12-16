@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # EFFECTS-050 #197: virtual Wayland (Niri) offscreen capture pipeline.
 #
-# Spin a headless Niri compositor, run one capture-tools surface build inside
+# Spin a headless Niri compositor, run one registered surface build inside
 # it, take compositor-level screenshots of both viewports and file them as
 # receipts. Everything the pipeline needs comes from the environment; the
 # script never talks to the interactive session's compositor.
@@ -10,7 +10,7 @@
 # WLR_BACKENDS=headless support (wlroots), and the surface's capture build.
 #
 # Usage:
-#   scripts/parity/wayland_offscreen_capture.sh --surface bevy \
+#   scripts/parity/wayland_offscreen_capture.sh --surface slint \
 #       --run-id <capture-run-id> [--scenario-dir <dir>]
 #
 # Environment:
@@ -35,6 +35,13 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$surface" && -n "$run_id" ]] || { grep '^#' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+
+case "$surface" in
+  nsh|slint) ;;
+  *) printf 'unregistered surface: %s\n' "$surface" >&2; exit 2 ;;
+esac
+capture="scripts/capture-${surface}-matrix.sh"
+[[ -f "$capture" ]] || { printf 'missing capture backend: %s\n' "$surface" >&2; exit 3; }
 
 command -v niri >/dev/null 2>&1 || { printf 'niri: not installed\n' >&2; exit 3; }
 scenario_dir="${scenario_dir:-.evidence/wayland/${surface}-${run_id}}"
@@ -83,7 +90,7 @@ done
 # Surface build under the offscreen compositor, standard viewport first.
 INFILTRATOR_CAPTURE_WINDOW=1180x780 \
 INFILTRATOR_CAPTURE_OUT="$scenario_dir" \
-  "scripts/capture_${surface}_matrix.sh" >>"$session_log" 2>&1 || true
+  bash "$capture" >>"$session_log" 2>&1
 
 # Compositor-level screenshots: the niri IPC screenshot action writes the
 # screen to a file and prints its path.
@@ -96,7 +103,7 @@ kill -SIGHUP "$compositor_pid" 2>/dev/null || true
 sleep 0.5
 INFILTRATOR_CAPTURE_WINDOW=720x480 \
 INFILTRATOR_CAPTURE_OUT="$scenario_dir" \
-  "scripts/capture_${surface}_matrix.sh" >>"$session_log" 2>&1 || true
+  bash "$capture" >>"$session_log" 2>&1
 compact_path="$(niri msg --socket "$scratch/$WAYLAND_DISPLAY" action screenshot-screen 2>>"$session_log" | tr -d '\n')"
 [[ -n "$compact_path" && -f "$compact_path" ]] && cp -- "$compact_path" "$scenario_dir/compact.png"
 

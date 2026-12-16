@@ -1,13 +1,14 @@
 use super::age_action::execute_slint_age_action;
 use super::*;
-use infiltrator_application::core_application::CoreApplication;
-use infiltrator_application::surface_application::SurfacePump;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::core_identity::CoreCommandRequest;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::tray_menu::{TrayMenuCapabilities, TrayMenuContext, TraySpec};
 use infiltrator_contract::tray_status::{TrayEvent, TrayIconColorMode, TraySupport};
-use infiltrator_desktop::product::DesktopProductSession;
+use infiltrator_desktop::product::{
+    DesktopProductSession, DesktopProductSessionActionFailure, DesktopProductSessionBinding,
+    DesktopProductSessionHandle,
+};
 use infiltrator_desktop::tray::DesktopTrayHost;
 use infiltrator_presentation::tray_projection::build_tray_spec;
 use infiltrator_shared::autostart::{is_autostart_enabled, set_autostart_enabled};
@@ -30,9 +31,7 @@ impl SlintTrayHost for SlintDesktopTrayHost {
 }
 
 struct DesktopProductHost {
-    application: Arc<CoreApplication>,
-    pump: SurfacePump,
-    _session: Arc<DesktopProductSession>,
+    session: DesktopProductSessionHandle,
 }
 
 impl SlintProductHost for DesktopProductHost {
@@ -41,7 +40,7 @@ impl SlintProductHost for DesktopProductHost {
     }
 
     fn read_snapshot(&self) -> Result<SurfaceSnapshot, Failure> {
-        Ok(self.pump.current())
+        Ok(self.binding()?.surface_pump.current())
     }
 
     fn execute(
@@ -84,6 +83,19 @@ impl SlintProductHost for DesktopProductHost {
 }
 
 impl DesktopProductHost {
+    // A cross-engine switch replaces both the command target and the read
+    // model. Resolve the live binding on each access; never retain a stale
+    // Arc or replay a command under a newer scope than the rendered one.
+    fn binding(&self) -> Result<DesktopProductSessionBinding, Failure> {
+        self.session.binding().map_err(|error| match error {
+            DesktopProductSessionActionFailure::Core(failure)
+            | DesktopProductSessionActionFailure::SessionUnavailable(failure) => failure,
+            DesktopProductSessionActionFailure::OwnerSwitch(error) => {
+                Failure::new(ErrorCode::NotReady, error.to_string(), true)
+            }
+        })
+    }
+
     /// Runs the shared commands and reports the typed readback of the last one.
     fn execute_commands(
         &self,
@@ -94,7 +106,8 @@ impl DesktopProductHost {
         let mut output = CommandOutput::Unit;
         for intent in intents {
             let (request_id, receiver) =
-                self.application
+                self.binding()?
+                    .application
                     .dispatch_scoped_tracked(CoreCommandRequest {
                         scope: scope.clone(),
                         intent,
@@ -130,11 +143,9 @@ fn no_snapshot() -> Failure {
 }
 
 pub fn run() -> anyhow::Result<()> {
-    let session = Arc::new(DesktopProductSession::open(SurfaceKind::SlintDesktop)?);
+    let session = DesktopProductSession::open(SurfaceKind::SlintDesktop)?.into_shared();
     let host = Arc::new(DesktopProductHost {
-        application: session.application(),
-        pump: session.surface_pump(),
-        _session: session,
+        session: session.clone(),
     });
     let initial_spec = build_tray_spec(
         &TrayMenuContext {
@@ -150,6 +161,10 @@ pub fn run() -> anyhow::Result<()> {
             .ok()
             .map(|th| Box::new(SlintDesktopTrayHost(th)) as Box<dyn SlintTrayHost>);
 
-    run_with_host_prepared_and_tray(host, |_, _| {}, tray)
-        .map_err(|error| anyhow::anyhow!(error.to_string()))
+    let result = run_with_host_prepared_and_tray(host, |_, _| {}, tray)
+        .map_err(|error| anyhow::anyhow!(error.to_string()));
+    session
+        .close()
+        .map_err(|error| anyhow::anyhow!(error.to_string()))?;
+    result
 }

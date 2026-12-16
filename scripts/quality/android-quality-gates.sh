@@ -5,8 +5,8 @@
 #
 #   1. the architecture red-line guard (self-test, then enforce),
 #   2. the Kotlin file budget guard (self-test, then enforce),
-#   3. the Gradle gates: ktlint, Detekt and Android Lint for the Compose,
-#      Bevy and Slint Debug variants.
+#   3. the Gradle gates: ktlint, Detekt and Android Lint for the NSH
+#      and Slint Debug variants.
 #
 # Every gate is a real gate: no baseline file, no per-file suppression, no
 # raised issue threshold. The architecture red-line guard also verifies that
@@ -89,7 +89,7 @@ run_gradle_gates() {
     (cd "$gradle_dir" && ./gradlew --console=plain :app:ktlintCheck)
     printf '[android-quality-gates] Detekt\n'
     (cd "$gradle_dir" && ./gradlew --console=plain :app:detekt)
-    printf '[android-quality-gates] Android Lint (Compose, Bevy and Slint Debug)\n'
+    printf '[android-quality-gates] Android Lint (NSH and Slint Debug)\n'
     (cd "$gradle_dir" && ./gradlew --console=plain :app:androidLintGate)
 }
 

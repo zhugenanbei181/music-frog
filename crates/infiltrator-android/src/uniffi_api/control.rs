@@ -1,4 +1,4 @@
-//! Typed Android product control boundary shared by Compose and Bevy hosts.
+//! Typed Android product control boundary shared by NSH and Slint hosts.
 
 use super::product::android_execute_product_command_json;
 use crate::ffi::{FfiErrorCode, FfiStatus};
@@ -71,7 +71,7 @@ pub enum VpnAuthorizationResult {
     Revoked,
 }
 
-/// Android Binder/Messenger protocol version. Compose, Bevy and `:vpn` must
+/// Android Binder/Messenger protocol version. NSH, Slint and `:vpn` must
 /// use the same version; incompatible request/reply changes require a bump.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum AndroidHostProtocolVersion {

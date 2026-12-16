@@ -1,162 +1,268 @@
 //! The Overview page: the core lifecycle, routing intent and live rates
 //! from the host's snapshot. Every fact is read where it is drawn; nothing
 //! here derives a second business truth. Lifecycle, routing-intent and
-//! core-control copy come from the same presentation projections the Iced
-//! surface renders, resolved through an explicit locale, so a headless
-//! unit test exercises the identical formatting without a reactive runtime.
+//! core-control copy come from shared presentation projections.
 
-use infiltrator_contract::capability::Availability;
+use infiltrator_contract::android_control::{
+    VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceState,
+};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::core_capabilities::{
+    CapabilityAccess, CoreOperation, ProxyControlOperation,
+};
 use infiltrator_contract::core_control::CoreControlProjection;
+use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::core_control_projection::project_core_control;
+use infiltrator_presentation::host_network_projection::vpn;
 use infiltrator_presentation::routing_intent_projection::{
-    from_surface, routing_intent_status_copy,
+    from_surface, routing_intent_copy_key, routing_intent_status_copy,
 };
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::lifecycle::CoreLifecycleSnapshot;
+use lurker_core_contract::routing_intent::{RoutingIntent, RoutingIntentStatus};
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_copy};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use super::runtime::entry;
+use crate::components::sidebar::shortcuts;
+use crate::shell::navigation_form;
 use crate::store;
 
 pub(crate) fn overview() -> NavPage {
-    let heading = store::tr("nav_overview");
     nav_page()
-        .title(heading.clone())
+        .title(store::tr("nav_overview"))
         .header(
             view()
                 .flex_row()
                 .items_center()
-                .gap_3()
                 .p_3()
                 .border_b_1()
-                .border_b_color(move || theme().border)
+                .border_b_color(|| theme().border)
                 .child(
-                    text(move || store::tr("nav_overview"))
+                    text(|| store::tr("nav_overview"))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
+                        .text_color(|| theme().foreground),
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_4()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        lifecycle_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().foreground),
-                )
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        routing_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        rates_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        version_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(lifecycle_actions()),
+            scroll().flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_4()
+                    .p_4()
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap_3()
+                            .p_4()
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().card)
+                            .child(
+                                text(|| store::read(|s| version_line(&store::locale(), s)))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(|| theme().foreground),
+                            )
+                            .child(
+                                text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
+                                    .text_color(|| theme().foreground),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .items_center()
+                                    .child(lifecycle_actions())
+                                    .child(entry()),
+                            ),
+                    )
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap_3()
+                            .p_4()
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().card)
+                            .child(
+                                text(|| store::read(|s| routing_line(&store::locale(), s)))
+                                    .text_color(|| theme().foreground),
+                            )
+                            .child(routing_actions()),
+                    )
+                    .child(
+                        text(|| store::read(|s| rates_line(&store::locale(), s)))
+                            .text_color(|| theme().muted_foreground),
+                    )
+                    .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
+            ),
         )
 }
 
-/// The lifecycle control, projected exactly as on Iced: an actionable
-/// button while the shared projection offers an action, otherwise the
-/// projection's label as plain text (pending, starting, unavailable...).
-/// The button follows the snapshot's lifecycle, so a press that races the
-/// host still reads the owner's answer on the next publish.
 fn lifecycle_actions() -> impl IntoElement {
-    let label = computed(move || {
-        let snapshot = store::snapshot();
-        let locale = store::locale();
-        let key = core_control_projection(snapshot.as_ref()).label.key();
-        Lang(&locale).tr(key).into_owned()
-    });
-    let action = computed(move || {
-        let snapshot = store::snapshot();
-        core_control_projection(snapshot.as_ref())
-            .action
-            .map(|action| action.intent())
-    });
-    when(
-        move || action.get().is_some(),
-        move || action_button(label.get(), action.get().unwrap()),
-    )
-    .otherwise(move || text(move || label.get()).text_color(move || theme().muted_foreground))
+    let busy = signal(false);
+    let projected = computed(move || store::read(|s| action_for(s, busy.get())));
+    // Start and Stop may replace each other without an intervening
+    // non-actionable state. Do not retain an intent from initial mount.
+    button()
+        .test_id("overview-lifecycle")
+        .disabled(move || projected.with(|p| p.1.is_none()))
+        .on_press(move || {
+            if let Some(intent) = projected.get().1 {
+                store::run_once(busy, intent);
+            }
+        })
+        .px_4()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(move || {
+            if projected.with(|p| p.1.is_none()) {
+                theme().sidebar_accent
+            } else {
+                theme().primary
+            }
+        })
+        .active(|s| s.opacity(0.6))
+        .child(
+            text(move || store::tr(projected.with(|p| p.0))).text_color(move || {
+                if projected.with(|p| p.1.is_none()) {
+                    theme().muted_foreground
+                } else {
+                    theme().primary_foreground
+                }
+            }),
+        )
 }
 
-/// The shared core-control projection over one snapshot, mirroring the
-/// Iced surface's composition: the CoreLifecycle capability's recorded
-/// availability, or unavailable when no snapshot or entry was observed.
-/// No request-pending flag is held here; an in-flight transition already
-/// reads Starting/Stopping from the lifecycle itself.
-fn core_control_projection(snapshot: Option<&SurfaceSnapshot>) -> CoreControlProjection {
-    let Some(snapshot) = snapshot else {
-        return project_core_control(&CoreLifecycleSnapshot::default(), None, false, None);
+fn action_for(
+    snapshot: Option<&SurfaceSnapshot>,
+    pending: bool,
+) -> (&'static str, Option<CommandIntent>) {
+    if let Some(s) = snapshot.filter(|s| s.surface == SurfaceKind::NshAndroid) {
+        if pending {
+            return ("core_control_pending", None);
+        }
+        let Ok(owner) = s.vpn.android_owner() else {
+            return ("core_control_unavailable_hint", None);
+        };
+        if owner.is_running()
+            || owner.readiness == VpnOwnerReadiness::CleanupPending
+            || owner.resources.iter().any(|resource| {
+                matches!(resource.state, VpnOwnerResourceState::CleanupPending { .. })
+            })
+        {
+            return ("vpn_stop", Some(CommandIntent::StopVpn));
+        }
+        return match &owner.vpn_state {
+            VpnOwnerLifecycle::PermissionRequired
+            | VpnOwnerLifecycle::Stopped
+            | VpnOwnerLifecycle::Revoked
+            | VpnOwnerLifecycle::Failed { .. } => ("vpn_start", Some(CommandIntent::StartVpn)),
+            VpnOwnerLifecycle::Unavailable { .. } => ("core_control_unavailable_hint", None),
+            _ => ("core_control_pending", None),
+        };
+    }
+    let control = project_control(snapshot, pending);
+    (control.label.key(), control.action.map(|a| a.intent()))
+}
+
+fn project_control(snapshot: Option<&SurfaceSnapshot>, pending: bool) -> CoreControlProjection {
+    let Some(s) = snapshot else {
+        return project_core_control(&CoreLifecycleSnapshot::default(), None, pending, None);
     };
-    let availability = snapshot
-        .capabilities
-        .entries
-        .iter()
-        .find(|entry| entry.capability == Capability::CoreLifecycle)
-        .map(|entry| entry.availability.clone())
-        .unwrap_or_else(|| Availability::Unavailable {
-            reason: "core lifecycle capability has not been composed".to_owned(),
-        });
+    let capability = s.capabilities.availability(Capability::CoreLifecycle);
     project_core_control(
-        &snapshot.core.lifecycle_snapshot(),
-        Some(&availability),
-        false,
+        &s.core.lifecycle_snapshot(),
+        Some(&capability),
+        pending,
         None,
     )
 }
 
-fn action_button(label: String, intent: CommandIntent) -> impl IntoElement {
-    button()
-        .on_press(move || {
-            let intent = intent.clone();
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh overview: dispatch failed: {error}");
-                }
-            });
-        })
-        .self_start()
-        .px_4()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().primary)
-        .active(|s| s.opacity(0.6))
-        .child(text(label).text_color(move || theme().primary_foreground))
+fn routing_actions() -> impl IntoElement {
+    let busy = signal(false);
+    let current = computed(|| store::read(|s| s.map(from_surface)));
+    let can_change = computed(move || {
+        !busy.get()
+            && store::read(|s| {
+                s.is_some_and(|s| {
+                    from_surface(s).status == RoutingIntentStatus::Ready
+                        && store::capability(
+                            s,
+                            CoreOperation::ProxyControl(ProxyControlOperation::SetRoutingIntent),
+                        ) == Some(CapabilityAccess::Supported)
+                })
+            })
+    });
+    let mut row = view().flex_row().flex_wrap().gap_2();
+    for intent in [
+        RoutingIntent::FollowRules,
+        RoutingIntent::RouteAllThroughProxy,
+        RoutingIntent::BypassProxy,
+    ] {
+        let key = routing_intent_copy_key(&intent);
+        let value = intent.clone();
+        let selected = computed(move || {
+            current.with(|c| {
+                c.as_ref().is_some_and(|s| {
+                    s.status == RoutingIntentStatus::Ready && s.current.as_ref() == Some(&value)
+                })
+            })
+        });
+        row = row.child(
+            button()
+                .selected(move || selected.get())
+                .disabled(move || !can_change.get() || selected.get())
+                .on_press(move || {
+                    if can_change.get() && !selected.get() {
+                        store::run_once(
+                            busy,
+                            CommandIntent::SetRoutingIntent {
+                                intent: intent.clone(),
+                            },
+                        );
+                    }
+                })
+                .rounded(|| theme().radius)
+                .px_3()
+                .py_2()
+                .bg(move || {
+                    if selected.get() {
+                        theme().primary
+                    } else {
+                        theme().sidebar_accent
+                    }
+                })
+                .child(text(move || store::tr(key)).text_color(move || {
+                    if selected.get() {
+                        theme().primary_foreground
+                    } else if can_change.get() {
+                        theme().foreground
+                    } else {
+                        theme().muted_foreground
+                    }
+                })),
+        );
+    }
+    row
 }
 
 /// Lifecycle copy plus any observed failure reason. No snapshot at all
 /// reads as unobserved, never as stopped: an unpublished snapshot is not
 /// a stopped core.
-fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+pub(super) fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return lang.text("shell_readout_unknown").into_owned();
     };
+    if snapshot.surface == SurfaceKind::NshAndroid {
+        let readback = vpn(&snapshot.vpn, &lang);
+        return format!("{} · {}", readback.status, readback.details);
+    }
     let lifecycle = &snapshot.core.lifecycle;
     let state = lifecycle_copy(lifecycle, &lang);
     let reason = failure_copy(
@@ -176,7 +282,7 @@ fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 }
 
 /// Routing-intent copy through the shared projection over the snapshot,
-/// titled with the same key the Iced segment heads itself with.
+/// titled with the shared routing key.
 fn routing_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let title = lang.tr("overview_routing_intent_title");
@@ -188,13 +294,14 @@ fn routing_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 }
 
 /// Upload/download rates and the connection count, formatted with the
-/// shared byte ladder. Unobserved values draw the same dash the Iced
-/// stats grid draws, never a fabricated zero.
+/// shared byte ladder. A missing sample isn't a measured zero.
 fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let (upload, download, connections) = match snapshot {
-        None => ("—".to_owned(), "—".to_owned(), "—".to_owned()),
-        Some(snapshot) => {
+        Some(snapshot)
+            if snapshot.pages.overview.data.is_some()
+                || snapshot.core.sampled_at_epoch_ms.is_some() =>
+        {
             let (up, down, conns) = snapshot
                 .pages
                 .overview
@@ -214,6 +321,7 @@ fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
                 conns.to_string(),
             )
         }
+        _ => ("—".to_owned(), "—".to_owned(), "—".to_owned()),
     };
     format!(
         "{} {upload} · {} {download} · {} {connections}",
@@ -225,7 +333,7 @@ fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 
 /// The observed core version. A snapshot that observed no version says
 /// so through the shared source copy; no snapshot at all is unobserved.
-fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+pub(super) fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
         return lang.text("shell_readout_unknown").into_owned();
@@ -236,10 +344,30 @@ fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
         .data
         .as_ref()
         .and_then(|page| page.core_version.clone())
-        .or_else(|| snapshot.core.core_version.clone());
-    match version {
+        .or_else(|| snapshot.core.core_version.clone())
+        .or_else(|| {
+            snapshot
+                .core
+                .identity
+                .as_ref()?
+                .version
+                .as_ref()
+                .map(|v| v.raw().to_owned())
+        })
+        .or_else(|| {
+            let identity = snapshot.core.identity.as_ref()?;
+            let rollback = &snapshot.versions.rollback;
+            (identity.engine == rollback.engine_id)
+                .then(|| rollback.current.clone())
+                .flatten()
+        });
+    let detail = match version {
         Some(version) => format!("{} {version}", lang.tr("core_version")),
         None => lang.text("core_source_live_unknown_version").into_owned(),
+    };
+    match &snapshot.core.identity {
+        Some(identity) => format!("{} · {detail}", identity.engine.as_str()),
+        None => detail,
     }
 }
 
@@ -248,7 +376,6 @@ mod tests {
     use super::*;
     use infiltrator_contract::core_control::CoreControlLabel;
     use infiltrator_contract::surface::HostKind;
-    use infiltrator_contract::surface::SurfaceKind;
     use lurker_core_contract::error::Failure;
     use lurker_core_contract::lifecycle::CoreLifecycle;
 
@@ -258,6 +385,44 @@ mod tests {
             HostKind::Desktop,
             Failure::unsupported("test host"),
         )
+    }
+
+    #[test]
+    fn android_uses_owner_vpn_lifecycle_and_refuses_duplicate_transitions() {
+        use infiltrator_contract::android_control::{VpnOwnerCoreReadback, VpnOwnerSnapshot};
+        use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
+        let mut s = SurfaceSnapshot::unavailable(
+            SurfaceKind::NshAndroid,
+            HostKind::Android,
+            Failure::unsupported("test"),
+        );
+        assert!(action_for(Some(&s), false).1.is_none());
+        let mut owner = VpnOwnerSnapshot {
+            owner_session_id: "local".into(),
+            revision: 1,
+            vpn_generation: VpnGeneration::new(1),
+            vpn_state: VpnOwnerLifecycle::PermissionRequired,
+            readiness: VpnOwnerReadiness::PermissionRequired,
+            resources: vec![],
+            foreground: false,
+            mtu: None,
+            route_count: 0,
+            dns_servers: vec![],
+            ipv6: false,
+            core: VpnOwnerCoreReadback::Unavailable {
+                failure_message: "not started".into(),
+            },
+        };
+        s.vpn = VpnSurfaceObservation::from_android_owner(owner.clone());
+        assert_eq!(action_for(Some(&s), false).1, Some(CommandIntent::StartVpn));
+        assert!(action_for(Some(&s), true).1.is_none());
+        owner.vpn_state = VpnOwnerLifecycle::Starting;
+        owner.readiness = VpnOwnerReadiness::AwaitingTunnel;
+        s.vpn = VpnSurfaceObservation::from_android_owner(owner.clone());
+        assert!(action_for(Some(&s), false).1.is_none());
+        owner.readiness = VpnOwnerReadiness::CleanupPending;
+        s.vpn = VpnSurfaceObservation::from_android_owner(owner);
+        assert_eq!(action_for(Some(&s), false).1, Some(CommandIntent::StopVpn));
     }
 
     #[test]
@@ -288,6 +453,7 @@ mod tests {
     #[test]
     fn an_unavailable_snapshot_keeps_its_observed_stopped_fact() {
         let mut snapshot = unavailable_snapshot();
+        assert!(rates_line("zh-CN", Some(&snapshot)).contains('—'));
         snapshot.core.lifecycle = CoreLifecycle::Stopped;
         snapshot.core.failure = None;
         let lang = Lang("zh-CN");
@@ -306,7 +472,7 @@ mod tests {
 
     #[test]
     fn without_a_snapshot_the_control_is_unavailable_not_startable() {
-        let projection = core_control_projection(None);
+        let projection = project_control(None, false);
         assert_eq!(projection.action, None);
         assert_eq!(projection.label, CoreControlLabel::Unavailable);
     }

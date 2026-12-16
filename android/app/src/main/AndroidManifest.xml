@@ -12,7 +12,7 @@
     <!-- Android 14+ requires specific foreground service types -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
 
-    <!-- Touchscreen input is optional on the Android TV-capable Compose flavor. -->
+    <!-- Touchscreen input is optional on the native product flavors. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
 
     <!-- The per-app routing screen lists the launchable applications. -->

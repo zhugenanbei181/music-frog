@@ -219,7 +219,7 @@ export component NetworkModeConfirmDialog inherits PopupWindow {
             VerticalLayout {
                 x: 22 * LumenUiScale.unit; y: 20 * LumenUiScale.unit; width: parent.width - 44 * LumenUiScale.unit; height: parent.height - 40 * LumenUiScale.unit; spacing: LumenTheme.space-3;
                 Text { text: @tr("切换网络接管模式？"); color: LumenTheme.text-primary; font-size: DesignType.subheading-size; font-weight: DesignType.subheading-weight; }
-                Text { text: @tr("将停止当前 Mihomo，再以「") + root.draft-label + @tr("」重新启动；切换期间网络可能短暂中断。若配置校验或平台状态确认失败，Runtime 会保持停止并显示恢复提示。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; wrap: word-wrap; }
+                Text { text: @tr("将停止当前内核，再以「") + root.draft-label + @tr("」重新启动；切换期间网络可能短暂中断。若配置校验或平台状态确认失败，Runtime 会保持停止并显示恢复提示。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; wrap: word-wrap; }
                 Rectangle { vertical-stretch: 1; background: transparent; }
                 HorizontalLayout {
                     spacing: LumenTheme.space-2;

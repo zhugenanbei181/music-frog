@@ -30,7 +30,7 @@ class InstallerIdentityTests(unittest.TestCase):
         self.values = read_properties(self.registry)
         self.installers = {
             product: self.root / self.values[f"desktop.{product}.windows_nsis_script"]
-            for product in ("iced", "bevy", "slint")
+            for product in ("nsh", "slint")
         }
         self.assertEqual(problems(self.root), [])
 
@@ -65,7 +65,7 @@ class InstallerIdentityTests(unittest.TestCase):
         workflow = self.root / WORKFLOW
         source = workflow.read_text(encoding="utf-8")
         # Leave test -s intact: a substring check could still find the right name.
-        prefix = self.values["desktop.bevy.windows_installer_prefix"]
+        prefix = self.values["desktop.slint.windows_installer_prefix"]
         argument = f'"$BIN_PATH" "dist/{prefix}-x86_64.exe"'
         self.assertEqual(source.count(argument), 1)
         changed = source.replace(argument, '"$BIN_PATH" "dist/Wrong-Setup-x86_64.exe"')
@@ -73,7 +73,7 @@ class InstallerIdentityTests(unittest.TestCase):
         self.assertTrue(problems(self.root), "undetected workflow prefix mismatch")
 
     def test_registry_change_regenerates_all_installers_idempotently(self):
-        key = "desktop.iced.windows_publisher"
+        key = "desktop.nsh.windows_publisher"
         source = self.registry.read_text(encoding="utf-8")
         original = f"{key}={self.values[key]}"
         self.assertEqual(source.count(original), 1)
@@ -84,8 +84,8 @@ class InstallerIdentityTests(unittest.TestCase):
             script.unlink()
         generate(self.root)
         self.assertEqual(problems(self.root), [])
-        iced = self.installers["iced"].read_text(encoding="utf-8")
-        self.assertIn('"Publisher" "Fixture Studio"', iced)
+        nsh = self.installers["nsh"].read_text(encoding="utf-8")
+        self.assertIn('"Publisher" "Fixture Studio"', nsh)
         first = {path: path.read_bytes() for path in self.installers.values()}
         generate(self.root)
         self.assertEqual({path: path.read_bytes() for path in first}, first)

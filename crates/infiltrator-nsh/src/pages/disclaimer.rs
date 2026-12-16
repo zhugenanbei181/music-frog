@@ -16,6 +16,7 @@ pub(crate) fn disclaimer() -> NavPage {
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -28,22 +29,26 @@ pub(crate) fn disclaimer() -> NavPage {
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_3()
-                .p_4()
-                .child(
-                    text(move || disclaimer_text(&store::locale()))
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    button()
-                        .on_press(|| nav::push(Route::About))
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
-                        .child(text(store::tr("nav_about")).text_color(move || theme().foreground)),
-                ),
+            scroll().test_id("disclaimer-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .child(
+                        text(move || disclaimer_text(&store::locale()))
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(
+                        button()
+                            .on_press(|| nav::push(Route::About))
+                            .px_3()
+                            .py_1()
+                            .rounded(move || theme().radius)
+                            .bg(move || theme().sidebar_accent)
+                            .child(
+                                text(store::tr("nav_about")).text_color(move || theme().foreground),
+                            ),
+                    ),
+            ),
         )
 }

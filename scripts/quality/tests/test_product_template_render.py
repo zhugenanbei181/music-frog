@@ -12,25 +12,15 @@ from product_identity import read_properties, render_template
 
 
 class ProductTemplateRenderTests(unittest.TestCase):
-    def test_iced_linux_launcher_uses_registered_identity(self):
-        template = (ROOT / "packaging/linux/appimage/infiltrator.desktop").read_text(
+    def test_nsh_linux_launcher_keeps_its_own_registered_identity(self):
+        template = (ROOT / "packaging/linux/appimage/infiltrator-nsh.desktop").read_text(
             encoding="utf-8"
         )
         rendered = render_template(template, read_properties())
-        self.assertIn("Name=Ice", rendered)
-        self.assertIn("Exec=infiltrator-iced %U", rendered)
-        self.assertIn("Icon=infiltrator", rendered)
-        self.assertIn("x-scheme-handler/infiltrator;", rendered)
-
-    def test_bevy_linux_launcher_keeps_its_own_registered_identity(self):
-        template = (ROOT / "packaging/linux/appimage/infiltrator-bevy.desktop").read_text(
-            encoding="utf-8"
-        )
-        rendered = render_template(template, read_properties())
-        self.assertIn("Name=Lurker", rendered)
-        self.assertIn("Exec=infiltrator-bevy-ui %U", rendered)
-        self.assertIn("Icon=infiltrator-bevy", rendered)
-        self.assertIn("x-scheme-handler/infiltrator-bevy;", rendered)
+        self.assertIn("Name=Shell", rendered)
+        self.assertIn("Exec=infiltrator-nsh %U", rendered)
+        self.assertIn("Icon=infiltrator-nsh", rendered)
+        self.assertIn("x-scheme-handler/infiltrator-nsh;", rendered)
 
     def test_slint_linux_launcher_keeps_its_own_registered_identity(self):
         template = (ROOT / "packaging/linux/appimage/infiltrator-slint.desktop").read_text(

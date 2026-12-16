@@ -29,20 +29,13 @@ def fixture_repo(root: Path) -> Path:
         "product-identity.properties",
         "android/app/build.gradle.kts",
         "android/app/src/main/AndroidManifest.xml",
-        "android/app/src/compose/AndroidManifest.xml",
-        "android/app/src/bevy/AndroidManifest.xml",
+        "android/app/src/nsh/AndroidManifest.xml",
         "android/app/src/slint/AndroidManifest.xml",
-        "android/app/src/bevy/res/values/strings.xml",
-        "android/app/src/bevy/res/values-zh-rCN/strings.xml",
-        "android/app/src/bevy/res/values-zh-rTW/strings.xml",
         "android/app/src/main/res/values/strings.xml",
         "android/app/src/main/res/values-zh-rCN/strings.xml",
         "android/app/src/main/res/values-zh-rTW/strings.xml",
-        "crates/infiltrator-iced/Cargo.toml",
-        "crates/infiltrator-iced/src/main.rs",
-        "crates/infiltrator-bevy-ui/Cargo.toml",
-        "crates/infiltrator-bevy-desktop-host/Cargo.toml",
-        "crates/infiltrator-bevy-desktop-host/src/main.rs",
+        "crates/infiltrator-nsh/Cargo.toml",
+        "crates/infiltrator-nsh/src/main.rs",
         "crates/infiltrator-slint/Cargo.toml",
         "crates/infiltrator-slint/src/main.rs",
         "crates/infiltrator-cli/Cargo.toml",
@@ -51,21 +44,17 @@ def fixture_repo(root: Path) -> Path:
         "crates/infiltrator-shared/assets/product/icon.png",
         "crates/infiltrator-shared/assets/product/icon.ico",
         "crates/infiltrator-shared/assets/asset-catalog.json",
-        "packaging/linux/appimage/infiltrator.desktop",
-        "packaging/linux/appimage/infiltrator-bevy.desktop",
+        "packaging/linux/appimage/infiltrator-nsh.desktop",
         "packaging/linux/appimage/infiltrator-slint.desktop",
         "packaging/linux/appimage/build-appimage.sh",
         "packaging/linux/deb/build-deb.sh",
         "packaging/macos/Info.plist",
         "packaging/windows/nsis/installer.nsi.in",
-        "packaging/windows/nsis/infiltrator.nsi",
-        "packaging/windows/nsis/infiltrator-bevy.nsi",
+        "packaging/windows/nsis/infiltrator-nsh.nsi",
         "packaging/windows/nsis/infiltrator-slint.nsi",
         "packaging/windows/nsis/build-nsis.sh",
         "scripts/product_identity.py",
         "scripts/render-product-template.py",
-        "scripts/build-bevy-apk.sh",
-        "scripts/verify-bevy-apk.sh",
         "scripts/android-emulator-tests.sh",
         ".github/workflows/release.yml",
         ".github/workflows/android.yml",
@@ -86,25 +75,25 @@ class AndroidProductIdentityRules(unittest.TestCase):
     def test_real_android_products_share_the_declared_identity(self):
         self.assertEqual(GUARD.source_problems(), [])
 
-    def test_compose_and_bevy_version_codes_derive_from_the_shared_version(self):
+    def test_slint_and_nsh_version_codes_derive_from_the_shared_version(self):
         identity = GUARD.read_properties()
         major, minor, patch = GUARD.version_parts(identity)
         self.assertEqual(
-            GUARD.get_value(identity, "compose.version_code"),
-            str(major * 1_000_000 + minor * 1_000 + patch),
+            GUARD.get_value(identity, "slint.version_code"),
+            str((2 << 24) | (major << 16) | (minor << 8) | patch),
         )
         self.assertEqual(
-            GUARD.get_value(identity, "bevy.version_code"),
-            str((1 << 24) | (major << 16) | (minor << 8) | patch),
+            GUARD.get_value(identity, "nsh.version_code"),
+            str((3 << 24) | (major << 16) | (minor << 8) | patch),
         )
         registry = (REPO / "product-identity.properties").read_text(encoding="utf-8")
-        self.assertNotIn("compose.version_code=", registry)
-        self.assertNotIn("bevy.version_code=", registry)
+        self.assertNotIn("slint.version_code=", registry)
+        self.assertNotIn("nsh.version_code=", registry)
 
     def test_product_crate_cannot_override_the_workspace_release_version(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
-            path = root / "crates/infiltrator-iced/Cargo.toml"
+            path = root / "crates/infiltrator-nsh/Cargo.toml"
             contents = path.read_text(encoding="utf-8")
             path.write_text(contents.replace("version.workspace = true", 'version = "9.9.9"'))
             problems = GUARD.source_problems(root)
@@ -132,22 +121,24 @@ class AndroidProductIdentityRules(unittest.TestCase):
             problems = GUARD.source_problems(root)
         self.assertTrue(any("must not duplicate generated identity resource 'app_name'" in item for item in problems))
 
-    def test_bevy_launcher_name_cannot_be_duplicated_in_a_flavor_resource(self):
+    def test_nsh_launcher_name_cannot_be_duplicated_in_a_flavor_resource(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
-            path = root / "android/app/src/bevy/res/values-zh-rCN/strings.xml"
+            path = root / "android/app/src/nsh/res/values-zh-rCN/strings.xml"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("<resources>\n</resources>\n", encoding="utf-8")
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
                     "<resources>",
-                    "<resources>\n    <string name=\"app_name\">Wrong Bevy name</string>",
+                    "<resources>\n    <string name=\"app_name\">Wrong Nsh name</string>",
                     1,
                 )
             )
             problems = GUARD.source_problems(root)
         self.assertTrue(
             any(
-                "android/app/src/bevy/res/values-zh-rCN/strings.xml must not duplicate" in item
+                "android/app/src/nsh/res/values-zh-rCN/strings.xml must not duplicate" in item
                 for item in problems
             )
         )
@@ -159,12 +150,12 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    'resValue("string", "app_name", bevyDisplayName)',
-                    'resValue("string", "app_name", composeDisplayName)',
+                    'resValue("string", "app_name", nshDisplayName)',
+                    'resValue("string", "app_name", slintDisplayName)',
                 )
             )
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("must generate bevy display name" in item for item in problems))
+        self.assertTrue(any("must generate nsh display name" in item for item in problems))
 
     def test_application_id_must_be_bound_inside_the_matching_flavor(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -172,11 +163,11 @@ class AndroidProductIdentityRules(unittest.TestCase):
             path = root / "android/app/build.gradle.kts"
             contents = path.read_text(encoding="utf-8")
             path.write_text(contents.replace(
-                "applicationId = bevyApplicationId",
-                "applicationId = composeApplicationId",
+                "applicationId = nshApplicationId",
+                "applicationId = slintApplicationId",
             ))
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("must bind applicationId to bevy.application_id" in item for item in problems))
+        self.assertTrue(any("must bind applicationId to nsh.application_id" in item for item in problems))
 
     def test_version_code_must_be_bound_inside_the_matching_flavor(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -184,39 +175,39 @@ class AndroidProductIdentityRules(unittest.TestCase):
             path = root / "android/app/build.gradle.kts"
             contents = path.read_text(encoding="utf-8")
             path.write_text(contents.replace(
-                "versionCode = bevyVersionCode",
-                "versionCode = composeVersionCode",
+                "versionCode = nshVersionCode",
+                "versionCode = slintVersionCode",
             ))
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("must derive versionCode from bevy.version_code" in item for item in problems))
+        self.assertTrue(any("must derive versionCode from nsh.version_code" in item for item in problems))
 
     def test_registered_product_launcher_activity_must_match_its_flavor(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
-            path = root / "android/app/src/bevy/AndroidManifest.xml"
+            path = root / "android/app/src/nsh/AndroidManifest.xml"
             contents = path.read_text(encoding="utf-8")
-            path.write_text(contents.replace(".BevyHostActivity", ".MainActivity"))
+            path.write_text(contents.replace(".NshActivity", ".MainActivity"))
             problems = GUARD.source_problems(root)
         self.assertTrue(
-            any("bevy launcher manifest must expose exactly one MAIN/LAUNCHER" in item for item in problems)
+            any("nsh launcher manifest must expose exactly one MAIN/LAUNCHER" in item for item in problems)
         )
 
     def test_registered_product_must_have_its_launcher_manifest(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
-            (root / "android/app/src/bevy/AndroidManifest.xml").unlink()
+            (root / "android/app/src/nsh/AndroidManifest.xml").unlink()
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("bevy launcher manifest is missing" in item for item in problems))
+        self.assertTrue(any("nsh launcher manifest is missing" in item for item in problems))
 
     def test_desktop_launcher_must_render_the_registered_product_name(self):
         with tempfile.TemporaryDirectory() as directory:
             root = fixture_repo(Path(directory))
-            path = root / "packaging/linux/appimage/infiltrator.desktop"
+            path = root / "packaging/linux/appimage/infiltrator-nsh.desktop"
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    "@desktop.iced.display_name@",
-                    "@desktop.bevy.display_name@",
+                    "@desktop.nsh.display_name@",
+                    "@desktop.slint.display_name@",
                     1,
                 ),
                 encoding="utf-8",
@@ -255,16 +246,16 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    "android.products=compose,bevy",
-                    "android.products=compose,bevy,future",
+                    "android.products=nsh,slint",
+                    "android.products=nsh,slint,future",
                 )
                 + "\nfuture.application_id=app.musicfrog.future\n"
                 + "future.display_name=MusicFrog Future\n"
                 + "future.icon_resource=ic_app_icon\n"
-                + "future.icon_asset=crates/infiltrator-iced/icons/icon.png\n"
+                + "future.icon_asset=crates/infiltrator-nsh/icons/icon.png\n"
                 + "future.name_resource=app_name\n"
                 + "future.name_resource_origin=gradle-resValue\n"
-                + "future.launch_manifest=android/app/src/compose/AndroidManifest.xml\n"
+                + "future.launch_manifest=android/app/src/slint/AndroidManifest.xml\n"
                 + "future.launcher_activity=.MainActivity\n"
                 + "future.release_artifact_prefix=MusicFrog-Future\n"
                 + "future.version_code_scheme=android-composite\n"
@@ -300,8 +291,8 @@ class AndroidProductIdentityRules(unittest.TestCase):
             module.parent.mkdir(parents=True)
             module.write_text(
                 'plugins { id("com.android.application") }\n'
-                'val composeApplicationId = identityValue("compose.application_id")\n'
-                'android { defaultConfig { applicationId = composeApplicationId } }\n',
+                'val slintApplicationId = identityValue("slint.application_id")\n'
+                'android { defaultConfig { applicationId = slintApplicationId } }\n',
                 encoding="utf-8",
             )
             problems = GUARD.source_problems(root)
@@ -332,8 +323,8 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    "compose.icon_asset=crates/infiltrator-shared/assets/product/icon.png",
-                    "compose.icon_asset=crates/infiltrator-shared/assets/product/future_icon.png",
+                    "slint.icon_asset=crates/infiltrator-shared/assets/product/icon.png",
+                    "slint.icon_asset=crates/infiltrator-shared/assets/product/future_icon.png",
                 ),
                 encoding="utf-8",
             )
@@ -347,47 +338,13 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    "compose.icon_asset=crates/infiltrator-shared/assets/product/icon.png",
-                    "compose.icon_asset=crates/infiltrator-shared/assets/product/future_icon.png",
+                    "slint.icon_asset=crates/infiltrator-shared/assets/product/icon.png",
+                    "slint.icon_asset=crates/infiltrator-shared/assets/product/future_icon.png",
                 ),
                 encoding="utf-8",
             )
             problems = GUARD.source_problems(root)
         self.assertTrue(any("must be a valid PNG source file" in item for item in problems))
-
-    def test_bevy_diagnostic_apk_must_keep_registered_version_name_and_icon(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = fixture_repo(Path(directory))
-            path = root / "scripts/build-bevy-apk.sh"
-            contents = path.read_text(encoding="utf-8")
-            path.write_text(
-                contents.replace(
-                    'BEVY_ICON_ASSET="$(identity_value bevy.icon_asset)"',
-                    'BEVY_ICON_ASSET="crates/infiltrator-iced/icons/icon.png"',
-                ),
-                encoding="utf-8",
-            )
-            problems = GUARD.source_problems(root)
-        self.assertTrue(
-            any("must consume product identity via identity_value bevy.icon_asset" in item for item in problems)
-        )
-
-    def test_bevy_diagnostic_verifier_must_use_registered_apk_name(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = fixture_repo(Path(directory))
-            path = root / "scripts/verify-bevy-apk.sh"
-            contents = path.read_text(encoding="utf-8")
-            path.write_text(
-                contents.replace(
-                    'APK_NAME="$(identity_value bevy.smoke.apk_name)"',
-                    'APK_NAME="infiltrator-bevy-ui-smoke"',
-                ),
-                encoding="utf-8",
-            )
-            problems = GUARD.source_problems(root)
-        self.assertTrue(
-            any("must consume product identity via identity_value bevy.smoke.apk_name" in item for item in problems)
-        )
 
     def test_unregistered_android_release_apk_check_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -404,12 +361,12 @@ class AndroidProductIdentityRules(unittest.TestCase):
             path = root / ".github/workflows/release.yml"
             contents = path.read_text(encoding="utf-8")
             path.write_text(contents.replace(
-                '"dist-android/${COMPOSE_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"',
-                '"dist-android/Hardcoded-${PRODUCT_VERSION}-universal-release.apk"',
+                '"dist-android-slint/${SLINT_ARTIFACT_PREFIX}-${PRODUCT_VERSION}-universal-release.apk"',
+                '"dist-android-slint/Hardcoded-${PRODUCT_VERSION}-universal-release.apk"',
             ))
             problems = GUARD.source_problems(root)
         self.assertTrue(
-            any("must name the compose APK from its registered artifact prefix" in item for item in problems)
+            any("must name the slint APK from its registered artifact prefix" in item for item in problems)
         )
 
     def test_android_upload_group_names_must_use_registered_product_prefixes(self):
@@ -419,7 +376,7 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    "name: ${{ env.COMPOSE_ARTIFACT_PREFIX }}-APKs",
+                    "name: ${{ env.SLINT_ARTIFACT_PREFIX }}-APKs",
                     "name: Infiltrator-Android-APKs",
                 ),
                 encoding="utf-8",
@@ -427,7 +384,7 @@ class AndroidProductIdentityRules(unittest.TestCase):
             problems = GUARD.source_problems(root)
         self.assertTrue(
             any(
-                "Android upload artifact name for compose must derive from its registered prefix" in item
+                "Android upload artifact name for slint must derive from its registered prefix" in item
                 for item in problems
             )
         )
@@ -439,51 +396,51 @@ class AndroidProductIdentityRules(unittest.TestCase):
             contents = path.read_text(encoding="utf-8")
             path.write_text(
                 contents.replace(
-                    ":app:testBevyDebugUnitTest",
-                    ":app:testComposeDebugUnitTest",
+                    ":app:testNshDebugUnitTest",
+                    ":app:testSlintDebugUnitTest",
                 )
             )
             problems = GUARD.source_problems(root)
-        self.assertTrue(any("missing :app:testBevyDebugUnitTest" in item for item in problems))
+        self.assertTrue(any("missing :app:testNshDebugUnitTest" in item for item in problems))
 
     def test_final_apk_badging_checks_package_version_name_and_icon(self):
         identity = GUARD.read_properties()
         version_name = identity["version.name"]
-        version_code = GUARD.get_value(identity, "compose.version_code")
+        version_code = GUARD.get_value(identity, "slint.version_code")
         with tempfile.TemporaryDirectory() as directory:
-            apk = Path(directory) / "compose.apk"
+            apk = Path(directory) / "slint.apk"
             icon_source = REPO / "crates/infiltrator-shared/assets/product/icon-android-xhdpi.png"
             with ZipFile(apk, "w") as archive:
                 archive.write(icon_source, "res/b7.png")
             badging = "\n".join(
                 (
-                    f"package: name='com.musicfrog.infiltrator' versionCode='{version_code}' versionName='{version_name}'",
-                    f"application-label:'{identity['compose.display_name']}'",
+                    f"package: name='com.musicfrog.infiltrator.slint' versionCode='{version_code}' versionName='{version_name}'",
+                    f"application-label:'{identity['slint.display_name']}'",
                     "application-icon-320:'res/b7.png'",
                 )
             )
             with patch.object(GUARD.subprocess, "run", return_value=type("Result", (), {"stdout": badging})()):
-                problems = GUARD.apk_problems("compose", apk, Path("aapt"), identity)
+                problems = GUARD.apk_problems("slint", apk, Path("aapt"), identity)
         self.assertEqual(problems, [])
 
     def test_apk_icon_must_match_its_declared_density_bucket(self):
         identity = GUARD.read_properties()
-        version_code = GUARD.get_value(identity, "compose.version_code")
+        version_code = GUARD.get_value(identity, "slint.version_code")
         badging = (
-            f"package: name='com.musicfrog.infiltrator' versionCode='{version_code}'"
+            f"package: name='com.musicfrog.infiltrator.slint' versionCode='{version_code}'"
             " versionName='ignored'\n"
-            f"application-label:'{identity['compose.display_name']}'\n"
+            f"application-label:'{identity['slint.display_name']}'\n"
             "application-icon-320:'res/b7.png'\n"
         )
         with tempfile.TemporaryDirectory() as directory:
-            apk = Path(directory) / "compose.apk"
+            apk = Path(directory) / "slint.apk"
             with ZipFile(apk, "w") as archive:
                 archive.write(
                     REPO / "crates/infiltrator-shared/assets/product/icon-android-hdpi.png",
                     "res/b7.png",
                 )
             with patch.object(GUARD.subprocess, "run", return_value=type("Result", (), {"stdout": badging})()):
-                problems = GUARD.apk_problems("compose", apk, Path("aapt"), identity)
+                problems = GUARD.apk_problems("slint", apk, Path("aapt"), identity)
         self.assertTrue(any("registered density icon dimensions" in item for item in problems))
 
     def test_icon_variant_assets_must_exist_with_declared_dimensions(self):
@@ -531,20 +488,20 @@ class AndroidProductIdentityRules(unittest.TestCase):
     def test_final_apk_icon_path_must_exist_in_the_apk(self):
         identity = GUARD.read_properties()
         version_name = identity["version.name"]
-        version_code = GUARD.get_value(identity, "compose.version_code")
+        version_code = GUARD.get_value(identity, "slint.version_code")
         with tempfile.TemporaryDirectory() as directory:
-            apk = Path(directory) / "compose.apk"
+            apk = Path(directory) / "slint.apk"
             with ZipFile(apk, "w") as archive:
                 archive.writestr("res/other.png", b"not the launcher icon")
             badging = "\n".join(
                 (
-                    f"package: name='com.musicfrog.infiltrator' versionCode='{version_code}' versionName='{version_name}'",
-                    f"application-label:'{identity['compose.display_name']}'",
+                    f"package: name='com.musicfrog.infiltrator.slint' versionCode='{version_code}' versionName='{version_name}'",
+                    f"application-label:'{identity['slint.display_name']}'",
                     "application-icon-320:'res/b7.png'",
                 )
             )
             with patch.object(GUARD.subprocess, "run", return_value=type("Result", (), {"stdout": badging})()):
-                problems = GUARD.apk_problems("compose", apk, Path("aapt"), identity)
+                problems = GUARD.apk_problems("slint", apk, Path("aapt"), identity)
         self.assertTrue(any("references missing icon resource 'res/b7.png'" in item for item in problems))
 
 

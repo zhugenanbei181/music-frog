@@ -107,7 +107,7 @@ pub(super) fn tracer_panel(
                 .child(text(label).text_color(move || theme().foreground)),
         );
     }
-    let mut panel = view()
+    let panel = view()
         .flex_col()
         .gap_2()
         .child(
@@ -118,6 +118,7 @@ pub(super) fn tracer_panel(
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(
                     input()
@@ -164,36 +165,39 @@ pub(super) fn tracer_panel(
             })
             .text_color(move || theme().muted_foreground),
         );
-    let report = store::snapshot()
-        .and_then(|snapshot| snapshot.pages.rules.data)
-        .map(|data| data.tracer);
-    let chain = report
-        .as_ref()
-        .and_then(|report| report.decision_chain.clone());
-    if let Some(chain) = chain {
-        panel = panel.child(
-            text(trace_headline(Some(&chain), &Lang(&store::locale())))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
-        );
-        let presented = present_chain(&chain, &Lang(&store::locale()));
-        for node in &presented.nodes {
+    let result =
+        computed(|| store::read(|s| s?.pages.rules.data.as_ref().map(|d| d.tracer.clone())));
+    panel.child(dynamic(move || {
+        let mut panel = view().flex_col().gap_2();
+        let report = result.get();
+        let chain = report
+            .as_ref()
+            .and_then(|report| report.decision_chain.clone());
+        if let Some(chain) = chain {
             panel = panel.child(
-                text(stage_text(node, &Lang(&store::locale())))
-                    .text_color(move || theme().muted_foreground),
+                text(trace_headline(Some(&chain), &Lang(&store::locale())))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(move || theme().foreground),
             );
+            let presented = present_chain(&chain, &Lang(&store::locale()));
+            for node in &presented.nodes {
+                panel = panel.child(
+                    text(stage_text(node, &Lang(&store::locale())))
+                        .text_color(move || theme().muted_foreground),
+                );
+            }
+            if chain.is_fallback {
+                panel = panel.child(
+                    text(move || store::tr("rule_tracer_fallback_desc"))
+                        .text_color(move || theme().muted_foreground),
+                );
+            }
         }
-        if chain.is_fallback {
-            panel = panel.child(
-                text(move || store::tr("rule_tracer_fallback_desc"))
-                    .text_color(move || theme().muted_foreground),
-            );
+        if let Some(report) = report {
+            panel = panel.child(override_section(report, trace_actions, override_target));
         }
-    }
-    if let Some(report) = report {
-        panel = panel.child(override_section(report, trace_actions, override_target));
-    }
-    panel
+        panel
+    }))
 }
 
 /// The override section under the decision chain: the prepare row
@@ -219,6 +223,7 @@ fn override_section(
         section = section.child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(
                     input()
@@ -320,6 +325,7 @@ fn override_confirm(trace_actions: Signal<RuleTraceActions>) -> impl IntoElement
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(
                     button()

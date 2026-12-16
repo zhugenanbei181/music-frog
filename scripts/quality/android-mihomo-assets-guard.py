@@ -114,7 +114,8 @@ def source_problems(root: Path = ROOT) -> list[str]:
         'from(mihomoStagingDirectory.get().dir("arm64-v8a"))',
         'from(mihomoStagingDirectory.get().dir("x86_64"))',
         'include("libmihomo.so")',
-        'into(layout.projectDirectory.dir("src/main/jniLibs"))',
+        'into(layout.buildDirectory.dir("generated/lockedJniLibs"))',
+        'sourceSets.getByName("main").jniLibs.setSrcDirs(listOf(layout.buildDirectory.dir("generated/lockedJniLibs")))',
         'dependsOn("prepareMihomoAsset")',
         'dependsOn("verifyAndroidMihomoAssets")',
     )

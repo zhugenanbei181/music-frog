@@ -234,11 +234,11 @@ def self_test() -> int:
     assert doc_level("crates/infiltrator-bevy-ui/docs/README.md") == 3
     assert doc_level("crates/infiltrator-bevy-ui/docs/BEVY_UI_FRONTEND.md") == 3
     assert doc_level("crates/infiltrator-contract/docs/UI_PARITY_AUDIT.md") == 2
-    assert doc_level("android/docs/BEVY_ANDROID_PRODUCT.md") == 3
+    assert doc_level("android/docs/ANDROID_PRODUCT.md") == 3
     assert doc_level("docs/archive/X.md") == -1
     assert doc_level("crates/infiltrator-application/README.md") == 3
     assert doc_level("crates/mihomo-dav-sync/sync-engine/README.md") == 3
-    assert doc_level("android/bevy-host/driver/README.md") == 3
+    assert doc_level("crates/infiltrator-android/README.md") == 3
     assert doc_level("crates/infiltrator-bevy-widgets/assets/fonts/README.md") == 3
     assert doc_level("README.md") == 1
     assert declared_doc_level(

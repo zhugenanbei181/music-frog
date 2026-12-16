@@ -1,19 +1,9 @@
-//! The Dns page: the active profile's DNS facts from the host's DNS
-//! snapshot — mapping mode, the six core switches, cache size, fake-IP
-//! range and the resolver list. The six switches and the mapping /
-//! filter mode pills edit through the shared DNS settings patch,
-//! each press carrying only the field it changes over the latest
-//! readback. The primary nameserver list edits through the same
-//! patch over a draft seeded from the readback servers; the
-//! fallback list edits through the same patch shape. Latency
-//! probing, the STUN egress probe and the self-heal readback are
-//! rendered from the snapshot reports; hosts editing is not
-//! wired yet and is deliberately absent.
+//! DNS workbench, hosts and diagnostic tools. Each operation uses
+//! the shared editor or projection; only owner readbacks are displayed.
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
-    join_server_list, parse_server_list,
 };
 use infiltrator_contract::dns_self_heal::DnsSelfHealSnapshot;
 use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot, SurfaceSnapshot};
@@ -22,64 +12,41 @@ use infiltrator_presentation::dns_health_projection::project_dns_health;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
 
+#[path = "dns_editors.rs"]
+mod editors;
 #[path = "dns_panels.rs"]
 mod panels;
+#[path = "dns_resolvers.rs"]
+mod resolvers;
 
 pub(crate) fn dns() -> NavPage {
     let heading = store::tr("nav_dns");
-    let nameserver_draft = signal(String::new());
-    let seeded_servers = signal(String::new());
-    let fallback_draft = signal(String::new());
-    let seeded_fallback = signal(String::new());
-    // Seed the nameserver draft from the primary readback servers
-    // exactly when that list changes: a refresh carrying the same
-    // list never clobbers an in-flight edit, and an applied change
-    // reseeds from the new readback.
-    effect(move || {
-        let Some(snapshot) = store::snapshot() else {
-            return;
-        };
-        let Some(data) = snapshot.pages.dns.data.as_ref() else {
-            return;
-        };
-        let joined = servers_text(data, false);
-        if seeded_servers.get() != joined {
-            seeded_servers.set(joined.clone());
-            nameserver_draft.set(joined);
-        }
-        let joined_fallback = servers_text(data, true);
-        if seeded_fallback.get() != joined_fallback {
-            seeded_fallback.set(joined_fallback.clone());
-            fallback_draft.set(joined_fallback);
-        }
-    });
+    let data = computed(|| store::read(|s| s.and_then(|s| s.pages.dns.data.clone())));
     let cache_actions = signal(DnsCacheActions::default());
+    let page = Owner::current();
     // Fold every published cache execution into the shared actions
     // model so its phase answers always describe the newest owner
     // readback, correlated by operation id.
+    let cache = computed(|| store::read(|s| s.map(|s| s.dns_cache.clone())));
     effect(move || {
-        let Some(snapshot) = store::snapshot() else {
-            return;
-        };
-        let cache_snapshot = snapshot.dns_cache.clone();
-        cache_actions.update(|actions| {
-            actions.observe(&cache_snapshot);
-        });
+        if let Some(snapshot) = cache.get() {
+            cache_actions.update(|actions| {
+                actions.observe(&snapshot);
+            });
+        }
     });
-    let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
-    });
+    let rows = computed(|| store::read(|snapshot| rows_for(&store::locale(), snapshot)));
     nav_page()
         .title(heading.clone())
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -89,95 +56,80 @@ pub(crate) fn dns() -> NavPage {
                     text(move || store::tr("nav_dns"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
-                )
-                .child(
-                    button()
-                        .on_press(move || {
-                            cache_actions.update(|actions| actions.show());
-                        })
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .child(
-                            text(store::tr("dns_clear_cache_action"))
-                                .text_color(move || theme().foreground),
-                        ),
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    when(
-                        move || cache_actions.get().is_open(),
-                        move || panels::cache_panel(cache_actions),
+            scroll().test_id("dns-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        text(|| store::read(|s| summary_line(&store::locale(), s)))
+                            .text_color(|| theme().muted_foreground),
                     )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || {
-                            store::snapshot()
-                                .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
-                        },
-                        dns_controls,
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || {
-                            store::snapshot()
-                                .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
-                        },
-                        move || {
-                            server_list_editor("dns_nameservers_title", nameserver_draft, false)
-                        },
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || {
-                            store::snapshot()
-                                .is_some_and(|snapshot| snapshot.pages.dns.data.is_some())
-                        },
-                        move || server_list_editor("dns_fallback", fallback_draft, true),
-                    )
-                    .otherwise(view),
-                )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().child(
-                            text(title)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
+                    .child(
+                        view().flex_row().flex_wrap().gap_2().child(
+                            button()
+                                .on_press(move || cache_actions.update(|actions| actions.show()))
+                                .disabled(move || cache_actions.with(|m| m.is_open()))
+                                .px_3()
+                                .py_2()
+                                .bg(|| theme().sidebar_accent)
+                                .rounded(|| theme().radius)
+                                .child(
+                                    text(|| store::tr("dns_clear_cache_action"))
+                                        .text_color(|| theme().foreground),
+                                ),
                         ),
-                        Row::Entry { label, detail } => view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_1()
-                            .child(text(label).text_color(move || theme().foreground))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
-                        Row::Switch {
-                            field,
-                            label,
-                            enabled,
-                        } => view().child(switch_row(field, label, enabled)),
-                    },
-                )),
+                    )
+                    .child(
+                        when(
+                            move || cache_actions.with(|m| m.is_open()),
+                            move || dynamic(move || panels::cache_panel(cache_actions, page)),
+                        )
+                        .otherwise(view),
+                    )
+                    .child(editors::query())
+                    .child(editors::hosts())
+                    .child(panels::leak_section())
+                    .child(
+                        when(
+                            move || data.with(Option::is_some),
+                            move || {
+                                view()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(dynamic(move || data.with(|d| dns_controls(d.as_ref()))))
+                                    .child(resolvers::resolver_form())
+                            },
+                        )
+                        .otherwise(view),
+                    )
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        |row, _depth| match row.get_untracked() {
+                            Row::Section { title } => view().child(
+                                text(title)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme().foreground),
+                            ),
+                            Row::Entry { label, detail } => view()
+                                .flex_col()
+                                .gap_1()
+                                .px_3()
+                                .py_1()
+                                .child(text(label).text_color(move || theme().foreground))
+                                .child(text(detail).text_color(move || theme().muted_foreground)),
+                            Row::Switch {
+                                field,
+                                label,
+                                enabled,
+                            } => view().child(switch_row(field, label, enabled)),
+                        },
+                    )),
+            ),
         )
 }
 
@@ -204,7 +156,11 @@ impl Row {
         match self {
             Self::Section { title } => format!("section:{title}"),
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
-            Self::Switch { field, label, .. } => format!("switch:{field:?}:{label}"),
+            Self::Switch {
+                field,
+                label,
+                enabled,
+            } => format!("switch:{field:?}:{label}:{enabled}"),
         }
     }
 }
@@ -361,72 +317,11 @@ fn filter_patch_intent(mode: DnsFakeIpFilterMode) -> CommandIntent {
     }
 }
 
-/// The readback servers of one family (primary or fallback)
-/// joined into the canonical editor string its draft seeds from.
-fn servers_text(data: &DnsPageSnapshot, fallback: bool) -> String {
-    join_server_list(
-        &data
-            .servers
-            .iter()
-            .filter(|server| server.is_fallback == fallback)
-            .map(|server| server.address.clone())
-            .collect::<Vec<_>>(),
-    )
-}
-
-/// The typed patch that applies one server-list draft (primary
-/// or fallback): the shared parser splits it into normalised
-/// entries, and only that family's field rides along.
-fn list_patch_intent(draft: &str, fallback: bool) -> CommandIntent {
-    let entries = parse_server_list(draft);
-    let patch = if fallback {
-        DnsSettingsPatch {
-            fallback: Some(entries),
-            ..DnsSettingsPatch::default()
-        }
-    } else {
-        DnsSettingsPatch {
-            nameserver: Some(entries),
-            ..DnsSettingsPatch::default()
-        }
-    };
-    CommandIntent::ApplyDnsSettings { patch }
-}
-
-/// One server-list editor row (primary or fallback): the draft
-/// input plus the apply button dispatching that family's patch.
-fn server_list_editor(
-    title_key: &'static str,
-    draft: Signal<String>,
-    fallback: bool,
-) -> impl IntoElement {
-    view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .child(text(move || store::tr(title_key)).text_color(move || theme().muted_foreground))
-        .child(
-            input()
-                .value(move || draft.get())
-                .on_change(move |text: &str| draft.set(text.to_owned()))
-                .px_3()
-                .py_2(),
-        )
-        .child(
-            button()
-                .on_press(move || dispatch_intent(list_patch_intent(&draft.get(), fallback)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(
-                    text(move || store::tr("dns_apply_form_action"))
-                        .text_color(move || theme().foreground),
-                ),
-        )
-}
-
-fn dispatch_intent(intent: CommandIntent) {
+fn dispatch_intent(mut intent: CommandIntent) {
+    if let CommandIntent::ApplyDnsSettings { patch } = &mut intent {
+        patch.expected_profile =
+            store::read(|s| s?.dns_hosts.data.as_ref().map(|p| p.profile.clone()));
+    }
     spawn(async move {
         if let Err(error) = store::dispatch(intent).await {
             log::warn!("nsh dns: dispatch failed: {error}");
@@ -441,6 +336,7 @@ fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoE
     let word = if enabled { "enabled" } else { "disabled" };
     view()
         .flex_row()
+        .flex_wrap()
         .items_center()
         .gap_3()
         .px_3()
@@ -467,11 +363,8 @@ fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoE
 
 /// The mapping-mode and filter-mode pill rows. Selected state is
 /// the snapshot readback; a press patches only that one field.
-fn dns_controls() -> impl IntoElement {
-    let Some(snapshot) = store::snapshot() else {
-        return view();
-    };
-    let Some(data) = snapshot.pages.dns.data.as_ref() else {
+fn dns_controls(data: Option<&DnsPageSnapshot>) -> impl IntoElement + use<> {
+    let Some(data) = data else {
         return view();
     };
     let current_mode = data.enhanced_mode;
@@ -482,6 +375,7 @@ fn dns_controls() -> impl IntoElement {
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(pill(
                     "dns_mode_fakeip",
@@ -492,11 +386,17 @@ fn dns_controls() -> impl IntoElement {
                     "dns_mode_redirhost",
                     current_mode == DnsEnhancedMode::RedirHost,
                     enhanced_patch_intent(DnsEnhancedMode::RedirHost),
+                ))
+                .child(pill(
+                    "dns_mode_none",
+                    current_mode == DnsEnhancedMode::Unmapped,
+                    enhanced_patch_intent(DnsEnhancedMode::Unmapped),
                 )),
         )
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_2()
                 .child(
@@ -519,7 +419,7 @@ fn dns_controls() -> impl IntoElement {
                     filter_patch_intent(DnsFakeIpFilterMode::Rules),
                 )),
         );
-    controls.child(panels::probe_section(data, &snapshot.dns_leak))
+    controls.child(panels::probe_section(data))
 }
 
 /// One selectable pill: selected exactly when the readback already
@@ -527,11 +427,25 @@ fn dns_controls() -> impl IntoElement {
 fn pill(label_key: &'static str, selected: bool, intent: CommandIntent) -> impl IntoElement {
     button()
         .selected(selected)
+        .disabled(selected)
+        .bg(move || {
+            if selected {
+                theme().primary
+            } else {
+                theme().sidebar_accent
+            }
+        })
         .on_press(move || dispatch_intent(intent.clone()))
         .px_3()
         .py_1()
         .rounded(move || theme().radius)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+        .child(text(move || store::tr(label_key)).text_color(move || {
+            if selected {
+                theme().primary_foreground
+            } else {
+                theme().foreground
+            }
+        }))
 }
 
 fn server_row(server: &DnsServerSnapshot) -> Row {
@@ -569,7 +483,7 @@ mod tests {
     use lurker_core_contract::error::Failure;
     use lurker_core_contract::page::PageData;
 
-    fn fixture_snapshot() -> SurfaceSnapshot {
+    pub(super) fn fixture_snapshot() -> SurfaceSnapshot {
         let mut snapshot = SurfaceSnapshot::unavailable(
             SurfaceKind::NshDesktop,
             HostKind::Desktop,
@@ -752,11 +666,7 @@ mod tests {
     fn nameserver_draft_seeds_from_primary_servers_and_patches_parsed() {
         let snapshot = fixture_snapshot();
         let data = snapshot.pages.dns.data.as_ref().unwrap();
-        assert_eq!(
-            servers_text(data, false),
-            "https://dns.example/dns-query",
-            "fallback servers stay out of the primary draft"
-        );
+        use infiltrator_contract::dns_form::DnsWorkbenchForm;
         let mut with_fallback = data.clone();
         with_fallback.servers.push(DnsServerSnapshot {
             address: "9.9.9.9".to_owned(),
@@ -765,42 +675,24 @@ mod tests {
             is_fallback: true,
             tags: Vec::new(),
         });
+        let mut draft = DnsWorkbenchForm::from_snapshot(&with_fallback);
+        assert_eq!(draft.nameserver, "https://dns.example/dns-query");
+        assert_eq!(draft.fallback, "9.9.9.9");
+        draft.nameserver = " 1.1.1.1, https://dns.example/dns-query\n8.8.8.8,, ".into();
+        draft.fallback = "9.9.9.9, 8.8.4.4".into();
+        let patch = draft.patch();
         assert_eq!(
-            servers_text(&with_fallback, false),
-            "https://dns.example/dns-query",
-            "a fallback readback never enters the primary draft"
+            patch.nameserver,
+            Some(vec![
+                "1.1.1.1".into(),
+                "https://dns.example/dns-query".into(),
+                "8.8.8.8".into()
+            ])
         );
         assert_eq!(
-            servers_text(&with_fallback, true),
-            "9.9.9.9",
-            "the fallback draft seeds from fallback readbacks only"
+            patch.fallback,
+            Some(vec!["9.9.9.9".into(), "8.8.4.4".into()])
         );
-        match list_patch_intent(" 1.1.1.1, https://dns.example/dns-query\n8.8.8.8,, ", false) {
-            CommandIntent::ApplyDnsSettings { patch } => {
-                assert_eq!(
-                    patch.nameserver,
-                    Some(vec![
-                        "1.1.1.1".to_owned(),
-                        "https://dns.example/dns-query".to_owned(),
-                        "8.8.8.8".to_owned(),
-                    ]),
-                    "the shared parser drops whitespace and empty tokens"
-                );
-                assert!(patch.switches.is_none() && patch.enhanced_mode.is_none());
-            }
-            other => panic!("expected a dns settings patch: {other:?}"),
-        }
-        match list_patch_intent("9.9.9.9, 8.8.4.4", true) {
-            CommandIntent::ApplyDnsSettings { patch } => {
-                assert_eq!(
-                    patch.fallback,
-                    Some(vec!["9.9.9.9".to_owned(), "8.8.4.4".to_owned()]),
-                    "the fallback patch carries only the fallback field"
-                );
-                assert!(patch.nameserver.is_none() && patch.switches.is_none());
-            }
-            other => panic!("expected a dns settings patch: {other:?}"),
-        }
     }
     #[test]
     fn cache_result_folds_accepted_rejected_and_failed_dispatches() {

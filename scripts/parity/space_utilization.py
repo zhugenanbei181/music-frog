@@ -61,7 +61,8 @@ from PIL import Image
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "parity"))
 from content_visibility import read_content, required_content_findings, visibility_error
-from matrix_size import matrix_scenario_count
+from matrix_size import archived_scenario_count, matrix_scenario_count
+from surface_catalogue import PRODUCT_LINE, SURFACES
 
 sys.path.insert(0, str(ROOT / "scripts" / "quality"))
 import structure_gate_ownership
@@ -91,6 +92,12 @@ DEBT_FILE_BY_SURFACE = {
     SURFACE_ICED: ROOT / "scripts/quality/space_utilization_debt_iced.json",
     SURFACE_BEVY: ROOT / "scripts/quality/space_utilization_debt_bevy.json",
 }
+
+
+def scenario_count(surface: str, root: pathlib.Path | None = None) -> int:
+    if surface in SURFACES:
+        return matrix_scenario_count(surface, root)
+    return archived_scenario_count(surface, root)
 
 
 def surface_captures(surface: str) -> pathlib.Path:
@@ -929,7 +936,7 @@ def published_run(captures: pathlib.Path = CAPTURES, surface: str | None = None,
             surface = _surface_of_captures(captures)
             if surface is None:
                 return None
-        required = matrix_scenario_count(surface, root or ROOT)
+        required = scenario_count(surface, root or ROOT)
     candidates = []
     for run in captures.iterdir() if captures.is_dir() else []:
         if not run.is_dir():
@@ -2702,10 +2709,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     parser.add_argument("--run", type=pathlib.Path)
     parser.add_argument("--surface",
-                        choices=tuple(DEBT_FILE_BY_SURFACE),
+                        choices=tuple(dict.fromkeys((*SURFACES, *DEBT_FILE_BY_SURFACE))),
                         default=SURFACE_SLINT,
                         help="which surface's published batch to judge "
                              "(default: slint)")
+    parser.add_argument("--current", action="store_true",
+                        help="measure a new product capture, never inherit archived debt")
     parser.add_argument("--self-test", action="store_true")
     parser.add_argument("--report", action="store_true")
     parser.add_argument("--enforce", action="store_true")
@@ -2740,7 +2749,15 @@ def main(argv: list[str] | None = None) -> int:
         print("space-utilization: the exported page-shape table is current")
         return 0
     surface = args.surface
-    run = args.run or published_run(surface_captures(surface), surface)
+    # The unversioned invocation belongs to the archived quality audit. NSH
+    # never had a historical corpus or baseline. Current diagnostics start
+    # from zero exceptions and cannot append debt to any previous product.
+    current = args.current or surface == "nsh"
+    if current and (surface not in SURFACES or args.update_debt or args.bootstrap):
+        print("current diagnostics require NSH or Slint and forbid archived debt updates", file=sys.stderr)
+        return 1
+    capture_root = ROOT / ".evidence/captures" / PRODUCT_LINE / surface if current else surface_captures(surface)
+    run = args.run or published_run(capture_root, surface)
     if run is None or not run.is_dir():
         print("space-utilization: skipped; no published full-matrix batch; "
               "the pixel leg cannot judge until a capture batch exists",
@@ -2755,7 +2772,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"space-utilization: {problem}", file=sys.stderr)
         return 1
     results = measure(run)
-    debt = read_debt(surface_debt(surface))
+    debt = {"frames": {}, "rail": {}} if current else read_debt(surface_debt(surface))
 
     # A batch that publishes manifest rows but yields no measurable frame is the
     # same fake green as "no batch at all": the judge looked at nothing and the
@@ -2813,7 +2830,7 @@ def main(argv: list[str] | None = None) -> int:
 
     policy = json.loads(PAGE_STRUCTURE_FILE.read_text(encoding="utf-8")).get("primary_content")
     # A named CI run may also be a full publication, not a diagnostic crop.
-    full_batch = args.run is None or published_scenario_count(run) >= matrix_scenario_count(surface)
+    full_batch = args.run is None or published_scenario_count(run) >= scenario_count(surface)
     findings = (chrome_findings(results) + leading_findings(results)
                 + required_content_findings(results, policy, surface, full_batch=full_batch)
                 + frame_findings(results, debt) + page_shape_findings(results)

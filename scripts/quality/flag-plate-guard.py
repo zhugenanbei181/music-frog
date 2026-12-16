@@ -1,38 +1,9 @@
 #!/usr/bin/env python3
 """FLAGART-001 / SLINT-020: national flags are one rectangular inventory, drawn as plates.
 
-User feedback (five times, latest 2026-11-12): "一般国旗都是方形 最好不要做这种圆形旗帜
-图案容器". The Slint surface was fixed in b177/b183/b188/b193, but the published
-Iced and Bevy receipts still showed the complaint: `proxies-dark` drew the Hong
-Kong node as a **wavy emoji glyph** and the unmatched node as a **literal blue
-circle** (🌐). The reason was architectural, not cosmetic:
-
-* Iced and Bevy painted `country_flags::node_flag_emoji`, so the flag's shape,
-  colour and even its existence depended on the host's emoji font;
-* three independent region alias tables existed (contract `GeoRegion`, shared
-  `country_flags::Region`, domain `COUNTRY_DEFS`) and they disagreed on 41 of
-  146 measured node names - nine catalogued countries (CH/SE/NO/FI/IT/ES/IE/
-  PL/UA) were unreachable from the contract table at all;
-* the catalog's 258 rectangular SVGs had one consumer (Slint), so the surfaces
-  that could have drawn square artwork did not.
-
-The rules this guard holds:
-
-1. `asset-catalog.json` is the only flag inventory: 258 `flag.<iso>` / `source`
-   SVG records, and the generated Iced table has exactly those codes.
-2. The generated table is fresh (`scripts/generate_flag_assets.py --check`).
-3. No shipped surface source draws a Unicode regional-indicator flag sequence;
-   emoji fallbacks such as 🌐 / ⚡ / 🚫 in a flag slot are also rejected.
-4. The retired glyph entry points stay retired: `node_flag_emoji`,
-   `GeoRegion::emoji_flag`, `GeoRegion::flag_icon_token`,
-   `proxy_flag_icon_token`.
-5. Iced's plate owner is the only element that may paint a flag, and it declares
-   a zero corner radius (a rounded container around a flag *is* the container).
-6. Region resolution has one owner: `infiltrator_contract::geo_region` must
-   resolve every catalogued ISO code from a node name. The contract's generated
-   code table must equal the asset catalog, its tests must cover the whole
-   table, and domain filtering must consume `NodeRegion` rather than a second
-   alias matcher.
+Every native or Slint identity must refer to the shared catalogue. The
+Slint 4:3 plate, image array and Rust index must agree. A text fallback
+must not substitute an emoji flag or a circular globe for vector artwork.
 """
 
 from __future__ import annotations
@@ -48,21 +19,20 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 CATALOG = ROOT / "crates/infiltrator-shared/assets/asset-catalog.json"
-GENERATED = ROOT / "crates/infiltrator-iced/src/flag_assets_generated.rs"
+GENERATED = ROOT / "crates/infiltrator-slint/src/flag_assets.rs"
 CONTRACT_GENERATED = ROOT / "crates/infiltrator-contract/src/flag_codes_generated.rs"
 CONTRACT_GEO_REGION = ROOT / "crates/infiltrator-contract/src/geo_region.rs"
 CONTRACT_GEO_TESTS = ROOT / "crates/infiltrator-contract/src/geo_region_tests.rs"
 DOMAIN_FILTER = ROOT / "crates/infiltrator-domain/src/filter.rs"
 GENERATOR = ROOT / "scripts/generate_flag_assets.py"
-PLATE = ROOT / "crates/infiltrator-iced/src/view/flag_plate.rs"
+PLATE = ROOT / "crates/infiltrator-slint/ui/components/country_chip.slint"
 GATE = ROOT / "scripts/quality/check-structure.sh"
 SHARED_SRC = ROOT / "crates/infiltrator-shared/src"
 # Only the layers that *produce* a node's identity are scanned. Alias tables
 # that match a flag emoji inside a user's node name (contract `geo_region`,
 # domain `COUNTRY_DEFS`) are input parsing, not artwork, and stay out of scope.
 IDENTITY_DIRS = (
-    "crates/infiltrator-iced/src/view",
-    "crates/infiltrator-bevy-ui/src/pages",
+    "crates/infiltrator-nsh/src/pages",
     "crates/infiltrator-slint/ui",
     "crates/infiltrator-slint/src/lumen_projection",
     "crates/infiltrator-presentation/src",
@@ -74,12 +44,8 @@ REGIONAL = re.compile("[\U0001F1E6-\U0001F1FF]{2}")
 # not flag questions, so this rule is scoped to the files that own a flag slot.
 GLOBE_FALLBACK = re.compile(r"🌐")
 FLAG_SLOT_FILES = (
-    ROOT / "crates/infiltrator-iced/src/view/flag_plate.rs",
-    ROOT / "crates/infiltrator-iced/src/view/proxies/node_cards.rs",
-    ROOT / "crates/infiltrator-iced/src/view/runtime/delay.rs",
-    ROOT / "crates/infiltrator-iced/src/view/active_exit.rs",
-    ROOT / "crates/infiltrator-bevy-ui/src/pages/proxies_refresh.rs",
-    ROOT / "crates/infiltrator-bevy-ui/src/pages/proxies_card/node_card.rs",
+    ROOT / "crates/infiltrator-slint/ui/components/country_chip.slint",
+    ROOT / "crates/infiltrator-nsh/src/pages/proxies.rs",
     ROOT / "crates/infiltrator-shared/src/country_flags.rs",
 )
 TEST_MODULE = re.compile(r"^#\[cfg\(test\)\]", re.M)
@@ -103,7 +69,7 @@ def catalog_codes() -> list[str]:
 
 
 def generated_codes(text: str) -> list[str]:
-    return sorted(set(re.findall(r'"([A-Z]{2})" => include_bytes!', text)))
+    return [code.upper() for code in re.findall(r'"([a-z]{2})" => Some\(\d+\)', text)]
 
 
 def identity_sources() -> list[pathlib.Path]:
@@ -133,14 +99,17 @@ def findings() -> list[str]:
     problems: list[str] = []
     expected = catalog_codes()
     if not GENERATED.is_file():
-        problems.append("the Iced flag byte table is missing")
+        problems.append("the Slint flag index is missing")
         return problems
     actual = generated_codes(GENERATED.read_text(encoding="utf-8"))
+    images = (ROOT / "crates/infiltrator-slint/ui/lumen-flags.slint").read_text()
+    if [code.upper() for code in re.findall(r"assets/flags/([a-z]{2})\.svg", images)] != expected:
+        problems.append("Slint image ordering differs from the shared flag catalog")
     if actual != expected:
         missing = sorted(set(expected) - set(actual))
         extra = sorted(set(actual) - set(expected))
         problems.append(
-            f"flag byte table does not match the catalog: missing={missing} extra={extra}"
+            f"flag index does not match the catalog: missing={missing} extra={extra}"
         )
     check = subprocess.run(
         [sys.executable, str(GENERATOR), "--check"],
@@ -150,7 +119,7 @@ def findings() -> list[str]:
         check=False,
     )
     if check.returncode != 0:
-        problems.append(f"flag byte table is stale: {check.stdout.strip() or check.stderr.strip()}")
+        problems.append(f"flag index is stale: {check.stdout.strip() or check.stderr.strip()}")
     if not CONTRACT_GENERATED.is_file():
         problems.append("the contract flag-code vocabulary is missing")
     else:
@@ -187,10 +156,10 @@ def findings() -> list[str]:
                     f"{path.relative_to(ROOT)} reintroduces retired entry point {symbol}"
                 )
     plate_text = PLATE.read_text(encoding="utf-8") if PLATE.is_file() else ""
-    if "radius: border::Radius::from(0.0)" not in plate_text:
-        problems.append("the Iced plate must declare a zero corner radius")
-    if "svg::Handle::from_memory" not in plate_text:
-        problems.append("the Iced plate must draw the shared vector artwork")
+    if "border-radius:" in plate_text or "root.side * 3 / 4" not in plate_text:
+        problems.append("the Slint plate must keep a zero corner radius and the 4:3 ratio")
+    if "FlagIcon {" not in plate_text or "index: root.flag-index;" not in plate_text:
+        problems.append("the Slint plate must draw the shared vector artwork")
     for leg in ("flag-plate-guard.py --mode enforce", "flag-plate-guard.py --self-test"):
         if leg not in GATE.read_text(encoding="utf-8"):
             problems.append(f"structure gate is missing leg: {leg}")
@@ -262,8 +231,8 @@ class GuardSelfTest(unittest.TestCase):
             planted = pathlib.Path(directory) / "flag_plate.rs"
             planted.write_text(
                 original.read_text(encoding="utf-8").replace(
-                    "radius: border::Radius::from(0.0)",
-                    "radius: border::Radius::from(9.0)",
+                    "width: root.side;",
+                    "width: root.side; border-radius: 9px;",
                 ),
                 encoding="utf-8",
             )

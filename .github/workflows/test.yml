@@ -26,7 +26,7 @@ jobs:
     name: nextest (network-isolated, 4 threads)
     # 显式钉最新 LTS（ubuntu-26.04 已 GA），不跟 ubuntu-latest 的静默迁移走。
     runs-on: ubuntu-26.04
-    # Bevy 入 workspace 后全量编译（iced+bevy+全部 crate）显著变重；30 分钟会
+    # 全量编译（NSH + Slint + 全部 crate）显著变重；30 分钟会
     # 在冷缓存下超时，超时=整轮 gate 报废。放宽到 60 给冷缓存留余量。
     timeout-minutes: 60
 
@@ -53,7 +53,7 @@ jobs:
           fetch-depth: 0
 
       # 标准 GitHub 托管 runner 根分区仅约 14 GB 空闲，而本工作空间要在同一台机上
-      # 恢复 Rust 缓存、全量编译 iced + bevy + slint 的测试目标并运行 capture-tools，
+      # 恢复 Rust 缓存、全量编译 NSH + Slint 的测试目标并运行 capture-tools，
       # 会直接写爆磁盘（runner 自身 `_diag` 日志都写不进去，整条 gate 报废）。
       # 脚本删除镜像里本 job 用不到的重型工具链，回收约 25 GB。
       - name: Free runner disk space
@@ -94,14 +94,14 @@ jobs:
         uses: Swatinem/rust-cache@v2.9.3
 
       # 编译工作空间所需的系统依赖（--no-install-recommends 精简安装）：
-      # - iced/gtk/wayland: libgtk-3-dev libglib2.0-dev libxkbcommon-dev libwayland-dev
+      # - NSH/GTK/Wayland: libgtk-4-dev libglib2.0-dev libxkbcommon-dev libwayland-dev
       # - 音频/设备: libasound2-dev libudev-dev
       # - native-tls: libssl-dev pkg-config
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev \
+            libgtk-4-dev \
             libglib2.0-dev \
             libxkbcommon-dev \
             libwayland-dev \

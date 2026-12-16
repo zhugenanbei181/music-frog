@@ -45,14 +45,17 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 #: The hand written Android production tree.
-PRODUCTION_ROOTS = ("android/app/src/main/java",)
+PRODUCTION_ROOTS = (
+    "android/app/src/main/java",
+    "android/app/src/nsh/java",
+    "android/app/src/slint/java",
+)
 #: Generated code is not hand written and is never a reviewable contract.
 GENERATED_MARKERS = ("infiltrator_android",)
 #: The test source sets that can carry a behaviour regression.
 TEST_ROOTS = (
     "android/app/src/test/java",
     "android/app/src/androidTest/java",
-    "android/app/src/androidTestCompose/java",
 )
 #: The presentation layer runs on the Android main thread.
 PRESENTATION_MARKERS = ("/ui/",)
@@ -868,7 +871,7 @@ def configuration_problems(root: pathlib.Path = ROOT) -> list[str]:
     ):
         if required not in gradle:
             problems.append(f"android/app/build.gradle.kts must contain `{required}`")
-    for variant in ("ComposeDebug", "BevyDebug", "SlintDebug"):
+    for variant in ("NshDebug", "SlintDebug"):
         if f'"{variant}"' not in gradle:
             problems.append(
                 f"android/app/build.gradle.kts must register the Lint task for the {variant} variant"

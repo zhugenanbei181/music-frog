@@ -2,6 +2,10 @@
 
 > 层级：L2
 
+0.80 使用 `zhuge-ui-core` 与 `zhuge-ui-tokens`；两套 UI 只保留 Shell（NSH）和 Lumen（Slint），不再构建旧渲染适配器。
+
+## 0.71 及以前的包关系和采集记录
+
 通用 UI 能力由共享仓库 `libs/zhuge-ui-kit`（单 workspace）持有，产品负责业务和宿主适配。
 
 | package | 当前职责 |
@@ -87,8 +91,7 @@ contract 源码或产品文档复活，retired guard 与四门共同失败。产
 截图必须绑定实际二进制与源码；没有目标平台证据就记录未验证，不能以桌面结果代替 Android。
 
 本产品执行 `bash scripts/test.sh --guards-only` 和受影响 nextest（`-j 4`）；
-具体原生捕获入口见 [Iced](../crates/infiltrator-iced/docs/README.md) 与
-[Bevy](../crates/infiltrator-bevy-ui/docs/README.md)。
+0.80 的页面与产品入口见 [NSH](../crates/infiltrator-nsh/README.md) 与 [Slint](../crates/infiltrator-slint/README.md)。
 
 ## 跨表面资源（本地化与视觉资产）
 

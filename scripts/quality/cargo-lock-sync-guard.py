@@ -1,12 +1,10 @@
 #!/usr/bin/env python3
 """Every committed Cargo.lock must agree with the crates it builds from source.
 
-`release: MusicFrog 0.70.0` (ae28d69e) bumped the workspace to 0.70.0 and
-rewrote `android/bevy-host/driver/Cargo.lock`, but left the six path
-dependencies of that lock pinned at 0.68.7. Nothing noticed: the driver lives
-outside the workspace, so the root lock was correct, and the Android Bevy
-flavor was only built by `release.yml` -- which had not run since. The build
-died on the first cargo invocation:
+A release once updated the workspace version without updating path
+dependencies in a standalone Android driver's lockfile. The retired driver
+no longer ships, but auxiliary workspaces still have independent locks.
+The next release build failed on its first Cargo invocation:
 
     error: cannot update the lock file ... because --locked was passed
 

@@ -10,30 +10,31 @@ class ProgressTests(unittest.TestCase):
     def test_distinct_builds_preserve_history_without_becoming_selected_release_coverage(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for name, cells in [('old-iced', [['confirm', 'iced']]), ('new-bevy', [['confirm', 'bevy']]),
+            for name, cells in [('old-archive', [['confirm', 'retired']]), ('new-nsh', [['confirm', 'nsh']]),
                                 ('new-slint', [['confirm', 'slint']])]:
                 run = root / name
                 run.mkdir()
                 (run / 'acceptance.json').write_text(json.dumps({
-                    'status':'pass','registry_verified':True,'discovery_verified':True,'aligned':cells}))
-            manifest = [{'feature_id':'confirm','surface':surface,'status':'implemented'} for surface in ['iced','bevy','slint']]
+                    'product_line':'0.80','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':cells}))
+            manifest = [{'feature_id':'confirm','surface':surface,'status':'implemented'} for surface in ['nsh','slint']]
             evidence = [{'level':level,'status':'anchored'} for level in ['contract','scenario'] for _ in range(2)]
             report = {'acceptance_scope':'baseline-coverage','aligned':[],'release_complete':False}
             observed = progress(manifest, evidence, root, {'confirm'}, report)
             self.assertEqual(observed['historical_baselines']['accepted_peer_scenarios'], 1)
-            self.assertEqual(observed['historical_baselines']['accepted_surface_cells'], 3)
+            self.assertEqual(observed['historical_baselines']['accepted_surface_cells'], 2)
             self.assertIsNone(observed['selected_candidate']['aligned_surface_cells'])
             self.assertFalse(observed['selected_candidate']['explicitly_selected'])
             self.assertFalse(observed['selected_candidate']['release_complete'])
-            self.assertEqual(observed['targets']['visual_receipts'], 6)
+            self.assertEqual(observed['targets']['visual_receipts'], 4)
 
     def test_failed_unknown_duplicate_and_undiscovered_reports_cannot_inflate_progress(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             for number, report in enumerate([
-                {'status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','iced'],['confirm','iced'],['foreign','bevy']]},
-                {'status':'fail','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','bevy']]},
-                {'status':'pass','registry_verified':False,'discovery_verified':False,'aligned':[['confirm','bevy']]}]):
+                {'product_line':'0.71','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','slint']]},
+                {'product_line':'0.80','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','nsh'],['confirm','nsh'],['foreign','slint']]},
+                {'status':'fail','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','slint']]},
+                {'product_line':'0.80','status':'pass','registry_verified':False,'discovery_verified':False,'aligned':[['confirm','slint']]}]):
                 run = root / str(number); run.mkdir()
                 (run / 'acceptance.json').write_text(json.dumps(report))
             result = historical_coverage(root, {'confirm'})

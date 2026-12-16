@@ -1,5 +1,5 @@
 //! Android product composition: the shared [`CoreApplication`] plus the
-//! bounded surface pump that Bevy and Compose hosts consume.
+//! bounded surface pump that Shell and Lumen consume.
 //!
 //! This is the Android analogue of `infiltrator-desktop/src/surface.rs`
 //! (BANDROID-004). It assembles the Android bridge-backed Core process port,
@@ -52,10 +52,12 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
-#[cfg(feature = "slint-ui")]
+// The UI and :vpn load one flavor-specific bridge. No translation of a
+// foreign surface on the client side, including during owner replacement.
+#[cfg(feature = "nsh-ui")]
+const ANDROID_PRODUCT_SURFACE: SurfaceKind = SurfaceKind::NshAndroid;
+#[cfg(not(feature = "nsh-ui"))]
 const ANDROID_PRODUCT_SURFACE: SurfaceKind = SurfaceKind::SlintAndroid;
-#[cfg(not(feature = "slint-ui"))]
-const ANDROID_PRODUCT_SURFACE: SurfaceKind = SurfaceKind::BevyAndroid;
 
 /// Host-supplied parameters for the Android product composition.
 #[derive(Clone, Debug)]
@@ -285,7 +287,7 @@ impl AndroidProductComposition {
         self.application.clone()
     }
 
-    /// The same typed control orchestrator used by the Compose FFI adapter.
+    /// The same typed control orchestrator used by the shared FFI adapter.
     pub fn android_control(&self) -> AndroidControlApplication {
         self.control.clone()
     }
@@ -666,7 +668,7 @@ mod tests {
             }
         }
         let snapshot = delivered.expect("snapshot");
-        assert_eq!(snapshot.surface, SurfaceKind::BevyAndroid);
+        assert_eq!(snapshot.surface, ANDROID_PRODUCT_SURFACE);
         assert_eq!(snapshot.capabilities.host, HostKind::Android);
         // The application facade is the same shared instance the pump reads.
         assert!(Arc::strong_count(&composition.application()) >= 1);
@@ -688,7 +690,7 @@ mod tests {
         let _test_guard = infiltrator_platform::TEST_LOCK.lock().await;
         let _bridge_restore = AndroidBridgeRestore::capture_and_clear();
         let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::BevyAndroid,
+            ANDROID_PRODUCT_SURFACE,
             HostKind::Android,
             Failure::new(ErrorCode::NotReady, "owner is starting", true),
         );
@@ -735,7 +737,7 @@ mod tests {
     #[test]
     fn owner_surface_json_rejects_core_facts_from_a_different_owner_readback() {
         let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::BevyAndroid,
+            ANDROID_PRODUCT_SURFACE,
             HostKind::Android,
             Failure::new(ErrorCode::NotReady, "waiting", true),
         );

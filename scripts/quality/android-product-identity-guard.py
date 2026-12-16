@@ -199,8 +199,8 @@ def source_problems(root: Path = ROOT) -> list[str]:
         "product.icon_variant_px",
         "product.android_icon_density",
     ]
-    if "bevy" in products:
-        required_keys.append("bevy.smoke.apk_name")
+    if set(products) != {"nsh", "slint"} or set(desktop_products) != set(products):
+        problems.append("desktop and Android must both register exactly NSH and Slint")
     for product in products:
         required_keys.extend(f"{product}.{field}" for field in PRODUCT_FIELDS)
         if identity.get(f"{product}.builder") == "cargo-apk":
@@ -474,38 +474,6 @@ def source_problems(root: Path = ROOT) -> list[str]:
         if package_id not in package_ids:
             problems.append(f"Android build hard-codes an unregistered application ID: {package_id}")
 
-    if "bevy" in products:
-        smoke_build_path = root / "scripts/build-bevy-apk.sh"
-        smoke_verify_path = root / "scripts/verify-bevy-apk.sh"
-        try:
-            smoke_build = smoke_build_path.read_text(encoding="utf-8")
-        except OSError as error:
-            problems.append(f"Bevy diagnostic APK builder cannot be read: {error}")
-            smoke_build = ""
-        try:
-            smoke_verify = smoke_verify_path.read_text(encoding="utf-8")
-        except OSError as error:
-            problems.append(f"Bevy diagnostic APK verifier cannot be read: {error}")
-            smoke_verify = ""
-        for token in (
-            "scripts/product_identity.py",
-            "identity_value version.name",
-            "identity_value bevy.application_id",
-            "identity_value bevy.display_name",
-            "identity_value bevy.icon_resource",
-            "identity_value bevy.icon_asset",
-            "identity_value bevy.smoke.apk_name",
-        ):
-            if token not in smoke_build:
-                problems.append(f"Bevy diagnostic APK builder must consume product identity via {token}")
-        for token in (
-            "scripts/product_identity.py",
-            "identity_value bevy.application_id",
-            "identity_value bevy.smoke.apk_name",
-        ):
-            if token not in smoke_verify:
-                problems.append(f"Bevy diagnostic APK verifier must consume product identity via {token}")
-
     for manifest_path in sorted((root / "android").rglob("AndroidManifest.xml")):
         if "build" in manifest_path.parts or ".gradle" in manifest_path.parts:
             continue
@@ -534,19 +502,19 @@ def source_problems(root: Path = ROOT) -> list[str]:
                     f"resource {resource_name!r}"
                 )
 
-    if "compose" in products:
+    if "nsh" in products:
         gradle_path = root / "android/app/build.gradle.kts"
         gradle = gradle_path.read_text(encoding="utf-8")
         for token in (
             'rootProject.file("../product-identity.properties")',
             'rootProject.file("../scripts/product_identity.py")',
             'val productVersionName = generatedIdentityValue("version.name")',
-            'val composeVersionCode = generatedIdentityValue("compose.version_code").toInt()',
-            'identityValue("compose.application_id")',
+            'val nshVersionCode = generatedIdentityValue("nsh.version_code").toInt()',
+            'identityValue("nsh.application_id")',
             'identityValue("android.namespace")',
         ):
             if token not in gradle:
-                problems.append(f"Compose Gradle build no longer reads identity token {token}")
+                problems.append(f"NSH Gradle build no longer reads identity token {token}")
         namespace_variable = re.search(
             r"\b(?:val|var)\s+(\w+)\s*=\s*identityValue\(\s*['\"]android\.namespace['\"]\s*\)",
             gradle,
@@ -560,10 +528,10 @@ def source_problems(root: Path = ROOT) -> list[str]:
         manifest = ET.parse(manifest_path).getroot()
         application = manifest.find("application")
         if application is None:
-            problems.append("Compose AndroidManifest.xml has no application element")
+            problems.append("AndroidManifest.xml has no application element")
         else:
             if application.get(f"{ANDROID}label") != "@string/app_name":
-                problems.append("Compose manifest label must resolve through @string/app_name")
+                problems.append("Android manifest label must resolve through @string/app_name")
 
     version_exemptions = {
         name.strip()
@@ -783,13 +751,13 @@ def source_problems(root: Path = ROOT) -> list[str]:
         identity[f"desktop.{product}.release_artifact_prefix"] for product in desktop_products
     }
     for line in release.splitlines():
-        for field in ("artifact_name", "bevy_artifact_name", "slint_artifact_name"):
+        for field in ("artifact_name", "nsh_artifact_name", "slint_artifact_name"):
             if not line.strip().startswith(f"{field}:"):
                 continue
             artifact_name = line.split(":", 1)[1].strip()
             if not any(artifact_name.startswith(f"{prefix}-") for prefix in desktop_prefixes):
                 problems.append(f"desktop release matrix contains unregistered artifact {artifact_name!r}")
-    for field in ("binary_name", "bevy_binary_name", "slint_binary_name"):
+    for field in ("binary_name", "nsh_binary_name", "slint_binary_name"):
         product_names = {
             identity[f"desktop.{product}.binary_name"] for product in desktop_products
         }
@@ -799,16 +767,12 @@ def source_problems(root: Path = ROOT) -> list[str]:
                 if binary_name not in product_names:
                     problems.append(f"desktop release matrix contains unregistered binary {binary_name!r}")
 
-    iced = "desktop.iced"
-    bevy_desktop = "desktop.bevy"
     plist_path = root / "packaging/macos/Info.plist"
     try:
         plist_template = plist_path.read_text(encoding="utf-8")
-        for product, template in (
-            (iced, plist_template),
-            (bevy_desktop, plist_template.replace("desktop.iced.", "desktop.bevy.")),
-            ("desktop.slint", plist_template.replace("desktop.iced.", "desktop.slint.")),
-        ):
+        for desktop_product in desktop_products:
+            product = f"desktop.{desktop_product}"
+            template = plist_template.replace("desktop.nsh.", f"{product}.")
             plist = plistlib.loads(render_template(template, identity).encode("utf-8"))
             expected_plist = {
                 "CFBundleExecutable": identity[f"{product}.binary_name"],
@@ -839,8 +803,9 @@ def source_problems(root: Path = ROOT) -> list[str]:
         ):
             if token not in source:
                 problems.append(f"Linux {builder} builder does not derive metadata through {token}")
-    if "APP_PRODUCT=bevy" not in release:
-        problems.append("Linux release workflow must select the Bevy product through the registry")
+    for desktop_product in desktop_products:
+        if f"APP_PRODUCT={desktop_product} " not in release:
+            problems.append(f"Linux release workflow must package {desktop_product} via the registry")
 
     return problems
 

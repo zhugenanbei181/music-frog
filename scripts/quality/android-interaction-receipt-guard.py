@@ -117,6 +117,11 @@ def scenario_problems(root: pathlib.Path = ROOT) -> list[str]:
     if not catalogue:
         problems.append(f"{CATALOGUE}: the parity catalogue is missing")
 
+    actual = {(s.flavor, s.step_id) for s in table.scenarios}
+    expected = {(flavor, step) for flavor in ("nsh", "slint") for step in REQUIRED_STEPS}
+    if actual != expected:
+        problems.append(f"{SCENARIOS}: unexpected or missing flavor steps: {sorted(actual ^ expected)}")
+
     for business in table.business_ids():
         if business not in catalogue:
             problems.append(
@@ -221,6 +226,8 @@ def receipt_problems(root: pathlib.Path, document: dict) -> list[str]:
     for receipt in receipts:
         label = f"{receipt.get('surface')}/{receipt.get('step_id')}"
         key = (str(receipt.get("surface")), str(receipt.get("step_id")))
+        if key[0] not in ("nsh", "slint") or key[1] not in REQUIRED_STEPS:
+            problems.append(f"{label}: unregistered Android surface or step")
         if key in seen:
             problems.append(f"{label}: the receipt is reported twice")
         seen.add(key)
@@ -340,7 +347,7 @@ def _synthetic_receipt(root: pathlib.Path, directory: pathlib.Path) -> dict:
             {
                 "feature_id": "runtime-telemetry-observation",
                 "business_id": "runtime-telemetry-observation",
-                "surface": "compose",
+                "surface": "nsh",
                 "step_id": "startup",
                 "image": str(image.relative_to(root)),
                 "sha256": sha256_file(image),
@@ -388,7 +395,7 @@ def self_test() -> int:
             (root / "scripts/android" / name).write_text("", encoding="utf-8")
         (root / "scripts/parity/feature_evidence.tsv").write_text(
             "feature_id\tsurface\tlevel\tstatus\n"
-            "runtime-telemetry-observation\tcompose\tcontract\tanchored\n",
+            "runtime-telemetry-observation\tnsh\tcontract\tanchored\n",
             encoding="utf-8",
         )
         evidence = root / "evidence"
@@ -424,7 +431,7 @@ def self_test() -> int:
 
         static = json.loads(json.dumps(document))
         static["receipts"].append(json.loads(json.dumps(static["receipts"][0])))
-        static["receipts"][1]["surface"] = "bevy"
+        static["receipts"][1]["surface"] = "slint"
         static["receipts"][1]["step_id"] = "navigation"
         expect("a receipt set that proves nothing", static, "identical")
 

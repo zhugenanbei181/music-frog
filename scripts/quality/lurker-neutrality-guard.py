@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Keep the Lurker neutral crates engine-, platform- and UI-neutral.
 
-The product architecture is fixed: two backends (mihomo / sing-box) × every
-platform (Windows/Linux/macOS/Android/iOS) × every UI (Iced/Bevy/Slint/Compose).
+Core adapters (Mihomo, sing-box and Concord) are independent from product
+surfaces (NSH and Slint). Host support is decided separately per operation.
 A neutral framework crate may describe the domain, but it must never depend on a
 product crate or a UI toolkit — and the pure layers must contain no OS-specific
 code either. Portable kernels may own per-OS code, but only behind an explicit
 extension point, and still may not pull in the product, an engine adapter or a
-UI toolkit. Driver crates (`mihomo-driver`, `singbox-driver`) may own per-OS
-process code, but still may not pull in the product or a UI toolkit.
+UI toolkit. Driver crates may own per-OS process code, but still may not pull
+in the product or a UI toolkit.
 """
 
 from __future__ import annotations
@@ -34,12 +34,12 @@ PURE_NEUTRAL = (
 # adapter- and UI-neutral.
 PORTABLE_KERNEL = ("lurker-profile-store",)
 # Engine drivers: may own per-OS process code, but stay product/UI neutral.
-DRIVERS = ("mihomo-driver", "singbox-driver")
+DRIVERS = ("mihomo-driver", "singbox-driver", "concord-driver")
 ALL_NEUTRAL = PURE_NEUTRAL + PORTABLE_KERNEL + DRIVERS
 
 UI_TOOLKIT = re.compile(
-    r"\b(?:use\s+(?:bevy|iced|slint|winit|egui|zhuge_ui)\b"
-    r"|(?:bevy|iced|slint|winit|egui|zhuge_ui)::)"
+    r"\b(?:use\s+(?:bevy|iced|slint|winit|egui|zhuge_ui|nsh_\w+)\b"
+    r"|(?:bevy|iced|slint|winit|egui|zhuge_ui|nsh_\w+)::)"
 )
 # `cfg(unix)`, `cfg(windows)`, `cfg(target_os = ...)`, `cfg(any(unix, ...))`,
 # `cfg(not(windows))` and the raw FFI crates. Pure-neutral crates must never
@@ -56,9 +56,9 @@ UI_DEPENDENCIES = {"bevy", "iced", "slint", "winit", "egui", "zhuge-ui"}
 
 # Engine adapter crates are product-side. A driver owns the engine logic itself,
 # so depending back on an adapter crate would create a second implementation.
-ENGINE_ADAPTER_PREFIXES = ("mihomo-", "singbox-")
+ENGINE_ADAPTER_PREFIXES = ("mihomo-", "singbox-", "concord-")
 ENGINE_ADAPTER_IMPORT = re.compile(
-    r"\b(?:mihomo|singbox)_(?:api|config|process|version)::"
+    r"\b(?:mihomo|singbox|concord)_(?:api|config|process|version)::"
 )
 
 # Drivers speak plaintext http/ws to a loopback controller only. Linking a TLS
@@ -97,33 +97,48 @@ def check(root: Path = ROOT) -> list[str]:
             continue
 
         manifest = tomllib.loads((crate / "Cargo.toml").read_text(encoding="utf-8"))
-        dependencies: dict[str, object] = {}
-        for section in ("dependencies", "dev-dependencies", "build-dependencies"):
-            dependencies.update(manifest.get(section, {}))
+        # Platform-specific NSH packages and Cargo renames count too. Never
+        # let a dev or target override mask the main dependency declaration.
+        dependencies = (
+            (alias, spec)
+            for table in (manifest, *manifest.get("target", {}).values())
+            for section in ("dependencies", "dev-dependencies", "build-dependencies")
+            for alias, spec in table.get(section, {}).items()
+        )
         workspace_dependencies = tomllib.loads(
             (root / "Cargo.toml").read_text(encoding="utf-8")
         ).get("workspace", {}).get("dependencies", {})
-        for dependency, spec in dependencies.items():
+        for alias, spec in dependencies:
+            declaration = spec
+            if isinstance(spec, dict) and spec.get("workspace") is True:
+                declaration = workspace_dependencies.get(alias)
+            dependency = (
+                declaration.get("package", alias) if isinstance(declaration, dict) else alias
+            )
             if dependency.startswith("infiltrator-"):
                 problems.append(f"{name}: must not depend on product crate `{dependency}`")
-            if dependency in UI_DEPENDENCIES:
+            if dependency in UI_DEPENDENCIES or dependency.startswith("nsh-"):
                 problems.append(f"{name}: must not depend on UI toolkit `{dependency}`")
             if name in DRIVERS and dependency.startswith(ENGINE_ADAPTER_PREFIXES):
                 problems.append(
                     f"{name}: driver must not depend on engine adapter crate `{dependency}`"
                 )
+            if name in PURE_NEUTRAL and dependency.startswith(ENGINE_ADAPTER_PREFIXES):
+                problems.append(
+                    f"{name}: neutral layer must not depend on engine adapter crate `{dependency}`"
+                )
             if name in PORTABLE_KERNEL and dependency.startswith(ENGINE_ADAPTER_PREFIXES):
                 problems.append(
                     f"{name}: portable kernel must not depend on engine adapter crate `{dependency}`"
                 )
-            if not isinstance(spec, dict):
-                continue
             if name in DRIVERS:
                 if dependency in TLS_DEPENDENCIES:
                     problems.append(
                         f"{name}: driver must not link a TLS backend (`{dependency}`)"
                     )
-                features = effective_features(dependency, spec, workspace_dependencies)
+                if not isinstance(spec, dict):
+                    continue
+                features = effective_features(alias, spec, workspace_dependencies)
                 tls_features = sorted(f for f in features if "tls" in f.lower())
                 if tls_features:
                     problems.append(
@@ -181,7 +196,19 @@ def _synthetic_check_self_test() -> None:
             root / "crates/lurker-profile-store/src/platform.rs",
             "pub fn native() -> i32 { unsafe { libc::getpid() } }\n",
         )
+        _write(
+            root / "crates/concord-driver/Cargo.toml",
+            '[package]\nname = "concord-driver"\nversion = "0.0.0"\n'
+            '[dependencies]\nnsh-base = "0.9"\nmihomo-config = "0.1"\nopenssl = "0.10"\n'
+            '[target."cfg(unix)".dependencies]\n'
+            'ui-platform = { package = "nsh-platform-linux", version = "0.9" }\n',
+        )
+        _write(root / "crates/concord-driver/src/lib.rs", "use concord_api::Client;\n")
         problems = check(root)
+        for forbidden in ("nsh-base", "nsh-platform-linux", "mihomo-config", "openssl", "concord_api::"):
+            assert any(
+                "concord-driver" in problem and forbidden in problem for problem in problems
+            ), problems
         assert any(
             "lurker-core-contract" in problem and "platform code" in problem
             for problem in problems
@@ -223,6 +250,8 @@ def _synthetic_check_self_test() -> None:
 
 
 def self_test() -> int:
+    assert UI_TOOLKIT.search("use nsh_base::Window;")
+    assert UI_TOOLKIT.search("nsh_platform_linux::run")
     assert UI_TOOLKIT.search("use bevy::prelude::*;")
     assert UI_TOOLKIT.search("iced::widget::text")
     assert not UI_TOOLKIT.search("// the UI renders text")
@@ -240,6 +269,7 @@ def self_test() -> int:
     assert not PLATFORM_CODE.search("cfg(test)")
     assert not PLATFORM_CODE.search('#[cfg(feature = "serde")]')
     assert not PLATFORM_CODE.search("#[cfg(target_pointer_width = \"64\")]")
+    assert ENGINE_ADAPTER_IMPORT.search("concord_config::model::Options")
     assert ENGINE_ADAPTER_IMPORT.search("mihomo_api::client::Client")
     assert ENGINE_ADAPTER_IMPORT.search("singbox_config::model::Options")
     assert not ENGINE_ADAPTER_IMPORT.search("mihomo_driver::api::Client")

@@ -20,13 +20,6 @@
   ],
   "unsafe_files": [
     {
-      "path": "android/bevy-host/driver/src/android_jni.rs",
-      "operations": 6,
-      "max_undocumented": 4,
-      "category": "jni",
-      "rationale": "JNI entry points and local reference handling of the Bevy Android host."
-    },
-    {
       "path": "crates/infiltrator-admin/src/support.rs",
       "operations": 3,
       "max_undocumented": 1,
@@ -123,13 +116,6 @@
       "max_undocumented": 3,
       "category": "zeroize",
       "rationale": "Volatile erasure and unchecked UTF-8 read of scrubbed secret buffers."
-    },
-    {
-      "path": "crates/infiltrator-iced/tests/gui/notify_tests.rs",
-      "operations": 4,
-      "max_undocumented": 4,
-      "category": "test_support",
-      "rationale": "GUI notification test manipulates process-global notification state."
     },
     {
       "path": "crates/infiltrator-platform/src/crash_reporter.rs",

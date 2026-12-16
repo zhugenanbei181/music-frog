@@ -17,7 +17,7 @@ import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 OWNER = ROOT / "crates/infiltrator-presentation/src/rule_form_binding.rs"
-CONSUMER = ROOT / "crates/infiltrator-iced/src/view/rules.rs"
+CONSUMER = ROOT / "crates/infiltrator-nsh/src/pages/rules.rs"
 
 
 def findings(owner: pathlib.Path = OWNER, consumer: pathlib.Path = CONSUMER) -> list[str]:
@@ -32,17 +32,17 @@ def findings(owner: pathlib.Path = OWNER, consumer: pathlib.Path = CONSUMER) -> 
         problems.append("the presentation owner does not publish form_targets()")
     if "base.targets" not in owner_text:
         problems.append("form_targets() no longer reads RuleDocumentSnapshot.targets")
-    if "form_targets(&state.editor.rule_list)" not in consumer_text:
-        problems.append("the Iced rules page does not consume form_targets()")
+    if "form_targets(&editor)" not in consumer_text or "editor.observe_page(&snapshot.pages.rules)" not in consumer_text:
+        problems.append("the NSH rules page does not consume form_targets()")
     for literal in ('"DIRECT".to_string()', '"REJECT".to_string()'):
         if literal in consumer_text:
             problems.append(
-                f"the Iced rules page rebuilds a target catalogue with {literal}; "
+                f"the NSH rules page rebuilds a target catalogue with {literal}; "
                 "the Core readback is the only owner"
             )
     if "available_targets.sort()" in consumer_text or "proxy_groups" in consumer_text:
         problems.append(
-            "the Iced rules page derives targets from live proxy groups again; "
+            "the NSH rules page derives targets from live proxy groups again; "
             "the active rule document owns the selectable outbounds"
         )
     return problems
@@ -66,6 +66,11 @@ class GuardSelfTest(unittest.TestCase):
         owner, consumer = self.plant(owner="pub fn other() {}\n")
         problems = findings(owner, consumer)
         self.assertTrue(any("does not publish form_targets" in item for item in problems))
+
+    def test_a_consumer_cannot_drop_the_observed_document(self) -> None:
+        source = CONSUMER.read_text().replace("editor.observe_page(&snapshot.pages.rules)", "None")
+        owner, planted = self.plant(consumer=source)
+        self.assertTrue(any("does not consume form_targets" in item for item in findings(owner, planted)))
 
     def test_a_view_local_direct_literal_is_caught(self) -> None:
         consumer = CONSUMER.read_text() + '\nlet x = "DIRECT".to_string();\n'

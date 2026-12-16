@@ -36,6 +36,7 @@ pub(crate) fn logs() -> NavPage {
     let follow = signal_with(LogFollowState::default(), SignalEquals::Never);
     let query = signal(String::new());
     let export = signal(LogExportActions::default());
+    let page = Owner::current();
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref(), &query.get())
@@ -50,6 +51,7 @@ pub(crate) fn logs() -> NavPage {
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -102,6 +104,7 @@ pub(crate) fn logs() -> NavPage {
                         move || {
                             view()
                                 .flex_row()
+                                .flex_wrap()
                                 .gap_2()
                                 .child(
                                     button()
@@ -123,7 +126,7 @@ pub(crate) fn logs() -> NavPage {
                                 .child(
                                     button()
                                         .on_press(move || {
-                                            transition(export, LogExportActions::show)
+                                            page.run(|| transition(export, LogExportActions::show))
                                         })
                                         .px_3()
                                         .py_1()
@@ -151,8 +154,11 @@ pub(crate) fn logs() -> NavPage {
                     .otherwise(view),
                 )
                 .child(
-                    when(move || export.get().is_open(), move || export_panel(export))
-                        .otherwise(view),
+                    when(
+                        move || export.get().is_open(),
+                        move || dynamic(move || export_panel(export, page)),
+                    )
+                    .otherwise(view),
                 )
                 .child(
                     scroll()
@@ -223,7 +229,7 @@ impl Row {
 /// a press writes exactly that choice back as a typed intent.
 /// "All" is the absence of a level, never a guessed one.
 fn level_switcher(current_level: Memo<Option<LogLevel>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().gap_2();
+    let mut switcher = view().flex_row().flex_wrap().gap_2();
     switcher = switcher.child(level_button(None, current_level));
     for level in LogLevel::ALL {
         switcher = switcher.child(level_button(Some(level), current_level));
@@ -310,7 +316,7 @@ fn transition(
 /// The inline export panel: the shared projection's status,
 /// details and receipt path, with its confirm/retry/cancel-close
 /// availability. Pending phases render no action buttons.
-fn export_panel(export: Signal<LogExportActions>) -> impl IntoElement {
+fn export_panel(export: Signal<LogExportActions>, page: Owner) -> impl IntoElement {
     let model = export.get();
     let projection = project_log_export(&model, &Lang(&store::locale()));
     let has_receipt = model.receipt().is_some();
@@ -333,7 +339,7 @@ fn export_panel(export: Signal<LogExportActions>) -> impl IntoElement {
     if !projection.path.is_empty() {
         panel = panel.child(text(projection.path).text_color(move || theme().muted_foreground));
     }
-    let mut actions = view().flex_row().gap_2();
+    let mut actions = view().flex_row().flex_wrap().gap_2();
     if projection.close {
         let label_key = if has_receipt {
             "logs_export_close"
@@ -342,7 +348,7 @@ fn export_panel(export: Signal<LogExportActions>) -> impl IntoElement {
         };
         actions = actions.child(
             button()
-                .on_press(move || transition(export, LogExportActions::cancel))
+                .on_press(move || page.run(|| transition(export, LogExportActions::cancel)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -352,7 +358,7 @@ fn export_panel(export: Signal<LogExportActions>) -> impl IntoElement {
     if projection.confirm {
         actions = actions.child(
             button()
-                .on_press(move || transition(export, LogExportActions::confirm))
+                .on_press(move || page.run(|| transition(export, LogExportActions::confirm)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -366,7 +372,7 @@ fn export_panel(export: Signal<LogExportActions>) -> impl IntoElement {
     if projection.retry {
         actions = actions.child(
             button()
-                .on_press(move || transition(export, LogExportActions::retry))
+                .on_press(move || page.run(|| transition(export, LogExportActions::retry)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)

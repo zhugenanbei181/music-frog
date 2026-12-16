@@ -1,8 +1,8 @@
 //! Native Shell (NSH) surface for MusicFrog Infiltrator.
 //!
-//! This crate is the fourth desktop surface: a pure-Rust NSH app (no
+//! This crate is the cross-platform Shell surface: a pure-Rust NSH app (no
 //! JavaScript VM is linked) that presents the same contract read model as
-//! Iced, Bevy and Slint and emits the same typed intents. The surface owns
+//! Slint and emits the same typed intents. The surface owns
 //! no business fact: it renders what the host publishes through
 //! [`store::NshHostState`] and submits what the user presses through
 //! [`store::NshHost::submit`].
@@ -11,11 +11,19 @@ mod components;
 mod nav;
 mod pages;
 pub mod route;
+mod scrollbars;
 pub mod shell;
 pub mod store;
 
+use infiltrator_contract::surface::SurfaceKind;
 use nsh_base::theme;
 use nsh_core::{element::desktop::window, prelude::*};
+
+/// The host and the view must agree on the owner-authored snapshot identity.
+#[cfg(target_os = "android")]
+pub const SURFACE: SurfaceKind = SurfaceKind::NshAndroid;
+#[cfg(not(target_os = "android"))]
+pub const SURFACE: SurfaceKind = SurfaceKind::NshDesktop;
 
 /// The app's UI set (`nsh.json` `"rust"`).
 #[native_module("infiltrator/native")]
@@ -32,6 +40,7 @@ pub fn App() -> impl IntoElement {
     // thread where the signal lives, and its first snapshot is in flight
     // before the first frame settles.
     effect(store::install_queued_host);
+    effect(scrollbars::install);
     let content = || {
         view()
             .flex_1()

@@ -22,7 +22,7 @@ DEV_REPEAT_SHA256 = "4e48e93064144d4acbbd1148dbc34ff8d7462682091574f4c1920cd5aac
 DEV_GATE = "dev-acceptance.yml"
 DEV_CAPTURE = "dev-capture.yml"
 DEV_CONDITION = "    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'"
-DEV_HEADER = """name: dev acceptance 0.71
+DEV_HEADER = """name: dev acceptance 0.80
 on:
   push:
     branches: [dev]
@@ -32,7 +32,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dev-acceptance-071
+  group: dev-acceptance-080
   cancel-in-progress: true
 
 jobs:"""
@@ -44,7 +44,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
     problems = []
     prefix = f".github/workflows/{filename}"
     capture = filename == DEV_CAPTURE
-    header = DEV_HEADER.replace("acceptance", "capture") if capture else DEV_HEADER
+    header = DEV_HEADER.replace("acceptance", "capture").replace("0.80", "0.71").replace("-080", "-071") if capture else DEV_HEADER
     runners = {"capture": "ubuntu-26.04"} if capture else DEV_RUNNERS
     if not text.startswith(header + "\n"):
         return [f"{prefix}: expected exact dev push, self path, read-only permissions and concurrency"]
@@ -80,7 +80,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
                 problems.append(f"{job} requires main formatting gate")
             if "run: bash scripts/quality/check-structure.sh" not in joined or "fetch-depth: 0" not in joined:
                 problems.append(f"{job} requires a complete history and the structure gate")
-            if "run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.71.0" not in joined:
+            if "run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.80.0" not in joined:
                 problems.append(f"{job} must check the candidate product version")
         if name == "windows":
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
@@ -130,7 +130,7 @@ EXPECTED_EVENTS = {
     DEV_REPEAT: {"push"},
     "android-device.yml": {"workflow_dispatch"},
     "android.yml": {"workflow_dispatch"},
-    "bevy.yml": {"workflow_dispatch"},
+    "nsh.yml": {"workflow_dispatch"},
     "parity.yml": {"workflow_dispatch"},
     "release.yml": {"push"},
     # The ecosystem gate compiles the neutral gallery and runs the
@@ -183,7 +183,7 @@ FETCH_DEPTH = re.compile(r"^\s*fetch-depth:\s*(?P<value>\S+)\s*(?:#.*)?$")
 HISTORY_DEPENDENT_COMMANDS = (
     "scripts/quality/check-structure.sh",
     "scripts/test.sh",
-    "scripts/test-bevy.sh",
+    "scripts/test-nsh.sh",
     "scripts/parity/evidence_package.py",
     "scripts/quality/semver-compat-guard.py --mode tool",
 )

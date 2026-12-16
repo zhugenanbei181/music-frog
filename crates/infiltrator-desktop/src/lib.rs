@@ -3,6 +3,7 @@ pub mod bundled_kernel;
 pub mod certificate_authority;
 pub mod clipboard_helper;
 pub mod composition;
+mod concord_runtime;
 mod core_owner_runtime;
 pub mod crash;
 pub mod deadlock_detector;

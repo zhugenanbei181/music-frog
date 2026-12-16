@@ -4,6 +4,7 @@ use crate::commands::{
 };
 use clap::{CommandFactory, Parser};
 use std::mem::discriminant;
+use std::path::Path;
 
 fn parse(args: &[&str]) -> Commands {
     let mut full: Vec<&str> = vec!["infiltrator"];
@@ -415,4 +416,26 @@ fn root_help_lists_all_namespaced_groups() {
     ] {
         assert!(help.contains(group), "help is missing '{group}':\n{help}");
     }
+}
+
+#[test]
+fn concord_selection_and_local_import_are_explicit() {
+    match parse(&["profile", "concord", "office", "--import", "./office.yaml"]) {
+        Commands::Profile {
+            action: ProfileAction::Concord { name, import },
+        } => {
+            assert_eq!(name, "office");
+            assert_eq!(import.as_deref(), Some(Path::new("./office.yaml")));
+        }
+        _ => panic!("expected local Concord import"),
+    }
+    assert!(matches!(
+        parse(&["profile", "concord", "existing"]),
+        Commands::Profile {
+            action: ProfileAction::Concord { import: None, .. }
+        }
+    ));
+    assert!(
+        Cli::try_parse_from(["infiltrator", "profile", "concord", "--import", "x.yaml"]).is_err()
+    );
 }

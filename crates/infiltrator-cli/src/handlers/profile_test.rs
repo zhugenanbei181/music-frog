@@ -3,6 +3,7 @@ use crate::context::Runtime;
 use crate::test_support::EnvGuard;
 use infiltrator_domain::profiles::ProfileInfo;
 use infiltrator_platform::paths::{clear_home_dir_override, set_home_dir_override};
+use tokio::fs;
 
 fn sample_profile(name: &str, active: bool) -> ProfileInfo {
     ProfileInfo {
@@ -89,4 +90,44 @@ async fn profile_listing_follows_the_configs_dir_override() {
     .await;
     clear_home_dir_override();
     result.unwrap();
+}
+
+#[tokio::test]
+async fn concord_with_no_pinned_binary_leaves_active_reference_and_profiles_untouched() {
+    let _env = EnvGuard::acquire().await;
+    let temp = tempfile::tempdir().unwrap();
+    let runtime = Runtime::with_home(temp.path().to_owned()).await.unwrap();
+    let original = runtime
+        .config_manager()
+        .unwrap()
+        .migrate_legacy_mihomo_selection()
+        .await
+        .unwrap();
+    let import = temp.path().join("candidate.yaml");
+    fs::write(&import, b"rules: [MATCH,DIRECT]\n")
+        .await
+        .unwrap();
+    assert!(
+        super::select_concord(&runtime, "candidate", Some(&import))
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        runtime
+            .profile_application()
+            .unwrap()
+            .active_profile_reference()
+            .await
+            .unwrap(),
+        original
+    );
+    assert!(
+        runtime
+            .concord_profiles()
+            .unwrap()
+            .list_profiles()
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }

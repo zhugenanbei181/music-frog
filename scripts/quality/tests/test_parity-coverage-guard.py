@@ -19,8 +19,8 @@ SPEC.loader.exec_module(GUARD)
 CATALOGUE = """//! Synthetic catalogue.
 
 features! {
-    Alpha => ("alpha", "home", "home", "home", ["success", "error"]),
-    Beta => ("beta", "settings", "settings", "", ["success"]),
+    Alpha => ("alpha", "home", "home", ["success", "error"]),
+    Beta => ("beta", "settings", "", ["success"]),
 }
 """
 
@@ -28,10 +28,10 @@ PLATFORM_MATRIX = """# Platform matrix
 
 | 平台 | 产品与交付 | 当前状态 |
 | --- | --- | --- |
-| Linux desktop | Iced、Bevy、Slint | pending |
-| Windows desktop | Iced、Bevy、Slint | pending |
-| macOS desktop | Iced、Bevy | pending |
-| Android | Bevy 与 Slint flavor | pending |
+| Linux desktop | NSH、Slint | pending |
+| Windows desktop | NSH、Slint | pending |
+| macOS desktop | NSH、Slint | pending |
+| Android | NSH 与 Slint flavor | pending |
 | iOS | Rust host seam | blocked |
 """
 
@@ -105,8 +105,8 @@ class RepositoryCoverage(unittest.TestCase):
     def test_repository_registries_cover_every_business_cell(self):
         report = GUARD.check(REPO)
         self.assertEqual(report.problems, [])
-        self.assertEqual(report.total_cells, 360)
-        self.assertEqual(len(report.manifest), 180)
+        self.assertEqual(report.total_cells, 240)
+        self.assertEqual(len(report.manifest), 120)
 
     def test_repository_coverage_table_lists_every_surface(self):
         rendered = GUARD.render(GUARD.check(REPO))
@@ -124,7 +124,7 @@ class RepositoryCoverage(unittest.TestCase):
         )
         manifest = report.manifest[("shell-keyboard-focus", "slint")]
         self.assertEqual(manifest["status"], "pending")
-        self.assertIn("window shell", manifest["reason"])
+        self.assertIn("window", manifest["reason"])
         scenario = report.cells[("shell-keyboard-focus", "slint", "scenario")]
         self.assertEqual(scenario["status"], "pending")
         self.assertEqual(scenario["test_id"], "-")
@@ -142,19 +142,19 @@ class SyntheticCoverage(unittest.TestCase):
     def test_missing_cell_fails(self):
         evidence = evidence_rows()
         evidence.remove(next(row for row in evidence
-                              if row["feature_id"] == "alpha" and row["surface"] == "iced"
+                              if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                               and row["level"] == "scenario"))
         problems = self.audit(evidence=evidence)
-        self.assertTrue(any("missing evidence cell: alpha/iced/scenario" in problem
+        self.assertTrue(any("missing evidence cell: alpha/nsh/scenario" in problem
                             for problem in problems))
 
     def test_duplicated_cell_fails(self):
         evidence = evidence_rows()
         evidence.append(dict(next(row for row in evidence
-                                  if row["feature_id"] == "alpha" and row["surface"] == "iced"
+                                  if row["feature_id"] == "alpha" and row["surface"] == "nsh"
                                   and row["level"] == "scenario")))
         problems = self.audit(evidence=evidence)
-        self.assertTrue(any("duplicated evidence cell: alpha/iced/scenario" in problem
+        self.assertTrue(any("duplicated evidence cell: alpha/nsh/scenario" in problem
                             for problem in problems))
 
     def test_pending_cell_without_reason_fails(self):
@@ -178,7 +178,7 @@ class SyntheticCoverage(unittest.TestCase):
     def test_anchored_cell_without_test_anchor_fails(self):
         evidence = evidence_rows()
         row = next(row for row in evidence if row["feature_id"] == "alpha"
-                   and row["surface"] == "iced" and row["level"] == "scenario")
+                   and row["surface"] == "nsh" and row["level"] == "scenario")
         row["test_id"] = ""
         problems = self.audit(evidence=evidence)
         self.assertTrue(any("anchored evidence cell without a test anchor" in problem
@@ -195,7 +195,7 @@ class SyntheticCoverage(unittest.TestCase):
 
     def test_cell_outside_the_catalogue_fails(self):
         evidence = evidence_rows()
-        row = next(row for row in evidence if row["surface"] == "iced"
+        row = next(row for row in evidence if row["surface"] == "nsh"
                    and row["level"] == "contract")
         row["feature_id"] = "not-in-the-catalogue"
         problems = self.audit(evidence=evidence)
@@ -205,17 +205,17 @@ class SyntheticCoverage(unittest.TestCase):
     def test_missing_manifest_cell_fails(self):
         manifest = manifest_rows()
         manifest.remove(next(row for row in manifest if row["feature_id"] == "alpha"
-                             and row["surface"] == "bevy"))
+                             and row["surface"] == "nsh"))
         problems = self.audit(manifest=manifest)
-        self.assertTrue(any("missing manifest cell: alpha/bevy" in problem
+        self.assertTrue(any("missing manifest cell: alpha/nsh" in problem
                             for problem in problems))
 
     def test_duplicated_manifest_cell_fails(self):
         manifest = manifest_rows()
         manifest.append(dict(next(row for row in manifest if row["feature_id"] == "alpha"
-                                  and row["surface"] == "bevy")))
+                                  and row["surface"] == "nsh")))
         problems = self.audit(manifest=manifest)
-        self.assertTrue(any("duplicated manifest cell: alpha/bevy" in problem
+        self.assertTrue(any("duplicated manifest cell: alpha/nsh" in problem
                             for problem in problems))
 
     def test_pending_manifest_cell_without_reason_fails(self):
@@ -229,16 +229,16 @@ class SyntheticCoverage(unittest.TestCase):
     def test_ready_manifest_cell_without_evidence_fails(self):
         manifest = manifest_rows()
         row = next(row for row in manifest if row["feature_id"] == "alpha"
-                   and row["surface"] == "iced")
+                   and row["surface"] == "nsh")
         row["status"] = "ready"
         evidence = evidence_rows()
         cell = next(row for row in evidence if row["feature_id"] == "alpha"
-                    and row["surface"] == "iced" and row["level"] == "scenario")
+                    and row["surface"] == "nsh" and row["level"] == "scenario")
         cell["status"] = "pending"
         cell["test_id"] = "-"
         cell["reason"] = "still a gap"
         problems = self.audit(evidence=evidence, manifest=manifest)
-        self.assertTrue(any("ready manifest cell without anchored scenario evidence: alpha/iced"
+        self.assertTrue(any("ready manifest cell without anchored scenario evidence: alpha/nsh"
                             in problem for problem in problems))
 
     def test_slint_manifest_cell_without_carrier_fails(self):

@@ -1,72 +1,157 @@
-//! The desktop sidebar: the navigation rows this surface mounts.
-//!
-//! The row set is the shared registry's answer for this surface
-//! (`desktop_items(SurfaceKind::NshDesktop)`); this module renders it and
-//! turns a press into a route. It owns no destination list of its own.
-
-use infiltrator_contract::shell_navigation::{NavigationItem, NavigationTarget, desktop_items};
-use infiltrator_contract::surface::SurfaceKind;
+//! NSH paints the shared registry; no second route table or icon pack.
+use infiltrator_contract::responsive_viewport::SidebarForm;
+use infiltrator_contract::shell_navigation::{
+    NavigationItem, NavigationSurface, NavigationTarget, desktop_items,
+};
+use infiltrator_shared::effect_assets::canonical_icon_source;
 use nsh_base::{button, theme};
-use nsh_core::prelude::*;
+use nsh_core::{element::ImageSrc, prelude::*};
 
-use crate::nav;
-use crate::route::Route;
-use crate::store;
+use crate::{nav, route::Route, store};
+use std::str::from_utf8;
 
-/// The sidebar column: every destination the contract hands this surface,
-/// in registry order, grouped by the registry's own groups.
-pub(crate) fn sidebar() -> impl IntoElement {
-    let mut column = view()
-        .flex_col()
-        .gap_1()
-        .p_3()
-        .border_r_1()
-        .border_r_color(move || theme().border)
-        .bg(move || theme().sidebar);
+pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
+    let Some(width) = form.width_px() else {
+        return view();
+    };
+    let mut column = view().flex_col().gap_1().p_2();
     let mut last_group = None;
-    for item in desktop_items(SurfaceKind::NshDesktop) {
-        if last_group != Some(item.group) {
+    for item in desktop_items(crate::SURFACE) {
+        if form.shows_labels() && last_group != Some(item.group) {
             last_group = Some(item.group);
-            let heading_key = item.group.title_key();
+            let key = item.group.title_key();
             column = column.child(
-                text(move || store::tr(heading_key))
+                text(move || store::tr(key))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(move || theme().muted_foreground)
+                    .text_color(|| theme().muted_foreground)
                     .px_2()
-                    .py_1(),
+                    .py_2(),
             );
         }
-        column = column.child(nav_row(item));
+        column = column.child(nav_row(item, form, false));
     }
-    column
+    view()
+        .w(px(f32::from(width)))
+        .border_r_1()
+        .border_r_color(|| theme().border)
+        .bg(|| theme().sidebar)
+        .child(scroll().flex_1().child(column))
 }
 
-/// One sidebar row. The label is the contract's copy key resolved through
-/// the shared localizer; the selected state is the contract's destination
-/// answer for the route on top of the stack.
-fn nav_row(item: NavigationItem) -> impl IntoElement {
+pub(crate) fn dock() -> impl IntoElement {
+    let mut row = view()
+        .flex_row()
+        .p_1()
+        .gap_1()
+        .border_t_1()
+        .border_t_color(|| theme().border)
+        .bg(|| theme().sidebar);
+    for &item in NavigationItem::items(NavigationSurface::Dock) {
+        row = row.child(nav_row(item, SidebarForm::BottomNav, false));
+    }
+    row
+}
+
+/// Expose every non-dock destination on the landing screen of a
+/// compact device. A native back gesture must return to the overview.
+pub(crate) fn shortcuts() -> impl IntoElement {
+    let mut links = view().flex_row().flex_wrap().gap_2();
+    for item in desktop_items(crate::SURFACE) {
+        if !NavigationItem::items(NavigationSurface::Dock)
+            .iter()
+            .any(|dock| dock.target == item.target)
+        {
+            links = links.child(nav_row(item, SidebarForm::Standard, true));
+        }
+    }
+    links
+}
+
+fn nav_row(item: NavigationItem, form: SidebarForm, shortcut: bool) -> impl IntoElement {
     let route = route_for(item.target);
-    let label_key = item.target.label_key();
+    let key = item.target.label_key();
     let selected = computed(move || {
-        let current = nav::open_routes().last().copied().unwrap_or_default();
-        current.navigation_target() == item.target
+        nav::open_routes()
+            .last()
+            .copied()
+            .unwrap_or_default()
+            .navigation_target()
+            == item.target
     });
-    button()
+    let ink = move || {
+        if selected.get() {
+            theme().primary_foreground
+        } else {
+            theme().sidebar_foreground
+        }
+    };
+    let mut row = button()
+        .accessibility_label(move || Some(store::tr(key).into()))
         .selected(move || selected.get())
-        .on_press(move || nav::replace_with(route))
-        .px_3()
+        .on_press(move || {
+            if shortcut {
+                nav::push(route)
+            } else {
+                nav::replace_with(route)
+            }
+        })
+        .items_center()
+        .gap_1()
         .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().sidebar_foreground))
+        .rounded(|| theme().radius)
+        .bg(move || {
+            if selected.get() {
+                theme().primary
+            } else if shortcut {
+                theme().sidebar_accent
+            } else {
+                theme().sidebar
+            }
+        });
+    if form == SidebarForm::BottomNav {
+        row = row.flex_col().flex_1();
+    } else if form.shows_labels() {
+        row = row.flex_row().px_3().gap_2();
+    } else {
+        row = row.justify_center();
+    }
+    let icon = canonical_icon_source(item.icon.canonical_name()).and_then(|v| from_utf8(v).ok());
+    if let Some(markup) = icon {
+        row = row.child(
+            svg(ImageSrc::svg_markup(markup))
+                .w(px(20.))
+                .h(px(20.))
+                .text_color(ink),
+        );
+    }
+    if form != SidebarForm::Rail || icon.is_none() {
+        row = row.child(text(move || store::tr(key)).text_color(ink));
+    }
+    row
 }
 
-/// The route a registry destination mounts on this surface. A shared page
-/// maps through `ShellPage`; the traffic row is the one surface-local
-/// destination this surface owns.
 fn route_for(target: NavigationTarget) -> Route {
     match target {
         NavigationTarget::Shared(page) => Route::from_shell_page(page),
         NavigationTarget::SurfaceLocal(_) => Route::Traffic,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn all_rail_icons_and_folded_destinations_resolve() {
+        for item in desktop_items(crate::SURFACE) {
+            assert!(
+                canonical_icon_source(item.icon.canonical_name()).is_some(),
+                "{:?}",
+                item.icon
+            );
+            assert_eq!(route_for(item.target).navigation_target(), item.target);
+        }
+        for route in Route::ALL {
+            let _ = route.navigation_target();
+        }
     }
 }

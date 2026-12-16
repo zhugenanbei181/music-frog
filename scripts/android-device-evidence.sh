@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # BANDROID-023 — explicit Android real-device / long-running evidence stage.
 #
-# This is the L3/L4 evidence layer of android/docs/BEVY_ANDROID_PRODUCT.md §8/§9: VPN
+# This is the L3/L4 evidence layer of android/docs/README.md: VPN
 # traffic, no-loopback, a >=8h background soak, network switch and power. It is
 # an EXPLICIT stage and MUST NOT be wired into the ordinary PR CI — it needs a
 # physical ARM64 device attached over adb, which no hosted runner provides.
@@ -21,8 +21,8 @@ cd "$REPO_ROOT"
 # --- knobs (all overridable from the environment) ----------------------------
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
 EVIDENCE_DIR="${EVIDENCE_DIR:-$REPO_ROOT/target/android-evidence/$TS}"
-BEVY_APK="${BEVY_APK:-}"
-COMPOSE_APK="${COMPOSE_APK:-}"
+SLINT_APK="${SLINT_APK:-}"
+NSH_APK="${NSH_APK:-}"
 BACKGROUND_SECONDS="${BACKGROUND_SECONDS:-0}"
 # Bounded sampling cadence for the long soak (seconds); 8h at 600s = 48 files.
 SAMPLE_INTERVAL_SECONDS="${SAMPLE_INTERVAL_SECONDS:-600}"
@@ -31,8 +31,8 @@ identity_value() {
     python3 "$REPO_ROOT/scripts/product_identity.py" --get "$1"
 }
 ANDROID_NAMESPACE="$(identity_value android.namespace)"
-COMPOSE_PKG="$(identity_value compose.application_id)"
-BEVY_PKG="$(identity_value bevy.application_id)"
+NSH_PKG="$(identity_value nsh.application_id)"
+SLINT_PKG="$(identity_value slint.application_id)"
 launcher_class() {
     local activity="$1"
     if [[ "$activity" == .* ]]; then
@@ -41,8 +41,8 @@ launcher_class() {
         printf '%s' "$activity"
     fi
 }
-COMPOSE_ACTIVITY="$COMPOSE_PKG/$(launcher_class "$(identity_value compose.launcher_activity)")"
-BEVY_ACTIVITY="$BEVY_PKG/$(launcher_class "$(identity_value bevy.launcher_activity)")"
+NSH_ACTIVITY="$NSH_PKG/$(launcher_class "$(identity_value nsh.launcher_activity)")"
+SLINT_ACTIVITY="$SLINT_PKG/$(launcher_class "$(identity_value slint.launcher_activity)")"
 
 # --- locate adb --------------------------------------------------------------
 if [ -n "${ANDROID_HOME:-}" ] && [ -x "$ANDROID_HOME/platform-tools/adb" ]; then
@@ -83,16 +83,14 @@ detect_apk() {
     printf ''
 }
 
-COMPOSE_APK="$(detect_apk "$COMPOSE_APK" \
-    "$REPO_ROOT/android/app/build/outputs/apk/compose/release/app-compose-universal-release.apk" \
-    "$REPO_ROOT/android/app/build/outputs/apk/compose/debug/app-compose-universal-debug.apk" \
-    "$REPO_ROOT/android/app/build/outputs/apk/debug/app-debug.apk" \
-    "$REPO_ROOT/android/app/build/outputs/apk/release/app-release.apk")"
-BEVY_APK="$(detect_apk "$BEVY_APK" \
-    "$REPO_ROOT/android/app/build/outputs/apk/bevy/release/app-bevy-universal-release.apk" \
-    "$REPO_ROOT/android/app/build/outputs/apk/bevy/debug/app-bevy-universal-debug.apk")"
+NSH_APK="$(detect_apk "$NSH_APK" \
+    "$REPO_ROOT/android/app/build/outputs/apk/nsh/release/app-nsh-universal-release.apk" \
+    "$REPO_ROOT/android/app/build/outputs/apk/nsh/debug/app-nsh-universal-debug.apk")"
+SLINT_APK="$(detect_apk "$SLINT_APK" \
+    "$REPO_ROOT/android/app/build/outputs/apk/slint/release/app-slint-universal-release.apk" \
+    "$REPO_ROOT/android/app/build/outputs/apk/slint/debug/app-slint-universal-debug.apk")"
 
-if [ -n "$COMPOSE_APK" ] && [ -n "$BEVY_APK" ]; then
+if [ -n "$NSH_APK" ] && [ -n "$SLINT_APK" ]; then
     SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     BUILD_TOOLS="$(python3 scripts/android-toolchain.py get android.build.tools)"
     AAPT="$SDK_ROOT/build-tools/$BUILD_TOOLS/aapt"
@@ -101,7 +99,7 @@ if [ -n "$COMPOSE_APK" ] && [ -n "$BEVY_APK" ]; then
         exit 1
     fi
     python3 scripts/quality/android-product-identity-guard.py \
-        --aapt "$AAPT" --apk "compose=$COMPOSE_APK" --apk "bevy=$BEVY_APK"
+        --aapt "$AAPT" --apk "nsh=$NSH_APK" --apk "slint=$SLINT_APK"
 fi
 
 # --- step 1: provenance ------------------------------------------------------
@@ -133,8 +131,8 @@ apk_hash_lines=""
 } > "$EVIDENCE_DIR/provenance.txt"
 
 # --- step 2: install + package inventory -------------------------------------
-compose_installed=0
-bevy_installed=0
+nsh_installed=0
+slint_installed=0
 install_failed=0
 
 install_one() {
@@ -151,24 +149,24 @@ install_one() {
     return 1
 }
 
-if [ -n "$COMPOSE_APK" ] && [ -f "$COMPOSE_APK" ]; then
-    if install_one compose "$COMPOSE_APK"; then
-        compose_installed=1
+if [ -n "$NSH_APK" ] && [ -f "$NSH_APK" ]; then
+    if install_one nsh "$NSH_APK"; then
+        nsh_installed=1
     else
         install_failed=1
     fi
 else
-    echo "SKIPPED: Compose APK not found (set COMPOSE_APK)" | tee "$EVIDENCE_DIR/install-compose.txt"
+    echo "SKIPPED: NSH APK not found (set NSH_APK)" | tee "$EVIDENCE_DIR/install-nsh.txt"
 fi
 
-if [ -n "$BEVY_APK" ] && [ -f "$BEVY_APK" ]; then
-    if install_one bevy "$BEVY_APK"; then
-        bevy_installed=1
+if [ -n "$SLINT_APK" ] && [ -f "$SLINT_APK" ]; then
+    if install_one slint "$SLINT_APK"; then
+        slint_installed=1
     else
         install_failed=1
     fi
 else
-    echo "SKIPPED: Bevy APK not found (set BEVY_APK)" | tee "$EVIDENCE_DIR/install-bevy.txt"
+    echo "SKIPPED: Slint APK not found (set SLINT_APK)" | tee "$EVIDENCE_DIR/install-slint.txt"
 fi
 
 {
@@ -184,7 +182,7 @@ fi
 "$ADB" shell pm list packages > "$EVIDENCE_DIR/pm-list-packages.txt" 2>&1 || true
 {
     echo "== our packages =="
-    grep -E "package:($COMPOSE_PKG|$BEVY_PKG)$" "$EVIDENCE_DIR/pm-list-packages.txt" \
+    grep -E "package:($NSH_PKG|$SLINT_PKG)$" "$EVIDENCE_DIR/pm-list-packages.txt" \
         || echo "(none)"
 } > "$EVIDENCE_DIR/pm-list-our-packages.txt"
 
@@ -202,7 +200,7 @@ collect_reports() {
     "$ADB" shell dumpsys connectivity > "$EVIDENCE_DIR/connectivity$suffix.txt" 2>&1 || true
     : > "$EVIDENCE_DIR/pid$suffix.txt"
     local pkg pid
-    for pkg in "$COMPOSE_PKG" "$BEVY_PKG"; do
+    for pkg in "$NSH_PKG" "$SLINT_PKG"; do
         pid="$("$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true)"
         printf '%s: %s\n' "$pkg" "${pid:-<not running>}" >> "$EVIDENCE_DIR/pid$suffix.txt"
     done
@@ -216,10 +214,10 @@ soak_state="SKIPPED (BACKGROUND_SECONDS=0)"
 soak_samples=0
 if [ "$BACKGROUND_SECONDS" -gt 0 ]; then
     echo "[device-evidence] background soak for ${BACKGROUND_SECONDS}s (sample every ${SAMPLE_INTERVAL_SECONDS}s)"
-    if [ "$compose_installed" -eq 1 ]; then
-        "$ADB" shell am start -n "$COMPOSE_ACTIVITY" > "$EVIDENCE_DIR/soak-start.txt" 2>&1 || true
-    elif [ "$bevy_installed" -eq 1 ]; then
-        "$ADB" shell am start -n "$BEVY_ACTIVITY" > "$EVIDENCE_DIR/soak-start.txt" 2>&1 || true
+    if [ "$nsh_installed" -eq 1 ]; then
+        "$ADB" shell am start -n "$NSH_ACTIVITY" > "$EVIDENCE_DIR/soak-start.txt" 2>&1 || true
+    elif [ "$slint_installed" -eq 1 ]; then
+        "$ADB" shell am start -n "$SLINT_ACTIVITY" > "$EVIDENCE_DIR/soak-start.txt" 2>&1 || true
     else
         echo "no APK installed; cannot foreground an app before the soak" > "$EVIDENCE_DIR/soak-start.txt"
     fi
@@ -248,14 +246,14 @@ if [ "$BACKGROUND_SECONDS" -gt 0 ]; then
 fi
 
 # --- step 6: report ----------------------------------------------------------
-if [ "$compose_installed" -eq 1 ]; then compose_label="installed"; elif [ -n "$COMPOSE_APK" ] && [ -f "$COMPOSE_APK" ]; then compose_label="install FAILED"; else compose_label="not present"; fi
-if [ "$bevy_installed" -eq 1 ]; then bevy_label="installed"; elif [ -n "$BEVY_APK" ] && [ -f "$BEVY_APK" ]; then bevy_label="install FAILED"; else bevy_label="not present"; fi
+if [ "$nsh_installed" -eq 1 ]; then nsh_label="installed"; elif [ -n "$NSH_APK" ] && [ -f "$NSH_APK" ]; then nsh_label="install FAILED"; else nsh_label="not present"; fi
+if [ "$slint_installed" -eq 1 ]; then slint_label="installed"; elif [ -n "$SLINT_APK" ] && [ -f "$SLINT_APK" ]; then slint_label="install FAILED"; else slint_label="not present"; fi
 
 status="pass"
 reasons=""
-if [ "$compose_installed" -eq 0 ] && [ "$bevy_installed" -eq 0 ]; then
+if [ "$nsh_installed" -eq 0 ] && [ "$slint_installed" -eq 0 ]; then
     status="incomplete"
-    reasons+="- no APK was installed (set COMPOSE_APK and/or BEVY_APK)"$'\n'
+    reasons+="- no APK was installed (set NSH_APK and/or SLINT_APK)"$'\n'
 fi
 if [ "$install_failed" -eq 1 ]; then
     status="incomplete"
@@ -270,7 +268,7 @@ fi
     echo
     echo "STATUS: $status"
     echo
-    echo "> Explicit physical-device stage of android/docs/BEVY_ANDROID_PRODUCT.md §8/§9."
+    echo "> Explicit physical-device stage of android/docs/README.md."
     echo "> Not a PR gate. STATUS stays incomplete whenever a required step was skipped."
     echo
     echo "## Device / OS"
@@ -302,8 +300,8 @@ fi
     echo
     echo "| Step | Result |"
     echo "| --- | --- |"
-    echo "| Compose install | $compose_label |"
-    echo "| Bevy install | $bevy_label |"
+    echo "| NSH install | $nsh_label |"
+    echo "| Slint install | $slint_label |"
     echo "| Instrumented tests | $instrumented_state |"
     echo "| Background soak | $soak_state |"
     echo "| Raw reports | logcat.txt, batterystats.txt, power.txt, connectivity.txt, pid.txt, screen.png |"
@@ -314,14 +312,14 @@ fi
     echo
     echo "## Notes"
     echo
-    echo "- Package names: Compose=$COMPOSE_PKG, Bevy=$BEVY_PKG"
+    echo "- Package names: NSH=$NSH_PKG, Slint=$SLINT_PKG"
     if [ "$BACKGROUND_SECONDS" -lt 28800 ]; then
-        echo "- The >=8h background requirement of BEVY_ANDROID_PRODUCT.md §8 is NOT satisfied by this run: BACKGROUND_SECONDS=$BACKGROUND_SECONDS. Set BACKGROUND_SECONDS=28800 for a qualifying soak."
+        echo "- The >=8h background requirement is NOT satisfied by this run: BACKGROUND_SECONDS=$BACKGROUND_SECONDS. Set BACKGROUND_SECONDS=28800 for a qualifying soak."
     fi
 } > "$EVIDENCE_DIR/report.md"
 
 # --- cleanup (known package names only, never kill-by-name) ------------------
-for pkg in "$COMPOSE_PKG" "$BEVY_PKG"; do
+for pkg in "$NSH_PKG" "$SLINT_PKG"; do
     "$ADB" shell am force-stop "$pkg" >/dev/null 2>&1 || true
 done
 

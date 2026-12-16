@@ -32,12 +32,12 @@ export component PageTraffic inherits VerticalLayout {
 
     SectionCard {
         heading: @tr("实时流量");
-        detail: root.traffic-stream-status == "已连接" ? @tr("Mihomo /traffic 实时流已连接。") : (root.traffic-stream-status == "正在重连" ? @tr("实时流重连中；速率显示为 0，保留的统计仍可查看。") : (root.runtime-status == RuntimeStatus.running ? @tr("Runtime 已启动，正在连接流量采样。") : @tr("Runtime 未运行；实时采样已停止，保留的统计仍可查看。")));
+        detail: root.traffic-stream-status == "已连接" ? @tr("内核实时流已连接。") : (root.traffic-stream-status == "正在重连" ? @tr("实时流重连中；速率显示为 0，保留的统计仍可查看。") : (root.runtime-status == RuntimeStatus.running ? @tr("Runtime 已启动，正在连接流量采样。") : @tr("Runtime 未运行；实时采样已停止，保留的统计仍可查看。")));
         Text { text: "↓ " + @tr("下载 ") + root.stat-down + "   ·   ↑ " + @tr("上传 ") + root.stat-up; color: LumenTheme.status-info; font-size: DesignType.monoBodyLarge-size; font-family: DesignType.monoBodyLarge-family; font-weight: DesignType.monoBodyLarge-weight; wrap: word-wrap; }
     }
     SectionCard {
         heading: @tr("累计统计");
-        detail: @tr("按本地时间从 Mihomo 累计计数差分；仅统计本产品观察到的核心总流量，最多保留近 7 日。");
+        detail: @tr("按本地时间从内核累计计数差分；仅统计本产品观察到的核心总流量，最多保留近 7 日。");
         HorizontalLayout {
             spacing: LumenTheme.space-2;
             cross-axis-alignment: center;
@@ -81,7 +81,7 @@ export component PageTraffic inherits VerticalLayout {
                     Text { text: bar.label; color: LumenTheme.text-secondary; font-size: DesignType.monoTag-size; font-family: DesignType.monoTag-family; horizontal-alignment: center; }
                 }
             }
-            if !root.traffic-today-has-data: Text { text: @tr("暂无统计数据；运行 Mihomo 后开始记录。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; }
+            if !root.traffic-today-has-data: Text { text: @tr("暂无统计数据；运行内核后开始记录。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; }
         }
         if root.traffic-range == TrafficRange.week: VerticalLayout {
             Text { text: "↓ " + @tr("下载 ") + root.traffic-week-down + "   ·   ↑ " + @tr("上传 ") + root.traffic-week-up; color: LumenTheme.text-secondary; font-size: DesignType.mono-size; font-family: DesignType.mono-family; font-weight: DesignType.mono-weight; wrap: word-wrap; }
@@ -99,9 +99,9 @@ export component PageTraffic inherits VerticalLayout {
                     Text { text: bar.label; color: LumenTheme.text-secondary; font-size: DesignType.monoMicro-size; font-family: DesignType.monoMicro-family; horizontal-alignment: center; }
                 }
             }
-            if !root.traffic-week-has-data: Text { text: @tr("本周暂无统计数据；运行 Mihomo 后开始记录。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; }
+            if !root.traffic-week-has-data: Text { text: @tr("本周暂无统计数据；运行内核后开始记录。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; }
         }
         Text { text: root.traffic-selected-detail; color: LumenTheme.text-secondary; font-size: DesignType.caption-size; wrap: word-wrap; }
-        if root.android-platform: Text { text: @tr("Android 应用级流量统计待接入；此处仅显示 Mihomo 核心总量。"); color: LumenTheme.text-secondary; font-size: DesignType.caption-size; wrap: word-wrap; }
+        if root.android-platform: Text { text: @tr("Android 应用级流量统计待接入；此处仅显示当前内核总量。"); color: LumenTheme.text-secondary; font-size: DesignType.caption-size; wrap: word-wrap; }
     }
 }

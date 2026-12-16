@@ -15,7 +15,10 @@
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
+use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_presentation::rule_form_binding::form_targets;
+use infiltrator_presentation::rule_list_editor::RuleListEditor;
 use infiltrator_presentation::rule_trace_actions::RuleTraceActions;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -32,7 +35,7 @@ pub(crate) fn rules() -> NavPage {
     let heading = store::tr("nav_rules");
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
-    let draft_target = signal(String::new());
+    let draft_target = signal(None::<RuleChoice>);
     let trace_actions = signal(RuleTraceActions::default());
     let trace_query = signal(String::new());
     let override_target = signal(String::new());
@@ -70,6 +73,7 @@ pub(crate) fn rules() -> NavPage {
         .header(
             view()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .gap_3()
                 .p_3()
@@ -82,129 +86,141 @@ pub(crate) fn rules() -> NavPage {
                 ),
         )
         .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    when(
-                        move || has_data.get(),
-                        move || {
-                            view()
-                                .flex_col()
-                                .gap_2()
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .gap_2()
-                                        .child(refresh_all_button())
-                                        .child(purge_cache_button())
-                                        .child(
-                                            when(move || has_document.get(), reset_hits_button)
-                                                .otherwise(view),
-                                        ),
-                                )
-                                .child(add_form(draft_type, draft_payload, draft_target))
-                        },
+            scroll().test_id("rules-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p_4()
+                    .child(
+                        text(move || {
+                            let snapshot = store::snapshot();
+                            summary_line(&store::locale(), snapshot.as_ref())
+                        })
+                        .text_color(move || theme().muted_foreground),
                     )
-                    .otherwise(view),
-                )
-                .child(each(
-                    move || rows.get(),
-                    |row: &Row| row.key(),
-                    |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().child(
-                            text(title)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
-                        ),
-                        Row::Notice { text: notice } => {
-                            view().child(text(notice).text_color(move || theme().muted_foreground))
-                        }
-                        Row::Provider {
-                            label,
-                            detail,
-                            reference,
-                        } => {
-                            let mut line = view()
-                                .flex_row()
-                                .items_center()
-                                .gap_2()
-                                .px_3()
-                                .py_2()
-                                .child(
-                                    view()
-                                        .flex_col()
-                                        .gap_1()
-                                        .flex_1()
-                                        .child(
-                                            text(label.clone())
-                                                .text_color(move || theme().foreground),
-                                        )
-                                        .child(
-                                            text(detail)
-                                                .text_color(move || theme().muted_foreground),
-                                        ),
-                                );
-                            if let Some(reference) = reference {
-                                line = line.child(refresh_button(reference));
-                            }
-                            line.child(unpack_button(label))
-                        }
-                        Row::Rule {
-                            index,
-                            label,
-                            detail,
-                            enabled,
-                            can_move_up,
-                            can_move_down,
-                        } => view()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .px_3()
-                            .py_2()
-                            .child(
+                    .child(
+                        when(
+                            move || has_data.get(),
+                            move || {
                                 view()
                                     .flex_col()
-                                    .gap_1()
-                                    .flex_1()
-                                    .child(text(label).text_color(move || theme().foreground))
+                                    .gap_2()
                                     .child(
-                                        text(detail).text_color(move || theme().muted_foreground),
-                                    ),
-                            )
-                            .child(toggle_button(index, enabled))
-                            .child(
-                                when(
-                                    move || can_move_up,
-                                    move || move_button(index, RuleMoveDirection::Up),
-                                )
-                                .otherwise(view),
-                            )
-                            .child(
-                                when(
-                                    move || can_move_down,
-                                    move || move_button(index, RuleMoveDirection::Down),
-                                )
-                                .otherwise(view),
-                            ),
-                    },
-                ))
-                .child(
-                    when(
-                        move || has_data.get(),
-                        move || tracer::tracer_panel(trace_actions, trace_query, override_target),
+                                        view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .gap_2()
+                                            .child(refresh_all_button())
+                                            .child(purge_cache_button())
+                                            .child(
+                                                when(move || has_document.get(), reset_hits_button)
+                                                    .otherwise(view),
+                                            ),
+                                    )
+                                    .child(add_form(draft_type, draft_payload, draft_target))
+                            },
+                        )
+                        .otherwise(view),
                     )
-                    .otherwise(view),
-                ),
+                    .child(each(
+                        move || rows.get(),
+                        |row: &Row| row.key(),
+                        |row, _depth| {
+                            dynamic(move || match row.get() {
+                                Row::Section { title } => view().child(
+                                    text(title)
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || theme().foreground),
+                                ),
+                                Row::Notice { text: notice } => view().child(
+                                    text(notice).text_color(move || theme().muted_foreground),
+                                ),
+                                Row::Provider {
+                                    label,
+                                    detail,
+                                    reference,
+                                } => {
+                                    let mut line =
+                                        view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_2()
+                                            .px_3()
+                                            .py_2()
+                                            .child(
+                                                view()
+                                                    .flex_col()
+                                                    .gap_1()
+                                                    .flex_1()
+                                                    .child(
+                                                        text(label.clone())
+                                                            .text_color(move || theme().foreground),
+                                                    )
+                                                    .child(text(detail).text_color(move || {
+                                                        theme().muted_foreground
+                                                    })),
+                                            );
+                                    if let Some(reference) = reference {
+                                        line = line.child(refresh_button(reference));
+                                    }
+                                    line.child(unpack_button(label))
+                                }
+                                Row::Rule {
+                                    index,
+                                    label,
+                                    detail,
+                                    enabled,
+                                    can_move_up,
+                                    can_move_down,
+                                } => view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .px_3()
+                                    .py_2()
+                                    .child(
+                                        view()
+                                            .flex_col()
+                                            .gap_1()
+                                            .flex_1()
+                                            .child(
+                                                text(label).text_color(move || theme().foreground),
+                                            )
+                                            .child(
+                                                text(detail)
+                                                    .text_color(move || theme().muted_foreground),
+                                            ),
+                                    )
+                                    .child(toggle_button(index, enabled))
+                                    .child(
+                                        when(
+                                            move || can_move_up,
+                                            move || move_button(index, RuleMoveDirection::Up),
+                                        )
+                                        .otherwise(view),
+                                    )
+                                    .child(
+                                        when(
+                                            move || can_move_down,
+                                            move || move_button(index, RuleMoveDirection::Down),
+                                        )
+                                        .otherwise(view),
+                                    ),
+                            })
+                        },
+                    ))
+                    .child(
+                        when(
+                            move || has_data.get(),
+                            move || {
+                                tracer::tracer_panel(trace_actions, trace_query, override_target)
+                            },
+                        )
+                        .otherwise(view),
+                    ),
+            ),
         )
 }
 
@@ -406,67 +422,172 @@ fn draft_input(draft: Signal<String>, placeholder_key: &'static str) -> impl Int
         .py_2()
 }
 
-/// The add-custom-rule form: three draft fields and the confirm
-/// button. A successful submit consumes the drafts; an incomplete
-/// one changes nothing.
+/// The document's source hash binds a choice to a specific profile
+/// revision. A recycled target name does not authorize an old selection.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RuleChoice {
+    source: RuleSourceIdentity,
+    target: String,
+}
+
+fn target_choices(snapshot: Option<&SurfaceSnapshot>) -> Vec<RuleChoice> {
+    let Some(snapshot) = snapshot else {
+        return Vec::new();
+    };
+    let mut editor = RuleListEditor::default();
+    editor.observe_page(&snapshot.pages.rules);
+    if !editor.editable() {
+        return Vec::new();
+    }
+    let Some(base) = editor.base.as_ref() else {
+        return Vec::new();
+    };
+    form_targets(&editor)
+        .into_iter()
+        .map(|target| RuleChoice {
+            source: base.source.clone(),
+            target,
+        })
+        .collect()
+}
+
+fn checked_target<'a>(choices: &'a [RuleChoice], chosen: Option<&RuleChoice>) -> Option<&'a str> {
+    let chosen = chosen?;
+    choices
+        .iter()
+        .find(|choice| *choice == chosen && choice.target == choice.target.trim())
+        .map(|choice| choice.target.as_str())
+}
+
+/// An explicit choice is required for both actions. Never guess an
+/// outbound from the runtime proxy inventory or the observed default.
 fn add_form(
     draft_type: Signal<String>,
     draft_payload: Signal<String>,
-    draft_target: Signal<String>,
+    draft_target: Signal<Option<RuleChoice>>,
 ) -> impl IntoElement {
+    let choices = computed(|| store::read(target_choices));
+    let busy = signal(false);
+    let target = computed(move || {
+        choices.with(|rows| {
+            draft_target
+                .with(|selection| checked_target(rows, selection.as_ref()).map(str::to_owned))
+        })
+    });
+    let add =
+        computed(move || add_rule_intent(&draft_type.get(), &draft_payload.get(), &target.get()?));
+    let presets = computed(move || game_presets_intent(&target.get()?));
     view()
         .flex_col()
         .gap_2()
         .child(
-            text(move || store::tr("rules_add_custom"))
+            text(|| store::tr("rules_add_custom_title"))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
+                .text_color(|| theme().foreground),
+        )
+        .child(draft_input(draft_type, "rules_type"))
+        .child(draft_input(draft_payload, "rules_payload"))
+        .child(text(|| store::tr("rules_target")).text_color(|| theme().muted_foreground))
+        .child(
+            when(
+                move || choices.with(Vec::is_empty),
+                || {
+                    text(|| store::tr("shell_readout_unknown"))
+                        .text_color(|| theme().muted_foreground)
+                },
+            )
+            .otherwise(move || {
+                view().flex_row().flex_wrap().gap_2().child(each(
+                    move || choices.get(),
+                    |choice: &RuleChoice| choice.target.clone(),
+                    move |choice, _| {
+                        let active =
+                            computed(move || draft_target.get().as_ref() == Some(&choice.get()));
+                        button()
+                            .selected(move || active.get())
+                            .disabled(move || busy.get())
+                            .on_press(move || draft_target.set(Some(choice.get())))
+                            .px_3()
+                            .py_2()
+                            .rounded(|| theme().radius)
+                            .bg(move || {
+                                if active.get() {
+                                    theme().primary
+                                } else {
+                                    theme().sidebar_accent
+                                }
+                            })
+                            .child(text(move || choice.with(|v| v.target.clone())).text_color(
+                                move || {
+                                    if active.get() {
+                                        theme().primary_foreground
+                                    } else {
+                                        theme().foreground
+                                    }
+                                },
+                            ))
+                    },
+                ))
+            }),
         )
         .child(
             view()
                 .flex_row()
+                .flex_wrap()
                 .gap_2()
-                .child(draft_input(draft_type, "rules_type"))
-                .child(draft_input(draft_payload, "rules_payload"))
-                .child(draft_input(draft_target, "rules_target"))
                 .child(
                     button()
+                        .disabled(move || busy.get() || add.with(Option::is_none))
                         .on_press(move || {
-                            let Some(intent) = add_rule_intent(
-                                &draft_type.get(),
-                                &draft_payload.get(),
-                                &draft_target.get(),
-                            ) else {
+                            let Some(intent) = add.get() else {
                                 return;
                             };
-                            dispatch_intent(intent);
-                            draft_type.set(String::new());
-                            draft_payload.set(String::new());
-                            draft_target.set(String::new());
+                            if busy.get() {
+                                return;
+                            }
+                            let original =
+                                (draft_type.get(), draft_payload.get(), draft_target.get());
+                            let command = store::dispatch(intent);
+                            busy.set(true);
+                            spawn(async move {
+                                let accepted = command.await.is_ok();
+                                busy.set(false);
+                                if accepted
+                                    && original
+                                        == (
+                                            draft_type.get(),
+                                            draft_payload.get(),
+                                            draft_target.get(),
+                                        )
+                                {
+                                    draft_type.set(String::new());
+                                    draft_payload.set(String::new());
+                                    draft_target.set(None);
+                                }
+                            });
                         })
                         .px_3()
                         .py_2()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
                         .child(
-                            text(move || store::tr("rules_add_btn"))
-                                .text_color(move || theme().foreground),
+                            text(|| store::tr("rules_add_btn")).text_color(|| theme().foreground),
                         ),
                 )
                 .child(
                     button()
+                        .disabled(move || busy.get() || presets.with(Option::is_none))
                         .on_press(move || {
-                            let Some(intent) = game_presets_intent(&draft_target.get()) else {
-                                return;
-                            };
-                            dispatch_intent(intent);
+                            if let Some(intent) = presets.get() {
+                                store::run_once(busy, intent);
+                            }
                         })
                         .px_3()
                         .py_2()
-                        .rounded(move || theme().radius)
+                        .rounded(|| theme().radius)
                         .child(
-                            text(move || store::tr("rules_inject_game_presets"))
-                                .text_color(move || theme().foreground),
+                            text(|| store::tr("rules_inject_game_presets"))
+                                .text_color(|| theme().foreground),
                         ),
                 ),
         )

@@ -2,10 +2,8 @@
 
 > 层级：L3
 
-本目录只记录 Android 产品与宿主规则：[BEVY_ANDROID_PRODUCT.md](BEVY_ANDROID_PRODUCT.md)。
+- [产品与宿主规则](ANDROID_PRODUCT.md)：进程、持久化、授权、输入、设备证据。
+- [工程地图](../README.md)：NSH 与 Slint 的构建入口、Gradle 源集和产物。
+- [Rust 宿主](../../crates/infiltrator-android/README.md)：快照、命令、owner 身份与 IPC 边界。
 
-## 消费端与宿主架构纪律
-
-Android 表面与 Native 宿主严格遵照自底向上裁决：所有状态与控制基于底层 Owner 权威读回与 typed 契约；严禁在 NativeActivity、Driver 或 Android IPC 适配层中通过容错分支、默认值或临时标志位修补底层未决状态。
-
-Gradle flavors 和 Rust/NativeActivity 子包见 [Android 工程地图](../README.md)、[infiltrator-android](../../crates/infiltrator-android/README.md)、[Bevy driver](../bevy-host/driver/README.md) 与 [Slint 表面](../../crates/infiltrator-slint/docs/SURFACE.md)。
+Android UI 只能消费 owner 的权威读回。Activity、渲染层和 IPC 适配层不能用默认值或临时标志补造底层未决状态。

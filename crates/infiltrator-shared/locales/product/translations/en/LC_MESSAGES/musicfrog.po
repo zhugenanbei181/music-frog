@@ -1993,3 +1993,69 @@ msgstr "Unknown type"
 
 msgid "ip_usage_unobserved"
 msgstr "Quality not observed"
+
+msgid "Android 内核版本："
+msgstr "Android core version: "
+
+msgid "Android 应用级流量统计待接入；此处仅显示当前内核总量。"
+msgstr "Per-app totals are unavailable on Android. Only the active core’s total is shown."
+
+msgid "Concord、Mihomo 和 sing-box 均采用独立内核进程。第三方依赖许可正文随应用离线提供。"
+msgstr "Concord, Mihomo and sing-box run as separate processes. Third-party license texts are available offline."
+
+msgid "内核实时流已连接。"
+msgstr "Connected to the live traffic stream."
+
+msgid "内核实时日志流已连接；保留最近 300 条并脱敏。"
+msgstr "Connected to live logs. The last 300 entries are kept with sensitive data masked."
+
+msgid "将停止当前内核，再以「"
+msgstr "Stops the current core and restarts it with “"
+
+msgid "尚未启动内核"
+msgstr "Core not started"
+
+msgid "应用后会从当前内核回读实际值"
+msgstr "The active core reports the effective value after applying."
+
+msgid "应用后由当前内核回读实际模式。"
+msgstr "The active core reports the effective mode after applying."
+
+msgid "当前内核版本："
+msgstr "Active core version: "
+
+msgid "按本地时间从内核累计计数差分；仅统计本产品观察到的核心总流量，最多保留近 7 日。"
+msgstr "Based on changes in core counters in local time. Keeps up to 7 days of core-wide traffic observed by this app."
+
+msgid "暂无统计数据；运行内核后开始记录。"
+msgstr "No statistics yet. Recording starts when the core runs."
+
+msgid "本周暂无统计数据；运行内核后开始记录。"
+msgstr "No weekly statistics yet. Recording starts when the core runs."
+
+msgid "本地内核活动连接；最多显示 500 条。"
+msgstr "Active connections on this device, up to 500."
+
+msgid "桌面接管模式与当前内核的 Rule/Global/Direct 代理策略相互独立。"
+msgstr "Desktop control is independent of the active core’s Rule/Global/Direct routing mode."
+
+msgid "正在读取当前内核状态。"
+msgstr "Reading the active core status."
+
+msgid "正在连接内核实时日志流。"
+msgstr "Connecting to live logs."
+
+msgid "等待内核日志流"
+msgstr "Waiting for the log stream"
+
+msgid "筛选和导出内核日志"
+msgstr "Filter and export core logs"
+
+msgid "订阅或导入 YAML 配置后，可以选择当前配置并启动内核。"
+msgstr "Add a subscription or import a YAML profile, then select it to start the core."
+
+msgid "跨平台多内核代理客户端，使用 Rust + Slint。"
+msgstr "Cross-platform multi-engine proxy client built with Rust and Slint."
+
+msgid "选择当前配置后，可先查看配置中的代理组和节点。启动内核后即可切换。"
+msgstr "Select a profile to inspect its proxy groups and nodes. Start the core to switch nodes."

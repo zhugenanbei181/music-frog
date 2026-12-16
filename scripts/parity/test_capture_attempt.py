@@ -6,7 +6,9 @@ from pathlib import Path
 
 HELPER = Path(__file__).with_name("capture_attempt.sh")
 
-MATRICES = ("capture-slint-matrix.sh", "capture-iced-matrix.sh", "capture-bevy-matrix.sh")
+MATRICES = ("capture-slint-matrix.sh",)
+if (HELPER.parents[1] / "capture-nsh-matrix.sh").is_file():
+    MATRICES += ("capture-nsh-matrix.sh",)
 
 
 class CaptureAttemptTests(unittest.TestCase):
@@ -108,7 +110,7 @@ class CaptureAttemptTests(unittest.TestCase):
             self.assertNotEqual(self.settle(tiny).returncode, 0)
 
     def test_every_matrix_reads_its_receipt_from_the_settled_file(self):
-        """The race is fixed once, in the shared harness, for all three surfaces."""
+        """The race is fixed once, in the shared harness, for all registered capture backends."""
         root = Path(__file__).resolve().parents[2]
         for name in MATRICES:
             text = (root / "scripts" / name).read_text(encoding="utf-8")

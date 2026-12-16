@@ -8,11 +8,13 @@
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::dns_cache::DnsCacheOperationId;
 use infiltrator_contract::dns_latency::DnsLatencyReport;
+use infiltrator_contract::dns_leak::{DnsLeakOperation, DnsLeakReport, DnsLeakStatus};
 use infiltrator_contract::stun_probe::StunProbeReport;
 use infiltrator_contract::surface_snapshot::DnsPageSnapshot;
 use infiltrator_presentation::dns_cache_actions::DnsCacheActions;
 use infiltrator_presentation::dns_cache_projection::project_cache;
 use infiltrator_presentation::dns_latency_projection::project_dns_latency;
+use infiltrator_presentation::dns_leak_projection::project_leak;
 use infiltrator_presentation::stun_projection::project_stun;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -28,6 +30,7 @@ use crate::store;
 /// other host failures become an honest not-ready failure.
 pub(super) fn cache_result(result: Result<CommandResult, PortError>) -> Result<(), Failure> {
     match result {
+        Ok(CommandResult::Rejected { failure, .. }) => Err(failure),
         Ok(_) => Ok(()),
         Err(PortError::Rejected(failure)) => Err(failure),
         Err(other) => Err(Failure::new(ErrorCode::NotReady, other.to_string(), true)),
@@ -64,7 +67,7 @@ fn run_cache_step(
 /// The cache-flow panel: the shared projection's status and
 /// per-target result lines, plus confirm/retry/close buttons
 /// exactly while the projection offers them.
-pub(super) fn cache_panel(actions: Signal<DnsCacheActions>) -> impl IntoElement {
+pub(super) fn cache_panel(actions: Signal<DnsCacheActions>, page: Owner) -> impl IntoElement {
     let model = actions.get();
     let view_model = project_cache(&model, &Lang(&store::locale()));
     let mut panel = view()
@@ -78,11 +81,11 @@ pub(super) fn cache_panel(actions: Signal<DnsCacheActions>) -> impl IntoElement 
         .child(text(view_model.results_label).text_color(move || theme().muted_foreground))
         .child(text(view_model.fake_ip).text_color(move || theme().muted_foreground))
         .child(text(view_model.system).text_color(move || theme().muted_foreground));
-    let mut row = view().flex_row().gap_2();
+    let mut row = view().flex_row().flex_wrap().gap_2();
     if view_model.confirm {
         row = row.child(
             button()
-                .on_press(move || run_cache_step(actions, DnsCacheActions::confirm))
+                .on_press(move || page.run(|| run_cache_step(actions, DnsCacheActions::confirm)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -96,7 +99,7 @@ pub(super) fn cache_panel(actions: Signal<DnsCacheActions>) -> impl IntoElement 
     if view_model.retry {
         row = row.child(
             button()
-                .on_press(move || run_cache_step(actions, DnsCacheActions::retry))
+                .on_press(move || page.run(|| run_cache_step(actions, DnsCacheActions::retry)))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -181,6 +184,7 @@ pub(super) fn probe_section(data: &DnsPageSnapshot) -> impl IntoElement {
     let mut section = view().flex_col().gap_2().child(
         view()
             .flex_row()
+            .flex_wrap()
             .gap_2()
             .child(
                 button()
@@ -213,4 +217,100 @@ pub(super) fn probe_section(data: &DnsPageSnapshot) -> impl IntoElement {
         section = section.child(text(line).text_color(move || theme().muted_foreground));
     }
     section
+}
+
+/// Independent from the profile-backed page: a failed DNS configuration
+/// read must not hide the last probe or prevent a supported retry.
+fn leak_intent(report: &DnsLeakReport) -> Option<CommandIntent> {
+    if matches!(report.status, DnsLeakStatus::Unsupported { .. })
+        || matches!(report.operation, DnsLeakOperation::Running)
+    {
+        None
+    } else {
+        Some(CommandIntent::TestDnsLeak)
+    }
+}
+
+pub(super) fn leak_section() -> impl IntoElement {
+    let report = computed(|| store::read(|s| s.map(|s| s.dns_leak.clone())));
+    let display = computed(move || {
+        report.with(|r| r.as_ref().map(|r| project_leak(r, &Lang(&store::locale()))))
+    });
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            text(|| store::tr("dns_leak_probe_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            text(move || {
+                display.with(|d| {
+                    d.as_ref()
+                        .map(|d| {
+                            let mut lines =
+                                vec![d.conclusion.clone(), d.sources.clone(), d.listing()];
+                            lines.extend(d.feedback.clone());
+                            lines.join("\n")
+                        })
+                        .unwrap_or_else(|| store::tr("shell_readout_unknown"))
+                })
+            })
+            .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            when(
+                move || report.with(|r| r.as_ref().and_then(leak_intent).is_some()),
+                move || {
+                    button()
+                        .self_start()
+                        .px_3()
+                        .py_2()
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
+                        .on_press(move || {
+                            if let Some(intent) = report.with(|r| r.as_ref().and_then(leak_intent))
+                            {
+                                super::dispatch_intent(intent);
+                            }
+                        })
+                        .child(
+                            text(move || {
+                                store::tr(
+                                    if report.with(|r| {
+                                        matches!(
+                                            r.as_ref().map(|r| &r.operation),
+                                            Some(DnsLeakOperation::Failed { .. })
+                                        )
+                                    }) {
+                                        "dns_leak_btn_retry"
+                                    } else {
+                                        "dns_leak_btn_run"
+                                    },
+                                )
+                            })
+                            .text_color(|| theme().foreground),
+                        )
+                },
+            )
+            .otherwise(view),
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn leak_probe_has_no_duplicate_or_unsupported_action() {
+        let mut report = DnsLeakReport::default();
+        assert_eq!(leak_intent(&report), Some(CommandIntent::TestDnsLeak));
+        report.operation = DnsLeakOperation::Running;
+        assert_eq!(leak_intent(&report), None);
+        report.operation = DnsLeakOperation::Failed {
+            failure: Failure::unsupported("no readback"),
+        };
+        assert_eq!(leak_intent(&report), Some(CommandIntent::TestDnsLeak));
+        assert_eq!(leak_intent(&DnsLeakReport::unsupported("no probe")), None);
+    }
 }

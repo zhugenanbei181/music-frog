@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from corpus_layout import INDEX_NAME, SURFACE_CORPORA
+from corpus_layout import INDEX_NAME, CURRENT_CORPORA
 
 CORPUS_FIELDS = ("scenario", "sha256", "status")
 SHA256 = re.compile(r"[0-9a-f]{64}$")
@@ -54,7 +54,7 @@ def parse_citation(reason: str) -> Citation | None:
 def corpus_index_path(root: Path, surface: str) -> Path:
     """Resolve the one corpus path through `corpus_layout`, never a local copy."""
     try:
-        relative = SURFACE_CORPORA[surface]
+        relative = CURRENT_CORPORA[surface]
     except KeyError as error:
         raise ValueError(f"unknown parity surface: {surface}") from error
     return root / relative / INDEX_NAME

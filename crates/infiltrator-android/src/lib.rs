@@ -22,7 +22,16 @@ mod jni_clipboard;
 #[cfg(target_os = "android")]
 mod jni_host_facts;
 pub mod native_host;
+#[cfg(all(target_os = "android", feature = "nsh-ui", feature = "slint-ui"))]
+compile_error!("Only one Android launcher can own the product surface in an APK");
+#[cfg(all(target_os = "android", feature = "nsh-ui"))]
+mod nsh_host;
 pub mod owner_command;
+#[cfg(any(
+    test,
+    all(target_os = "android", any(feature = "nsh-ui", feature = "slint-ui"))
+))]
+mod owner_snapshot;
 pub mod product;
 pub mod runtime;
 pub mod service_init;

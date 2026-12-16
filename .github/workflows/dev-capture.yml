@@ -263,15 +263,3 @@ jobs:
           enforce capture-corpus-integrity-guard
           enforce screenshot-identity-guard
           exit "$failed"
-
-      - name: Publish capture evidence for review
-        if: always()
-        uses: actions/upload-artifact@v4.6.2
-        with:
-          name: dev-capture-evidence-${{ github.run_id }}
-          if-no-files-found: warn
-          retention-days: 14
-          path: |
-            .evidence/corpora/**
-            .evidence/captures/**
-            ${{ runner.temp }}/formal.*/**

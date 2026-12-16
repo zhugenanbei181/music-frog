@@ -1,7 +1,7 @@
 //! Application-owned complete surface snapshot pump.
 //!
 //! The pump is deliberately toolkit-neutral. A host supplies one
-//! [`SurfaceReader`] and one [`ApplicationRuntime`]; Iced and Bevy only drain
+//! [`SurfaceReader`] and one [`ApplicationRuntime`]; NSH and Slint only drain
 //! owned `SurfaceSnapshot` values and project them into their native widgets.
 
 use infiltrator_contract::android_control::VpnOwnerCoreReadback;
@@ -14,7 +14,8 @@ use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_ports::error::PortError;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{
-    Receiver, RecvTimeoutError, SyncSender, TrySendError, channel, sync_channel,
+    Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError, channel,
+    sync_channel,
 };
 use std::sync::{Arc, Mutex};
 use std::thread::Builder;
@@ -24,7 +25,6 @@ const SNAPSHOT_CAPACITY: usize = 4;
 
 struct Shared {
     last: Arc<Mutex<SurfaceSnapshot>>,
-    stop: Arc<AtomicBool>,
     wake: SurfaceWake,
 }
 
@@ -114,6 +114,9 @@ impl Default for SurfaceWake {
 /// Application-owned source for the complete cross-surface read model.
 #[derive(Clone)]
 pub struct SurfacePump {
+    // Only pump handles own these senders. Bridges and the worker never do.
+    // Dropping the final handle disconnects even a long cadence wait.
+    _worker_lease: Sender<()>,
     shared: Arc<Shared>,
     snapshot_rx: Arc<Mutex<Receiver<SurfaceSnapshot>>>,
 }
@@ -176,14 +179,13 @@ impl SurfacePump {
     ) -> Self {
         let (snapshot_tx, snapshot_rx) = sync_channel(SNAPSHOT_CAPACITY);
         let snapshot_rx = Arc::new(Mutex::new(snapshot_rx));
-        let last = Arc::new(Mutex::new(initial));
-        let stop = Arc::new(AtomicBool::new(false));
+        let (worker_lease, cadence_rx) = channel();
         let shared = Arc::new(Shared {
-            last: Arc::clone(&last),
-            stop: Arc::clone(&stop),
-            wake: wake.clone(),
+            last: Arc::new(Mutex::new(initial)),
+            wake,
         });
         let pump = Self {
+            _worker_lease: worker_lease,
             shared: Arc::clone(&shared),
             snapshot_rx: Arc::clone(&snapshot_rx),
         };
@@ -197,6 +199,7 @@ impl SurfacePump {
                     snapshot_tx,
                     snapshot_rx,
                     shared,
+                    cadence_rx,
                 )
             })
             .expect("surface pump thread must spawn");
@@ -224,15 +227,6 @@ impl SurfacePump {
     }
 }
 
-impl Drop for SurfacePump {
-    fn drop(&mut self) {
-        // Cloned bridges do not own the worker; the final pump handle does.
-        if Arc::strong_count(&self.shared) == 1 {
-            self.shared.stop.store(true, Ordering::Release);
-        }
-    }
-}
-
 fn pump_loop(
     reader: Arc<dyn SurfaceReader>,
     sample_interval: Duration,
@@ -240,15 +234,15 @@ fn pump_loop(
     snapshot_tx: SyncSender<SurfaceSnapshot>,
     snapshot_rx: Arc<Mutex<Receiver<SurfaceSnapshot>>>,
     shared: Arc<Shared>,
+    cadence_rx: Receiver<()>,
 ) {
     // The pump's own bounded poll timer. It is deliberately separate from the
     // public `SurfaceWake`: that handle is a one-way pump-to-host signal for a
     // sleeping event loop, while this channel only bounds the worker's own
     // sampling cadence. Conflating them would let a host wake reset the
     // sampling interval instead of merely observing new data.
-    let (_cadence_tx, cadence_rx) = channel::<()>();
     loop {
-        if shared.stop.load(Ordering::Acquire) {
+        if matches!(cadence_rx.try_recv(), Err(TryRecvError::Disconnected)) {
             return;
         }
         let reader_for_call = Arc::clone(&reader);
@@ -257,6 +251,11 @@ fn pump_loop(
                 runtime.as_ref(),
                 async move { reader_for_call.read().await },
             );
+        // An engine switch can drop the last owner during a slow read.
+        // Don't wake the host with a snapshot from the retired binding.
+        if matches!(cadence_rx.try_recv(), Err(TryRecvError::Disconnected)) {
+            return;
+        }
         let mut snapshot = match result {
             Ok(snapshot) => snapshot,
             Err(error) => {
@@ -296,9 +295,6 @@ fn pump_loop(
         }
 
         if sample_interval.is_zero() {
-            return;
-        }
-        if shared.stop.load(Ordering::Acquire) {
             return;
         }
         match cadence_rx.recv_timeout(sample_interval) {
@@ -437,6 +433,37 @@ mod tests {
             assert!(Instant::now() < deadline, "pump did not deliver");
             yield_now();
         }
+    }
+
+    #[test]
+    fn only_pump_handles_keep_the_reader_alive_after_an_owner_switch() {
+        let reader = Arc::new(StaticReader);
+        let weak_reader = Arc::downgrade(&reader);
+        let pump = SurfacePump::spawn(
+            reader,
+            Duration::from_secs(60),
+            test_runtime(),
+            surface_snapshot(1, CoreLifecycle::Stopped),
+        );
+        let last = pump.clone();
+        let bridge = pump.bridge();
+        drop(pump);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !last.wake_handle().is_pending() {
+            assert!(Instant::now() < deadline, "surviving pump did not publish");
+            yield_now();
+        }
+        assert!(weak_reader.upgrade().is_some());
+        drop(last);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while weak_reader.upgrade().is_some() {
+            assert!(
+                Instant::now() < deadline,
+                "retired pump retained its reader"
+            );
+            yield_now();
+        }
+        assert_eq!(bridge.drain().len(), 1);
     }
 
     fn test_runtime() -> Arc<TokioRuntime> {

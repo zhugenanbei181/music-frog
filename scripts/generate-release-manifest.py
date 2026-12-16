@@ -10,8 +10,11 @@ import hashlib
 import json
 import os
 import sys
+
 from datetime import datetime, timezone
 from pathlib import Path
+
+from product_identity import product_ids, read_properties
 
 
 def compute_sha256(file_path: Path) -> str:
@@ -60,8 +63,8 @@ def infer_target_info(filename: str) -> dict:
     elif name_lower.endswith(".appimage"):
         info["pkg_type"] = "linux_appimage"
         info["os"] = "linux"
-        info["arch"] = "x86_64"
-        info["target_triple"] = "x86_64-unknown-linux-gnu"
+        info["arch"] = "aarch64" if "aarch64" in name_lower or "arm64" in name_lower else "x86_64"
+        info["target_triple"] = f"{info['arch']}-unknown-linux-gnu"
     elif name_lower.endswith(".deb"):
         info["pkg_type"] = "linux_deb"
         info["os"] = "linux"
@@ -104,6 +107,16 @@ def infer_target_info(filename: str) -> dict:
     return info
 
 
+def product_for(filename: str, registry: dict[str, str]) -> str:
+    name = filename.casefold()
+    for ui in product_ids(registry, "desktop"):
+        prefix = registry[f"desktop.{ui}.release_artifact_prefix"].casefold()
+        linux_id = registry[f"desktop.{ui}.linux_package_id"].casefold()
+        if name.startswith((prefix + "-", linux_id + "_")):
+            return ui
+    return "unknown"
+
+
 def main():
     parser = argparse.ArgumentParser(description="Generate Infiltrator Release Manifests")
     parser.add_argument("--version", required=True, help="Release version (e.g., 0.20.0)")
@@ -123,6 +136,7 @@ def main():
     parser.add_argument("--rollout", type=int, default=100, help="Phased rollout percentage (0-100)")
     args = parser.parse_args()
 
+    registry = read_properties()
     dist_path = Path(args.dist_dir)
     if not dist_path.exists():
         print(f"[generate-release-manifest] Warning: Dist directory {dist_path} does not exist. Creating empty manifest.")
@@ -136,6 +150,7 @@ def main():
                 target_info = infer_target_info(file.name)
                 artifacts.append({
                     "name": file.name,
+                    "product": product_for(file.name, registry),
                     "target_triple": target_info["target_triple"],
                     "pkg_type": target_info["pkg_type"],
                     "os": target_info["os"],
@@ -177,28 +192,17 @@ def main():
         "min_supported_version": args.min_version,
         "critical": args.critical,
         "rollout_percentage": args.rollout,
-        # Legacy compatibility map: target_triple -> single artifact.
-        # The iced self-updater consumes this map; the Bevy surface ships its
-        # own equal packages under the complete `packages` list below, but is
-        # kept out of this legacy single-artifact-per-target map so an iced
-        # client never gets pointed at a Bevy package.
-        "artifacts": {
-            art["target_triple"]: {
-                "name": art["name"],
-                "url": art["download_url"],
-                "sha256": art["sha256"],
-                "size": art["size_bytes"],
-            }
-            for art in artifacts
-            if art["target_triple"] != "unknown"
-            and "bevy" not in art["name"].lower()
-        },
+        # A triple alone cannot identify a UI. Do not send a retired
+        # single-product updater a package with a different install identity.
+        # Consumers must select from packages by product and target.
+        "artifacts": {},
         # Complete package list preserving all artifacts across all formats per target
         "packages": [
             {
                 "target_triple": art["target_triple"],
                 "pkg_type": art["pkg_type"],
                 "name": art["name"],
+                "product": art["product"],
                 "url": art["download_url"],
                 "sha256": art["sha256"],
                 "size": art["size_bytes"],

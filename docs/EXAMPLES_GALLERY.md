@@ -2,22 +2,20 @@
 
 > 层级：L2
 
-`examples/` 是七个中性 Lurker crate 的公开门面：四套独立极简用例分别展示终端、Slint、Iced 与 Bevy 表面如何消费同一份中性契约与呈现内核。第三方开发者读一份用例即可知道该 crate 提供什么、该表面该写什么。
+`examples/` 是七个中性 Lurker crate 的公开门面：两套独立极简用例分别展示终端与 Slint 表面如何消费同一份中性契约与呈现内核。第三方开发者读一份用例即可知道该 crate 提供什么、该表面该写什么。
 
-## 四套用例
+## 两套用例
 
 | 用例 | 目录 | 表面 | 展示的中性能力 |
 | --- | --- | --- | --- |
 | `minimal-cli` | `examples/minimal-cli` | 终端 | 契约身份、生命周期枚举与呈现内核的横幅判决投影 |
 | `minimal-slint` | `examples/minimal-slint` | Slint 1.18 | 同一个 typed 生命周期经 Slint 属性投影到界面 |
-| `minimal-iced` | `examples/minimal-iced` | Iced 0.14 | 同一个 typed 生命周期经 Iced `Message` 投影到界面 |
-| `minimal-bevy` | `examples/minimal-bevy` | Bevy 0.20 | 同一个 typed 生命周期经 Bevy ECS 资源投影到界面 |
 
 每套用例都是独立包，各自带一个 `[[example]]` 目标，名字与目录一致：
 
 ```bash
-cd examples/minimal-cli && cargo run --example minimal-cli
-cd examples/minimal-iced && cargo run --example minimal-iced
+(cd examples/minimal-cli && cargo run --example minimal-cli)
+(cd examples/minimal-slint && cargo run --example minimal-slint)
 ```
 
 从仓库根目录运行时用 `-p` 指定包：

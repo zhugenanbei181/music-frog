@@ -2,49 +2,21 @@
 """Summarise one acceptance run: the certified matrix and the missing capabilities.
 
 The verdict comes from the acceptance run alone.  This helper only *names*
-what an uncertified cell still needs, by reading the surfaces' own activator
-declarations; that annotation never changes a certified or uncertified
-status.
+what an uncertified cell still needs. It never infers interaction support
+from production source, a page mapping or another UI.
 """
 from __future__ import annotations
 
 import argparse
 import json
-import re
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-# Where a surface declares that it really activates a business.
-ACTIVATOR_SOURCES = {
-    "iced": ("crates/infiltrator-iced/src/capture_geometry.rs",
-             "crates/infiltrator-iced/src/demo/interaction.rs"),
-    "bevy": ("crates/infiltrator-bevy-ui/src/interaction_capture.rs",),
-}
+from surface_catalogue import PRODUCT_LINE, SURFACES
 
 
-def declared_activators(surface):
-    """The businesses the surface itself declares a dedicated interaction for."""
-    found = set()
-    for relative in ACTIVATOR_SOURCES.get(surface, ()):
-        path = ROOT / relative
-        if not path.is_file():
-            continue
-        text = path.read_text()
-        for match in re.finditer(r"FeatureId::(\w+)", text):
-            found.add(match.group(1))
-    return found
-
-
-def feature_variant(feature_id):
-    """`proxies-search-highlight` -> `ProxiesSearchHighlight`."""
-    return "".join(part.capitalize() for part in feature_id.split("-"))
-
-
-def missing_capability(cell, activators):
+def missing_capability(cell):
     """What the surface still has to implement for this cell."""
     reason = cell.get("reason", "")
-    surface = cell["surface"]
-    variant = feature_variant(cell["feature_id"])
     if reason.startswith("no behaviour anchor"):
         return ("the registry has no proven behaviour anchor for this business on this surface; "
                 "the surface needs a scenario test that drives the real control")
@@ -65,11 +37,7 @@ def missing_capability(cell, activators):
         return (f"the surface published no usable activation for this business: {reason}; "
                 "the surface has to activate the business and report its native bounds")
     if reason.startswith("no demo interaction"):
-        if variant in activators:
-            return (f"{reason}; the surface declares an activator for this business but the "
-                    "activated pixels are indistinguishable from the route-only render")
-        return (f"{reason}; the surface has no dedicated activator for this business and falls back "
-                f"to the page-level observation, so {cell['feature_id']} is never really exercised")
+        return f"{reason}; the run did not demonstrate activation beyond the baseline"
     return reason
 
 
@@ -79,7 +47,8 @@ def main():
     parser.add_argument("--markdown", action="store_true", help="print a markdown table")
     args = parser.parse_args()
     report = json.loads((args.run / "certification.json").read_text())
-    activators = {surface: declared_activators(surface) for surface in report["surfaces"]}
+    if report.get("product_line") != PRODUCT_LINE or not set(report["surfaces"]) <= set(SURFACES):
+        parser.error("not a current NSH/Slint acceptance report")
 
     pairs = report["pairs"]
     certified = [pair for pair in pairs.values() if pair["status"] == "certified"]
@@ -113,7 +82,7 @@ def main():
         cell = cells.get((feature, surface, "standard"))
         reason = cell.get("reason", "") if cell else ""
         print(f"{key}\t{reason}")
-        print(f"\t{missing_capability(cell, activators.get(surface, set())) if cell else reason}")
+        print(f"\t{missing_capability(cell) if cell else reason}")
     return 0
 
 

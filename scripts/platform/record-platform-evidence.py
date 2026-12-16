@@ -8,8 +8,8 @@ and the leg status is *derived* from the evidence, never asserted.
 
 A run that did not prove a leg cannot promote it: only a `proven` leg of the
 run evidence is recorded, and the ledger status is recomputed from the
-recorded coverage. The generated matrix section is rewritten afterwards, so
-the document always follows the ledger.
+recorded coverage. Regenerate the matrix after a write using
+scripts/platform/build-evidence-matrix.py.
 
 Usage:
     python3 scripts/platform/record-platform-evidence.py --platform linux \\
@@ -35,6 +35,7 @@ from evidence_model import (  # noqa: E402  (the model lives next to this script
     LEG_BUILD,
     LEG_INSTALL,
     LEG_RUN,
+    PLATFORM_ORDER,
     ROOT,
     STATUS_PROVEN,
     STATUS_UNSUPPORTED,
@@ -43,6 +44,9 @@ from evidence_model import (  # noqa: E402  (the model lives next to this script
     PlatformLedger,
     parse_ledger,
 )
+
+sys.path.insert(0, str(ROOT / "scripts"))
+from product_identity import read_properties  # noqa: E402
 
 RUN_STATUSES = ("proven", "failed", "unsupported")
 
@@ -85,6 +89,13 @@ def product_of(payload: dict) -> str:
 def recorded_legs(ledger: PlatformLedger, payload: dict) -> list[Leg]:
     """The ledger legs after the run has been recorded."""
     product = product_of(payload)
+    if payload.get("platform") != ledger.platform or product not in ledger.products:
+        raise ValueError("the run must name a registered product of this platform")
+    # Slint kept its product id across the transition. An old Slint
+    # smoke must not count as proof for a new release of the same id.
+    version = read_properties()["version.name"]
+    if payload.get("version") != version:
+        raise ValueError(f"the run does not belong to the current product version {version}")
     run_id = payload["run_id"]
     artifacts = payload["artifacts"]
     origin = f"git {payload.get('git_head', 'unknown')}, worktree {payload.get('worktree', 'unknown')}"
@@ -169,7 +180,7 @@ def _derive(leg: Leg, evidence: tuple[Evidence, ...], products: tuple[str, ...])
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--platform", required=True, help="the platform of the run")
+    parser.add_argument("--platform", required=True, choices=PLATFORM_ORDER, help="the platform of the run")
     parser.add_argument("--run", required=True, type=Path, help="the run evidence file")
     parser.add_argument("--dry-run", action="store_true", help="only print the new ledger")
     arguments = parser.parse_args()

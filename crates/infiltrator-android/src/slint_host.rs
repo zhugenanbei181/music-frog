@@ -1,5 +1,6 @@
 use crate::host_support::get_runtime;
 use crate::owner_command::execute_owner_commands;
+use crate::owner_snapshot;
 use crate::uniffi_api::profile_age_credential_owner::execute_owner_request;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -21,30 +22,10 @@ impl SlintProductHost for AndroidSlintHost {
     }
 
     fn read_snapshot(&self) -> Result<SurfaceSnapshot, Failure> {
-        let result = get_runtime().block_on(crate::android_surface_snapshot_json());
-        if result.status.code != crate::FfiErrorCode::Ok {
-            return Err(Failure::new(
-                ErrorCode::NotReady,
-                result.status.message.unwrap_or_else(|| {
-                    "Android owner has not published a surface snapshot".to_owned()
-                }),
-                true,
-            ));
-        }
-        let json = result.value.ok_or_else(|| {
-            Failure::new(
-                ErrorCode::NotReady,
-                "Android owner returned no surface snapshot",
-                true,
-            )
-        })?;
-        serde_json::from_str(&json).map_err(|error| {
-            Failure::new(
-                ErrorCode::Internal,
-                format!("Android owner snapshot could not be decoded: {error}"),
-                true,
-            )
-        })
+        owner_snapshot::decode(
+            get_runtime().block_on(crate::android_surface_snapshot_json()),
+            self.surface_kind(),
+        )
     }
 
     fn execute(

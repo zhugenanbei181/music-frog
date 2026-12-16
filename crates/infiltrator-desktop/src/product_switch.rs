@@ -8,6 +8,7 @@ use crate::composition::{
     DesktopLogStreamAdapter, DesktopProductBackend, desktop_core_capability_provider,
     select_product_binary,
 };
+use crate::concord_runtime::ConcordRuntime;
 use crate::core_owner_runtime::DesktopCoreOwnerRuntime;
 use crate::product::DesktopProductSwitchFailure;
 use crate::runtime::{
@@ -24,6 +25,7 @@ use infiltrator_application::core_application::CoreApplication;
 use infiltrator_composition::active_profile_backend::{
     ActiveProfileBackendSelector, PreviousCoreOwner, SelectedActiveProfileBackend,
 };
+use infiltrator_composition::concord::ConcordEngineBackendProvider;
 use infiltrator_composition::singbox_engine_backend_provider::SingBoxEngineBackendProvider;
 use infiltrator_contract::controller_policy::ControllerEndpointState;
 use infiltrator_contract::surface::SurfaceKind;
@@ -71,6 +73,12 @@ enum PreparedDesktopEngine {
         controller_url: String,
         endpoint_secret: Option<String>,
         client: MihomoClient,
+        provider: Arc<dyn EngineBackendProvider<ProductEngineBackendPorts>>,
+        profile_document: ProfileDocument,
+    },
+    Concord {
+        selection: CoreBinarySelection,
+        profile_store: Arc<dyn ProfileStore>,
         provider: Arc<dyn EngineBackendProvider<ProductEngineBackendPorts>>,
         profile_document: ProfileDocument,
     },
@@ -176,6 +184,21 @@ async fn prepare_desktop_switch(
             )
             .await?
         }
+        EngineId::CONCORD => {
+            let provider = ConcordEngineBackendProvider::prepare(
+                &selection,
+                profile_store.as_ref(),
+                &target_workspace.document,
+            )
+            .await
+            .map_err(before_reservation)?;
+            PreparedDesktopEngine::Concord {
+                selection,
+                profile_store,
+                provider: Arc::new(provider),
+                profile_document: target_workspace.document,
+            }
+        }
         "sing-box" => {
             prepare_sing_box(
                 selection,
@@ -198,7 +221,8 @@ async fn prepare_desktop_switch(
     };
 
     let (registry, prepared_document, capability_provider) = match &prepared {
-        PreparedDesktopEngine::Mihomo { provider, .. } => {
+        PreparedDesktopEngine::Concord { provider, .. }
+        | PreparedDesktopEngine::Mihomo { provider, .. } => {
             let provider: Arc<dyn EngineBackendProvider<ProductEngineBackendPorts>> =
                 Arc::clone(provider);
             let registry = Arc::new(
@@ -281,6 +305,13 @@ async fn compose_desktop_switch(
             })
             .await
         }
+        PreparedDesktopEngine::Concord {
+            selection,
+            profile_store,
+            ..
+        } => ConcordRuntime::compose_selected(selection, profile_store, selected, surface)
+            .await
+            .map_err(old_owner_closed),
         PreparedDesktopEngine::SingBox {
             selection,
             profile_store,
@@ -579,6 +610,9 @@ fn validate_target_document(
 fn prepared_document_for(prepared: &PreparedDesktopEngine) -> ProfileDocument {
     match prepared {
         PreparedDesktopEngine::Mihomo {
+            profile_document, ..
+        }
+        | PreparedDesktopEngine::Concord {
             profile_document, ..
         }
         | PreparedDesktopEngine::SingBox {

@@ -53,7 +53,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libglib2.0-dev libfontconfig1-dev libwayland-dev \
+            libgtk-4-dev libglib2.0-dev libfontconfig1-dev libwayland-dev \
             libxkbcommon-dev libasound2-dev libudev-dev libssl-dev pkg-config \
             libdisplay-info-dev libinput-dev libgbm-dev libseat-dev \
             libpango1.0-dev libdbus-1-dev libsystemd-dev clang \
@@ -83,6 +83,6 @@ jobs:
           path: |
             .evidence/
             target/parity/
-            target/iced-evidence/
-            target/bevy-evidence/
+            target/nsh-evidence/
+            target/slint-evidence/
           if-no-files-found: error

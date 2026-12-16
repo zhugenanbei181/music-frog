@@ -1,11 +1,19 @@
 #!/usr/bin/env bash
-# Build the Slint-flavored Android Rust bridge/NativeActivity library for the
+# Build the flavor-specific Android Rust bridge and UI library for the
 # ABIs declared by android/app/build.gradle.kts.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 APP_DIR="$REPO_ROOT/android/app"
-DEST_DIR="$APP_DIR/src/slint/jniLibs"
+FLAVOR="${1:-slint}"
+case "$FLAVOR" in
+    nsh|slint) ;;
+    *) echo "usage: $0 [nsh|slint]" >&2; exit 2 ;;
+esac
+DEST_DIR="$APP_DIR/src/$FLAVOR/jniLibs"
+# Cargo releases the build lock before staging. Keep each flavor in its own
+# target directory, even if Gradle schedules their native tasks concurrently.
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}/android-$FLAVOR"
 TARGETS=("arm64-v8a:aarch64-linux-android" "x86_64:x86_64-linux-android")
 
 find_ndk() {
@@ -75,12 +83,14 @@ for mapping in "${TARGETS[@]}"; do
         "PATH=$JAVA_HOME/bin:$PATH" \
         "ANDROID_HOME=${ANDROID_HOME:-$HOME/android-tools/android-sdk}" \
         "ANDROID_SDK_ROOT=${ANDROID_HOME:-$HOME/android-tools/android-sdk}" \
-        cargo build --release --target "$target" -p infiltrator-android --features slint-ui
+        cargo build --locked --lib --release --target "$target" -p infiltrator-android --features "$FLAVOR-ui"
     destination="$DEST_DIR/$abi/libinfiltrator_android.so"
     mkdir -p "$(dirname "$destination")"
-    cp "target/$target/release/libinfiltrator_android.so" "$destination"
+    cp "$CARGO_TARGET_DIR/$target/release/libinfiltrator_android.so" "$destination"
     if [[ -x "$TOOLCHAIN_BIN/llvm-strip" ]]; then
         "$TOOLCHAIN_BIN/llvm-strip" --strip-unneeded "$destination" 2>/dev/null || true
     fi
-    echo "built Slint Android library for $abi"
+    python3 "$REPO_ROOT/scripts/quality/android-so-combination-guard.py" \
+        --flavor "$FLAVOR" --host-library "$destination" --nm "$TOOLCHAIN_BIN/llvm-nm"
+    echo "built $FLAVOR Android library for $abi"
 done

@@ -553,10 +553,11 @@ class CaptureFlow:
             return None
         assert self.adb is not None
         region = Region(scenario.assert_region)
+        labels = tuple(scenario.assert_text.split("|"))
         try:
             node = select_node(
                 self._hierarchy(),
-                (scenario.assert_text,),
+                labels,
                 region,
                 self.screen,
             )
@@ -564,12 +565,12 @@ class CaptureFlow:
             node = None
         if node is None:
             return {
-                "labels": [scenario.assert_text],
+                "labels": list(labels),
                 "region": region.value,
                 "matched": False,
             }
         return {
-            "labels": [scenario.assert_text],
+            "labels": list(labels),
             "region": region.value,
             "matched": True,
             "node": node.as_record(),

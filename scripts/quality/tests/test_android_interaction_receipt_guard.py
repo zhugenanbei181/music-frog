@@ -34,6 +34,11 @@ class AndroidInteractionReceiptGuardTests(unittest.TestCase):
     def test_the_flow_refuses_a_physical_device(self) -> None:
         self.assertEqual(guard.flow_problems(ROOT), [])
 
+    def test_a_retired_product_receipt_cannot_attest_to_a_new_surface(self) -> None:
+        self.document["receipts"][0]["surface"] = "retired"
+        issues = guard.receipt_problems(self.root, self.document)
+        self.assertTrue(any("unregistered Android surface" in issue for issue in issues))
+
     def test_the_self_test_passes(self) -> None:
         self.assertEqual(guard.self_test(), 0)
 
@@ -72,7 +77,7 @@ class AndroidInteractionReceiptGuardTests(unittest.TestCase):
     def test_a_receipt_set_that_proves_nothing_is_refused(self) -> None:
         document = json.loads(json.dumps(self.document))
         clone = json.loads(json.dumps(document["receipts"][0]))
-        clone["surface"] = "bevy"
+        clone["surface"] = "slint"
         clone["step_id"] = "navigation"
         document["receipts"].append(clone)
         self.assertTrue(

@@ -1,5 +1,5 @@
 //! `infiltrator` — command line front end for the Infiltrator
-//! engine-neutral Core manager (Mihomo / sing-box). The binary only parses
+//! engine-neutral Core manager (Mihomo / sing-box / Concord). The binary only parses
 //! arguments and maps handler outcomes to process exit codes; every capability
 //! lives behind the workspace crates (doctor/bootstrap in `infiltrator-core`,
 //! kernel in `mihomo-version`, controller API in `mihomo-api`, and so on).

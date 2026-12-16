@@ -14,6 +14,7 @@ use lurker_core_contract::active_profile_reference::{
     ActiveProfileReferenceState, ActiveProfileReferenceTarget,
 };
 use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::{CoreLifecycle, CoreLifecycleSnapshot};
 use std::error::Error;
 use std::fmt::{self, Display, Formatter};
@@ -591,11 +592,13 @@ impl DesktopProductSession {
                 true,
             ))
         })?;
+        // A Concord process owns one immutable validated document. Even a
+        // same-engine change must replace it under the owner journal.
         match &target {
             ActiveProfileReferenceTarget::Selected {
                 engine_id,
                 profile_id,
-            } if engine_id == &scope.identity.engine => self
+            } if engine_id == &scope.identity.engine && engine_id != &EngineId::concord() => self
                 .execute_core_command(CommandIntent::SwitchProfile {
                     profile_id: profile_id.as_str().to_owned(),
                 })

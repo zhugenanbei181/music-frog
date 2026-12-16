@@ -34,9 +34,8 @@ class ManifestDeclarationsTest {
     @Test
     fun launcherMatchesTheInstalledProductFlavor() {
         val expectedActivity = when (BuildConfig.FLAVOR) {
-            "compose" -> "com.musicfrog.infiltrator.MainActivity"
-            "bevy" -> "com.musicfrog.infiltrator.BevyHostActivity"
-            "slint" -> "android.app.NativeActivity"
+            "nsh" -> "com.musicfrog.infiltrator.NshActivity"
+            "slint" -> "com.musicfrog.infiltrator.SlintActivity"
             else -> error("unregistered Android product flavor: ${BuildConfig.FLAVOR}")
         }
         val actualActivity = context.packageManager

@@ -10,7 +10,7 @@ import android.os.Looper
 import android.util.Log
 
 /**
- * BANDROID-001/003: shared binding seam between a UI host (Compose or the Bevy
+ * BANDROID-001/003: shared binding seam between a UI host (NSH or the Slint
  * host Activity) and the `:vpn` control service.
  *
  * The service is declared with `android:process=":vpn"`, so a UI process binds

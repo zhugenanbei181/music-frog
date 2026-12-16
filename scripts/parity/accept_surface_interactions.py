@@ -39,16 +39,13 @@ from generate_unified_matrix import (
     shape_for_selector,
 )
 
-SURFACE_PACKAGES = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
-# The column layout each surface's own capture script demands. The harness
-# writes a filtered matrix and hands it to that script, so the header here is
-# the script's requirement and not a preference: a four-column file makes the
-# Iced and Bevy capture scripts refuse the run before they build anything.
+from surface_catalogue import PRODUCT_LINE, SURFACE_PACKAGES
+
+# NSH's matrix is a requested fixture. A missing capture driver is a gap,
+# never permission to substitute a static frame or a peer product.
 MATRIX_HEADER = {
-    "iced": ["name", "page", "shape", "skin", "window_size", "interaction",
-             "sidebar_expansion", "traffic_audit", "connection_view_mode",
-             "connection_columns"],
-    "bevy": ["name", "page", "shape", "skin", "window_size"],
+    "nsh": ["name", "page", "shape", "skin", "window_size", "interaction",
+            "sidebar_expansion"],
     "slint": ["name", "page", "skin", "window_size", "scroll", "mascot_frame",
               "mascot_millis", "sidebar_expansion", "interaction", "locale"],
 }
@@ -56,15 +53,12 @@ VIEWPORT_SIZES = {"standard": (1180, 780), "compact": (720, 480)}
 VIEWPORTS = tuple(VIEWPORT_SIZES)
 # The catalogue names the business page; the capture marker publishes the
 # mounted route.  These are the only renames the surfaces apply.
-MARKER_ROUTES = {
-    "iced": {"mixin": "editor", "filter": "editor", "rules-providers": "rules"},
-    "bevy": {"app-routing": "app_routing"},
-}
+MARKER_ROUTES = {surface: {} for surface in SURFACE_PACKAGES}
 # Route-only captures of one page and viewport.  The second replicate measures
 # the noise floor of animated pages.
 BASELINE_PREFIX = "baseline"
 ANCHOR_LEVELS = ("contract", "scenario")
-FAIL_PATTERN = re.compile(r"^\s*FAIL\s+\[\s*[\d.]+s\]\s+(\S+)\s+(\S+)", re.MULTILINE)
+FAIL_PATTERN = re.compile(r"^\s*FAIL\s+\[\s*[\d.]+s\]\s+(?:\([^)]*\)\s+)?(\S+)\s+(\S+)", re.MULTILINE)
 BUILD_FAILURE = re.compile(r"could not compile|^error\[E\d+\]", re.MULTILINE)
 SUMMARY_PATTERN = re.compile(r"Summary \[.*?\]\s+(\d+) tests? run")
 
@@ -106,9 +100,7 @@ def anchor_selection(evidence, features, surfaces=None):
 
 def discovery_index(package, attempts=8):
     """The runnable tests of one package: the exact nextest identity of every case."""
-    command = ["cargo", "nextest", "list", "-p", package]
-    if package in ("infiltrator-iced", "infiltrator-bevy-ui"):
-        command += ["--features", "capture-tools"]
+    command = ["cargo", "nextest", "list", "--locked", "-p", package]
     command += ["--build-jobs", "4", "--message-format", "json"]
     last = None
     for attempt in range(attempts):
@@ -163,9 +155,7 @@ def run_anchors(output, wanted, owners):
             results[package] = {"status": "no-matching-tests",
                                  "tests": {test_id: "unknown" for test_id in sorted(tests)}}
             continue
-        command = ["cargo", "nextest", "run", "-p", package]
-        if package in ("infiltrator-iced", "infiltrator-bevy-ui"):
-            command += ["--features", "capture-tools"]
+        command = ["cargo", "nextest", "run", "--locked", "-p", package]
         command += ["--build-jobs", "4", "--test-threads", "4", "--no-fail-fast", "-E", " | ".join(filters)]
         completed = None
         for attempt in range(4):
@@ -179,18 +169,19 @@ def run_anchors(output, wanted, owners):
         log.parent.mkdir(exist_ok=True)
         log.write_text(completed.stdout + completed.stderr)
         output_text = completed.stdout + completed.stderr
-        failed = {f"{package}::{name}" for _, name in FAIL_PATTERN.findall(completed.stdout)}
+        failed = {f"{binary}::{name}" for binary, name in FAIL_PATTERN.findall(output_text)}
         # A package that does not compile runs no test at all: its anchors stay
         # unknown, they are never passed.
         summary = SUMMARY_PATTERN.search(output_text)
-        not_run = bool(BUILD_FAILURE.search(output_text)) or "no tests to run" in output_text \
-            or (summary is not None and summary.group(1) == "0")
+        not_run = (completed.returncode != 0 or summary is None
+                   or int(summary.group(1)) != len(filters)
+                   or bool(BUILD_FAILURE.search(output_text)))
         statuses = {}
         for test_id in sorted(tests):
-            if not_run or test_id in missing:
-                statuses[test_id] = "unknown"
-            elif test_id in failed:
+            if test_id in failed:
                 statuses[test_id] = "failed"
+            elif not_run or test_id in missing:
+                statuses[test_id] = "unknown"
             else:
                 statuses[test_id] = "passed"
         results[package] = {"status": "ok" if completed.returncode == 0 else "failed",
@@ -198,7 +189,7 @@ def run_anchors(output, wanted, owners):
     return results
 
 
-def capture_matrix(features, pages, replicates, surface="iced", specs=None):
+def capture_matrix(features, pages, replicates, surface="nsh", specs=None):
     """The rows of one capture matrix: every business scenario plus route-only baselines.
 
     A capture matrix names two facts per row beyond the skin and the window: the
@@ -212,6 +203,8 @@ def capture_matrix(features, pages, replicates, surface="iced", specs=None):
     scenario name made a shell-form row ask the demo for a business it never
     named.
     """
+    if surface not in SURFACE_PACKAGES:
+        raise ValueError(f"unknown surface: {surface}")
     rows = []
 
     def business_row(name: str, feature: str, page: str, window: str) -> dict:
@@ -219,8 +212,7 @@ def capture_matrix(features, pages, replicates, surface="iced", specs=None):
                "interaction": feature}
         if surface != "slint":
             spec = (specs or {}).get(feature, {})
-            row["shape"] = business_shape(spec.get("iced_page", ""),
-                                          spec.get("bevy_page", ""),
+            row["shape"] = business_shape(spec.get("nsh_page", page),
                                           spec.get("slint_page", ""))
         return row
 
@@ -269,12 +261,17 @@ def run_capture(surface, rows, output, attempts=2):
                INFILTRATOR_CAPTURE_OUT_DIR=str(output / f"{surface}-published"),
                INFILTRATOR_LANG="en-US", CARGO_BUILD_JOBS="4", INFILTRATOR_CAPTURE_SCENARIOS="")
     evidence_root = ROOT / f".evidence/captures/{surface}"
+    script = ROOT / f"scripts/capture-{surface}-matrix.sh"
+    if not script.is_file():
+        reason = f"{surface}: native capture backend has not been registered"
+        (output / f"{surface}-capture.log").write_text(reason + "\n")
+        return None, subprocess.CompletedProcess([str(script)], 127, "", reason)
     completed = None
     for attempt in range(attempts):
         previous = set(evidence_root.iterdir()) if evidence_root.exists() else set()
         completed = subprocess.run(["bash", f"scripts/capture-{surface}-matrix.sh"], cwd=ROOT, env=env,
                                    capture_output=True, text=True)
-        fresh = sorted(set(evidence_root.iterdir()) - previous, key=lambda path: path.name)
+        fresh = sorted(set(evidence_root.iterdir()) - previous, key=lambda path: path.name) if evidence_root.exists() else []
         if fresh and (fresh[-1] / "capture-manifest.tsv").is_file():
             (output / f"{surface}-capture.log").write_text(completed.stdout + completed.stderr)
             return fresh[-1], completed
@@ -292,9 +289,8 @@ def baseline_page(name: str) -> str:
     opened is recoverable from the name alone. The manifest's `page` column
     cannot answer this: it carries the contract page *shape* a frame is judged
     by, and a section row mounts a different surface word than the shape it is
-    measured against (`editor`/`mixin`/`filter` paint the profiles page on
-    Bevy, `about` the settings page, and on Iced `mixin`/`filter` both paint the
-    `editor` page). Keying a baseline by the shape would file those frames under
+    measured against (for example, NSH opens the `proxies` route while the
+    interaction uses the `proxies_workbench` body). Keying a baseline by the shape would file those frames under
     a page no caller asks for, and the cell would then report a real capture as
     "no route-only baseline".
     """
@@ -503,7 +499,7 @@ def main():
     parser.add_argument("features", nargs="?", help="comma-separated business ids")
     parser.add_argument("--all", action="store_true", help="accept every business of the typed registry")
     parser.add_argument("--surfaces", default=None,
-                        help="comma-separated surfaces in the acceptance scope (default: iced,bevy)")
+                        help="comma-separated surfaces in the acceptance scope (default: nsh,slint)")
     parser.add_argument("--replicates", type=int, default=2, help="route-only captures per page and viewport")
     parser.add_argument("--skip-anchors", action="store_true", help="pixels only; do not run the behaviour anchors")
     parser.add_argument("--out", type=Path, help="output directory (default: .evidence/runs/<stamp>)")
@@ -516,10 +512,10 @@ def main():
         return reclassify(args.reclassify.resolve(), args.out, args.surfaces, args.rerun_anchors)
     if bool(args.features) == args.all:
         parser.error("select explicit features or --all")
-    surfaces = tuple(filter(None, (args.surfaces or "iced,bevy").split(",")))
+    surfaces = tuple(filter(None, (args.surfaces or "nsh,slint").split(",")))
     unknown = set(surfaces) - set(SURFACE_PACKAGES)
-    if unknown:
-        parser.error(f"unknown surface: {sorted(unknown)}")
+    if unknown or not surfaces or len(set(surfaces)) != len(surfaces):
+        parser.error(f"invalid surface selection: {surfaces}")
 
     specs = catalogue_specs()
     features = set(specs) if args.all else set(args.features.split(","))
@@ -531,13 +527,15 @@ def main():
     # stays in the registry as its own surface state and is reported here
     # instead of being forced through the rendered-page closure.
     features -= NON_RENDERED_SHARED_FEATURES
+    if not features:
+        parser.error("selection contains no rendered business")
     evidence = read_table(ROOT / "scripts/parity/feature_evidence.tsv", EVIDENCE_FIELDS)
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ") + f"_{os.getpid()}"
     output = args.out.resolve() if args.out else ROOT / ".evidence/runs" / stamp
     output.mkdir(parents=True, exist_ok=True)
     (output / "catalogue.json").write_text(json.dumps([specs[feature] for feature in sorted(specs)], indent=2) + "\n")
-    (output / "selection.json").write_text(json.dumps({"features": sorted(features),
+    (output / "selection.json").write_text(json.dumps({"product_line": PRODUCT_LINE, "features": sorted(features),
                                                        "anchor_only_features": anchor_only,
                                                        "surfaces": list(surfaces)},
                                                       indent=2) + "\n")
@@ -564,13 +562,14 @@ def main():
         rows = capture_matrix(sorted(carried), carried, args.replicates, surface, specs)
         run, completed = run_capture(surface, rows, output)
         if run is None:
+            reason = completed.stderr if completed.returncode == 127 else "the capture stack produced no run directory"
             capture_reports[surface] = {"status": "capture-failed", "returncode": completed.returncode,
-                                        "reason": "the capture stack produced no run directory"}
+                                        "reason": reason}
             for feature in carried:
                 for viewport in VIEWPORTS:
                     cells.append({"feature_id": feature, "surface": surface, "viewport": viewport,
                                   "status": "uncertified",
-                                  "reason": "capture failed: the capture stack produced no run",
+                                  "reason": f"capture failed: {reason}",
                                   "image": "", "sha256": "", "build_id": "", "bounds": [],
                                   "changed_pixels": 0, "noise_pixels": 0, "required_pixels": 0,
                                   "compared_pixels": 0, "anchor_note": ""})
@@ -622,9 +621,12 @@ def finalize(output, specs, features, surfaces, evidence, anchor_results, pendin
         verified, verify_failures = verified_receipts_tolerant(receipts_path, ROOT, products or None)
     for cell in cells:
         key = f"{cell['feature_id']}/{cell['surface']}/{cell['viewport']}"
-        if key in verify_failures:
+        identity = (cell["feature_id"], cell["surface"], cell["viewport"])
+        if cell["status"] == "certified" and (identity not in verified or key in verify_failures):
+            detail = (verify_failures.get(key) or receipt_failures.get(key)
+                      or receipt_failures.get(f"{cell['surface']}/*/*") or "missing process-bound pixels")
             cell["status"] = "uncertified"
-            cell["reason"] = f"pixel receipt rejected: {verify_failures[key]}"
+            cell["reason"] = f"pixel receipt rejected: {detail}"
     for receipt in receipts["receipts"]:
         key = (receipt["feature_id"], receipt["surface"], receipt["viewport"])
         if key not in verified:
@@ -679,6 +681,7 @@ def finalize(output, specs, features, surfaces, evidence, anchor_results, pendin
             })
     report = {
         "schema_version": 1,
+        "product_line": PRODUCT_LINE,
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "features": sorted(features),
         "anchor_only_features": sorted(anchor_only),
@@ -754,6 +757,9 @@ def finalize(output, specs, features, surfaces, evidence, anchor_results, pendin
               file=sys.stderr)
     print(f"per-cell report: {output / 'certification.json'}")
     print(f"per-cell table:  {output / 'certification.tsv'}")
+    if not cells or any(not any(cell["surface"] == surface for cell in cells) for surface in surfaces):
+        print("certification incomplete: a selected surface produced no cells", file=sys.stderr)
+        return 1
     if uncertified:
         print(f"certification incomplete: {len(uncertified)} cell(s) have no proven dual-viewport pixels",
               file=sys.stderr)
@@ -777,6 +783,8 @@ def reclassify(previous, output=None, surfaces=None, rerun_anchors=False):
     selection = json.loads((previous / "selection.json").read_text())
     features = set(selection["features"]) - NON_RENDERED_SHARED_FEATURES
     surfaces = tuple(filter(None, surfaces.split(","))) if surfaces else tuple(selection["surfaces"])
+    if selection.get("product_line") != PRODUCT_LINE or not surfaces or not set(surfaces) <= set(SURFACE_PACKAGES):
+        raise ValueError("archived or invalid selection: recapture current products")
     # Reclassification is a new reading of evidence that already exists.  The
     # catalogue is part of that evidence; rebuilding it with `cargo run` would
     # contend with the capture lane and could describe a different tree.
@@ -787,7 +795,7 @@ def reclassify(previous, output=None, surfaces=None, rerun_anchors=False):
     output = output.resolve() if output else previous
     output.mkdir(parents=True, exist_ok=True)
     (output / "catalogue.json").write_text(json.dumps([specs[feature] for feature in sorted(specs)], indent=2) + "\n")
-    (output / "selection.json").write_text(json.dumps({"features": sorted(features),
+    (output / "selection.json").write_text(json.dumps({"product_line": PRODUCT_LINE, "features": sorted(features),
                                                        "anchor_only_features": selection.get("anchor_only_features", []),
                                                        "surfaces": list(surfaces)},
                                                       indent=2) + "\n")

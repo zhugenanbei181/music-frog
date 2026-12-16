@@ -122,6 +122,23 @@ pub fn execute_owner_commands(
 /// owner finished without a typed output stays an acknowledgement, never a
 /// fabricated identity.
 pub fn decode_owner_terminal(raw: &str) -> Result<OwnerTerminal, Failure> {
+    let CoreCommandOutcome { scope, result } = decode_owner_result(raw)?;
+    match result {
+        CommandResult::Completed { .. } | CommandResult::Accepted { .. } => Ok(OwnerTerminal {
+            scope,
+            answer: OwnerAnswer::Completed,
+        }),
+        CommandResult::Produced { output, .. } => Ok(OwnerTerminal {
+            scope,
+            answer: OwnerAnswer::Produced(Box::new(*output)),
+        }),
+        CommandResult::Rejected { failure, .. } => Err(failure),
+    }
+}
+
+/// Decode once for both hosts. NSH uses the full terminal including the
+/// owner's original request ID; Slint consumes the projected answer above.
+pub(crate) fn decode_owner_result(raw: &str) -> Result<CoreCommandOutcome, Failure> {
     let outcome = serde_json::from_str::<AndroidProductCommandOutcome>(raw).map_err(|error| {
         Failure::new(
             ErrorCode::Internal,
@@ -131,22 +148,7 @@ pub fn decode_owner_terminal(raw: &str) -> Result<OwnerTerminal, Failure> {
     })?;
     match outcome {
         AndroidProductCommandOutcome::Unavailable { failure, .. } => Err(failure),
-        AndroidProductCommandOutcome::Terminal(outcome) => {
-            let CoreCommandOutcome { scope, result } = *outcome;
-            match result {
-                CommandResult::Completed { .. } | CommandResult::Accepted { .. } => {
-                    Ok(OwnerTerminal {
-                        scope,
-                        answer: OwnerAnswer::Completed,
-                    })
-                }
-                CommandResult::Produced { output, .. } => Ok(OwnerTerminal {
-                    scope,
-                    answer: OwnerAnswer::Produced(Box::new(*output)),
-                }),
-                CommandResult::Rejected { failure, .. } => Err(failure),
-            }
-        }
+        AndroidProductCommandOutcome::Terminal(outcome) => Ok(*outcome),
     }
 }
 

@@ -16,7 +16,7 @@ import product_build
 
 ROOT = Path(__file__).resolve().parents[2]
 VIEWPORTS = {"standard": (1180, 780), "compact": (720, 480)}
-SURFACE_BINARIES = {"iced": "infiltrator-iced", "bevy": "infiltrator-bevy-ui", "slint": "infiltrator-slint"}
+SURFACE_BINARIES = product_build.PRODUCTS
 
 # These two files carry both inputs and conclusions. Their `test_id` / scenario
 # columns decide what acceptance runs, but their `status` and `reason` columns
@@ -167,7 +167,7 @@ def build_receipt(root, run, surface, product, metadata, row):
     signature = pixel_signature(image)
     region_signature = interaction_signature(image, bounds)
     frame_proof = {}
-    if surface == "iced":
+    if surface == "nsh":
         rendered, mismatch = compare_rendered_frame(image, bounds)
         frame_proof = {"rendered_frame": str(rendered.relative_to(root)),
                        "rendered_frame_sha256": sha256(rendered), "rendered_frame_mismatch": mismatch}
@@ -265,7 +265,7 @@ def verify_receipt(root, row, selected_builds=None, binary_digests=None, schema_
     scenario_directory = manifest.parent / f"{row['feature_id']}-{row['viewport']}"
     if image != (scenario_directory / "image.png").resolve() or repo_path(root, row["marker"]) != (scenario_directory / "marker.log").resolve():
         raise ValueError(f"pixels or activation marker belong to another capture: {key}")
-    if row["surface"] == "iced":
+    if row["surface"] == "nsh":
         rendered, mismatch = compare_rendered_frame(image, bounds)
         if repo_path(root, row.get("rendered_frame", "")) != rendered or row.get("rendered_frame_sha256") != sha256(rendered) \
                 or row.get("rendered_frame_mismatch") != mismatch:
@@ -343,19 +343,16 @@ def verified_receipts_tolerant(path, root, selected_builds=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fingerprint", action="store_true")
-    parser.add_argument("--iced-run", type=Path)
-    parser.add_argument("--bevy-run", type=Path)
+    parser.add_argument("--nsh-run", type=Path)
     parser.add_argument("--slint-run", type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / ".evidence/visual_receipts.json")
     args = parser.parse_args()
     if args.fingerprint:
         print(source_fingerprint(ROOT))
         return
-    if not args.iced_run or not args.bevy_run:
-        parser.error("both --iced-run and --bevy-run are required")
-    runs = {"iced": args.iced_run.resolve(), "bevy": args.bevy_run.resolve()}
-    if args.slint_run:
-        runs["slint"] = args.slint_run.resolve()
+    if not args.nsh_run or not args.slint_run:
+        parser.error("both --nsh-run and --slint-run are required")
+    runs = {"nsh": args.nsh_run.resolve(), "slint": args.slint_run.resolve()}
     document = build_receipts(ROOT, runs)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(document, indent=2) + "\n")

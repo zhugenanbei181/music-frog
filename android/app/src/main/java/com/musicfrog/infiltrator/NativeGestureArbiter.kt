@@ -92,7 +92,7 @@ internal data class NativeTouchSample(val pointerId: Long, val phase: NativeTouc
  * EFFECTS-047（#191）：把手势采样转发给 Rust 的 typed 仲裁器。
  *
  * 仲裁器是宿主侧唯一的适配层：它只搬运采样、读回判决，判定规则完全在
- * Rust 侧，因此 Compose 表面不需要（也不允许）自己推导点击与滑动的区别。
+ * Rust 侧，因此 原生表面不需要（也不允许）自己推导点击与滑动的区别。
  */
 internal class NativeGestureArbiter {
     private var lastOutcome: NativeGestureOutcome = NativeGestureOutcome.Undecided

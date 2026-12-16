@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-SURFACES = ("iced", "bevy", "slint")
+from surface_catalogue import PRODUCT_LINE, SURFACES
 
 
 def historical_coverage(history, registered_features):
@@ -14,6 +14,8 @@ def historical_coverage(history, registered_features):
         try:
             report = json.loads(path.read_text())
         except (OSError, ValueError):
+            continue
+        if report.get("product_line") != PRODUCT_LINE:
             continue
         if report.get("status") != "pass" or not report.get("registry_verified") or not report.get("discovery_verified"):
             continue
@@ -38,9 +40,12 @@ def progress(manifest, evidence, history, registered_features, selected_report):
     implemented = {(row["feature_id"], row["surface"]) for row in manifest
                    if row["status"] in {"implemented", "ready"} and row["feature_id"] in features}
     historical = historical_coverage(history, features)
+    from generate_unified_matrix import NON_RENDERED_SHARED_FEATURES
+
+    rendered = features - NON_RENDERED_SHARED_FEATURES
     return {"targets": {"scenarios": len(features), "surface_cells": len(features) * len(SURFACES),
                         "contract_cells": len(features) * len(SURFACES), "scenario_cells": len(features) * len(SURFACES),
-                        "visual_receipts": len(features) * len(SURFACES) * 2},
+                        "visual_receipts": len(rendered) * len(SURFACES) * 2},
             "implemented_peer_scenarios": sum(all((feature, surface) in implemented for surface in SURFACES)
                                               for feature in features),
             "test_anchors": {level: sum(row["level"] == level and row["status"] == "anchored" for row in evidence)

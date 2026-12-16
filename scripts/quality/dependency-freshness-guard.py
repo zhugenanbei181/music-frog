@@ -5,7 +5,6 @@ The sources are:
 
 * the root Cargo manifest, every workspace member's direct dependencies and
   their resolved lock;
-* the standalone Bevy Android driver manifest and its lock;
 * the two standalone Lumen tool manifests and their locks;
 * CI Python requirements, the workflow Python pin, and workflow actions;
 * host build tools installed with `cargo install`;
@@ -40,14 +39,11 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 LEDGER = Path("scripts/quality/dependency_freshness_ledger.json")
 ROOT_MANIFEST = Path("Cargo.toml")
 ROOT_LOCK = Path("Cargo.lock")
-DRIVER_MANIFEST = Path("android/bevy-host/driver/Cargo.toml")
-DRIVER_LOCK = Path("android/bevy-host/driver/Cargo.lock")
 LUMEN_TOOL_ROOT = Path("crates/infiltrator-slint/lumen-source/tools")
 LUMEN_TOOLS = ("flag-renderer", "ui-preview")
 DEPENDENCY_TABLES = ("dependencies", "dev-dependencies", "build-dependencies")
 ANDROID_DEPENDENCY_BUILDS = (
     Path("android/app/build.gradle.kts"),
-    Path("android/bevy-host/build.gradle.kts"),
     Path("android/core-host-tests/build.gradle.kts"),
 )
 CI_REQUIREMENTS = Path("scripts/ci-python-requirements.txt")
@@ -56,7 +52,6 @@ RELEASE_WORKFLOW = WORKFLOW_DIR / "release.yml"
 APPIMAGE_TOOLCHAIN = Path("packaging/linux/appimage/appimage-toolchain.json")
 TOOLCHAIN_PROPERTIES = Path("android/toolchain.properties")
 HOST_TOOL_PINS = {
-    "cargo-apk": (Path("scripts/build-bevy-apk.sh"), "CARGO_APK_VERSION"),
     "cargo-xwin": (Path("scripts/cross-check.sh"), "CARGO_XWIN_VERSION"),
 }
 MIHOMO_ASSETS = Path("packaging/mihomo-assets.json")
@@ -67,7 +62,6 @@ ANDROID_VERSION_CATALOG = Path("android/gradle/libs.versions.toml")
 
 SOURCE_NAMES = (
     "root_cargo",
-    "android_driver",
     "lumen_tools",
     "ci",
     "bin_tools",
@@ -1330,28 +1324,6 @@ def check_tree(
     )
     _reviewed_transitive("root_cargo", root_source, root_lock, allowlist, problems)
 
-    driver_source = sources.get("android_driver", {})
-    driver_manifest = _cargo_dependencies(
-        root / DRIVER_MANIFEST, problems, workspace=False
-    )
-    driver_lock = _lock_versions(root / DRIVER_LOCK, problems)
-    driver_observed = _resolve_rust(
-        driver_manifest, driver_lock, "android_driver", problems
-    )
-    driver_records = _entry_map(
-        driver_source, "ledger.sources.android_driver", problems
-    )
-    _compare_entries(
-        "android_driver",
-        driver_observed,
-        driver_records,
-        allowlist,
-        problems,
-        require_package=True,
-        pin_only=False,
-    )
-    _reviewed_transitive("android_driver", driver_source, driver_lock, allowlist, problems)
-
     lumen_source = sources.get("lumen_tools", {})
     lumen_observed = _lumen_tool_observations(root, problems)
     lumen_records = _entry_map(
@@ -1670,12 +1642,6 @@ class DependencyFreshnessSelfTest(unittest.TestCase):
             problems = fixture.check()
         self.assertFalse(any("without a reviewed allowlist" in item for item in problems))
 
-    def test_android_driver_transitive_drift_is_reported(self) -> None:
-        with _fixture() as fixture:
-            fixture.write_driver_lock("9.9.9")
-            problems = fixture.check()
-        self.assertTrue(any("reviewed transitive lock" in item for item in problems))
-
     def test_unpinned_python_requirement_and_workflow_action_drift_are_reported(self) -> None:
         with _fixture() as fixture:
             fixture.write_requirements("demo\n")
@@ -1705,14 +1671,14 @@ class DependencyFreshnessSelfTest(unittest.TestCase):
 
     def test_host_build_tool_pin_drift_is_reported(self) -> None:
         with _fixture() as fixture:
-            (fixture.root / "scripts/build-bevy-apk.sh").write_text(
-                "CARGO_APK_VERSION=0.11.0\n",
+            (fixture.root / "scripts/cross-check.sh").write_text(
+                "CARGO_XWIN_VERSION=0.24.3\n",
                 encoding="utf-8",
             )
             problems = fixture.check()
         self.assertTrue(
             any(
-                "bin_tools/cargo-apk: declared `0.11.0` drifted" in item
+                "bin_tools/cargo-xwin: declared `0.24.3` drifted" in item
                 for item in problems
             )
         )
@@ -1784,9 +1750,7 @@ class _Fixture:
         self.root = Path(self._temporary.name)
         (self.root / "scripts/quality").mkdir(parents=True)
         (self.root / ".github/workflows").mkdir(parents=True)
-        (self.root / "android/bevy-host/driver").mkdir(parents=True)
         (self.root / "android/app").mkdir(parents=True)
-        (self.root / "android/bevy-host").mkdir(parents=True, exist_ok=True)
         (self.root / "android/core-host-tests").mkdir(parents=True, exist_ok=True)
         (self.root / "android/gradle").mkdir(parents=True)
         (self.root / "android/gradle/wrapper").mkdir(parents=True)
@@ -1800,12 +1764,9 @@ class _Fixture:
         self.write_manifest('demo = "1.2"\n')
         self.write_lock("1.2.3")
         self.write_member_manifest()
-        self.write_driver_manifest()
-        self.write_driver_lock("1.8.9")
         self.write_lumen_tools()
         self.write_requirements("demo==1.2.3\n")
         self.write_workflow(self.workflow_text())
-        self.write_bevy_apk_build()
         self.write_cross_check()
         self.write_engine_assets()
         self.write_packaging_tools()
@@ -1846,21 +1807,6 @@ class _Fixture:
             encoding="utf-8",
         )
 
-    def write_driver_manifest(self) -> None:
-        (self.root / "android/bevy-host/driver/Cargo.toml").write_text(
-            "[package]\nname = \"driver\"\nversion = \"0.1.0\"\n\n"
-            "[dependencies]\ndemo = \"1\"\n",
-            encoding="utf-8",
-        )
-
-    def write_driver_lock(self, transitive: str) -> None:
-        (self.root / "android/bevy-host/driver/Cargo.lock").write_text(
-            "version = 4\n\n"
-            "[[package]]\nname = \"demo\"\nversion = \"1.2.3\"\n\n"
-            f"[[package]]\nname = \"blake3\"\nversion = \"{transitive}\"\n",
-            encoding="utf-8",
-        )
-
     def write_lumen_tools(self) -> None:
         for tool in ("flag-renderer", "ui-preview"):
             directory = (
@@ -1882,12 +1828,6 @@ class _Fixture:
     def write_requirements(self, text: str) -> None:
         (self.root / "scripts/ci-python-requirements.txt").write_text(
             text, encoding="utf-8"
-        )
-
-    def write_bevy_apk_build(self) -> None:
-        (self.root / "scripts/build-bevy-apk.sh").write_text(
-            "CARGO_APK_VERSION=0.10.0\n",
-            encoding="utf-8",
         )
 
     def write_cross_check(self) -> None:
@@ -1986,7 +1926,6 @@ class _Fixture:
 
     def write_sibling_builds(self) -> None:
         for relative in (
-            "android/bevy-host/build.gradle.kts",
             "android/core-host-tests/build.gradle.kts",
         ):
             (self.root / relative).write_text(
@@ -2037,25 +1976,6 @@ class _Fixture:
                             "lock": "1.0.0",
                             "latest_reviewed": "1.0.0",
                         },
-                    },
-                },
-                "android_driver": {
-                    "reviewed_by": "self-test",
-                    "reviewed_at": "2026-10-01",
-                    "review_by": "2027-03-01",
-                    "entries": {
-                        "demo": {
-                            "package": "demo",
-                            "declared": "1",
-                            "lock": "1.2.3",
-                            "latest_reviewed": "1.2.3",
-                        }
-                    },
-                    "reviewed_transitive": {
-                        "blake3": {
-                            "lock": "1.8.9",
-                            "latest_reviewed": "1.8.9",
-                        }
                     },
                 },
                 "lumen_tools": {
@@ -2118,12 +2038,6 @@ class _Fixture:
                     "reviewed_at": "2026-10-01",
                     "review_by": "2027-03-01",
                     "entries": {
-                        "cargo-apk": {
-                            "package": "cargo-apk",
-                            "declared": "0.10.0",
-                            "lock": "0.10.0",
-                            "latest_reviewed": "0.10.0",
-                        },
                         "cargo-xwin": {
                             "package": "cargo-xwin",
                             "declared": "0.24.2",

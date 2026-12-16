@@ -32,7 +32,7 @@ LURKER_NEUTRAL_CRATES = (
     "lurker-ui-presentation",
 )
 NEUTRAL_FORBIDDEN_EXACT = {"tokio", "reqwest", "bevy", "iced", "slint"}
-NEUTRAL_FORBIDDEN_PREFIXES = ("infiltrator-", "mihomo-", "singbox-")
+NEUTRAL_FORBIDDEN_PREFIXES = ("infiltrator-", "mihomo-", "singbox-", "concord-", "nsh-")
 
 # The neutral profile-store kernel owns durable async filesystem work itself, so
 # `tokio` is part of its design. Everything product-, engine-, transport- or
@@ -49,6 +49,9 @@ ENGINE_ADAPTER_CRATES = {
     "singbox-config",
     "singbox-process",
     "singbox-version",
+    "singbox-driver",
+    "mihomo-driver",
+    "concord-driver",
 }
 
 FORBIDDEN_DIRECT = {
@@ -132,7 +135,7 @@ FORBIDDEN_DIRECT = {
         "mihomo-version",
         *ENGINE_ADAPTER_CRATES,
     },
-    "infiltrator-bevy-ui": {
+    "infiltrator-nsh": {
         "tokio",
         "reqwest",
         "mihomo-api",
@@ -142,7 +145,7 @@ FORBIDDEN_DIRECT = {
         "infiltrator-core",
         *ENGINE_ADAPTER_CRATES,
     },
-    "infiltrator-iced": {
+    "infiltrator-slint": {
         "reqwest",
         "mihomo-api",
         "mihomo-config",
@@ -150,25 +153,11 @@ FORBIDDEN_DIRECT = {
         "infiltrator-core",
         *ENGINE_ADAPTER_CRATES,
     },
-    "infiltrator-bevy-widgets": {
-        "tokio",
-        "reqwest",
-        "iced",
-        "mihomo-api",
-        "mihomo-config",
-        "infiltrator-platform",
-        "mihomo-version",
-        "infiltrator-core",
-        "infiltrator-application",
-        "infiltrator-desktop",
-        "infiltrator-android",
-        "infiltrator-ios",
-        *ENGINE_ADAPTER_CRATES,
-    },
+
 }
 
 NEUTRAL_SOURCE_PATTERN = re.compile(
-    r"\b(?:tokio|reqwest|bevy|iced|slint"
+    r"\b(?:tokio|reqwest|bevy|iced|slint|nsh_[a-z0-9_]+|concord_driver"
     r"|infiltrator_[a-z0-9_]+|mihomo_[a-z0-9_]+|singbox_[a-z0-9_]+)::"
 )
 
@@ -178,32 +167,32 @@ SOURCE_PATTERNS = {
     "lurker-engine-runtime": NEUTRAL_SOURCE_PATTERN,
     "lurker-ui-presentation": NEUTRAL_SOURCE_PATTERN,
     "lurker-profile-store": re.compile(
-        r"\b(?:reqwest|bevy|iced|slint"
+        r"\b(?:reqwest|bevy|iced|slint|nsh_[a-z0-9_]+|concord_driver"
         r"|infiltrator_[a-z0-9_]+|mihomo_[a-z0-9_]+|singbox_[a-z0-9_]+)::"
     ),
     "infiltrator-domain": re.compile(
         r"\b(?:tokio|reqwest|bevy|iced|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_platform)::"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_platform)::"
     ),
     "infiltrator-contract": re.compile(
         r"\b(?:tokio|reqwest|bevy|iced|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_platform)::"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_platform)::"
     ),
     "infiltrator-ports": re.compile(
         r"\b(?:tokio|reqwest|bevy|iced|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_platform)::"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_platform)::"
     ),
-    "infiltrator-bevy-ui": re.compile(
-        r"\b(?:tokio|reqwest|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_platform)::|\bMihomoClient\b"
-    ),
-    "infiltrator-iced": re.compile(
+    "infiltrator-nsh": re.compile(
         r"\b(?:reqwest|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_platform|infiltrator_core)::|\bMihomoClient\b"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_platform)::|\bMihomoClient\b"
+    ),
+    "infiltrator-slint": re.compile(
+        r"\b(?:reqwest|mihomo_(?:api|config|process|version)|"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_platform|infiltrator_core)::|\bMihomoClient\b"
     ),
     "infiltrator-presentation": re.compile(
         r"\b(?:tokio|reqwest|bevy|iced|mihomo_(?:api|config|process|version)|"
-        r"singbox_(?:api|config|process|version)|infiltrator_(?:ports|application|composition|platform|core|desktop|android|ios))::"
+        r"concord_driver|mihomo_driver|singbox_(?:api|config|process|version|driver)|infiltrator_(?:ports|application|composition|platform|core|desktop|android|ios))::"
     ),
 }
 
@@ -353,7 +342,7 @@ def check_profile_section_port_source(
 
 def check(repo_root: pathlib.Path) -> list[str]:
     problems: list[str] = []
-    peer_packages = {"infiltrator-iced", "infiltrator-bevy-ui", "infiltrator-bevy-widgets", "iced", "bevy"}
+    peer_packages = {"infiltrator-slint", "infiltrator-nsh", "iced", "bevy", "slint", "nsh-base", "nsh-core", "nsh-engine"}
     shared_packages = {"infiltrator-domain", "infiltrator-contract", "infiltrator-ports", "infiltrator-application", "infiltrator-presentation", "infiltrator-composition"}
     for package in shared_packages:
         manifest = repo_root / "crates" / package / "Cargo.toml"
@@ -361,12 +350,12 @@ def check(repo_root: pathlib.Path) -> list[str]:
         for dependency in sorted(direct_dependencies(manifest) & peer_packages):
             problems.append(f"{manifest}: shared layer depends on peer renderer `{dependency}`")
         for feature, members in document.get("features", {}).items():
-            if feature in peer_packages or feature.startswith(("ui-iced", "ui-bevy", "frontend-")) \
+            if feature in peer_packages or feature.startswith(("ui-iced", "ui-bevy", "ui-nsh", "ui-slint", "frontend-")) \
                     or any(member.split("/", 1)[0].removeprefix("dep:") in peer_packages for member in members):
                 problems.append(f"{manifest}: frontend-identity feature `{feature}` violates peer neutrality")
         for source in (manifest.parent / "src").rglob("*.rs"):
             clean = strip_comments(source.read_text(encoding="utf-8"))
-            if re.search(r'#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*feature\s*=\s*"(?:iced|bevy|frontend-[^"]*|ui-iced[^"]*|ui-bevy[^"]*)"', clean):
+            if re.search(r'#\s*\[\s*cfg(?:_attr)?\s*\([^\]]*feature\s*=\s*"(?:iced|bevy|nsh|slint|ui-slint[^"]*|ui-nsh[^"]*|frontend-[^"]*|ui-iced[^"]*|ui-bevy[^"]*)"', clean):
                 problems.append(f"{source}: frontend-identity compile branch in shared code")
     for package, forbidden in FORBIDDEN_DIRECT.items():
         manifest = repo_root / "crates" / package / "Cargo.toml"
@@ -455,7 +444,7 @@ def self_test() -> int:
     assert not SOURCE_PATTERNS["infiltrator-domain"].search(
         strip_comments("// tokio::spawn\nuse serde::Serialize;")
     )
-    assert SOURCE_PATTERNS["infiltrator-bevy-ui"].search(
+    assert SOURCE_PATTERNS["infiltrator-nsh"].search(
         "use mihomo_api::client::MihomoClient;"
     )
     assert not SOURCE_PATTERNS["infiltrator-presentation"].search(
@@ -482,9 +471,13 @@ def self_test() -> int:
     assert not PROFILE_SECTION_DOMAIN_IMPORT.search(
         "use infiltrator_domain::settings::AppSettings;"
     )
-    assert SOURCE_PATTERNS["infiltrator-iced"].search(
+    assert SOURCE_PATTERNS["infiltrator-slint"].search(
         "use infiltrator_core::settings_io;"
     )
+    for ui in ("infiltrator-nsh", "infiltrator-slint"):
+        assert SOURCE_PATTERNS[ui].search("use concord_driver::ConcordProcess;")
+        assert "concord-driver" in FORBIDDEN_DIRECT[ui]
+    assert NEUTRAL_SOURCE_PATTERN.search("use nsh_core::element;")
     assert not NEUTRAL_SOURCE_PATTERN.search(
         "use lurker_core_contract::identity::EngineId;"
     )

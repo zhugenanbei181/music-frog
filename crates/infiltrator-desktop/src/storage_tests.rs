@@ -16,7 +16,7 @@ async fn product_profile_store_registry_uses_the_resolved_shared_configs_root() 
     );
 
     let stores =
-        engine_profile_stores(Arc::clone(&mihomo)).expect("register both engine profile stores");
+        engine_profile_stores(Arc::clone(&mihomo)).expect("register engine profile stores");
     let registered_stores = stores.all();
     let mut engines: Vec<_> = registered_stores
         .iter()
@@ -26,10 +26,16 @@ async fn product_profile_store_registry_uses_the_resolved_shared_configs_root() 
     assert_eq!(
         engines,
         vec![
+            EngineId::concord(),
             MihomoVersionPort::engine_identifier(),
             singbox_api::engine_id()
         ]
     );
+
+    let concord = stores.for_engine(&EngineId::concord()).unwrap();
+    assert_eq!(concord.config_dir(), configs.path().join("engines/concord"));
+    assert!(concord.list_profiles().await.unwrap().is_empty());
+    assert!(configs.path().join("engines/concord").is_dir());
 
     let sing_box = registered_stores
         .iter()

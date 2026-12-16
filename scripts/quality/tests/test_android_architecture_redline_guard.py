@@ -26,7 +26,15 @@ class AndroidArchitectureRedlineGuardTests(unittest.TestCase):
 
     def test_the_guard_scans_the_hand_written_production_tree(self) -> None:
         files = guard.production_files(ROOT)
-        self.assertGreater(len(files), 100)
+        expected = {
+            path
+            for flavor in ("main", "nsh", "slint")
+            for path in (ROOT / f"android/app/src/{flavor}/java/com/musicfrog/infiltrator").rglob("*.kt")
+        }
+        self.assertSetEqual(set(files), expected)
+        self.assertTrue(
+            {"NshActivity.kt", "SlintActivity.kt", "NativeSurfaceActivity.kt"} <= {f.name for f in files}
+        )
         self.assertTrue(
             all("infiltrator_android" not in path.parts for path in files),
             "the generated UniFFI binding must stay outside the guard scope",

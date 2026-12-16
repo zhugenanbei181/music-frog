@@ -12,6 +12,7 @@ export component PagesInfo inherits VerticalLayout {
     in property <length> safe-bottom;
     in property <string> content-preview;
     in property <string> product-version;
+    in property <string> core-engine;
     in property <string> core-version;
     in-out property <string> license-query;
     in property <[LicenseRow]> license-rows;
@@ -41,6 +42,7 @@ export component PagesInfo inherits VerticalLayout {
     if root.page == "About": PageAbout {
         android-platform: root.android-platform;
         product-version: root.product-version;
+        core-engine: root.core-engine;
         core-version: root.core-version;
         open-licenses => {
             if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); }

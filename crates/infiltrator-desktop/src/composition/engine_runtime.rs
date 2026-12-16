@@ -6,6 +6,7 @@
 //! never branches on engine names.
 
 use super::DesktopProductBackend;
+use crate::concord_runtime::ConcordRuntime;
 use crate::runtime::MihomoRuntime;
 use crate::singbox_runtime::SingBoxRuntime;
 use infiltrator_composition::active_profile_backend::ActiveProfileSelectionPreflight;
@@ -50,6 +51,12 @@ pub(crate) enum DesktopRuntimeRequest {
     MihomoProduct {
         surface: SurfaceKind,
         config_manager: Arc<ConfigManager<DefaultCredentialStore>>,
+        preflight: ActiveProfileSelectionPreflight,
+    },
+    ConcordProduct {
+        surface: SurfaceKind,
+        reference_store: Arc<dyn ActiveProfileReferenceStore>,
+        profile_store: Arc<dyn ProfileStore>,
         preflight: ActiveProfileSelectionPreflight,
     },
     SingBoxProduct {
@@ -107,7 +114,8 @@ impl DesktopEngineRuntimeFactory {
 pub(crate) fn desktop_runtime_factory() -> Result<DesktopEngineRuntimeFactory, PortError> {
     let mihomo: Arc<dyn DesktopEngineRuntimeProvider> = Arc::new(DesktopMihomoRuntimeProvider);
     let sing_box: Arc<dyn DesktopEngineRuntimeProvider> = Arc::new(DesktopSingBoxRuntimeProvider);
-    DesktopEngineRuntimeFactory::new([mihomo, sing_box])
+    let concord: Arc<dyn DesktopEngineRuntimeProvider> = Arc::new(DesktopConcordRuntimeProvider);
+    DesktopEngineRuntimeFactory::new([mihomo, sing_box, concord])
 }
 
 struct DesktopMihomoRuntimeProvider;
@@ -173,9 +181,10 @@ impl DesktopEngineRuntimeProvider for DesktopMihomoRuntimeProvider {
                     surface_pump,
                 }))
             }
-            DesktopRuntimeRequest::SingBoxProduct { .. } => {
+            DesktopRuntimeRequest::ConcordProduct { .. }
+            | DesktopRuntimeRequest::SingBoxProduct { .. } => {
                 Err(anyhow::Error::new(PortError::Failed(
-                    "Mihomo runtime provider received a sing-box product request".to_owned(),
+                    "Mihomo runtime provider received another engine’s product request".to_owned(),
                 )))
             }
         }
@@ -240,11 +249,56 @@ impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
                     surface_pump,
                 }))
             }
-            DesktopRuntimeRequest::MihomoProduct { .. } => {
+            DesktopRuntimeRequest::ConcordProduct { .. }
+            | DesktopRuntimeRequest::MihomoProduct { .. } => {
                 Err(anyhow::Error::new(PortError::Failed(
-                    "sing-box runtime provider received a Mihomo product request".to_owned(),
+                    "sing-box runtime provider received another engine’s product request"
+                        .to_owned(),
                 )))
             }
         }
+    }
+}
+
+struct DesktopConcordRuntimeProvider;
+
+#[async_trait::async_trait]
+impl DesktopEngineRuntimeProvider for DesktopConcordRuntimeProvider {
+    fn engine_id(&self) -> EngineId {
+        EngineId::concord()
+    }
+
+    fn binary_selection_policy(
+        &self,
+        _bundled_source: BundledBinarySource,
+    ) -> CoreBinarySelectionPolicy {
+        CoreBinarySelectionPolicy::ManagedOnly
+    }
+
+    async fn create(
+        &self,
+        selection: CoreBinarySelection,
+        request: DesktopRuntimeRequest,
+    ) -> anyhow::Result<DesktopRuntimeOutcome> {
+        let DesktopRuntimeRequest::ConcordProduct {
+            surface,
+            reference_store,
+            profile_store,
+            preflight,
+        } = request
+        else {
+            return Err(anyhow::Error::new(PortError::Failed(
+                "Concord received another engine's product request".to_owned(),
+            )));
+        };
+        let backend = ConcordRuntime::prepare(
+            selection,
+            reference_store,
+            profile_store,
+            preflight,
+            surface,
+        )
+        .await?;
+        Ok(DesktopRuntimeOutcome::Product(backend))
     }
 }

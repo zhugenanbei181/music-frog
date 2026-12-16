@@ -1,9 +1,7 @@
 [workspace]
 resolver = "2"
-# 多路构建面：runtime/application + Iced、Bevy、Slint、NSH 原生产品线。
-# - WebUI/Tauri 已退役；当前管理入口为 API-only admin server。
-# - Iced、Bevy、Slint 与 NSH UI 是独立发行的产品线；Iced 逐页迁往 NSH 后退役。
-# - 前端共享 contract/presentation/application，具体 host/outbound adapter 由组合根注入。
+# 0.80 只注册 NSH 与 Slint 两个跨平台 UI；CLI、Admin 及平台宿主不是独立 UI。
+# 控制语义由共享 contract/presentation/application 提供；各端只负责装配和呈现。
 members = [
   "crates/mihomo-api",
   "crates/mihomo-config",
@@ -23,7 +21,6 @@ members = [
   "crates/infiltrator-http",
   "crates/infiltrator-admin",
   "crates/infiltrator-desktop",
-  "crates/infiltrator-bevy-desktop-host",
   "crates/infiltrator-android",
   "crates/infiltrator-ios",
   "crates/infiltrator-shared",
@@ -33,12 +30,9 @@ members = [
   "crates/mihomo-dav-sync/state-store",
   "crates/mihomo-dav-sync/indexer",
   "crates/mihomo-dav-sync/platform-android",
-  "crates/infiltrator-iced",
   "crates/infiltrator-cli",
   "crates/infiltrator-slint",
   "crates/infiltrator-nsh",
-  "crates/infiltrator-bevy-widgets",
-  "crates/infiltrator-bevy-ui",
   "crates/lurker-core-contract",
   "crates/lurker-core-ports",
   "crates/lurker-engine-runtime",
@@ -46,18 +40,15 @@ members = [
   "crates/lurker-ui-presentation",
   "crates/mihomo-driver",
   "crates/singbox-driver",
+  "crates/concord-driver",
   "examples/minimal-cli",
-  "examples/minimal-iced",
   "examples/minimal-slint",
-  "examples/minimal-bevy",
   "sandbox",
   "templates/slint",
-  "templates/iced",
-  "templates/bevy",
 ]
 
 [workspace.package]
-version = "0.71.0"
+version = "0.80.0"
 edition = "2024"
 rust-version = "1.100.1"
 
@@ -81,8 +72,6 @@ unimplemented = "deny"
 # line: the published set is one immutable product-wide source revision.
 zhuge-ui-core = { version = "=0.1.19" }
 zhuge-ui-tokens = { version = "=0.1.2" }
-zhuge-ui-kit-iced = { version = "=0.3.0" }
-zhuge-ui-kit-bevy = { version = "=0.4.2" }
 
 # Slint is pinned because its Android activity backend and renderer feature
 # closure are part of the native product ABI. Update only after rebuilding
@@ -144,7 +133,7 @@ jni = "0.22.4"
 tokio-stream = "0.1.19"
 uniffi = "0.33"
 # Linux uses the GTK-free ksni tray; native tray dependencies are target-gated
-# to Windows/macOS by infiltrator-iced and keep default features disabled.
+# to Windows/macOS by infiltrator-desktop and keep default features disabled.
 muda = { version = "0.22", default-features = false }
 tray-icon = { version = "0.28", default-features = false }
 # Linux StatusNotifierItem (D-Bus) tray, GTK-free. ksni requires exactly one
@@ -152,9 +141,6 @@ tray-icon = { version = "0.28", default-features = false }
 # no extra async-io executor stack is pulled in; "blocking" adds the
 # synchronous spawn/handle API the tray backend uses off the async paths.
 ksni = { version = "0.3.8", default-features = false, features = ["tokio", "blocking"] }
-# 0.20 OS 系统通知（Linux/*BSD）：默认特性关闭，"z" 是 zbus 纯 Rust 后端，
-# 与 ksni 共享 zbus 5 依赖树；刻意不启用 d/d_vendored（C libdbus）后端。
-notify-rust = { version = "4.19", default-features = false, features = ["z"] }
 tempfile = "3.27"
 mockito = "1.7.2"
 clap = { version = "4.6.10", features = ["derive"] }
@@ -168,15 +154,6 @@ regex = "1.13"
 # `--no-default-features` build drops the adapter entirely.
 boa_engine = { version = "0.22.0", default-features = false }
 
-# Bevy UI (同权产品，锁定 =0.20.1；升级与共享 Bevy UI kit 同窗升级)
-bevy = { version = "=0.20.1", default-features = false }
-# accesskit is NOT independently upgradable: `bevy_a11y 0.20.1` pins
-# `accesskit = "0.24"`, and our `#[require(AccessibilityNode(accesskit::Node))]`
-# components must name the *same* `accesskit::Node` type Bevy's accessibility
-# plugin consumes. Two semver-incompatible versions in one graph means every
-# accessibility node we build is a foreign type Bevy never reads. Raise this
-# only together with a Bevy upgrade that moves its own requirement.
-accesskit = "0.24.1"
 unicode-segmentation = "1.13"
 
 [profile.dev]

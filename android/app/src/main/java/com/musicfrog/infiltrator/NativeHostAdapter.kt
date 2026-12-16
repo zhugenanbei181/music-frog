@@ -8,10 +8,8 @@ import android.content.Context
 import android.os.Bundle
 import android.util.Log
 import android.view.View
-import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
-import org.json.JSONObject
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicLong
 
@@ -77,47 +75,9 @@ internal fun performNativeClipboardWrite(writer: NativeClipboardWriter): NativeC
     is NativeClipboardWriter.Available -> attemptNativeClipboardWrite(writer.write)
 }
 
-/** Activity instance callback into the Bevy NativeActivity's own Rust driver. */
-fun interface BevyWindowInsetsPublisher {
-    fun publish(json: String)
-}
-
-/** Exactly one process-local destination owns each Activity's inset updates. */
-sealed interface NativeInsetsDelivery {
-    data object ComposeRustHost : NativeInsetsDelivery
-    data class BevyActivityFeed(val publisher: BevyWindowInsetsPublisher) : NativeInsetsDelivery
-}
-
-/**
- * BANDROID-005/006/008: the native Activity host adapter.
- *
- * It owns the real Android lifecycle, `WindowInsetsCompat` and
- * `ClipboardManager` wiring and publishes plain typed observations to the
- * explicitly selected UI-process consumer:
- *
- * - lifecycle (`onCreate`..`onDestroy`) and window focus become the shared
- *   `RenderCadence`; the Activity generation fences a retired instance so its
- *   late callbacks cannot overwrite the recreated one;
- * - status/navigation/cutout/system-gesture/IME insets are captured in
- *   physical pixels with the real display density; Compose delivers them to
- *   its Rust host registry, while Bevy exposes the observation directly to its
- *   own NativeActivity driver. The permanent safe area stays separate from
- *   the keyboard;
- * - the clipboard is exposed through [NativeHostBridge].
- *
- * BANDROID-007 is an explicit typed unsupported: this host does NOT install an
- * `InputConnection`/`GameTextInput`, because the locked toolchain
- * (`winit` 0.30.13 + `android-activity` 0.6.1 with the `native-activity`
- * feature + `bevy_android` 0.20) has no text-input channel into the Bevy
- * surface. The typed declaration lives in
- * `infiltrator_android::native_host::ime::android_ime_support()`; no fake IME
- * events are produced here.
- */
-class NativeHostAdapter(private val activity: Activity, private val insetsDelivery: NativeInsetsDelivery) : NativeHostBridge {
+/** The platform owns window metrics, clipboard and lifecycle for both launchers. */
+class NativeHostAdapter(private val activity: Activity) : NativeHostBridge {
     private val generation = GENERATION.getAndIncrement()
-
-    @Volatile
-    private var latestWindowInsetsJson: String? = null
 
     /**
      * 最近一次收到的窗口内边距观测。
@@ -176,7 +136,6 @@ class NativeHostAdapter(private val activity: Activity, private val insetsDelive
         }
 
         override fun installInsetsListener(): NativeHostOperationResult {
-            latestWindowInsetsJson = null
             latestInsets = null
             return installOwnedInsetsListener(decorView, generation) {
                 ViewCompat.setOnApplyWindowInsetsListener(decorView) { _, insets ->
@@ -213,7 +172,6 @@ class NativeHostAdapter(private val activity: Activity, private val insetsDelive
             if (result == NativeHostOperationResult.Applied ||
                 result == NativeHostOperationResult.Superseded
             ) {
-                latestWindowInsetsJson = null
                 latestInsets = null
             }
             return result
@@ -402,77 +360,26 @@ class NativeHostAdapter(private val activity: Activity, private val insetsDelive
         latestInsets = insets
         val density = activity.resources.displayMetrics.density
         val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-        val status = insets.getInsets(WindowInsetsCompat.Type.statusBars())
-        val navigation = insets.getInsets(WindowInsetsCompat.Type.navigationBars())
         val cutout = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
-        val systemGestures = insets.getInsets(WindowInsetsCompat.Type.systemGestures())
-        val mandatoryGestures =
-            insets.getInsets(WindowInsetsCompat.Type.mandatorySystemGestures())
-        val gestureSafeArea = Insets.of(
-            maxOf(systemGestures.left, mandatoryGestures.left),
-            maxOf(systemGestures.top, mandatoryGestures.top),
-            maxOf(systemGestures.right, mandatoryGestures.right),
-            maxOf(systemGestures.bottom, mandatoryGestures.bottom),
-        )
         val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-        when (insetsDelivery) {
-            NativeInsetsDelivery.ComposeRustHost -> {
-                latestWindowInsetsJson = null
-                val result = nativeStatus(
-                    "nativeOnInsets",
-                    RustBridge.onInsets(
-                        density,
-                        maxOf(bars.top, cutout.top),
-                        maxOf(bars.right, cutout.right),
-                        maxOf(bars.bottom, cutout.bottom),
-                        maxOf(bars.left, cutout.left),
-                        ime.top,
-                        ime.right,
-                        ime.bottom,
-                        ime.left,
-                    ),
-                )
-                if (result is NativeHostOperationResult.Failed) {
-                    Log.e(TAG, "Compose Insets publish failed: ${result.detail}")
-                }
-            }
-
-            is NativeInsetsDelivery.BevyActivityFeed -> {
-                val displayMetrics = activity.resources.displayMetrics
-                val widthDp = (displayMetrics.widthPixels / density).toDouble()
-                val heightDp = (displayMetrics.heightPixels / density).toDouble()
-                val fontScale = activity.resources.configuration.fontScale.toDouble()
-                val observation = JSONObject()
-                    .put("activity_generation", generation)
-                    .put("density", density.toDouble())
-                    .put("width_dp", widthDp)
-                    .put("height_dp", heightDp)
-                    .put("font_scale", fontScale)
-                    .put("status_bar", edgesJson(status))
-                    .put("nav_bar", edgesJson(navigation))
-                    .put("cutout", edgesJson(cutout))
-                    .put("system_gestures", edgesJson(gestureSafeArea))
-                    .put("ime", edgesJson(ime))
-                    .toString()
-                if (latestWindowInsetsJson == observation) return
-                try {
-                    insetsDelivery.publisher.publish(observation)
-                    latestWindowInsetsJson = observation
-                } catch (error: Exception) {
-                    Log.e(TAG, "Bevy Insets publish failed: ${error.message}", error)
-                }
-            }
+        val result = nativeStatus(
+            "nativeOnInsets",
+            RustBridge.onInsets(
+                density,
+                maxOf(bars.top, cutout.top),
+                maxOf(bars.right, cutout.right),
+                maxOf(bars.bottom, cutout.bottom),
+                maxOf(bars.left, cutout.left),
+                ime.top,
+                ime.right,
+                ime.bottom,
+                ime.left,
+            ),
+        )
+        if (result is NativeHostOperationResult.Failed) {
+            Log.e(TAG, "Native Insets publish failed: ${result.detail}")
         }
     }
-
-    /** Latest complete typed inset observation for the Bevy NativeActivity. */
-    fun currentWindowInsetsJson(): String? = if (attachment.acceptsCallbacks()) latestWindowInsetsJson else null
-
-    private fun edgesJson(insets: Insets): JSONObject = JSONObject()
-        .put("top", insets.top)
-        .put("right", insets.right)
-        .put("bottom", insets.bottom)
-        .put("left", insets.left)
 
     override fun readClipboard(): String? = try {
         val clip = clipboard?.primaryClip

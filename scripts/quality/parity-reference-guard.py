@@ -130,7 +130,7 @@ class GuardSelfTest(unittest.TestCase):
     ) -> tuple[Path, Path]:
         directory = Path(tempfile.mkdtemp(prefix="parity-reference-guard-"))
         self.addCleanup(shutil.rmtree, directory, True)
-        corpus = directory / ".evidence/corpora/iced/manifest.tsv"
+        corpus = directory / ".evidence/corpora/0.80/nsh/manifest.tsv"
         corpus_rows = []
         if standard_row:
             corpus_rows.append({
@@ -157,7 +157,7 @@ class GuardSelfTest(unittest.TestCase):
             MANIFEST_FIELDS,
             [{
                 "feature_id": "widget",
-                "surface": "iced",
+                "surface": "nsh",
                 "status": "ready",
                 "reason": reason,
                 "standard_scenario": "widget-standard",

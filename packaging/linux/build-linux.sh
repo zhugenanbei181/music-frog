@@ -13,7 +13,7 @@
 # build manifest (JSON) records the artifact identities.
 #
 # Usage:
-#   bash packaging/linux/build-linux.sh [--product iced] [--arch x86_64]
+#   bash packaging/linux/build-linux.sh [--product nsh] [--arch x86_64]
 #                                       [--binary PATH] [--profile release]
 #                                       [--out dist] [--skip-verify]
 #   bash packaging/linux/build-linux.sh --all
@@ -100,7 +100,7 @@ if [ "$ALL" -eq 1 ]; then
     PRODUCTS="$(python3 "$REPO_ROOT/scripts/product_identity.py" --get desktop.products \
         | tr ',' ' ')"
 else
-    PRODUCTS="${PRODUCT:-iced}"
+    PRODUCTS="${PRODUCT:-nsh}"
 fi
 
 for PRODUCT in $PRODUCTS; do
@@ -115,8 +115,8 @@ for PRODUCT in $PRODUCTS; do
 
     if [ ! -f "$PRODUCT_BINARY" ]; then
         printf 'the release binary is missing: %s\n' "$PRODUCT_BINARY" >&2
-        printf 'build it first: cargo build --locked --release -p infiltrator-iced --bin %s\n' \
-            "$APP_BIN" >&2
+        printf 'build it first: cargo build --locked --release -p %s --bin %s\n' \
+            "$APP_BIN" "$APP_BIN" >&2
         exit 2
     fi
 

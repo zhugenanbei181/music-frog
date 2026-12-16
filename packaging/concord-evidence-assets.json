@@ -1,0 +1,86 @@
+{
+  "schema_version": 2,
+  "engine": "concord",
+  "release": {
+    "version": "v0.1.0+3",
+    "url": "https://github.com/concord-net/concord/releases/tag/v0.1.0%2B3",
+    "api_url": "https://api.github.com/repos/concord-net/concord/releases/tags/v0.1.0%2B3",
+    "published_at": "2026-12-16T02:32:15Z",
+    "immutable": false,
+    "prerelease": false
+  },
+  "digest_source": "GitHub Releases API release asset digest field (sha256), standalone executables; controller reports v0.1.0 without the rebuild suffix",
+  "assets": [
+    {
+      "version": "v0.1.0",
+      "target": "x86_64-unknown-linux-gnu",
+      "binary_target": "x86_64-unknown-linux-gnu",
+      "adapter_revision": 1,
+      "operations": [
+        "outbound.list",
+        "outbound.select",
+        "routing.get_intent",
+        "routing.set_intent"
+      ],
+      "asset_id": 888260342,
+      "binary": "concord-v0.1.0.3-x86_64-unknown-linux-gnu",
+      "binary_sha256": "37e26a3c11c7ab8f7a0696561b5fca315f954bd4b8595209df9173caf75c740b",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-x86_64-unknown-linux-gnu"
+    },
+    {
+      "version": "v0.1.0",
+      "target": "aarch64-unknown-linux-gnu",
+      "binary_target": "aarch64-unknown-linux-gnu",
+      "adapter_revision": 1,
+      "operations": [],
+      "asset_id": 888260309,
+      "binary": "concord-v0.1.0.3-aarch64-unknown-linux-gnu",
+      "binary_sha256": "b0262ae8cb566a271b1ba92932c41fe6aed8799af6a22471bd5d47bb41a922a6",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-aarch64-unknown-linux-gnu"
+    },
+    {
+      "version": "v0.1.0",
+      "target": "x86_64-apple-darwin",
+      "binary_target": "x86_64-apple-darwin",
+      "adapter_revision": 1,
+      "operations": [],
+      "asset_id": 888260341,
+      "binary": "concord-v0.1.0.3-x86_64-apple-darwin",
+      "binary_sha256": "5adf269199faeab00b57c66a20c6298527698713043d36d578834fae277b5221",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-x86_64-apple-darwin"
+    },
+    {
+      "version": "v0.1.0",
+      "target": "aarch64-apple-darwin",
+      "binary_target": "aarch64-apple-darwin",
+      "adapter_revision": 1,
+      "operations": [],
+      "asset_id": 888260218,
+      "binary": "concord-v0.1.0.3-aarch64-apple-darwin",
+      "binary_sha256": "80e886673a92ea166bdbc051e588ea3227217ca4557d0fa80c7cd10379750613",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-aarch64-apple-darwin"
+    },
+    {
+      "version": "v0.1.0",
+      "target": "x86_64-pc-windows-msvc",
+      "binary_target": "x86_64-pc-windows-msvc",
+      "adapter_revision": 1,
+      "operations": [],
+      "asset_id": 888260429,
+      "binary": "concord-v0.1.0.3-x86_64-pc-windows-msvc.exe",
+      "binary_sha256": "6ddccdbb94b4fb5de537ea2f649142a4fca306826711729fd099ef42cbb94d42",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-x86_64-pc-windows-msvc.exe"
+    },
+    {
+      "version": "v0.1.0",
+      "target": "aarch64-pc-windows-msvc",
+      "binary_target": "aarch64-pc-windows-msvc",
+      "adapter_revision": 1,
+      "operations": [],
+      "asset_id": 888260406,
+      "binary": "concord-v0.1.0.3-aarch64-pc-windows-msvc.exe",
+      "binary_sha256": "f3657035e4c0342a0e29c26c74149dca94a3f0b8df9bd9f17848c91003ec1043",
+      "download_url": "https://github.com/concord-net/concord/releases/download/v0.1.0%2B3/concord-v0.1.0.3-aarch64-pc-windows-msvc.exe"
+    }
+  ]
+}

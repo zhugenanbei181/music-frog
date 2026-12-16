@@ -15,7 +15,7 @@ import pathlib
 from capture_actions import Action, parse_actions
 from capture_hierarchy import Region
 
-FLAVORS = ("compose", "bevy", "slint")
+FLAVORS = ("nsh", "slint")
 
 COLUMNS = (
     "step_id",

@@ -2,25 +2,36 @@
 
 > 层级：L1
 
-Rust 跨平台代理客户端，统一管理 Mihomo 与 sing-box 内核。Core 生命周期、配置、版本和控制请求由 Rust 统一管理；UI 提交意图并展示结果。
+Rust 跨平台代理客户端。`0.80` 分支只保留两种界面：**Shell（NSH）** 和 **Lumen（Slint）**。它们共用配置、订阅、代理选择、DNS/TUN、诊断与 WebDAV 的业务层，由同一个平台会话管理内核。界面不另起进程、解析内核配置或维护第二份运行状态。
 
-### 官方产品矩阵
+## 选择界面
 
-桌面与移动端提供同权、独立发行的各端产品，全线正规化命名：
-- **Ice**：Iced 桌面端产品；
-- **Lurker**：Bevy UI 跨平台产品（桌面端与 Android 端）；
-- **Source**：原生 Android Compose 客户端；
-- **Lumen**：Slint 跨平台产品（桌面端与 Android 端）。
+| 产品 | 桌面入口 | Android flavor | 说明 |
+| --- | --- | --- | --- |
+| [Shell · NSH](crates/infiltrator-nsh/README.md) | `infiltrator-nsh` | `nsh` | 原生控件；Linux 使用 GTK 4 |
+| [Lumen · Slint](crates/infiltrator-slint/README.md) | `infiltrator-slint` | `slint` | Slint 声明式布局 |
 
-各端均复用现有中立 Core 与 Android/Desktop 唯一 owner；每个页面的可操作范围与尚未接入的 owner 能力见 [Slint 表面契约](crates/infiltrator-slint/docs/SURFACE.md)，平台构建和验证状态见 [平台矩阵](docs/PLATFORM_MATRIX.md)。
+桌面目标为 Windows、Linux、macOS；两种 Android 安装包分开构建。这里列的是源码入口，不代表发行认证。Apple 自动构建仍暂停，iOS 只有宿主桥接层。各平台和操作的已验证范围见[平台矩阵](docs/PLATFORM_MATRIX.md)与[收口记录](docs/CLOSURE_QUESTIONS.md)。
 
-产品覆盖配置与订阅、代理选择、DNS/TUN、运行态诊断和 WebDAV 同步。基本操作见 [使用说明](crates/infiltrator-contract/docs/README.md)。
+## 内核
 
-## 构建
+保留 Mihomo 和 sing-box。新增可选的 [Concord 原生 Rust 内核](crates/concord-driver/README.md)，通过独立桌面进程接入，**不内置、不自动下载、不替换原配置**。按 [CLI 说明](crates/infiltrator-cli/README.md) 放好对应架构的官方二进制，关闭已有桌面会话后导入一份 Concord 配置：
 
 ```bash
-bash scripts/fetch-mihomo.sh
-cargo build --workspace
+cargo run --locked -p infiltrator-cli -- profile concord office --import ./office.yaml
 ```
 
-测试见 [TESTING.md](TESTING.md)，文档入口见 [docs/README.md](docs/README.md)。
+然后启动任一界面。程序检查资产摘要和配置，按当前活动配置选择内核；未验证的操作保持不可用。Concord 的回环代理支持与 Android VPN、系统代理、TUN 是不同的能力。
+
+## 开发构建
+
+```bash
+cargo build --locked -p infiltrator-nsh -p infiltrator-slint -p infiltrator-cli
+cargo run --locked -p infiltrator-nsh
+# 或
+cargo run --locked -p infiltrator-slint
+```
+
+Linux 需安装 GTK 4（含开发文件）、pkg-config、OpenSSL 及图形栈开发依赖。Mihomo 本地资产另用 `bash scripts/fetch-mihomo.sh` 准备。Android 构建见 [Android 文档](android/docs/README.md)。
+
+[使用说明](crates/infiltrator-contract/docs/README.md) · [验证命令](TESTING.md) · [文档地图](docs/README.md)

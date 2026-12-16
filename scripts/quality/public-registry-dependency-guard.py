@@ -28,8 +28,6 @@ LOCK = ROOT / "Cargo.lock"
 EXPECTED = {
     "zhuge-ui-core": "=0.1.19",
     "zhuge-ui-tokens": "=0.1.2",
-    "zhuge-ui-kit-iced": "=0.3.0",
-    "zhuge-ui-kit-bevy": "=0.4.2",
 }
 GIT_SOURCE = "source = \"git+"
 

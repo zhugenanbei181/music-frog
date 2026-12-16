@@ -5,8 +5,7 @@ Discipline rules:
 1. Shared ubiquitous tokens and contract types (e.g. `UiPalette`, `Theme`, `Token`,
    `WindowChrome`, `WindowChromeSupport`, `NativeShadow`) MUST NOT be wrapped in
    platform-excluding attributes like `#[cfg(not(target_os = "android"))]`.
-2. Capabilities must be reported honestly: `crates/infiltrator-bevy-ui/src/chrome.rs`
-   must declare `WindowChromeSupport::Unsupported` for `target_os = "android"`.
+2. Android must never install desktop chrome or publish desktop surface identity.
 3. An unconditioned public function (`pub fn`) MUST NOT reference types in its signature
    that are exclusively imported under `#[cfg(not(target_os = "android"))]`.
 """
@@ -23,7 +22,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Shared theme, token and contract types that must remain unconditionally available.
 PROTECTED_CROSS_PLATFORM_TYPES = {
-    "UiPalette",
+    "ResolvedThemePalette",
     "Theme",
     "Token",
     "ThemePreference",
@@ -34,8 +33,8 @@ PROTECTED_CROSS_PLATFORM_TYPES = {
 }
 
 CRATES_TO_CHECK = [
-    Path("crates/infiltrator-bevy-ui/src"),
-    Path("crates/infiltrator-bevy-widgets/src"),
+    Path("crates/infiltrator-nsh/src"),
+    Path("crates/infiltrator-slint/src"),
     Path("crates/infiltrator-contract/src"),
 ]
 
@@ -64,42 +63,31 @@ def check_protected_type_exclusions(file_path: Path, content: str) -> list[str]:
     return problems
 
 
-def check_chrome_capability_honesty(root: Path) -> list[str]:
-    """Ensure chrome.rs honestly reports Unsupported on Android."""
-    chrome_path = root / "crates/infiltrator-bevy-ui/src/chrome.rs"
-    if not chrome_path.exists():
-        return [f"{chrome_path}: required chrome capability file does not exist"]
-
-    content = chrome_path.read_text(encoding="utf-8")
+def chrome_problems(nsh: str, slint: str) -> list[str]:
+    """NSH delegates its one Android window to NSH; Slint installs chrome only on desktop."""
     problems: list[str] = []
-
-    # Must contain target_os = "android" branch returning Unsupported
-    has_android_unsupported = bool(
-        re.search(
-            r'target_os\s*=\s*"android".*?WindowChromeSupport::Unsupported',
-            content,
-            re.DOTALL,
-        )
-    )
-    if not has_android_unsupported:
-        problems.append(
-            f"{chrome_path}: `support()` must honestly return `WindowChromeSupport::Unsupported` for `target_os = \"android\"`"
-        )
-
-    # Must contain not(target_os = "android") branch returning Hosted
-    has_desktop_hosted = bool(
-        re.search(
-            r'not\(target_os\s*=\s*"android"\).*?WindowChromeSupport::Hosted',
-            content,
-            re.DOTALL,
-        )
-    )
-    if not has_desktop_hosted:
-        problems.append(
-            f"{chrome_path}: `support()` must return `WindowChromeSupport::Hosted` for desktop (`not(target_os = \"android\")`)"
-        )
-
+    desktop = r'#\[cfg\(not\(target_os\s*=\s*"android"\)\)\]\s*'
+    for statement in ("mod desktop_window_chrome;", "desktop_window_chrome::install(&window);"):
+        if slint.count(statement) != 1 or not re.search(desktop + re.escape(statement), slint):
+            problems.append(f"Slint desktop chrome must exclude Android: {statement}")
+    if 'window.set_android_platform(cfg!(target_os = "android"));' not in slint:
+        problems.append("Slint must select the platform window at compile time")
+    if not re.search(
+        r'#\[cfg\(target_os\s*=\s*"android"\)\]\s*pub const SURFACE: SurfaceKind = SurfaceKind::NshAndroid;',
+        nsh,
+    ) or not re.search(desktop + r'pub const SURFACE: SurfaceKind = SurfaceKind::NshDesktop;', nsh):
+        problems.append("NSH must distinguish the Android view from the desktop window")
     return problems
+
+
+def check_chrome_capability_honesty(root: Path) -> list[str]:
+    try:
+        return chrome_problems(
+            (root / "crates/infiltrator-nsh/src/lib.rs").read_text(encoding="utf-8"),
+            (root / "crates/infiltrator-slint/src/lib.rs").read_text(encoding="utf-8"),
+        )
+    except OSError as error:
+        return [f"Missing UI window adapter: {error}"]
 
 
 def check_unconditioned_pub_fn_signatures(file_path: Path, content: str) -> list[str]:
@@ -183,15 +171,15 @@ def find_all_problems(root: Path) -> list[str]:
 def self_test() -> int:
     bad_code_1 = """
 #[cfg(not(target_os = "android"))]
-use infiltrator_bevy_widgets::palette::UiPalette;
+use infiltrator_contract::theme_palette::ResolvedThemePalette;
 """
     probs_1 = check_protected_type_exclusions(Path("test.rs"), bad_code_1)
-    if not probs_1 or "UiPalette" not in probs_1[0]:
+    if not probs_1 or "ResolvedThemePalette" not in probs_1[0]:
         print("Self-test failed: protected type exclusion not detected", file=sys.stderr)
         return 1
 
     good_code_1 = """
-use infiltrator_bevy_widgets::palette::UiPalette;
+use infiltrator_contract::theme_palette::ResolvedThemePalette;
 """
     probs_good_1 = check_protected_type_exclusions(Path("test.rs"), good_code_1)
     if probs_good_1:

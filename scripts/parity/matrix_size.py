@@ -31,20 +31,32 @@ import pathlib
 import re
 import unittest
 
+from surface_catalogue import CANONICAL_MATRIX
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
-CANONICAL_MATRIX = {
-    "slint": "scripts/capture_slint_scenarios.tsv",
-    "iced": "scripts/capture_iced_scenarios.tsv",
-    "bevy": "scripts/capture_bevy_scenarios.tsv",
+
+# Only the frozen primary-content and space-utilization audit reads these.
+# It validates the old corpus in place, not current product acceptance.
+ARCHIVED_MATRIX = {
+    surface: f"scripts/capture_{surface}_scenarios.tsv"
+    for surface in ("iced", "bevy", "slint")
 }
 
 
 def matrix_scenario_count(surface: str, root: pathlib.Path | None = None) -> int:
     """Non-empty scenario rows the canonical matrix declares for a surface."""
-    if surface not in CANONICAL_MATRIX:
+    return _matrix_count(surface, root, CANONICAL_MATRIX)
+
+
+def archived_scenario_count(surface: str, root: pathlib.Path | None = None) -> int:
+    return _matrix_count(surface, root, ARCHIVED_MATRIX)
+
+
+def _matrix_count(surface: str, root: pathlib.Path | None, matrices: dict) -> int:
+    if surface not in matrices:
         raise KeyError(f"no canonical capture matrix registered for surface {surface!r}")
     base = root or ROOT
-    path = base / CANONICAL_MATRIX[surface]
+    path = base / matrices[surface]
     with path.open(encoding="utf-8", newline="") as handle:
         reader = csv.reader(handle, delimiter="\t")
         rows = list(reader)

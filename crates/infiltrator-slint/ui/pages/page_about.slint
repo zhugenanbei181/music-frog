@@ -80,6 +80,7 @@ export component PagePreview inherits VerticalLayout {
 export component PageAbout inherits VerticalLayout {
     in property <bool> android-platform;
     in property <string> product-version;
+    in property <string> core-engine;
     in property <string> core-version;
 
     callback open-licenses();
@@ -89,9 +90,9 @@ export component PageAbout inherits VerticalLayout {
 
     SectionCard {
         heading: @tr("Lumen");
-        detail: @tr("版本 ") + root.product-version + @tr(" · Mihomo ") + root.core-version;
+        detail: @tr("版本 ") + root.product-version + " · " + root.core-engine + " " + root.core-version;
         Text {
-            text: @tr("跨平台 Mihomo 客户端，使用 Rust + Slint。");
+            text: @tr("跨平台多内核代理客户端，使用 Rust + Slint。");
             color: LumenTheme.text-secondary;
             font-size: DesignType.mono-size;
         }
@@ -120,7 +121,7 @@ export component PageAbout inherits VerticalLayout {
             wrap: word-wrap;
         }
         if !root.android-platform: Text {
-            text: @tr("Mihomo 核心由用户安装在 PATH 中。第三方依赖许可正文随应用离线提供。");
+            text: @tr("Concord、Mihomo 和 sing-box 均采用独立内核进程。第三方依赖许可正文随应用离线提供。");
             color: LumenTheme.text-secondary;
             font-size: DesignType.mono-size;
         }

@@ -1,41 +1,37 @@
 {
   "schema_version": 1,
   "platform": "windows",
-  "label": "Windows desktop",
-  "products": ["iced", "bevy", "slint"],
+  "label": "Windows",
+  "products": [
+    "nsh",
+    "slint"
+  ],
   "legs": [
     {
       "leg": "build",
       "status": "Unsupported",
-      "reason": "NSIS 安装包只能在 Windows 目标机上构建；该证据属于环境阻塞板的 Windows 腿（APPID-001.4）",
-      "command": "bash packaging/windows/nsis/build-nsis.sh iced $(python3 scripts/product_identity.py --get version.name) target/x86_64-pc-windows-msvc/release/infiltrator-iced.exe dist/Infiltrator-Setup-x86_64.exe",
-      "evidence": [
-        {
-          "kind": "cross_compile",
-          "product": "",
-          "identity": "command:bash scripts/cross-check.sh (aarch64-pc-windows-msvc)",
-          "detail": "Windows target 在本机只有交叉编译检查，编译检查不是安装包"
-        }
-      ]
+      "reason": "待验证：两种安装包与 ZIP 未登记产物摘要。",
+      "command": "cargo build --locked --release -p infiltrator-nsh -p infiltrator-slint --target x86_64-pc-windows-msvc",
+      "evidence": []
     },
     {
       "leg": "install",
       "status": "Unsupported",
-      "reason": "安装包的安装与卸载冒烟必须在 Windows 目标机上执行（GAP-2.1）",
-      "command": "dist/Infiltrator-Setup-x86_64.exe /S",
+      "reason": "待验证：缺 Shell、Lumen 独立安装和升级回执。",
+      "command": "bash scripts/blocked/foreign-target-evidence.sh --dry-run",
       "evidence": []
     },
     {
       "leg": "run",
       "status": "Unsupported",
-      "reason": "Windows 运行证据缺失：托盘、TUN 接管与系统集成从未在 Windows 上被观察",
+      "reason": "待验证：缺两种已安装应用的 Windows 操作回执。",
       "command": "bash scripts/blocked/foreign-target-evidence.sh --dry-run",
       "evidence": []
     },
     {
       "leg": "target",
       "status": "Unsupported",
-      "reason": "本工作站没有接入 Windows 目标机",
+      "reason": "待验证：缺 Windows 目标机回执。",
       "command": "bash scripts/blocked/foreign-target-evidence.sh --dry-run",
       "evidence": []
     }

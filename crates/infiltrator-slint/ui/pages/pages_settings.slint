@@ -17,6 +17,7 @@ export component PagesSettings inherits VerticalLayout {
     in property <bool> network-mode-status-warning;
     in property <bool> tun-capable;
     in property <string> tun-capability-detail;
+    in property <string> core-engine;
     in property <string> core-version;
     in property <bool> proxy-recovery-pending;
     in property <string> lan-sharing-heading;
@@ -95,6 +96,7 @@ export component PagesSettings inherits VerticalLayout {
         network-mode-status-warning: root.network-mode-status-warning;
         tun-capable: root.tun-capable;
         tun-capability-detail: root.tun-capability-detail;
+        core-engine: root.core-engine;
         core-version: root.core-version;
         proxy-recovery-pending: root.proxy-recovery-pending;
         lan-sharing-heading: root.lan-sharing-heading;

@@ -1,19 +1,13 @@
 step_id	business_id	flavor	actions	assert_text	assert_region	logcat_pattern	evidence	state_readback	requires
-startup	runtime-telemetry-observation	compose	launch			MihomoApp.*Initializing application|am_on_resume_called	pixel-delta,logcat-marker	none	
-startup	runtime-telemetry-observation	bevy	launch			MihomoApp.*Initializing application|am_on_resume_called	pixel-delta,logcat-marker	none	
-startup	runtime-telemetry-observation	slint	launch			MihomoApp.*Initializing application|am_on_resume_called	pixel-delta,logcat-marker	none	
-navigation	shell-routing-intent-control	compose	tap_text:Profiles	Profiles	top		pixel-delta,ui-assertion	none	
-navigation	shell-routing-intent-control	bevy	tap_nav:nav-2				pixel-delta	none	
-navigation	shell-routing-intent-control	slint	tap_nav:nav-1				pixel-delta	none	
-list-scroll	logs-scroll-lock	compose	tap_text:Overview;swipe_up				pixel-delta	none	navigation
-list-scroll	logs-scroll-lock	bevy	tap_nav:nav-0;swipe_up				pixel-delta	none	navigation
+startup	runtime-telemetry-observation	nsh	launch			MihomoApp.*Initializing application|am_on_resume_called	pixel-delta,logcat-marker	none	""
+startup	runtime-telemetry-observation	slint	launch			MihomoApp.*Initializing application|am_on_resume_called	pixel-delta,logcat-marker	none	""
+navigation	shell-routing-intent-control	nsh	tap_text:Profiles|配置订阅	Profiles|配置订阅	top		pixel-delta,ui-assertion	none	""
+navigation	shell-routing-intent-control	slint	tap_nav:nav-1				pixel-delta	none	""
+list-scroll	logs-scroll-lock	nsh	tap_text:Overview|核心概览;swipe_up				pixel-delta	none	navigation
 list-scroll	logs-scroll-lock	slint	tap_nav:nav-0;swipe_up				pixel-delta	none	navigation
-vpn-consent	settings-tun-permission	compose	swipe_down;tap_anchor:vpn-start;wait_text:OK|Allow;tap_dialog:OK|Allow|ALLOW			vpndialogs|ConfirmDialog|MihomoControlService|MihomoVpnService	pixel-delta,logcat-marker	none	list-scroll
-vpn-consent	settings-tun-permission	bevy	swipe_down;tap_anchor:vpn-start;wait_text:OK|Allow;tap_dialog:OK|Allow			vpndialogs|ConfirmDialog|MihomoControlService|MihomoVpnService	pixel-delta,logcat-marker	none	list-scroll
+vpn-consent	settings-tun-permission	nsh	swipe_down;tap_text:Start VPN|启动 VPN;wait_text:OK|Allow;tap_dialog:OK|Allow|ALLOW			vpndialogs|ConfirmDialog|MihomoControlService|MihomoVpnService	pixel-delta,logcat-marker	none	list-scroll
 vpn-consent	settings-tun-permission	slint	swipe_down;tap_anchor:vpn-start;wait_text:OK|Allow;tap_dialog:OK|Allow			vpndialogs|ConfirmDialog|MihomoControlService|MihomoVpnService	pixel-delta,logcat-marker	none	list-scroll
-permission-prompt	settings-permission-panel	compose	wait_text:Allow|ALLOW;tap_dialog:Allow|ALLOW			PermissionController|GrantPermissionsActivity|MihomoApp|MihomoControlService	pixel-delta,logcat-marker	notification-permission	vpn-consent
-permission-prompt	settings-permission-panel	bevy	wait_text:Allow|ALLOW;tap_dialog:Allow|ALLOW			PermissionController|GrantPermissionsActivity|MihomoApp|MihomoControlService	pixel-delta,logcat-marker	notification-permission	vpn-consent
+permission-prompt	settings-permission-panel	nsh	wait_text:Allow|ALLOW;tap_dialog:Allow|ALLOW			PermissionController|GrantPermissionsActivity|MihomoApp|MihomoControlService	pixel-delta,logcat-marker	notification-permission	vpn-consent
 permission-prompt	settings-permission-panel	slint	wait_text:Allow|ALLOW;tap_dialog:Allow|ALLOW			PermissionController|GrantPermissionsActivity|MihomoApp|MihomoControlService	pixel-delta,logcat-marker	notification-permission	vpn-consent
-vpn-terminal-state	settings-tun-permission	compose				Mihomo|MihomoControlService|MihomoVpnService	state-readback,logcat-marker	vpn-session	permission-prompt
-vpn-terminal-state	settings-tun-permission	bevy				Mihomo|MihomoControlService|MihomoVpnService	state-readback,logcat-marker	vpn-session	permission-prompt
+vpn-terminal-state	settings-tun-permission	nsh				Mihomo|MihomoControlService|MihomoVpnService	state-readback,logcat-marker	vpn-session	permission-prompt
 vpn-terminal-state	settings-tun-permission	slint				Mihomo|MihomoControlService|MihomoVpnService	state-readback,logcat-marker	vpn-session	permission-prompt

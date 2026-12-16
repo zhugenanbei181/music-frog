@@ -1,29 +1,16 @@
-//! BANDROID-007: typed native text-input (IME) adapter and its toolchain
-//! support declaration.
+//! Android IME event normalization for the shared platform port.
 //!
-//! The locked Android toolchain cannot currently deliver composition events
-//! into the Bevy surface, so this module declares the typed unsupported
-//! boundary instead of faking an IME. The normalization below is the real
-//! seam a native `InputConnection`/`GameTextInput` bridge would feed once the
-//! toolchain exposes one; it is unit-tested here so the mapping is not a
-//! placeholder.
-//!
-//! Blocker (verified against the locked sources): `winit` 0.30.13's Android
-//! backend (`src/platform_impl/android/mod.rs`) matches only `MotionEvent` and
-//! `KeyEvent`, stubs `set_ime_cursor_area` to a no-op and never emits
-//! `WindowEvent::Ime`; `android-activity` 0.6.1 is compiled with the
-//! `native-activity` feature only (the `game-activity`/`GameTextInput` feature
-//! that would provide a text-input channel is not enabled in `Cargo.lock`),
-//! and `bevy_android` 0.20 depends on `android-activity` without enabling it.
-//! A `NativeActivity` therefore has no `InputConnection` composition path into
-//! the Bevy UI.
+//! NSH and Slint own their native text widgets. This port cannot claim
+//! cursor control until the renderer forwards composing text, selection,
+//! and cursor coordinates through this host, even if text editing inside
+//! the renderer already works.
 
 use infiltrator_contract::ime::{
     ImeCompositionAction, ImeCompositionEvent, ImeCompositionTracker, ImeCursorSupport,
 };
 
 /// The exact reason the native IME path is unavailable on this toolchain.
-pub const ANDROID_IME_UNSUPPORTED_REASON: &str = "winit 0.30.13 Android backend maps only MotionEvent/KeyEvent and stubs set_ime_cursor_area, so no WindowEvent::Ime is emitted; android-activity 0.6.1 is built with native-activity only (game-activity/GameTextInput disabled) and bevy_android 0.20 does not enable it, so no InputConnection composition reaches the Bevy UI";
+pub const ANDROID_IME_UNSUPPORTED_REASON: &str = "NSH and Slint own Android text input; no shared host bridge reports IME composition and cursor geometry";
 
 /// What this Android host can honestly do with the OS IME.
 pub const fn android_ime_support() -> ImeCursorSupport {
@@ -124,8 +111,8 @@ mod tests {
         assert!(!support.is_hosted());
         assert_eq!(support.source(), None);
         assert_eq!(support.reason(), Some(ANDROID_IME_UNSUPPORTED_REASON));
-        assert!(ANDROID_IME_UNSUPPORTED_REASON.contains("winit 0.30.13"));
-        assert!(ANDROID_IME_UNSUPPORTED_REASON.contains("native-activity"));
+        assert!(ANDROID_IME_UNSUPPORTED_REASON.contains("NSH and Slint"));
+        assert!(ANDROID_IME_UNSUPPORTED_REASON.contains("cursor geometry"));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 > 层级：L2
 
-Iced、Bevy 与 Slint 是同权、独立发行的桌面 UI 表面；Android 提供 Compose、Bevy 与 Slint 三大 flavor。全表面接入共享 contract、domain、application 与 presentation 页面模型。平台能力缺失可返回带原因的 typed `Unsupported`；已承诺的同一平台产品 UI 缺入口或降级属于缺陷。任何表面扩展均须提交同一业务意图并显示底层权威读回结果，禁止引入第二份业务规则。
+0.80 只发行 Shell（NSH）和 Lumen（Slint），桌面和 Android 都使用这两个产品标识。场景验收面向两个产品单独进行，版本、架构和发行通道均不可互相代替。
 
 ## 规则
 
@@ -37,4 +37,4 @@ Iced、Bevy 与 Slint 是同权、独立发行的桌面 UI 表面；Android 提�
 | Expanded | `840–1199px` | Standard |
 | Ultra | `≥ 1200px` | Wide |
 
-Iced 截图见 [本地说明](../../infiltrator-iced/docs/README.md)；Bevy 实现边界见 [本地章程](../../infiltrator-bevy-ui/docs/README.md)。
+实现边界见 [NSH](../../infiltrator-nsh/README.md) 与 [Slint](../../infiltrator-slint/docs/SURFACE.md)。历史截图不作为 0.80 的通过回执。

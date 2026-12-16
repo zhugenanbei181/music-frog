@@ -68,7 +68,7 @@ export component PageConfig inherits VerticalLayout {
 
     if root.profiles.length == 0: SurfaceCard {
         Text { text: @tr("暂无配置文件"); color: LumenTheme.text-primary; font-size: DesignType.subheading-size; font-weight: DesignType.subheading-weight; }
-        Text { text: @tr("订阅或导入 YAML 配置后，可以选择当前配置并启动 Mihomo。"); color: LumenTheme.text-secondary; font-size: LumenTheme.body-size; wrap: word-wrap; }
+        Text { text: @tr("订阅或导入 YAML 配置后，可以选择当前配置并启动内核。"); color: LumenTheme.text-secondary; font-size: LumenTheme.body-size; wrap: word-wrap; }
     }
     GridLayout {
         width: parent.width;

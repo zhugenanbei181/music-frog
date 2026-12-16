@@ -46,10 +46,10 @@ class ProxyLayoutMatrix(unittest.TestCase):
     def test_bad_seed_rejected_before_output(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "scripts").mkdir()
+            (root / "scripts/parity").mkdir(parents=True)
             for rel in plan.CANONICAL_MATRIX.values():
                 (root / rel).write_bytes((plan.ROOT / rel).read_bytes())
-            path = root / plan.CANONICAL_MATRIX["iced"]
+            path = root / plan.CANONICAL_MATRIX["nsh"]
             lines = path.read_text().splitlines(keepends=True)
             row = next(line for line in lines if line.startswith(plan.EXPANDED + "\t"))
             for replacement in ("", row + row, row.replace("forest", "other"),

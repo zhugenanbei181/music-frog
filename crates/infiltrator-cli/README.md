@@ -21,3 +21,22 @@ CLI 在启动期协商终端能力，即在进入任何交互循环之前确定�
 - 协商只读终端自报的环境信号（`TERM`、`COLORTERM`、`TERM_PROGRAM`、`KITTY_WINDOW_ID`、`XTERM_VERSION`、`WT_SESSION`），全程不读终端输入，因此既不会抢占按键，也不会因为等待终端应答而卡死。
 
 `infiltrator terminal capabilities` 打印协商到的能力，`--json` 给出结构化视图；`infiltrator terminal quantize <rrggbb>` 把一段真彩折算到三档色彩，用来核对主题色在受限终端上的表现。
+
+## Concord 原生 Rust 内核（桌面，实验性）
+
+Concord 是独立的受管进程，不是替换 Mihomo 的同名文件，也不要求转换已有配置。请先退出 NSH 和 Slint，避免同时持有活动配置。
+
+1. 从 [Concord v0.1.0+3](https://github.com/concord-net/concord/releases/tag/v0.1.0%2B3) 下载与你的系统、架构匹配的**独立可执行文件**，保留原文件名，放到应用数据目录的 `engines/concord/`。数据目录由 `MIHOMO_HOME` 指定，默认是用户主目录下的 `.config/mihomo-rs`。例如 Linux x86-64 glibc 对应 `concord-v0.1.0.3-x86_64-unknown-linux-gnu`；Unix 还需赋予执行权限。支持的发行资产为 Linux glibc、macOS、Windows MSVC 各 x86-64 / aarch64。缺失时命令会提示需要的完整路径；安装与启动均不搜索 PATH、不自动下载，不会回退到其他内核。
+2. 准备可信的本地 Concord YAML。启动时使用私有运行副本，控制器只绑定回环地址；原始文档不写回控制器地址或凭据。此桌面路径不接管 TUN、透明代理或公网监听。
+3. 在仓库根目录运行以下命令（已安装 CLI 时可将 `cargo run --locked -p infiltrator-cli --` 换成 `infiltrator`）：
+
+```bash
+cargo run --locked -p infiltrator-cli -- profile concord office --import ./office.yaml
+cargo run --locked -p infiltrator-cli -- profile current
+cargo run --locked -p infiltrator-nsh
+# 或 cargo run --locked -p infiltrator-slint
+```
+
+导入先验证可执行文件的 SHA-256 和原生 `-t` 配置检查，再写入独立的 `<configs>/engines/concord/` 并切换活动引用。CLI 不启动服务，请在桌面会话中启动内核。已有同名配置不会被导入覆盖；再次选择用 `infiltrator profile concord office`。切换到已有 Mihomo 配置用 `infiltrator profile use <名称>`。不在 CLI 中安装、升级或独立管理 Concord 服务。
+
+真实 CLI 隔离验收：`CONCORD_TEST_BINARY=/absolute/path/to/concord cargo nextest run --locked -p infiltrator-cli --test concord_cli --run-ignored only`。

@@ -1,10 +1,11 @@
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
     name = "infiltrator",
     version,
-    about = "Infiltrator — Mihomo / sing-box proxy Core manager CLI",
+    about = "Infiltrator — Mihomo / sing-box / Concord proxy Core manager CLI",
     long_about = None
 )]
 pub struct Cli {
@@ -26,7 +27,7 @@ pub enum Commands {
         #[command(subcommand)]
         action: KernelAction,
     },
-    /// Manage mihomo configuration profiles
+    /// Manage profiles and select the desktop Core offline
     Profile {
         #[command(subcommand)]
         action: ProfileAction,
@@ -136,7 +137,15 @@ pub enum ProfileAction {
     Current,
     /// Show the resolved configs directory path
     Path,
-    /// Switch the active profile
+    /// Select a Concord YAML profile for the next desktop session (all hosts closed)
+    Concord {
+        /// Profile name in the independent Concord namespace
+        name: String,
+        /// Import a new local YAML file, checking it with the pinned binary first
+        #[arg(long, value_name = "FILE")]
+        import: Option<PathBuf>,
+    },
+    /// Switch back to an existing Mihomo profile
     Use {
         /// Profile name to activate
         name: String,

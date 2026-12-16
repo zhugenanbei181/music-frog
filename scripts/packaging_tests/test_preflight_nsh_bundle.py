@@ -27,7 +27,7 @@ class NshPreview(unittest.TestCase):
             {"reason": "build-finished", "success": True},
         ]
 
-    def test_tree_denies_registrations_and_bad_manifest(self):
+    def test_tree_rejects_identity_drift_and_bad_manifest(self):
         for item in ("Cargo.toml", "product-identity.properties", check.MANIFEST,
                      ".github/workflows/release.yml", ".github/workflows/release-neutral-crates.yml"):
             path = self.root / item
@@ -40,12 +40,12 @@ class NshPreview(unittest.TestCase):
         for item, before, after in [
             (registry, "desktop.products=", "desktop.products=nsh,"),
             (registry, "android.products=", "android.products=nsh,"),
-            (registry, ",infiltrator-nsh", ""),
-            (registry, "desktop.iced.binary_name=infiltrator-iced", "desktop.iced.binary_name=infiltrator-nsh"),
+            (registry, "rust.non_product_binaries=", "rust.non_product_binaries=infiltrator-nsh,"),
+            (registry, "desktop.nsh.binary_name=infiltrator-nsh", "desktop.nsh.binary_name=infiltrator-slint"),
             (check.MANIFEST, "publish = false", "publish = true"),
             (check.MANIFEST, "[[bin]]", '[[bin]]\nname="infiltrator-nsh"\n[[bin]]'),
             (check.MANIFEST, 'path = "src/main.rs"', 'path = "src/missing.rs"'),
-            (".github/workflows/release.yml", "name: release", "name: infiltrator-nsh"),
+            (".github/workflows/release.yml", "--bin infiltrator-nsh", "--bin infiltrator-slint"),
         ]:
             path = self.root / item
             original = path.read_text(encoding="utf-8")

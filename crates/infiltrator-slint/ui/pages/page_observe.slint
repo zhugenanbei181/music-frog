@@ -41,7 +41,7 @@ export component PageConnections inherits VerticalLayout {
         // short card above a band of empty ground.
         height-mode: CardHeight.page-body;
         heading: @tr("连接");
-        detail: root.connection-show-closed ? @tr("本产品本次运行中观察到的已关闭连接；最多保留 500 条。") : (root.runtime-status == RuntimeStatus.running ? @tr("本地 Mihomo 活动连接；最多显示 500 条。") : @tr("Runtime 未运行；不显示缓存数据作为实时状态。"));
+        detail: root.connection-show-closed ? @tr("本产品本次运行中观察到的已关闭连接；最多保留 500 条。") : (root.runtime-status == RuntimeStatus.running ? @tr("本地内核活动连接；最多显示 500 条。") : @tr("Runtime 未运行；不显示缓存数据作为实时状态。"));
         if root.snapshot-window-warning != "": Text { text: root.snapshot-window-warning; color: LumenTheme.ping-warning; font-size: DesignType.mono-size; wrap: word-wrap; }
 
         // The toolbar zone stays put while the rows scroll under it.
@@ -329,7 +329,7 @@ export component PageLogs inherits VerticalLayout {
         // short card above a band of empty ground.
         height-mode: CardHeight.page-body;
         heading: @tr("实时日志");
-        detail: root.runtime-status != RuntimeStatus.running ? @tr("Runtime 未运行；不显示缓存数据作为实时状态。") : (root.log-stream-status == "正在重连" ? @tr("日志流断开，正在重连；保留最近 300 条并脱敏。") : (root.log-stream-status == "已连接" ? @tr("Mihomo 实时日志流已连接；保留最近 300 条并脱敏。") : @tr("正在连接 Mihomo 实时日志流。")));
+        detail: root.runtime-status != RuntimeStatus.running ? @tr("Runtime 未运行；不显示缓存数据作为实时状态。") : (root.log-stream-status == "正在重连" ? @tr("日志流断开，正在重连；保留最近 300 条并脱敏。") : (root.log-stream-status == "已连接" ? @tr("内核实时日志流已连接；保留最近 300 条并脱敏。") : @tr("正在连接内核实时日志流。")));
         if root.snapshot-window-warning != "": Text { text: root.snapshot-window-warning; color: LumenTheme.ping-warning; font-size: DesignType.mono-size; wrap: word-wrap; }
 
         // The toolbar zone stays put while the log rows scroll under it.
@@ -474,7 +474,7 @@ export component PageLogs inherits VerticalLayout {
                     VerticalLayout {
                         alignment: center;
                         Text {
-                            text: root.runtime-status != RuntimeStatus.running ? @tr("Runtime 未运行，日志不可用") : (root.log-search != "" || root.log-level != LogLevel.all ? @tr("没有匹配的日志") : (root.log-stream-status == "正在重连" ? @tr("正在重连日志流") : @tr("等待 Mihomo 日志流")));
+                            text: root.runtime-status != RuntimeStatus.running ? @tr("Runtime 未运行，日志不可用") : (root.log-search != "" || root.log-level != LogLevel.all ? @tr("没有匹配的日志") : (root.log-stream-status == "正在重连" ? @tr("正在重连日志流") : @tr("等待内核日志流")));
                             color: LumenTheme.text-secondary;
                             font-size: DesignType.mono-size;
                             horizontal-alignment: center;

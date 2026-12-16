@@ -59,6 +59,13 @@ SPACE_UTILIZATION_ICED = (
 SPACE_UTILIZATION_BEVY = (
     "python3 scripts/parity/space_utilization.py --surface bevy --enforce"
 )
+CURRENT_SPACE_LEGS = (
+    "python3 scripts/parity/space_utilization.py --surface nsh --current --enforce",
+    "python3 scripts/parity/space_utilization.py --surface slint --current --enforce",
+)
+CURRENT_CORPUS = (
+    "python3 scripts/quality/capture-corpus-integrity-guard.py --mode enforce"
+)
 SPACE_CHECK_EXPORT = "python3 scripts/parity/space_utilization.py --check-export"
 RUSTDOC_DOCS = "python3 scripts/quality/rustdoc-guard.py --mode docs"
 SCREENSHOT_IDENTITY = (
@@ -83,6 +90,11 @@ SELF_SKIPPING_LEGS: dict[str, str] = {
                             ".evidence/captures/",
     SPACE_UTILIZATION_BEVY: "the full-matrix batch it measures lives in "
                             ".evidence/captures/",
+    **{command: "the product-line-specific full capture batch is not present; "
+                 "unversioned archive pixels cannot satisfy it"
+       for command in CURRENT_SPACE_LEGS},
+    CURRENT_CORPUS: "at least one current corpus has no local pixels; corpus "
+                    "absence or an index alone is not visual certification",
     SPACE_CHECK_EXPORT: "the page-structure exporter is a build artifact, and a "
                         "no-compilation workflow never builds it",
     RUSTDOC_DOCS: "its cargo doc build half needs compilation, which the "
@@ -91,10 +103,8 @@ SELF_SKIPPING_LEGS: dict[str, str] = {
     SCREENSHOT_IDENTITY: "the published pixels it compares live in the "
                           "git-ignored .evidence/corpora/ trees, so a checkout "
                           "without a capture run has nothing to compare",
-    EVIDENCE_PACKAGE: "the minimal evidence packages are new receipts from a "
-                      "frozen-tree run; a checkout packaged before this leg "
-                      "existed has no package to verify, which is reported as "
-                      "skipped rather than as a green certification",
+    EVIDENCE_PACKAGE: "this tree has no current product-line package; archived "
+                      "packages are retained for audit and cannot certify this release",
 }
 
 
@@ -137,7 +147,7 @@ class OwnershipSelfTest(unittest.TestCase):
         self.assertNotEqual(SKIP_EXIT_CODE, 0)
 
     def test_the_capture_and_build_legs_may_skip(self) -> None:
-        self.assertEqual(len(SELF_SKIPPING_LEGS), 9)
+        self.assertEqual(len(SELF_SKIPPING_LEGS), 12)
         for command in SELF_SKIPPING_LEGS:
             self.assertTrue(may_skip(command), command)
 
@@ -146,13 +156,18 @@ class OwnershipSelfTest(unittest.TestCase):
         # above is entitled to, which is what makes the third state safe.
         for command in (
             "python3 scripts/quality/import-guard.py --mode enforce",
-            "python3 scripts/quality/capture-corpus-integrity-guard.py --mode enforce",
+            "python3 scripts/quality/capture-corpus-integrity-guard.py --self-test",
             "python3 scripts/quality/receipt-freshness-guard.py --self-test",
             "python3 scripts/parity/space_utilization.py --self-test",
             "python3 scripts/quality/slint-dock-material-guard.py --self-test",
         ):
             self.assertFalse(may_skip(command), command)
             self.assertIsNone(skip_reason(command))
+
+    def test_current_evidence_legs_can_report_pending_but_release_coverage_cannot(self) -> None:
+        for command in (*CURRENT_SPACE_LEGS, CURRENT_CORPUS, EVIDENCE_PACKAGE):
+            self.assertTrue(may_skip(command))
+        self.assertFalse(may_skip(EVIDENCE_PACKAGE + " --require-registry-coverage"))
 
     def test_every_skip_carries_a_written_reason(self) -> None:
         for command, reason in SELF_SKIPPING_LEGS.items():
