@@ -12,33 +12,23 @@
 //! differently from the header of the page it opens. Publishing a label
 //! here would make the host spell a second copy of that dialect.
 
-use crate::slint_model;
 use crate::{AppWindow, DockSlot};
-use infiltrator_contract::command_catalogue::ShellPage;
-use infiltrator_contract::shell_navigation::{NavigationItem, NavigationSurface, NavigationTarget};
+use crate::{navigation_route, slint_model};
+use infiltrator_contract::shell_navigation::{NavigationItem, NavigationSurface};
 
 /// Publish the compact dock rows the bar mounts.
 pub(super) fn project_dock(window: &AppWindow) {
     let rows = NavigationItem::items(NavigationSurface::Dock)
         .iter()
-        .map(|item| DockSlot {
-            route: dock_route(*item).into(),
-            destination: item.id().into(),
-            icon: item.icon.canonical_name().into(),
+        .filter_map(|item| {
+            Some(DockSlot {
+                route: navigation_route::page_for_target(item.target)?.into(),
+                destination: item.id().into(),
+                icon: item.icon.canonical_name().into(),
+            })
         })
         .collect::<Vec<_>>();
     window.set_dock_items(slint_model(rows));
-}
-
-/// The route vocabulary the dock's own destinations speak.
-fn dock_route(item: NavigationItem) -> &'static str {
-    match item.target {
-        NavigationTarget::Shared(ShellPage::Overview) => "Home",
-        NavigationTarget::Shared(ShellPage::Proxies) => "Proxy",
-        NavigationTarget::Shared(ShellPage::Profiles) => "Config",
-        NavigationTarget::Shared(ShellPage::Settings) => "Settings",
-        _ => unreachable!("the dock registry carries only four primary destinations"),
-    }
 }
 
 #[cfg(test)]
@@ -53,7 +43,9 @@ mod tests {
                 .iter()
                 .map(|item| {
                     (
-                        dock_route(*item).to_owned(),
+                        navigation_route::page_for_target(item.target)
+                            .unwrap()
+                            .to_owned(),
                         item.id().to_owned(),
                         item.icon.canonical_name().to_owned(),
                     )
@@ -85,7 +77,7 @@ mod tests {
     #[test]
     fn every_dock_route_is_a_primary_page_the_surface_can_open() {
         for item in NavigationItem::items(NavigationSurface::Dock) {
-            let route = dock_route(*item);
+            let route = navigation_route::page_for_target(item.target).unwrap();
             assert!(
                 matches!(route, "Home" | "Proxy" | "Config" | "Settings"),
                 "{route} is not a primary route"

@@ -1,0 +1,29 @@
+// One accessible activation target for desktop rows and dock tabs.
+// Pointer, keyboard and assistive activation call exactly the same handler.
+export component NavigationActivation inherits FocusScope {
+    in property <string> label;
+    in property <bool> current;
+    out property <bool> has-hover: touch.has-hover;
+    callback activated();
+
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.current;
+    accessible-action-default => { root.activated(); }
+
+    key-pressed(event) => {
+        if !event.modifiers.alt && !event.modifiers.control && !event.modifiers.meta
+            && (event.text == Key.Return || event.text == Key.Space) {
+            root.activated();
+            return accept;
+        }
+        return reject;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.focus(); root.activated(); }
+    }
+}

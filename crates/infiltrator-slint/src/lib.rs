@@ -25,6 +25,7 @@ mod flag_assets;
 mod lumen_projection;
 pub mod mascot_driver;
 mod mobile_dock_driver;
+mod navigation_route;
 mod page_chrome_driver;
 pub mod shell_receipt_host;
 pub mod surface;
@@ -41,7 +42,6 @@ use infiltrator_contract::profile_age_credential::{
     ProfileAgeCredentialOwnerReadback, ProfileAgeCredentialOwnerRequest,
     ProfileAgeCredentialReadOutcome, ProfileAgeCredentialState, ProfileAgeCredentialTarget,
 };
-use infiltrator_contract::shell_navigation::destination_for_route;
 use infiltrator_contract::subscription_import::{
     SubscriptionImportChannel, SubscriptionScheduleDraft,
 };
@@ -86,10 +86,7 @@ pub(crate) fn slint_model<T: Clone + 'static>(items: Vec<T>) -> slint::ModelRc<T
 /// shared contract, never re-derived by the surface's own string chain.
 pub(crate) fn set_page(window: &AppWindow, page: &str) {
     window.set_page(page.into());
-    let destination = destination_for_route(page)
-        .map(|target| target.id())
-        .unwrap_or("");
-    window.set_active_destination(destination.into());
+    navigation_route::project_active(window);
     // The published band placement belongs to the page that was just opened,
     // so it is re-projected here as well as on the tree's own change hook: the
     // pages read the owner's answer for the page they are showing.

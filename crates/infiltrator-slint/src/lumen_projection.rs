@@ -17,6 +17,7 @@ use super::slint_model;
 use super::{
     AppWindow, NavigationSlot, OverrideCard, OverviewCardSlot, ProfileCard, ProfileOverrideChoice,
 };
+use crate::navigation_route;
 use crate::surface::workbenches::Workbenches;
 use crate::theme_util::apply_theme_color;
 use crate::widget_vocabulary;
@@ -76,6 +77,7 @@ pub(super) fn project_initial(
     window.set_title_bar_download("0 B/s".into());
     project_navigation(window, &lang, surface);
     dock::project_dock(window);
+    navigation_route::project_active(window);
 }
 
 /// Publish the desktop sidebar destinations from the shared typed registry.
@@ -92,17 +94,19 @@ fn project_navigation(window: &AppWindow, lang: &Lang<'_>, surface: SurfaceKind)
     };
     let rows = desktop_items(surface)
         .iter()
-        .map(|item| {
+        .filter_map(|item| {
+            let route = navigation_route::page_for_target(item.target)?;
             let label = navigation_label(*item, lang);
             let display_label = navigation_display_label(*item, &label, lang);
-            NavigationSlot {
+            Some(NavigationSlot {
                 id: item.id().into(),
+                route: route.into(),
                 label_truncated: sidebar_label_is_truncated(&display_label, geometry),
                 label: label.into(),
                 group: item.group.id().into(),
                 group_label: navigation_group_label(item.group, lang).into(),
                 icon: item.icon.canonical_name().into(),
-            }
+            })
         })
         .collect::<Vec<_>>();
     window.set_navigation_items(slint_model(rows));

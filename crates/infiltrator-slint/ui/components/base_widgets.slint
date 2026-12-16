@@ -2,6 +2,7 @@ import { DesignType, TextRole } from "./design-type.slint";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { LumenTheme } from "theme.slint";
 import { PageTitles } from "./page_titles.slint";
+import { NavigationActivation } from "./navigation_activation.slint";
 export struct SegmentedItem {
     icon: image,
     text: string,
@@ -166,10 +167,12 @@ export component NavButton inherits Rectangle {
     min-width: 0;
     height: compact ? LumenTheme.bottom-bar-pill-height : NavButtonMetrics.desktop-height;
     background: transparent;
-    accessible-role: button;
-    accessible-label: root.label;
-    accessible-checked: root.active;
-    nav-touch := TouchArea { width: parent.width; height: parent.height; mouse-cursor: pointer; clicked => { root.clicked(); } }
+    nav-touch := NavigationActivation {
+        width: parent.width; height: parent.height;
+        label: root.label;
+        current: root.active;
+        activated => { root.clicked(); }
+    }
     // EFFECTS-039 #160/#161/#13: hover lifts the face -1px with the
     // hairline glow; every state change rides the 120ms ease-out ramp.
     face := Rectangle {
@@ -179,8 +182,10 @@ export component NavButton inherits Rectangle {
         height: parent.height;
         border-radius: root.compact ? NavButtonMetrics.compact-radius : NavButtonMetrics.desktop-radius;
         background: root.compact ? transparent : (root.active ? LumenTheme.accent-soft : ((nav-touch.has-hover && LumenTheme.hover-allowed) ? LumenTheme.surface-muted : transparent));
-        border-width: !root.compact && (nav-touch.has-hover && LumenTheme.hover-allowed) && !root.active ? LumenTheme.hairline-width : 0 * LumenUiScale.unit;
-        border-color: LumenTheme.hairline-glow;
+        border-width: nav-touch.has-focus ? 1 * LumenUiScale.unit
+            : !root.compact && (nav-touch.has-hover && LumenTheme.hover-allowed) && !root.active
+                ? LumenTheme.hairline-width : 0 * LumenUiScale.unit;
+        border-color: nav-touch.has-focus ? LumenTheme.accent-active : LumenTheme.hairline-glow;
         animate y, background, border-width { duration: 120ms; easing: ease-out; }
         if root.compact: Rectangle {
             x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;

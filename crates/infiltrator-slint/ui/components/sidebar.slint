@@ -5,6 +5,7 @@ import { LumenTheme } from "./theme.slint";
 import { NavigationForm, NavigationSeparator } from "./viewport_tier.slint";
 import { NavigationSlot } from "./models.slint";
 import { NavigationIcons } from "./navigation_icons.slint";
+import { NavigationActivation } from "./navigation_activation.slint";
 import { ViewportLadder } from "./viewport-ladder.slint";
 
 // The desktop sidebar is a pure navigation surface, matching the FlClash
@@ -187,6 +188,8 @@ export component DesktopSideBar inherits Rectangle {
                 height: LumenTheme.rail-row-height;
                 background: item.id == root.active-destination ? LumenTheme.nav-selected-fill : transparent;
                 border-radius: LumenTheme.radius-control;
+                border-width: nav-touch.has-focus ? 1 * LumenUiScale.unit : 0 * LumenUiScale.unit;
+                border-color: LumenTheme.accent-active;
 
                 // The last row is the stack, in window pixels. `init` is the
                 // pass that first places the row (measured exact for the last
@@ -204,11 +207,11 @@ export component DesktopSideBar inherits Rectangle {
                     root.publish-stack-bottom(self.absolute-position.y + self.height, index);
                 }
 
-                nav-touch := TouchArea {
-                    width: parent.width;
-                    height: parent.height;
-                    mouse-cursor: pointer;
-                    clicked => { root.navigate-to(item.id); }
+                nav-touch := NavigationActivation {
+                    width: parent.width; height: parent.height;
+                    label: item.label;
+                    current: item.id == root.active-destination;
+                    activated => { root.navigate-to(item.route); }
                 }
 
                 // Upstream `sidebar_test.dart` pins the navigation-only rule:

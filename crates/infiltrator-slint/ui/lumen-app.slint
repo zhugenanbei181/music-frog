@@ -253,6 +253,17 @@ export component AppWindow inherits MaterialWindow {
         public function open-overview-order() { root.overview-order-open = true; }
         function close-profile-add() { root.profile-add-open = false; profile-add-type-menu.close(); root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.notice = ""; }
 
+        // The rail and dock send the projected Slint route, never the
+        // shared ID used to mark the active destination.
+        function open-route(route: string) {
+            if route == "Connections" || route == "Logs" || route == "Rules" || route == "Traffic" {
+                root.page-origin = "Settings";
+            }
+            if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); }
+            root.page = route;
+            root.navigate(route);
+        }
+
         public function go-back() {
         if app-theme-menu.is-open { app-theme-menu.close(); return; }
         if app-language-menu.is-open { app-language-menu.close(); return; }
@@ -328,11 +339,7 @@ export component AppWindow inherits MaterialWindow {
         license-catalog-error: root.license-catalog-error; license-detail-name: root.license-detail-name; license-detail-version: root.license-detail-version; license-detail-identifier: root.license-detail-identifier; license-detail-error: root.license-detail-error; license-detail-text: root.license-detail-text;
         workbench-items: root.workbench-items; workbench-draft <=> root.workbench-draft; workbench-draft-2 <=> root.workbench-draft-2;
         workbench-draft-id: root.workbench-draft-id; workbench-draft-2-id: root.workbench-draft-2-id; workbench-draft-placeholder: root.workbench-draft-placeholder; workbench-draft-2-placeholder: root.workbench-draft-2-placeholder;
-        navigate(t) => {
-            if t == "Connections" || t == "Logs" || t == "Rules" || t == "Traffic" { root.page-origin = "Settings"; }
-            if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); }
-        root.page = t; root.navigate(t);
-        }
+        navigate(t) => { root.open-route(t); }
         open-sort-menu => { proxy-sort-menu.show(); }
         go-back => { root.go-back(); }
         start-runtime => { root.start-runtime(); } stop-runtime => { root.stop-runtime(); }
@@ -453,8 +460,7 @@ export component AppWindow inherits MaterialWindow {
         safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; safe-bottom: root.safe-area-insets.bottom; layout-debug-bounds: root.layout-debug-bounds;
         select-page(p) => {
             root.selected-group = "";
-            if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); }
-            root.page = p; root.navigate(p);
+            root.open-route(p);
         }
         }
 
