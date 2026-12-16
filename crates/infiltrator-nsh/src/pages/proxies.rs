@@ -32,9 +32,9 @@ use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundFeature, OutboundHealthObservation, OutboundObservation,
     OutboundProbeAvailability, OutboundProtocolObservation, OutboundUdpSupport,
 };
-use lurker_core_contract::outbound::identity::OutboundId;
+use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
-    OutboundGroupVisibility, OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
+    OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
 use lurker_core_contract::outbound::preferences::{
     OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
@@ -50,6 +50,7 @@ use fence::{
     InventoryFence, node_probe_intent, observed_details, observed_inventory, observed_preferences,
     probe_all_intent, selection_intent,
 };
+use order::GroupOrder;
 
 #[path = "proxies_list.rs"]
 mod list;
@@ -59,6 +60,9 @@ mod detail;
 
 #[path = "proxies_fence.rs"]
 mod fence;
+
+#[path = "proxies_order.rs"]
+mod order;
 
 type OpenDetail = Option<(CoreScope, OutboundId)>;
 
@@ -183,8 +187,8 @@ enum Row {
         title: String,
         current_line: String,
         expanded: bool,
-        can_move_up: bool,
-        can_move_down: bool,
+        move_up: Option<SnapshotRevision>,
+        move_down: Option<SnapshotRevision>,
         preferences_available: bool,
         fence: InventoryFence,
     },
@@ -335,58 +339,38 @@ fn group_expansion_intent(
     )
 }
 
-/// The typed layout toggle intent: it negates the layout the
-/// owner's snapshot currently publishes.
-/// The group order after moving one group one step, or `None` at
-/// either boundary (there is nowhere to move to).
-fn moved_group_order(
-    group_ids: &[OutboundId],
-    group_id: &OutboundId,
-    up: bool,
-) -> Option<Vec<OutboundId>> {
-    let mut order = group_ids.to_vec();
-    let index = order.iter().position(|id| id == group_id)?;
-    let target = if up {
-        index.checked_sub(1)?
-    } else {
-        let next = index + 1;
-        if next >= order.len() {
-            return None;
-        }
-        next
-    };
-    order.swap(index, target);
-    Some(order)
-}
-
-/// The typed group-move intent: the complete new order over the
-/// inventory's full collection list (built at press time so the
-/// fence always names the newest observed order), fenced to both
-/// the inventory revision it was computed against and the
-/// preferences revision the surface rendered.
+/// Build the complete new order using the same owner order as the visible
+/// arrows. Requiring the rendered preference revision prevents another
+/// update from changing which neighboring group this press meant.
 fn group_move_intent(
     snapshot: &SurfaceSnapshot,
     group_id: &OutboundId,
     up: bool,
+    rendered_preference_revision: SnapshotRevision,
 ) -> Option<CommandIntent> {
+    let preferences = observed_preferences(snapshot)?;
+    if preferences.revision() != rendered_preference_revision
+        || preferences.health_filter == OutboundHealthFilter::HealthyOnly
+    {
+        return None;
+    }
     let inventory = observed_inventory(snapshot)?;
     let OutboundInventoryState::Ready { collections, .. } = inventory.inventory() else {
         return None;
     };
-    let group_ids: Vec<OutboundId> = collections
-        .iter()
-        .map(|collection| collection.id.clone())
-        .collect();
-    let order = moved_group_order(&group_ids, group_id, up)?;
+    let mut model = ProxiesPageModel::default();
+    model.observe_preferences(preferences);
+    let groups = GroupOrder::new(collections, &model, preferences.show_hidden_groups);
     preference_intent(
         snapshot,
         OutboundUiPreferenceIntent::ReorderGroups {
-            group_ids: order,
+            group_ids: groups.moved(group_id, up)?,
             inventory_revision: inventory.revision(),
         },
     )
 }
 
+/// The typed layout toggle intent: it negates the owner's published layout.
 fn layout_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
     let preferences = observed_preferences(snapshot)?;
     let next = if preferences.layout == OutboundLayout::Grid {
@@ -566,16 +550,6 @@ fn rows_for(
     let details = observed_details(snapshot);
     let preferences = observed_preferences(snapshot);
     let running = snapshot.core.lifecycle == CoreLifecycle::Running;
-    // Collections the profile declares hidden stay out of the list
-    // unless the owner's published preference includes them; an
-    // unreported visibility is not hidden.
-    let show_hidden = preferences.is_some_and(|preferences| preferences.show_hidden_groups);
-    // The complete group order, hidden groups included: a move
-    // intent must reorder the whole list, never the rendered subset.
-    let group_ids: Vec<OutboundId> = collections
-        .iter()
-        .map(|collection| collection.id.clone())
-        .collect();
     let name_of = |id: &OutboundId| -> String {
         entries
             .iter()
@@ -597,11 +571,14 @@ fn rows_for(
         snapshot.probe_settings,
         RuntimeProbeSettingsState::Available { .. }
     );
+    let show_hidden = preferences.is_some_and(|p| p.show_hidden_groups);
+    let groups = GroupOrder::new(collections, &model, show_hidden);
+    let visible_count = groups.visible().len();
+    // A search or healthy-only filter can hide another set of groups; avoid
+    // offering a move whose neighbor would not be visible to the user.
+    let reorder_revision = preferences.filter(|_| !constraining).map(|p| p.revision());
     let mut rows = Vec::new();
-    for collection in collections {
-        if !show_hidden && collection.hidden == OutboundGroupVisibility::Hidden {
-            continue;
-        }
+    for (position, collection) in groups.visible().enumerate() {
         // A collapsed group renders its header only; its members
         // stay out of the list until the owner expands it again.
         let expanded = model.group_expanded(&collection.id);
@@ -699,17 +676,13 @@ fn rows_for(
             ),
             _ => lang.text("shell_readout_unknown").into_owned(),
         };
-        let position = group_ids
-            .iter()
-            .position(|id| id == &collection.id)
-            .unwrap_or(0);
         rows.push(Row::Group {
             collection_id: collection.id.clone(),
             title: name_of(&collection.id),
             current_line,
             expanded,
-            can_move_up: preferences.is_some() && position > 0,
-            can_move_down: preferences.is_some() && position + 1 < group_ids.len(),
+            move_up: reorder_revision.filter(|_| position > 0),
+            move_down: reorder_revision.filter(|_| position + 1 < visible_count),
             preferences_available: preferences.is_some(),
             fence: fence.clone(),
         });

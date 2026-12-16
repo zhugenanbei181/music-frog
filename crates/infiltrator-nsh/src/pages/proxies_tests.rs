@@ -10,7 +10,9 @@ use lurker_core_contract::outbound::details::{
     OutboundSnapshot, OutboundUdpSupport,
 };
 use lurker_core_contract::outbound::identity::SnapshotRevision;
-use lurker_core_contract::outbound::inventory::{OutboundInventorySnapshot, OutboundSelectionSet};
+use lurker_core_contract::outbound::inventory::{
+    OutboundGroupVisibility, OutboundInventorySnapshot, OutboundSelectionSet,
+};
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
@@ -20,6 +22,9 @@ use lurker_core_contract::session::SessionToken;
 
 #[path = "proxies_fence_tests.rs"]
 mod fence_tests;
+
+#[path = "proxies_order_tests.rs"]
+mod order_tests;
 
 fn engine() -> EngineId {
     EngineId::new("mihomo").unwrap()
@@ -778,34 +783,4 @@ fn expanded_member_renders_its_detail_lines_and_toggle_collapses() {
     let node_b = outbound("node-b");
     assert_eq!(toggled_detail(Some(&node_a), &node_b), Some(node_b));
     assert_eq!(toggled_detail(None, &node_a), Some(node_a));
-}
-
-#[test]
-fn group_move_reorders_the_full_order_behind_both_fences() {
-    let auto = outbound("group-auto");
-    let secret = outbound("group-secret");
-    let ids = vec![auto.clone(), secret.clone()];
-    assert_eq!(
-        moved_group_order(&ids, &secret, true),
-        Some(vec![secret.clone(), auto.clone()])
-    );
-    assert_eq!(moved_group_order(&ids, &auto, true), None);
-    assert_eq!(moved_group_order(&ids, &secret, false), None);
-    assert_eq!(moved_group_order(&ids, &outbound("nope"), true), None);
-    let snapshot = showing_hidden_groups(snapshot_with_hidden_group());
-    match group_move_intent(&snapshot, &secret, true).unwrap() {
-        CommandIntent::ApplyOutboundUiPreference { request } => {
-            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
-            assert_eq!(
-                request.intent(),
-                &OutboundUiPreferenceIntent::ReorderGroups {
-                    group_ids: vec![secret.clone(), auto.clone()],
-                    inventory_revision: SnapshotRevision::new(7),
-                },
-                "the complete order (hidden group included) behind both fences"
-            );
-        }
-        other => panic!("expected a preference intent: {other:?}"),
-    }
-    assert_eq!(group_move_intent(&snapshot, &auto, true), None);
 }

@@ -8,7 +8,7 @@ use super::{
     group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
 };
 use crate::store;
-use lurker_core_contract::outbound::identity::OutboundId;
+use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -35,63 +35,37 @@ pub(super) fn row_list(
                     title,
                     current_line,
                     expanded,
-                    can_move_up,
-                    can_move_down,
+                    move_up,
+                    move_down,
                     preferences_available,
                     fence,
                 } => {
-                    let move_up_id = collection_id.clone();
-                    let move_down_id = collection_id.clone();
-                    let move_up_fence = fence.clone();
-                    let move_down_fence = fence.clone();
+                    let mut actions = view().flex_row().flex_wrap().items_center().gap_2().child(
+                        text(title)
+                            .test_id(&format!("proxies-group-title-{}", collection_id.value()))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || theme().foreground),
+                    );
+                    for (up, revision) in [(true, move_up), (false, move_down)] {
+                        if let Some(revision) = revision {
+                            actions = actions.child(group_move_button(
+                                collection_id.clone(),
+                                up,
+                                revision,
+                                fence.clone(),
+                            ));
+                        }
+                    }
                     let mut header = view()
                         .flex_col()
                         .gap_1()
                         .pt_3()
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_2()
-                                .child(
-                                    text(title)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || theme().foreground),
-                                )
-                                .child(
-                                    when(
-                                        move || can_move_up,
-                                        move || {
-                                            group_move_button(
-                                                move_up_id.clone(),
-                                                true,
-                                                move_up_fence.clone(),
-                                            )
-                                        },
-                                    )
-                                    .otherwise(view),
-                                )
-                                .child(
-                                    when(
-                                        move || can_move_down,
-                                        move || {
-                                            group_move_button(
-                                                move_down_id.clone(),
-                                                false,
-                                                move_down_fence.clone(),
-                                            )
-                                        },
-                                    )
-                                    .otherwise(view),
-                                )
-                                .child(group_toggle_button(
-                                    collection_id,
-                                    expanded,
-                                    preferences_available,
-                                    fence,
-                                )),
-                        )
+                        .child(actions.child(group_toggle_button(
+                            collection_id,
+                            expanded,
+                            preferences_available,
+                            fence,
+                        )))
                         .child(text(current_line).text_color(move || theme().muted_foreground));
                     if grid {
                         header = header.w_full();
@@ -317,12 +291,19 @@ fn detail_toggle_button(
 }
 
 /// One group header's one-step move button in the given direction.
-fn group_move_button(group_id: OutboundId, up: bool, fence: InventoryFence) -> impl IntoElement {
+fn group_move_button(
+    group_id: OutboundId,
+    up: bool,
+    revision: SnapshotRevision,
+    fence: InventoryFence,
+) -> impl IntoElement {
+    let direction = if up { "up" } else { "down" };
     let glyph = if up { "\u{2191}" } else { "\u{2193}" };
     button()
+        .test_id(&format!("proxies-group-{direction}-{}", group_id.value()))
         .on_press(move || {
             dispatch_inventory_intent(&fence, |snapshot| {
-                group_move_intent(snapshot, &group_id, up)
+                group_move_intent(snapshot, &group_id, up, revision)
             });
         })
         .px_2()
