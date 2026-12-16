@@ -1,6 +1,6 @@
 //! The Sync page: the WebDAV sync observation from the host's sync
 //! snapshot — status, server, account, last sync, auto-sync mode,
-//! any pending conflict headline and the remote snapshot history.
+//! any pending conflict headline and the owner's snapshot history.
 //! Status and server lines come from the shared sync projection.
 //! Creating a backup snapshot and resolving a pending conflict
 //! (keep local / take remote) are header and conflict-row actions
@@ -10,34 +10,37 @@
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::snapshot_history::SNAPSHOT_DEFAULT_KEEP;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::sync_snapshot::SyncPageSnapshot;
 use infiltrator_presentation::sync_projection;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use super::workspace_status;
 use crate::store;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
+#[path = "sync_command.rs"]
+mod command;
 #[path = "sync_review.rs"]
 pub(super) mod review;
 
 pub(crate) fn sync() -> NavPage {
     let review = review::ReviewPanel::new();
+    let manual = command::ManualSync::new();
     let heading = store::tr("nav_sync");
     let rows = computed(move || {
         let locale = store::locale();
         store::read(|s| rows_for(&locale, s))
     });
-    let has_data = computed(move || {
-        store::read(|s| s.is_some_and(|snapshot| snapshot.pages.sync.data.is_some()))
-    });
-    let has_conflict = computed(move || {
-        store::read(|s| {
-            s.and_then(|snapshot| snapshot.pages.sync.data.as_ref())
-                .is_some_and(|data| data.conflict.is_some())
-        })
+    let has_data = computed(|| store::read(|s| ready_page(s).is_some()));
+    let has_conflict =
+        computed(|| store::read(|s| ready_page(s).is_some_and(|data| data.conflict.is_some())));
+    let has_history = computed(|| {
+        store::read(|s| ready_page(s).is_some_and(|data| data.history_status == PageStatus::Ready))
     });
     nav_page()
         .title(heading.clone())
@@ -63,7 +66,7 @@ pub(crate) fn sync() -> NavPage {
                                 .flex_row()
                                 .flex_wrap()
                                 .gap_2()
-                                .child(header_button("sync_now", sync_now_intent()))
+                                .child(manual.button())
                                 .child(header_button(
                                     "common_create_backup",
                                     backup_snapshot_intent(),
@@ -79,14 +82,33 @@ pub(crate) fn sync() -> NavPage {
                     .flex_col()
                     .gap_2()
                     .p_4()
+                    .child(workspace_status::banner(
+                        "sync-page-observation",
+                        "nav_sync",
+                        "sync_observation_unknown",
+                        || store::read(|s| workspace_status::status(s.map(|s| &s.pages.sync))),
+                    ))
                     .child(
-                        text(move || {
-                            let locale = store::locale();
-                            store::read(|s| summary_line(&locale, s))
-                        })
-                        .text_color(move || theme().foreground),
+                        when(
+                            move || has_data.get(),
+                            move || {
+                                view()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(
+                                        text(move || {
+                                            let locale = store::locale();
+                                            store::read(|s| summary_line(&locale, s))
+                                        })
+                                        .test_id("sync-summary")
+                                        .text_color(|| theme().foreground),
+                                    )
+                                    .child(manual.feedback())
+                                    .child(review.panel())
+                            },
+                        )
+                        .otherwise(view),
                     )
-                    .child(review.panel())
                     .child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),
@@ -148,7 +170,15 @@ pub(crate) fn sync() -> NavPage {
                                         "editor_history_refresh",
                                         load_history_intent(),
                                     ))
-                                    .child(header_button("editor_prune_now", prune_intent()))
+                                    .child(
+                                        when(
+                                            move || has_history.get(),
+                                            move || {
+                                                header_button("editor_prune_now", prune_intent())
+                                            },
+                                        )
+                                        .otherwise(view),
+                                    )
                             },
                         )
                         .otherwise(view),
@@ -181,11 +211,6 @@ impl Row {
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
         }
     }
-}
-
-/// The typed manual-sync intent.
-fn sync_now_intent() -> CommandIntent {
-    CommandIntent::SyncNow
 }
 
 /// The typed backup-snapshot intent for the active profile.
@@ -230,31 +255,55 @@ fn dispatch_intent(intent: CommandIntent) {
 /// One header/conflict-row action button over a typed intent.
 fn header_button(label_key: &'static str, intent: CommandIntent) -> impl IntoElement {
     button()
-        .on_press(move || dispatch_intent(intent.clone()))
+        .on_press(move || {
+            // Reject gestures from a stale still-mounted action after the
+            // owner withdraws the corresponding page or history.
+            if store::read(|s| action_allowed(&intent, s)) {
+                dispatch_intent(intent.clone());
+            }
+        })
         .px_3()
         .py_1()
         .rounded(move || theme().radius)
         .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
 }
 
+fn action_allowed(intent: &CommandIntent, snapshot: Option<&SurfaceSnapshot>) -> bool {
+    let Some(data) = ready_page(snapshot) else {
+        return false;
+    };
+    match intent {
+        CommandIntent::ResolveConflictKeepLocal | CommandIntent::ResolveConflictTakeRemote => {
+            data.conflict.is_some()
+        }
+        CommandIntent::PruneSnapshots { .. } => data.history_status == PageStatus::Ready,
+        CommandIntent::LoadSnapshotHistory { .. } | CommandIntent::CreateBackupSnapshot { .. } => {
+            true
+        }
+        _ => false,
+    }
+}
+
+pub(super) fn ready_page(snapshot: Option<&SurfaceSnapshot>) -> Option<&SyncPageSnapshot> {
+    workspace_status::ready(&snapshot?.pages.sync)
+}
+
+fn history_notice(status: &PageStatus, lang: &Lang<'_>) -> String {
+    let mut status = status.clone();
+    if let PageStatus::Failed { failure } | PageStatus::Unavailable { failure } = &mut status {
+        failure.message = redact_line(&failure.message, &[])
+            .chars()
+            .take(240)
+            .collect();
+    }
+    sync_projection::history_notice(&status, lang)
+}
+
 /// Status summary plus last-sync time through the shared projection.
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
+    let Some(data) = ready_page(snapshot) else {
         return lang.text("shell_readout_unknown").into_owned();
-    };
-    let page = &snapshot.pages.sync;
-    let Some(data) = page.data.as_ref() else {
-        return match &page.status {
-            PageStatus::Failed { failure } => {
-                format!(
-                    "{}: {}",
-                    lang.text("shell_readout_unknown"),
-                    failure.message
-                )
-            }
-            _ => lang.text("shell_readout_unknown").into_owned(),
-        };
     };
     format!(
         "{} · {}",
@@ -267,16 +316,13 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 /// then the remote snapshot history in owner order.
 fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return Vec::new();
-    };
-    let Some(data) = snapshot.pages.sync.data.as_ref() else {
+    let Some(data) = ready_page(snapshot) else {
         return Vec::new();
     };
     let mut rows = vec![
         Row::Entry {
             label: lang.text("sync_url").into_owned(),
-            detail: sync_projection::server(&data.server_url, &lang),
+            detail: sync_projection::server(&redact_line(&data.server_url, &[]), &lang),
         },
         Row::Entry {
             label: lang.text("sync_user").into_owned(),
@@ -306,10 +352,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         });
     }
     rows.push(Row::Entry {
-        label: sync_projection::history_notice(&data.history_status, &lang),
+        label: history_notice(&data.history_status, &lang),
         detail: String::new(),
     });
-    if !data.snapshots.is_empty() {
+    if data.history_status == PageStatus::Ready && !data.snapshots.is_empty() {
         rows.push(Row::Section {
             title: lang.text("editor_history").into_owned(),
         });
@@ -403,7 +449,6 @@ mod tests {
         }
         let line = summary_line("zh-CN", Some(&snapshot));
         assert!(line.contains("2026-12-11"), "{line}");
-        assert_eq!(sync_now_intent(), CommandIntent::SyncNow);
         assert_eq!(
             backup_snapshot_intent(),
             CommandIntent::CreateBackupSnapshot { profile: None },

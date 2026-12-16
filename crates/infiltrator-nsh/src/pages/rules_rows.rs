@@ -1,0 +1,237 @@
+//! Rule-list and provider rows. Only the shared rule model decides which
+//! rules match; the original owner index still names their actions.
+
+use super::{move_button, refresh_button, toggle_button, unpack_button};
+use infiltrator_contract::rule_edit::RuleMoveDirection;
+use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
+use infiltrator_contract::surface_snapshot::{RulesPageSnapshot, SurfaceSnapshot};
+use infiltrator_domain::rules::view::RuleView;
+use infiltrator_presentation::rules_page_model::RulesPageModel;
+use infiltrator_shared::locales::{Lang, Localizer};
+use lurker_ui_presentation::copy::{TextCatalog, interpolate};
+use nsh_base::theme;
+use nsh_core::prelude::*;
+
+pub(super) fn bounded_window(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    let Some(data) = snapshot
+        .and_then(|s| s.pages.rules.data.as_ref())
+        .filter(|data| data.is_truncated())
+    else {
+        return String::new();
+    };
+    let lang = Lang(locale);
+    let copy = lang.tr("The shared owner publishes a bounded window: {shown} of {total} {items}.");
+    interpolate(
+        &copy,
+        &[
+            ("shown", &data.rules.len().to_string()),
+            ("total", &data.total_rules.to_string()),
+            ("items", &lang.tr("runtime rules")),
+        ],
+    )
+}
+
+pub(super) fn render_rows(rows: Memo<Vec<Row>>) -> impl IntoElement {
+    each(
+        move || rows.get(),
+        |row: &Row| row.key(),
+        |row, _depth| {
+            dynamic(move || match row.get() {
+                Row::Section { title } => view().child(
+                    text(title)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
+                ),
+                Row::Notice { text: notice } => {
+                    view().child(text(notice).text_color(move || theme().muted_foreground))
+                }
+                Row::Provider {
+                    label,
+                    detail,
+                    reference,
+                } => {
+                    let mut line = view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .flex_1()
+                                .child(text(label.clone()).text_color(move || theme().foreground))
+                                .child(text(detail).text_color(move || theme().muted_foreground)),
+                        );
+                    if let Some(reference) = reference {
+                        line = line.child(refresh_button(reference));
+                    }
+                    line.child(unpack_button(label))
+                }
+                Row::Rule {
+                    index,
+                    label,
+                    detail,
+                    enabled,
+                    can_move_up,
+                    can_move_down,
+                } => view()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .px_3()
+                    .py_2()
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap_1()
+                            .flex_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                    )
+                    .child(toggle_button(index, enabled))
+                    .child(
+                        when(
+                            move || can_move_up,
+                            move || move_button(index, RuleMoveDirection::Up),
+                        )
+                        .otherwise(view),
+                    )
+                    .child(
+                        when(
+                            move || can_move_down,
+                            move || move_button(index, RuleMoveDirection::Down),
+                        )
+                        .otherwise(view),
+                    ),
+            })
+        },
+    )
+}
+
+/// One rendered line: a section header, one rule with its row
+/// actions' facts, one provider, or a notice. A rule's index is
+/// its position in the published window, the same index the typed
+/// toggle/move intents act on.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Row {
+    Section {
+        title: String,
+    },
+    Rule {
+        index: usize,
+        label: String,
+        detail: String,
+        enabled: bool,
+        can_move_up: bool,
+        can_move_down: bool,
+    },
+    Provider {
+        label: String,
+        detail: String,
+        reference: Option<RuleProviderControllerReference>,
+    },
+    Notice {
+        text: String,
+    },
+}
+
+impl Row {
+    fn key(&self) -> String {
+        match self {
+            Self::Section { title } => format!("section:{title}"),
+            Self::Rule { index, label, .. } => format!("rule:{index}:{label}"),
+            Self::Provider { label, .. } => format!("provider:{label}"),
+            Self::Notice { text } => format!("notice:{text}"),
+        }
+    }
+}
+
+fn rules_data(snapshot: Option<&SurfaceSnapshot>) -> Option<&RulesPageSnapshot> {
+    snapshot?.pages.rules.data.as_ref()
+}
+
+/// The shared model supplies indices into the original priority-ordered
+/// list. Filtering never renumbers an action or changes its move boundaries.
+pub(super) fn rule_rows_for(
+    locale: &str,
+    snapshot: Option<&SurfaceSnapshot>,
+    query: &str,
+) -> Vec<Row> {
+    let lang = Lang(locale);
+    let Some(data) = rules_data(snapshot) else {
+        return Vec::new();
+    };
+    if data.rules.is_empty() {
+        return vec![Row::Notice {
+            text: lang.text("rules_empty").into_owned(),
+        }];
+    }
+    let mut model = RulesPageModel::default();
+    model.edit_filter(query);
+    let indices = model.filtered_indices(&data.rules);
+    if indices.is_empty() {
+        return vec![Row::Notice {
+            text: format!("{} {}", lang.tr("没有匹配到规则："), query.trim()),
+        }];
+    }
+    let mut rows = Vec::with_capacity(indices.len());
+    let last_index = data.rules.len() - 1;
+    for index in indices {
+        let rule = &data.rules[index];
+        let mut detail_parts: Vec<String> = Vec::new();
+        if let Some(hits) = rule.hit_count {
+            detail_parts.push(interpolate(
+                lang.text("rule_local_hits").as_ref(),
+                &[("count", &hits.to_string())],
+            ));
+        }
+        if !rule.is_enabled {
+            detail_parts.push(lang.text("disabled").into_owned());
+        }
+        rows.push(Row::Rule {
+            index,
+            label: rule.view_rule_search(),
+            detail: detail_parts.join(" · "),
+            enabled: rule.is_enabled,
+            can_move_up: index > 0,
+            can_move_down: index < last_index,
+        });
+    }
+    rows
+}
+
+pub(super) fn provider_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
+    let lang = Lang(locale);
+    let Some(data) = rules_data(snapshot) else {
+        return Vec::new();
+    };
+    let mut rows = Vec::new();
+    rows.push(Row::Section {
+        title: lang.text("rules_rule_providers").into_owned(),
+    });
+    if data.providers.is_empty() {
+        rows.push(Row::Notice {
+            text: lang.text("rules_no_providers").into_owned(),
+        });
+    }
+    for provider in &data.providers {
+        rows.push(Row::Provider {
+            label: provider.name.clone(),
+            detail: if provider.updated_at.trim().is_empty() {
+                provider.rule_count.to_string()
+            } else {
+                interpolate(
+                    lang.text("rules_provider_updated_copy").as_ref(),
+                    &[("time", &provider.updated_at)],
+                ) + " · "
+                    + &provider.rule_count.to_string()
+            },
+            reference: provider.controller.clone(),
+        });
+    }
+    rows
+}

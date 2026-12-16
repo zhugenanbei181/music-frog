@@ -1,3 +1,4 @@
+use super::rows::Row;
 use super::tracer::{override_target_value, trace_result};
 use super::*;
 use infiltrator_contract::command::CommandResult;
@@ -68,11 +69,11 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 #[test]
 fn rows_carry_rules_hits_disabled_and_providers() {
     let snapshot = fixture_snapshot();
-    let rows = rows_for("zh-CN", Some(&snapshot));
-    assert_eq!(rows.len(), 4);
+    let rows = rule_rows_for("zh-CN", Some(&snapshot), "");
+    assert_eq!(rows.len(), 2);
     match &rows[0] {
         Row::Rule { label, detail, .. } => {
-            assert!(label.contains("DOMAIN-SUFFIX example.com"), "{label}");
+            assert!(label.contains("DOMAIN-SUFFIX,example.com"), "{label}");
             assert!(detail.contains('3'), "{detail}");
         }
         other => panic!("first row must be the first rule: {other:?}"),
@@ -84,7 +85,8 @@ fn rows_carry_rules_hits_disabled_and_providers() {
         }
         other => panic!("second row must be the disabled rule: {other:?}"),
     }
-    match &rows[3] {
+    let providers = provider_rows_for("zh-CN", Some(&snapshot));
+    match &providers[1] {
         Row::Provider {
             label,
             detail,
@@ -104,7 +106,7 @@ fn rows_carry_rules_hits_disabled_and_providers() {
 #[test]
 fn rule_rows_carry_index_enabled_and_move_bounds() {
     let snapshot = fixture_snapshot();
-    let rows = rows_for("zh-CN", Some(&snapshot));
+    let rows = rule_rows_for("zh-CN", Some(&snapshot), "");
     match &rows[0] {
         Row::Rule {
             index,
@@ -175,8 +177,8 @@ fn provider_rows_carry_the_published_controller_reference() {
     {
         provider.controller = Some(expected.clone());
     }
-    let rows = rows_for("zh-CN", Some(&snapshot));
-    match &rows[3] {
+    let rows = provider_rows_for("zh-CN", Some(&snapshot));
+    match &rows[1] {
         Row::Provider { reference, .. } => {
             assert_eq!(*reference, Some(expected), "the row fences its refresh");
         }
@@ -214,7 +216,8 @@ fn provider_intents_carry_references_and_names() {
 
 #[test]
 fn without_a_snapshot_the_page_is_honestly_empty() {
-    assert!(rows_for("zh-CN", None).is_empty());
+    assert!(rule_rows_for("zh-CN", None, "").is_empty());
+    assert!(provider_rows_for("zh-CN", None).is_empty());
     assert_eq!(
         summary_line("zh-CN", None),
         Lang("zh-CN").text("shell_readout_unknown")

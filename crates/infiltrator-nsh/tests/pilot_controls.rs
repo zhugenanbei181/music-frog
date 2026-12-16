@@ -615,6 +615,7 @@ fn rules_provider_refresh_error_retains_facts_and_retries_only_a_live_inventory(
 
     let mut ux = Fixture::start(observed);
     ux.press("分流规则");
+    ux.press("id:rules-tab-providers");
     ux.see("observed before refresh");
     ux.press("id:rules-provider-refresh");
     ux.see("从当前内核刷新以下规则集：pilot-rule-set");

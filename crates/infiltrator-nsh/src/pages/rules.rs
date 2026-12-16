@@ -16,6 +16,7 @@ use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
+use infiltrator_contract::rules_workspace::RulesTab;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::rule_form_binding::form_targets;
 use infiltrator_presentation::rule_list_editor::RuleListEditor;
@@ -27,14 +28,19 @@ use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+use rows::{bounded_window, provider_rows_for, render_rows, rule_rows_for};
 
 #[path = "rules_providers.rs"]
 mod providers;
+#[path = "rules_rows.rs"]
+mod rows;
 #[path = "rules_tracer.rs"]
 mod tracer;
 
 pub(crate) fn rules() -> NavPage {
     let heading = store::tr("nav_rules");
+    let tab = signal(RulesTab::List);
+    let search = signal(String::new());
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(None::<RuleChoice>);
@@ -53,22 +59,18 @@ pub(crate) fn rules() -> NavPage {
             actions.observe(execution);
         });
     });
-    let rows = computed(move || {
-        let snapshot = store::snapshot();
-        rows_for(&store::locale(), snapshot.as_ref())
+    let rule_rows = computed(move || {
+        let locale = store::locale();
+        let query = search.get();
+        store::read(|snapshot| rule_rows_for(&locale, snapshot, &query))
     });
-    let has_data = computed(move || {
-        store::snapshot().is_some_and(|snapshot| snapshot.pages.rules.data.is_some())
+    let provider_rows = computed(|| {
+        let locale = store::locale();
+        store::read(|snapshot| provider_rows_for(&locale, snapshot))
     });
-    let has_document = computed(move || {
-        store::snapshot().is_some_and(|snapshot| {
-            snapshot
-                .pages
-                .rules
-                .data
-                .as_ref()
-                .is_some_and(|data| data.document.is_some())
-        })
+    let has_data = computed(|| store::read(|s| s.is_some_and(|s| s.pages.rules.data.is_some())));
+    let has_document = computed(|| {
+        store::read(|s| s?.pages.rules.data.as_ref().map(|d| d.document.is_some())).unwrap_or(false)
     });
     nav_page()
         .title(heading.clone())
@@ -88,180 +90,200 @@ pub(crate) fn rules() -> NavPage {
                 ),
         )
         .child(
-            scroll().test_id("rules-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(
-                        text(move || {
-                            let snapshot = store::snapshot();
-                            summary_line(&store::locale(), snapshot.as_ref())
-                        })
-                        .text_color(move || theme().muted_foreground),
+            view()
+                .flex_col()
+                .flex_1()
+                .child(section_switcher(tab))
+                .child(
+                    when(
+                        move || tab.get() == RulesTab::List,
+                        move || {
+                            view()
+                                .flex_col()
+                                .flex_1()
+                                .child(search_bar(search))
+                                .child(pane(
+                                    "rules-viewport",
+                                    view()
+                                        .flex_col()
+                                        .gap_2()
+                                        .p_4()
+                                        .child(summary())
+                                        .child(
+                                            when(
+                                                move || has_data.get(),
+                                                move || {
+                                                    view()
+                                                        .flex_col()
+                                                        .gap_2()
+                                                        .child(
+                                                            when(
+                                                                move || has_document.get(),
+                                                                reset_hits_button,
+                                                            )
+                                                            .otherwise(view),
+                                                        )
+                                                        .child(add_form(
+                                                            draft_type,
+                                                            draft_payload,
+                                                            draft_target,
+                                                        ))
+                                                },
+                                            )
+                                            .otherwise(view),
+                                        )
+                                        .child(render_rows(rule_rows)),
+                                ))
+                        },
                     )
-                    .child(providers::panel())
-                    .child(
-                        when(
-                            move || has_data.get(),
-                            move || {
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || tab.get() == RulesTab::Providers,
+                        move || {
+                            pane(
+                                "rules-providers-viewport",
                                 view()
                                     .flex_col()
                                     .gap_2()
+                                    .p_4()
+                                    .child(providers::panel())
                                     .child(
-                                        view()
-                                            .flex_row()
-                                            .flex_wrap()
-                                            .gap_2()
-                                            .child(purge_cache_button())
-                                            .child(
-                                                when(move || has_document.get(), reset_hits_button)
-                                                    .otherwise(view),
-                                            ),
+                                        when(move || has_data.get(), purge_cache_button)
+                                            .otherwise(view),
                                     )
-                                    .child(add_form(draft_type, draft_payload, draft_target))
-                            },
-                        )
-                        .otherwise(view),
-                    )
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        |row, _depth| {
-                            dynamic(move || match row.get() {
-                                Row::Section { title } => view().child(
-                                    text(title)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || theme().foreground),
-                                ),
-                                Row::Notice { text: notice } => view().child(
-                                    text(notice).text_color(move || theme().muted_foreground),
-                                ),
-                                Row::Provider {
-                                    label,
-                                    detail,
-                                    reference,
-                                } => {
-                                    let mut line =
-                                        view()
-                                            .flex_row()
-                                            .flex_wrap()
-                                            .items_center()
-                                            .gap_2()
-                                            .px_3()
-                                            .py_2()
-                                            .child(
-                                                view()
-                                                    .flex_col()
-                                                    .gap_1()
-                                                    .flex_1()
-                                                    .child(
-                                                        text(label.clone())
-                                                            .text_color(move || theme().foreground),
-                                                    )
-                                                    .child(text(detail).text_color(move || {
-                                                        theme().muted_foreground
-                                                    })),
-                                            );
-                                    if let Some(reference) = reference {
-                                        line = line.child(refresh_button(reference));
-                                    }
-                                    line.child(unpack_button(label))
-                                }
-                                Row::Rule {
-                                    index,
-                                    label,
-                                    detail,
-                                    enabled,
-                                    can_move_up,
-                                    can_move_down,
-                                } => view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_2()
-                                    .px_3()
-                                    .py_2()
-                                    .child(
-                                        view()
-                                            .flex_col()
-                                            .gap_1()
-                                            .flex_1()
-                                            .child(
-                                                text(label).text_color(move || theme().foreground),
-                                            )
-                                            .child(
-                                                text(detail)
-                                                    .text_color(move || theme().muted_foreground),
-                                            ),
-                                    )
-                                    .child(toggle_button(index, enabled))
-                                    .child(
-                                        when(
-                                            move || can_move_up,
-                                            move || move_button(index, RuleMoveDirection::Up),
-                                        )
-                                        .otherwise(view),
-                                    )
-                                    .child(
-                                        when(
-                                            move || can_move_down,
-                                            move || move_button(index, RuleMoveDirection::Down),
-                                        )
-                                        .otherwise(view),
-                                    ),
-                            })
+                                    .child(render_rows(provider_rows)),
+                            )
                         },
-                    ))
-                    .child(
-                        when(
-                            move || has_data.get(),
-                            move || {
-                                tracer::tracer_panel(trace_actions, trace_query, override_target)
-                            },
-                        )
-                        .otherwise(view),
-                    ),
-            ),
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || tab.get() == RulesTab::Tracer,
+                        move || {
+                            pane(
+                                "rules-tracer-viewport",
+                                view().flex_col().gap_2().p_4().child(
+                                    when(
+                                        move || has_data.get(),
+                                        move || {
+                                            tracer::tracer_panel(
+                                                trace_actions,
+                                                trace_query,
+                                                override_target,
+                                            )
+                                        },
+                                    )
+                                    .otherwise(summary),
+                                ),
+                            )
+                        },
+                    )
+                    .otherwise(view),
+                ),
         )
 }
 
-/// One rendered line: a section header, one rule with its row
-/// actions' facts, one provider, or a notice. A rule's index is
-/// its position in the published window, the same index the typed
-/// toggle/move intents act on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Row {
-    Section {
-        title: String,
-    },
-    Rule {
-        index: usize,
-        label: String,
-        detail: String,
-        enabled: bool,
-        can_move_up: bool,
-        can_move_down: bool,
-    },
-    Provider {
-        label: String,
-        detail: String,
-        reference: Option<RuleProviderControllerReference>,
-    },
-    Notice {
-        text: String,
-    },
+fn pane(id: &str, content: impl IntoElement) -> impl IntoElement {
+    scroll().test_id(id).flex_1().child(content)
 }
 
-impl Row {
-    fn key(&self) -> String {
-        match self {
-            Self::Section { title } => format!("section:{title}"),
-            Self::Rule { index, label, .. } => format!("rule:{index}:{label}"),
-            Self::Provider { label, .. } => format!("provider:{label}"),
-            Self::Notice { text } => format!("notice:{text}"),
-        }
+fn section_switcher(tab: Signal<RulesTab>) -> impl IntoElement {
+    let mut row = view().flex_row().flex_wrap().gap_2().px_4().py_2();
+    for (section, id) in [
+        (RulesTab::List, "rules-tab-list"),
+        (RulesTab::Providers, "rules-tab-providers"),
+        (RulesTab::Tracer, "rules-tab-tracer"),
+    ] {
+        row = row.child(
+            button()
+                .test_id(id)
+                .selected(move || tab.get() == section)
+                .on_press(move || {
+                    if tab.get_untracked() != section {
+                        tab.set(section);
+                    }
+                })
+                .bg(move || {
+                    if tab.get() == section {
+                        theme().primary
+                    } else {
+                        theme().sidebar_accent
+                    }
+                })
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .child(
+                    text(move || store::tr(section.i18n_key())).text_color(move || {
+                        if tab.get() == section {
+                            theme().primary_foreground
+                        } else {
+                            theme().foreground
+                        }
+                    }),
+                ),
+        );
     }
+    row
+}
+
+fn search_bar(search: Signal<String>) -> impl IntoElement {
+    let field = element_ref();
+    view()
+        .flex_row()
+        .gap_2()
+        .px_4()
+        .py_2()
+        .child(
+            input()
+                .test_id("rules-search")
+                .element_ref(&field)
+                .flex_1()
+                .min_w(px(0.))
+                .label(|| store::tr("field_rules_search"))
+                .placeholder(|| store::tr("rules_filter_placeholder"))
+                .value(move || search.get())
+                .on_change(move |query: &str| search.set(query.to_owned()))
+                .px_3()
+                .py_2(),
+        )
+        .child(
+            button()
+                .test_id("rules-search-clear")
+                .disabled(move || search.with(String::is_empty))
+                .on_press(move || {
+                    search.set(String::new());
+                    field.focus();
+                })
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(text(|| store::tr("common_clear")).text_color(|| theme().foreground)),
+        )
+}
+
+fn summary() -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap_1()
+        .child(
+            text(|| {
+                let locale = store::locale();
+                store::read(|s| summary_line(&locale, s))
+            })
+            .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            text(|| {
+                let locale = store::locale();
+                store::read(|s| bounded_window(&locale, s))
+            })
+            .text_color(|| theme().muted_foreground),
+        )
 }
 
 /// The typed enable-toggle intent for one rule row.
@@ -275,8 +297,9 @@ fn move_intent(index: usize, direction: RuleMoveDirection) -> CommandIntent {
 }
 
 fn dispatch_intent(intent: CommandIntent) {
+    let dispatch = store::dispatch(intent);
     spawn(async move {
-        if let Err(error) = store::dispatch(intent).await {
+        if let Err(error) = dispatch.await {
             log::warn!("nsh rules: dispatch failed: {error}");
         }
     });
@@ -291,6 +314,7 @@ fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
         "overview_toggle_enable"
     };
     button()
+        .test_id(&format!("rules-toggle-{index}"))
         .selected(enabled)
         .on_press(move || dispatch_intent(toggle_intent(index)))
         .px_2()
@@ -653,70 +677,6 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
             ("default_action", default_action),
         ],
     )
-}
-
-/// Rule entries in snapshot order, then the providers section.
-/// An empty rule list says so with the shared empty copy instead of
-/// rendering a blank page body.
-fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return Vec::new();
-    };
-    let Some(data) = snapshot.pages.rules.data.as_ref() else {
-        return Vec::new();
-    };
-    let mut rows = Vec::new();
-    if data.rules.is_empty() {
-        rows.push(Row::Notice {
-            text: lang.text("rules_empty").into_owned(),
-        });
-    }
-    let last_index = data.rules.len().saturating_sub(1);
-    for (index, rule) in data.rules.iter().enumerate() {
-        let mut detail_parts: Vec<String> = Vec::new();
-        if let Some(hits) = rule.hit_count {
-            detail_parts.push(interpolate(
-                lang.text("rule_local_hits").as_ref(),
-                &[("count", &hits.to_string())],
-            ));
-        }
-        if !rule.is_enabled {
-            detail_parts.push(lang.text("disabled").into_owned());
-        }
-        rows.push(Row::Rule {
-            index,
-            label: format!("{} {} → {}", rule.rule_type, rule.payload, rule.proxy),
-            detail: detail_parts.join(" · "),
-            enabled: rule.is_enabled,
-            can_move_up: index > 0,
-            can_move_down: index < last_index,
-        });
-    }
-    rows.push(Row::Section {
-        title: lang.text("rules_rule_providers").into_owned(),
-    });
-    if data.providers.is_empty() {
-        rows.push(Row::Notice {
-            text: lang.text("rules_no_providers").into_owned(),
-        });
-    }
-    for provider in &data.providers {
-        rows.push(Row::Provider {
-            label: provider.name.clone(),
-            detail: if provider.updated_at.trim().is_empty() {
-                provider.rule_count.to_string()
-            } else {
-                interpolate(
-                    lang.text("rules_provider_updated_copy").as_ref(),
-                    &[("time", &provider.updated_at)],
-                ) + " · "
-                    + &provider.rule_count.to_string()
-            },
-            reference: provider.controller.clone(),
-        });
-    }
-    rows
 }
 
 #[cfg(test)]
