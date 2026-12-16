@@ -76,3 +76,11 @@ Nextest 运行 ID：`e71b7460-b8ca-4b6a-9c95-da491fd9793e`。本轮未向公网�
 源码 [`e29ede007629ca29ff6f59cf9c4f0e291478b4b9`](https://github.com/zhugenanbei181/music-frog/commit/e29ede007629ca29ff6f59cf9c4f0e291478b4b9)。同内容的 owner 刷新不再替换侧栏或底栏的模型，已聚焦的真实控件得以保留；内容确有变化仍正常发布。相同 owner snapshot 的前后对照从重建两个模型、跳到 Home，变为保留两个模型、Tab/Return 到 Settings。这个回归在 Standard、Rail 和 Dock 验证了真实组件正文。Slint 全部库测试 **39/39**（0 跳过），Nextest ID `d27cfda0-55d3-407e-98d8-2d45ca4670d9`。
 
 [同一 Linux 原生夹具的报告](evidence/slint-native-navigation-080.json)：1180×780 与 720×480 各 9/9，迅速 Tab/Return 仍为 6/6；点后等待 1.8 秒和按 Tab 后等待 1.8 秒，各从 0/6 到 6/6，均读到 Settings 主体。键间未截图或重调焦点，没有启动 Core、改系统设置或更改合成配置。这是已验证的 Linux 导航与焦点路径，不是其它平台或全量发版验收。
+
+## cbb 之后：继续核对高频工作流
+
+### 日志：清除筛选不是清空记录
+
+源码 [`ebeab51a3315f27ba3438065ec5c20097920e53b`](https://github.com/zhugenanbei181/music-frog/commit/ebeab51a3315f27ba3438065ec5c20097920e53b)。新增局部清除入口；键盘 Tab/Enter 清除后，焦点回到查询，既有记录恢复，不向 owner 发清空命令。停用日志源、缓冲区为空、查询无匹配和正则无效各显示自己的状态，并保留可用的 owner 原因；级别仍等 owner 读回，跟随/暂停仍按原行为。
+
+在 cbb 仅加同一组真实无头 App 用例，原有读回与换源场景 2 条过，局部清除、空/无匹配、来源状态 3 条真红（`87a8caa8-533b-4f3b-9fe0-03335b908907`）。三个红灯原样转绿，包含 5 条日志工作台用例的整套 **207/207** 通过、0 跳过（`45bc51b8-5944-43b8-8334-c00bc2f38a7b`）。原版 Linux 暗色真窗口日志查询提示的像素约 1.2:1；新版原生输入和焦点另外复验，不拿合成 owner 代替真实日志。
