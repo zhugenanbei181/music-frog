@@ -466,7 +466,10 @@ pub(super) fn translate_zh_cn_ext(key: &str) -> Cow<'static, str> {
         "web_dash_btn_razord" => "打开 Razord".into(),
 
         // Category 4: Log Regex Highlighting & Redacted Export
-        "logs_regex_placeholder" => "正则高亮过滤 (例如: connect|error|dns)...".into(),
+        "logs_regex_placeholder" => "正则过滤 (例如: connect|error|dns)...".into(),
+        "logs_search_input_label" => "搜索日志".into(),
+        "logs_search_clear" => "清除搜索".into(),
+        "logs_clear_buffer" => "清空日志".into(),
         "logs_btn_export_redacted" => "一键脱敏导出".into(),
         "logs_level_all" => "全部".into(),
         "logs_export_success" => "脱敏日志已导出至本地文件".into(),

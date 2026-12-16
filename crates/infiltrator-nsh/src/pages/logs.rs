@@ -82,19 +82,13 @@ pub(crate) fn logs() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
-                .child(
-                    input()
-                        .value(move || query.get())
-                        .on_change(move |text: &str| query.set(text.to_owned()))
-                        .placeholder(store::tr("logs_regex_placeholder"))
-                        .px_3()
-                        .py_2(),
-                )
+                .child(search_controls(query))
                 .child(level_switcher(current_level))
                 .child(
                     text(move || {
-                        let snapshot = store::snapshot();
-                        search_status_line(&store::locale(), snapshot.as_ref(), &query.get())
+                        let locale = store::locale();
+                        let pattern = query.get();
+                        store::read(|snapshot| search_status_line(&locale, snapshot, &pattern))
                     })
                     .text_color(move || theme().muted_foreground),
                 )
@@ -145,7 +139,7 @@ pub(crate) fn logs() -> NavPage {
                                         .rounded(move || theme().radius)
                                         .bg(move || theme().sidebar_accent)
                                         .child(
-                                            text(move || store::tr("common_clear"))
+                                            text(move || store::tr("logs_clear_buffer"))
                                                 .text_color(move || theme().foreground),
                                         ),
                                 )
@@ -208,6 +202,70 @@ fn follow_tail(viewport: ElementRef, follow: Signal<LogFollowState>) {
     if follow.with_untracked(LogFollowState::should_follow) {
         viewport.scroll_to_end(false);
     }
+}
+
+/// A local reset sits next to the query and hands typing focus back. The
+/// separate buffer action is the only control here that submits ClearLogs.
+fn search_controls(query: Signal<String>) -> impl IntoElement {
+    let field = element_ref();
+    let label = || store::tr("logs_search_input_label");
+    view()
+        .flex_col()
+        .gap_1()
+        .min_w(px(0.0))
+        .child(
+            text(label)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .child(
+                    input()
+                        .element_ref(&field)
+                        .label(label)
+                        .value(move || query.get())
+                        .on_change(move |text: &str| query.set(text.to_owned()))
+                        .placeholder(|| store::tr("logs_regex_placeholder"))
+                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                        .bg(|| theme().card)
+                        .text_color(|| theme().card_foreground)
+                        .border_1()
+                        .border_color(|| theme().muted_foreground)
+                        .rounded(|| theme().radius)
+                        .focus_visible(|style| {
+                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
+                        })
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .px_3()
+                        .py_2(),
+                )
+                .child(when(
+                    move || query.with(|value| !value.is_empty()),
+                    move || {
+                        button()
+                            .on_press(move || {
+                                query.set(String::new());
+                                field.focus();
+                            })
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().sidebar_accent)
+                            .focus_visible(|style| {
+                                style.ring(px(2.0)).ring_color(|| theme().foreground)
+                            })
+                            .px_3()
+                            .py_2()
+                            .child(
+                                text(|| store::tr("logs_search_clear"))
+                                    .text_color(|| theme().foreground),
+                            )
+                    },
+                )),
+        )
 }
 
 /// One log entry line: time/level/tag header plus the message (or the
@@ -404,13 +462,15 @@ fn published_level(snapshot: &SurfaceSnapshot) -> Option<LogLevel> {
 
 /// The shared search fold over exactly the page this snapshot
 /// carries, fenced by the snapshot's own generation and token.
-fn folded_search(snapshot: &SurfaceSnapshot, query: &str) -> LogsPageModel {
+fn folded_search(snapshot: Option<&SurfaceSnapshot>, query: &str) -> LogsPageModel {
     let mut model = LogsPageModel::default();
-    model.observe(
-        snapshot.core.generation,
-        snapshot.core.session_token,
-        &snapshot.pages.logs,
-    );
+    if let Some(snapshot) = snapshot {
+        model.observe(
+            snapshot.core.generation,
+            snapshot.core.session_token,
+            &snapshot.pages.logs,
+        );
+    }
     model.edit_query(query);
     model
 }
@@ -421,12 +481,6 @@ fn search_status_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &
     let lang = Lang(locale);
     if query.trim().is_empty() {
         return String::new();
-    }
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    if snapshot.pages.logs.data.is_none() {
-        return lang.text("shell_readout_unknown").into_owned();
     }
     match folded_search(snapshot, query).search_outcome() {
         LogSearchOutcome::InvalidPattern { reason } => interpolate(
@@ -440,9 +494,8 @@ fn search_status_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &
                 ("count", &source.to_string()),
             ],
         ),
-        LogSearchOutcome::NoMatches { .. } | LogSearchOutcome::NoRecords => {
-            lang.text("logs_search_no_matches").into_owned()
-        }
+        LogSearchOutcome::NoMatches { .. } => lang.text("logs_search_no_matches").into_owned(),
+        LogSearchOutcome::NoRecords => lang.text("logs_no_realtime_records").into_owned(),
         LogSearchOutcome::SourceUnavailable => lang.text("logs_search_unavailable").into_owned(),
     }
 }
@@ -527,7 +580,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &str) -> Ve
             Vec::new()
         };
     }
-    let visible: HashSet<u64> = folded_search(snapshot, query)
+    let visible: HashSet<u64> = folded_search(Some(snapshot), query)
         .rows()
         .iter()
         .filter(|row| row.visible)

@@ -455,6 +455,9 @@ pub(super) fn translate_en_ext(key: &str) -> Cow<'static, str> {
 
         // Category 4: Log Regex Highlighting & Redacted Export
         "logs_regex_placeholder" => "Regex filter (e.g. connect|error|dns)...".into(),
+        "logs_search_input_label" => "Search logs".into(),
+        "logs_search_clear" => "Clear search".into(),
+        "logs_clear_buffer" => "Clear logs".into(),
         "logs_btn_export_redacted" => "Export Redacted Logs".into(),
         "logs_level_all" => "All".into(),
         "logs_export_success" => "Redacted logs exported to local file".into(),
