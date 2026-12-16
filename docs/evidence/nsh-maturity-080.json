@@ -1,0 +1,466 @@
+{
+  "scope": "0.80 Linux Xvfb native XTEST; no live Core, external traffic, system VPN, real account or cross-platform certification",
+  "baseline_commit": "cbb578dff45b261b0ec6a0d923b271a831307e3e",
+  "slint_equivalent_note": "Only docs/NSH_MATURITY_080.md and docs/evidence/slint-native-navigation-080.json changed from binary source e29ede0 to cbb",
+  "manual_replay": [
+    "Use scripts/parity/README.md native acceptance prerequisites: disposable HOME/XDG, private Xvfb and loopback-only isolation, pinned Mihomo permitted -v only. Do not use the host desktop or run Core.",
+    "Use the same synthetic profile fixture at 1180x780 and 720x480. Logs: type cedar, wait 1.8 s, click only Clear search, then type willow without clicking the field, and clear again. Do not clear live logs.",
+    "Settings: click Go to Sync; observe Last sync and Snapshot history; press Escape and reread the Settings body. Never execute an actual sync.",
+    "Re-run functional synthetic-owner scenarios with the Nextest command in docs/NSH_MATURITY_080.md. Native screenshots are not a replacement for owner readback tests."
+  ],
+  "native": {
+    "logs_search": {
+      "source_sha256": "cac5c1dad3f07cc7a8ddb2be227ef41184dec448d7b902b5e6a2e4feb7729420",
+      "observation": {
+        "surface": "nsh",
+        "target_commit": "ebeab51a3315f27ba3438065ec5c20097920e53b",
+        "target_tree": "f5b8b1d199e765d089cf237550d7467944b4df9e",
+        "binary_commit": "ebeab51a3315f27ba3438065ec5c20097920e53b",
+        "elf_sha256": "f6b03e8dd997030370373e56dc5bc2ae348a2d03b0d35e4c322691f9748377ff",
+        "kernel_probe": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "recorded_live_core_or_parity": false,
+        "viewports": [
+          {
+            "viewport": "standard",
+            "size": [
+              1180,
+              780
+            ],
+            "navigation": [
+              {
+                "page": "Logs",
+                "xy": [
+                  64,
+                  307
+                ],
+                "locator": "labelled-sidebar"
+              }
+            ],
+            "observations": [
+              {
+                "step": "visible-search-label-and-placeholder",
+                "background_rgb": [
+                  29,
+                  33,
+                  38
+                ],
+                "ink_rgb": [
+                  240,
+                  246,
+                  252
+                ],
+                "contrast_ratio": 14.866,
+                "crop": [
+                  267,
+                  199,
+                  346,
+                  220
+                ],
+                "frame_sha256": "7f7f29cb6c2a7ee4d6c116435c4a3e1870bd85c579af4ef8691948ba98e06038"
+              },
+              {
+                "step": "typed-draft-after-1.8s-field-crop",
+                "observed": "cedar",
+                "frame_sha256": "1df27afc157cc598cd5d74363afa3e191ea42645d27d72863b74d3fb47ef91d2"
+              },
+              {
+                "step": "clear-search-physically-present",
+                "button_box": [
+                  1066,
+                  199,
+                  1157,
+                  222
+                ],
+                "xy": [
+                  1111,
+                  209
+                ],
+                "frame_sha256": "7964a9fc70bf050f0d0730134ee437b567be068f93f21baca554671e8527dcf6"
+              },
+              {
+                "step": "clear-search-only",
+                "frame_sha256": "367be8c036443b0460f6f3cf401be82582d717213fb1d227412163779dda8db1"
+              },
+              {
+                "step": "types-again-without-refocus",
+                "observed": "willow",
+                "frame_sha256": "a40d8f19f2356fcf1ec2d2811fe28f44ae1ad0bb5289409cc5697acdb551f360"
+              }
+            ],
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          },
+          {
+            "viewport": "compact",
+            "size": [
+              720,
+              480
+            ],
+            "navigation": [
+              {
+                "page": "Logs",
+                "xy": [
+                  64,
+                  307
+                ],
+                "locator": "labelled-sidebar-then-resize"
+              }
+            ],
+            "observations": [
+              {
+                "step": "visible-search-label-and-placeholder",
+                "background_rgb": [
+                  29,
+                  33,
+                  38
+                ],
+                "ink_rgb": [
+                  240,
+                  246,
+                  252
+                ],
+                "contrast_ratio": 14.866,
+                "crop": [
+                  91,
+                  200,
+                  170,
+                  221
+                ],
+                "frame_sha256": "4a9f99cb8308cde92342c7418671866319b51ad6af451e8373a16de44cd0dd4f"
+              },
+              {
+                "step": "typed-draft-after-1.8s-field-crop",
+                "observed": "cedar",
+                "frame_sha256": "62f662c45600560a0320224345ec837821a079d3ebb52818c682aa3a1812966e"
+              },
+              {
+                "step": "clear-search-physically-present",
+                "button_box": [
+                  606,
+                  200,
+                  697,
+                  223
+                ],
+                "xy": [
+                  651,
+                  210
+                ],
+                "frame_sha256": "62f662c45600560a0320224345ec837821a079d3ebb52818c682aa3a1812966e"
+              },
+              {
+                "step": "clear-search-only",
+                "frame_sha256": "51ac552367a734a182cf8b0031bc44f1efa8be98e528861aedb9bd3683821b20"
+              },
+              {
+                "step": "types-again-without-refocus",
+                "observed": "willow",
+                "frame_sha256": "2d1c1b3c01d18416cf1011225f20533e6769dc87c7f6265558e5a341bd3e093f"
+              }
+            ],
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          }
+        ]
+      }
+    },
+    "nsh_sync_route_cbb": {
+      "source_sha256": "4c0daa329ff5bf38ced8a0deda5e1f09fead310a8781c2a5fe091105bd873f7f",
+      "observation": {
+        "surface": "nsh",
+        "target_commit": "cbb578dff45b261b0ec6a0d923b271a831307e3e",
+        "target_tree": "33b04bbdac019ca4316ce90841cdb317db93f072",
+        "binary_commit": "cbb578dff45b261b0ec6a0d923b271a831307e3e",
+        "elf_sha256": "9ac59ba99c1a158ff3efedd3f1e7178dc2ea5c80e5a998ac2d4b447aaddd38c4",
+        "kernel_probe": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "recorded_live_core_or_parity": false,
+        "viewports": [
+          {
+            "viewport": "standard",
+            "size": [
+              1180,
+              780
+            ],
+            "observations": [
+              {
+                "stage": "settings-body",
+                "observed": [
+                  "Workspace shortcuts",
+                  "Sync",
+                  "Tools"
+                ],
+                "frame_sha256": "678237a073cc30ae3916273b125adfeff9b5749bbb42700cd8da15cf79870f71",
+                "body_dominant_color_fraction": 0.661638
+              },
+              {
+                "stage": "sync-body",
+                "observed": [
+                  "Sync",
+                  "Last sync",
+                  "Not observed",
+                  "Snapshot history",
+                  "Settings",
+                  "Back to Settings"
+                ],
+                "frame_sha256": "95b78ec073080b2936912ca907a7cb1c9c66a53eaa2e64fe07044cb8336bfcb7",
+                "body_dominant_color_fraction": 0.99505
+              },
+              {
+                "stage": "escape-to-settings",
+                "observed": [
+                  "Workspace shortcuts",
+                  "Sync",
+                  "Tools"
+                ],
+                "frame_sha256": "678237a073cc30ae3916273b125adfeff9b5749bbb42700cd8da15cf79870f71",
+                "body_dominant_color_fraction": 0.661638
+              }
+            ],
+            "navigation": [
+              {
+                "page": "Settings",
+                "xy": [
+                  74,
+                  187
+                ],
+                "locator": "labelled-sidebar"
+              },
+              {
+                "page": "Sync",
+                "xy": [
+                  872,
+                  172
+                ],
+                "locator": "exact-settings-or-palette-link"
+              }
+            ],
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          },
+          {
+            "viewport": "compact",
+            "size": [
+              720,
+              480
+            ],
+            "observations": [
+              {
+                "stage": "settings-body",
+                "observed": [
+                  "Workspace shortcuts",
+                  "Sync",
+                  "Tools"
+                ],
+                "frame_sha256": "dba0c997a2a30b774ad9b6d7be1b8fd0bcb6cdec1ef2c5be9ec1cc2fea3ccca3",
+                "body_dominant_color_fraction": 0.728457
+              },
+              {
+                "stage": "sync-body",
+                "observed": [
+                  "Sync",
+                  "Last sync",
+                  "Not observed",
+                  "Snapshot history",
+                  "Settings",
+                  "Back to Settings"
+                ],
+                "frame_sha256": "17653d367447de4d1dc8cbdeb6d56e5a825de87ff64ad4f930526cda20198527",
+                "body_dominant_color_fraction": 0.989464
+              },
+              {
+                "stage": "escape-to-settings",
+                "observed": [
+                  "Workspace shortcuts",
+                  "Sync",
+                  "Tools"
+                ],
+                "frame_sha256": "dba0c997a2a30b774ad9b6d7be1b8fd0bcb6cdec1ef2c5be9ec1cc2fea3ccca3",
+                "body_dominant_color_fraction": 0.728457
+              }
+            ],
+            "navigation": [
+              {
+                "page": "Settings",
+                "xy": [
+                  74,
+                  187
+                ],
+                "locator": "labelled-sidebar-then-resize"
+              },
+              {
+                "page": "Sync",
+                "xy": [
+                  126,
+                  216
+                ],
+                "locator": "exact-settings-or-palette-link"
+              }
+            ],
+            "rail_unobserved": "compact rail yielded 7 painted glyph bands",
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          }
+        ]
+      }
+    },
+    "slint_sync_route_cbb_equivalent": {
+      "source_sha256": "aaa4a002b8df56116c46c1825ae48c1b610a1d9394d9bc8246958540adca9520",
+      "observation": {
+        "surface": "slint",
+        "target_commit": "cbb578dff45b261b0ec6a0d923b271a831307e3e",
+        "target_tree": "33b04bbdac019ca4316ce90841cdb317db93f072",
+        "binary_commit": "e29ede007629ca29ff6f59cf9c4f0e291478b4b9",
+        "elf_sha256": "710a62bb8f24acab802c47a071a5423b3e63e7eeb2e4969ab5aca3554d9e1f3b",
+        "kernel_probe": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "recorded_live_core_or_parity": false,
+        "viewports": [
+          {
+            "viewport": "standard",
+            "size": [
+              1180,
+              780
+            ],
+            "observations": [
+              {
+                "stage": "settings-body",
+                "observed": [
+                  "Runtime monitoring",
+                  "Network",
+                  "Sync"
+                ],
+                "frame_sha256": "357076ae88d2142a75b2bd374328de27f6f233dc0748dc6b34cbdb4103be5b20",
+                "body_dominant_color_fraction": 0.776168
+              },
+              {
+                "stage": "slint-command-palette-surface",
+                "keyboard-chord-opened": false,
+                "visible-search-field": true,
+                "frame_sha256": "434472b21db4592b565384ca796ebfd06a5b0622cafa4b5d4a9d88f6c25facbb"
+              },
+              {
+                "stage": "slint-paletted-sync-navigation-label",
+                "observed": true,
+                "frame_sha256": "dd0815f1f25377c86303a3004b6aa8e05bfff89899c8dbb2195d3542915d8f3e"
+              },
+              {
+                "stage": "sync-body",
+                "observed": [
+                  "Sync",
+                  "Not observed"
+                ],
+                "frame_sha256": "d665e05295c5f56577e25f07421a148c8bc11607dd0b89cd10007703f98314fe",
+                "body_dominant_color_fraction": 0.555912
+              },
+              {
+                "stage": "escape-to-settings",
+                "observed": [
+                  "Sync"
+                ],
+                "frame_sha256": "dd0815f1f25377c86303a3004b6aa8e05bfff89899c8dbb2195d3542915d8f3e",
+                "body_dominant_color_fraction": 0.555912
+              }
+            ],
+            "navigation": [
+              {
+                "page": "Settings",
+                "xy": [
+                  62,
+                  265
+                ],
+                "locator": "labelled-sidebar"
+              },
+              {
+                "page": "Sync",
+                "xy": [
+                  394,
+                  230
+                ],
+                "locator": "exact-settings-or-palette-link"
+              }
+            ],
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          },
+          {
+            "viewport": "compact",
+            "size": [
+              720,
+              480
+            ],
+            "observations": [
+              {
+                "stage": "settings-body",
+                "observed": [
+                  "Runtime monitoring",
+                  "Network",
+                  "Tools"
+                ],
+                "frame_sha256": "d3cef0b6115270d25f3c7456b306d5033fe7cf057d437bc27e5ebf9442ab83c2",
+                "body_dominant_color_fraction": 0.763224
+              },
+              {
+                "stage": "slint-command-palette-surface",
+                "keyboard-chord-opened": false,
+                "visible-search-field": true,
+                "frame_sha256": "8d8ea71f30f64bc5a2acaa78eea99349f56dbdcfc7a568ba00bef44755dac56e"
+              },
+              {
+                "stage": "slint-paletted-sync-navigation-label",
+                "observed": true,
+                "frame_sha256": "0a6aaa63132e5bab53ec8fbcbca66f70b94509348fac1cc237142f600ab71449"
+              },
+              {
+                "stage": "sync-body",
+                "observed": [
+                  "Sync",
+                  "Not observed"
+                ],
+                "frame_sha256": "43a85d098d3c1ecaecd6be52bb49f4e473cf04310d2faada08a5d742716cfe2c",
+                "body_dominant_color_fraction": 0.610768
+              },
+              {
+                "stage": "escape-to-settings",
+                "observed": [
+                  "Sync"
+                ],
+                "frame_sha256": "0a6aaa63132e5bab53ec8fbcbca66f70b94509348fac1cc237142f600ab71449",
+                "body_dominant_color_fraction": 0.610768
+              }
+            ],
+            "navigation": [
+              {
+                "page": "Settings",
+                "xy": [
+                  23,
+                  215
+                ],
+                "locator": "actual-720px-painted-rail"
+              },
+              {
+                "page": "Sync",
+                "xy": [
+                  218,
+                  222
+                ],
+                "locator": "exact-settings-or-palette-link"
+              }
+            ],
+            "catalog_selection_unchanged": true,
+            "settings_unchanged": true
+          }
+        ]
+      }
+    }
+  }
+}

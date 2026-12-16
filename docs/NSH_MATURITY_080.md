@@ -93,9 +93,23 @@ Nextest 运行 ID：`e71b7460-b8ca-4b6a-9c95-da491fd9793e`。本轮未向公网�
 
 整套 **211/211**、0 跳过，格式、行数、导入、本地化和 CI 触发器检查通过。Nextest ID `441f3cc5-31cf-4071-8cbc-214e025b3763`；不代表真实 WebDAV、恢复或冲突处理已验。
 
-### 2026-12-16 · Subscription refresh state and real-window log follow-through
+### 订阅刷新：同一 owner 单飞，读回不等于再次下载
 
-- NSH subscription refresh: the row and batch actions share one in-flight gate, including while a filter hides the row or the page is reopened. Progress and results are bound to the active owner, so a late failure cannot disable a row with the same ID in a new owner. A retry names the failed row or batch; a failed status read offers to reread status, not to fetch the subscription again. A version change from the owner is required to say it updated. A terminal reply with no observed change (including a possible not-modified result) is reported without a success claim.
-- The existing Slint card action was checked as a comparison: its settings/action sheet contains a row refresh targeting that profile. No Slint change in this batch and no actual subscription fetch performed.
-- App source `21f9af18a8ac024adf9fe8dd0b5e1b951fa32f35` (tree `0f875ad0c81cf2c8977a419bc2eab74b1c564cc6`), Linux offline `cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --features launcher-shell,headless-tests --profile default --test-threads 1`: run `0a649666-cc54-4ff2-b27d-19e33a5ef171`, 215/215, 0 skipped. Targeted integration test `--test profile_subscription_refresh` covers four paths; the cbb baseline failed the remount, same-ID owner switch and row/batch overlap cases with the same synthetic owner. Formatting, line/import, i18n, CI-trigger and test-policy guards passed.
-- Native Logs confirmation used source `ebeab51a3315f27ba3438065ec5c20097920e53b`, ELF SHA-256 `f6b03e8dd997030370373e56dc5bc2ae348a2d03b0d35e4c322691f9748377ff` in an isolated Linux Xvfb window (1180×780 and 720×480). Search/placeholder contrast was about 1.20:1 at cbb and 14.866:1 after. Actual keyboard input kept `cedar` after 1.8 s; actual Clear search clicks restored the hint; without clicking the field again, `willow` was received; a second clear succeeded. Clear logs was not used. The scoped observations are described in the replay matrix; no live source was present and no real core traffic, updated configuration or actual account is claimed.
+源码 [`21f9af18a8ac024adf9fe8dd0b5e1b951fa32f35`](https://github.com/zhugenanbei181/music-frog/commit/21f9af18a8ac024adf9fe8dd0b5e1b951fa32f35)。单条与批量共用单飞门，筛选或离开再进不会解锁未完事项；换 owner 即使 ID 相同，也不接收旧失败。只重试失败的那条或原批次。状态读失败只提供重新读状态，不重复下载；只在看到新版本时报告更新，终结后无变化不冒称更新。Slint 的卡片动作同样有按行刷新，本轮没改 Slint。
+
+同本页命令整套 **215/215**（0 跳过，Nextest `0a649666-cc54-4ff2-b27d-19e33a5ef171`），加 `--test profile_subscription_refresh` 复跑四条。cbb 用同一合成 owner 的重进、复用 ID 换 owner、行与批量重叠三条真红。未实连订阅服务。
+
+### 原生复验：日志局部清除、同步往返
+
+[两尺寸复验与精确收据](evidence/nsh-maturity-080.json)。日志用 `ebeab51` 原生 ELF；两窗查找对比度由 cbb 约 **1.2:1** 到 **14.866:1**。实际输入后等 1.8 秒仍见 `cedar`；点 Clear search，重新见到占位；没有点回输入框便收到 `willow`，再清除成功。未点 Clear logs，未操作真实记录。
+
+同步原生只验 cbb Settings → Go to Sync → 实际页面 → Escape 返回，两窗均见 Last sync 和历史区。对应版本的 Slint 真窗口可打开 Shell/Details 看见 Go to Sync 文本，但所点条目未打开同页；没点可能触发外部动作的其他按钮，不以此断言 Slint 完全没有去往同步的入口。两者都未实连 WebDAV。
+
+
+### 规则集：单条不重复提交，也不误操作新版清单
+
+源码 [`1c89f2c207ea4393b70d9813939bfaee6faeca0e`](https://github.com/zhugenanbei181/music-frog/commit/1c89f2c207ea4393b70d9813939bfaee6faeca0e)。搜索框补可见标签和局部清除；清除后焦点回输入框。单条刷新会列出具体目标，与批量共用待处理状态；清单修订或 owner 变化时旧确认失效，失败只允许重试当前这条，收到终结而尚无可信读回时仍显示等待。
+
+独立回归在原版让第一笔 West 刷新保持未终结，再点同一行，实际采到第二笔同 scope、同修订的命令。新代码同样回放不会多发，数据仍 Loading 时也不报完成。`--test rules_provider_refresh` 和 `--test rules_search` 复跑单条、过期、拒绝重试、键盘恢复与索引，旧批量回归仍在全套。
+
+同本页命令 **216/216**（0 跳过，Nextest `a2feba77-efe4-441a-aec7-27867a90275b`），格式、行数、导入、本地化、CI 触发和测试政策均过。规则集请求只到合成 owner，没有下载真实规则集。
