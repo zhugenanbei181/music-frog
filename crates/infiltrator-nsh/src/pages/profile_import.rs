@@ -145,7 +145,8 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                             name,
                             phase,
                             editable,
-                            move || store::tr("profiles_import_name_placeholder"),
+                            || store::tr("profiles_local_name_placeholder"),
+                            || store::tr("profiles_import_name_placeholder"),
                         ))
                         .child(
                             when(
@@ -163,6 +164,12 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                                                 }
                                                 _ => "profiles_subscription_url",
                                             })
+                                        },
+                                        move || match channel.get() {
+                                            SubscriptionImportChannel::LocalFile => {
+                                                "profile.yaml".into()
+                                            }
+                                            _ => "https://example.test/profile.yaml".into(),
                                         },
                                     )
                                 },
@@ -244,21 +251,45 @@ fn field(
     value: Signal<String>,
     phase: Signal<Phase>,
     editable: impl Fn() -> bool + Copy + 'static,
+    label: impl Fn() -> String + Copy + 'static,
     hint: impl Fn() -> String + Copy + 'static,
 ) -> impl IntoElement {
-    input()
-        .test_id(id)
-        .disabled(move || !editable())
-        .value(move || value.get())
-        .on_change(move |text: &str| {
-            if editable() {
-                value.set(text.to_owned());
-                phase.set(Phase::Draft);
-            }
-        })
-        .placeholder(hint)
-        .px_3()
-        .py_2()
+    view()
+        .flex_col()
+        .gap_1()
+        .min_w(px(0.0))
+        .child(
+            text(label)
+                .test_id(&format!("{id}-label"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().card_foreground),
+        )
+        .child(
+            input()
+                .test_id(id)
+                .label(label)
+                .disabled(move || !editable())
+                .value(move || value.get())
+                .on_change(move |text: &str| {
+                    if editable() {
+                        value.set(text.to_owned());
+                        phase.set(Phase::Draft);
+                    }
+                })
+                .placeholder(hint)
+                // The native fallback uses the wrong contrast in dark mode.
+                // Pair the value and hint with the actual field background.
+                .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                .bg(|| theme().card)
+                .text_color(|| theme().card_foreground)
+                .border_1()
+                .border_color(|| theme().muted_foreground)
+                .rounded(|| theme().radius)
+                .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().card_foreground))
+                .min_w(px(0.0))
+                .px_3()
+                .py_2(),
+        )
 }
 
 fn channel_label(choice: SubscriptionImportChannel) -> &'static str {
