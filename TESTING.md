@@ -30,6 +30,10 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 
 `target/verify-080-backend/` 下保存按步骤拆分的日志及 SHA-256、执行命令、提交和源码树身份。普通套件不得把跳过的真实内核测试计为通过；`native` 单独运行真实 Concord 回环、桌面 owner 与 CLI 预检，行为由受控配置和连接证明，不连接公网节点。这不证明任一图形表面、实际移动设备、系统代理/TUN 或签名发行包就绪。针对当前批次的通过、未通过与前置条件见 [非图形验收记录](docs/BACKEND_VERIFICATION_080.md)。
 
+## 0.80 Linux 原生窗口复验
+
+[NSH 界面推进与实测](docs/NSH_MATURITY_080.md)记录固定源码、真实窗口与无头回放。[原生窗口命令](scripts/parity/README.md)只用于隔离回环环境，不代表设备、CI 或发版认证。
+
 ## 0.80 首轮交互验证（不触发发布）
 
 从干净检出的 0.80 候选提交运行，传入从 GitHub 核对的完整 SHA。独立验证机须拉到包含 0.80 基线的历史；不用 `tag`、发布凭据或发行工作流。

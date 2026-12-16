@@ -72,6 +72,20 @@ xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、
 要求两包配置和显示栈相同且基准图摘要匹配。默认任何变化都不通过；可用 --max-changed-fraction 显式设置比例阈值。
 输出保留原图和差异比例，非产品认证结论。
 
+## Linux 原生输入 smoke（独立于认证）
+
+`native_interaction_smoke.py` 使用同一私有 Xvfb 与内核网络封锁，以 XTEST 鼠标和键盘操作两个产品的真实窗口。
+它向新建的私有目录写入 Juniper、Redwood 两个无节点配置；核对可见的配置列表、搜索读回、清除按钮后的键盘焦点及导入表单的可读提示、键盘切换和取消，
+紧凑视口另核对已打开页面在 1180×780 改为 720×480 后仍显示，必要时以真实滚轮分别核对两行。入口定位或观察缺失记为 `not-observed` 并非零退出，
+不把 OCR 无法识别当作已证实的产品缺陷。每次使用新配置，不保留截图、不补画、不触发 VPN、代理或更新。
+依赖见上文，另需 Tesseract 的英文识别数据；内核文件需事先按 `packaging/mihomo-assets.json` 准备。
+脚本不会下载，在产品私有目录安装的调用门只允许 `mihomo -v`，任何启动或测试内核参数被拒绝。
+
+    python3 -B scripts/parity/native_interaction_smoke.py --sha "$FROZEN_SHA" --checkout "$CLEAN_CHECKOUT" --mihomo "$VERIFIED_MIHOMO" --nsh-binary "$NSH_BINARY" --slint-binary "$SLINT_BINARY" --out target/native-interaction-smoke
+
+默认运行两产品；`--surface nsh` 或 `--surface slint` 明确缩小范围。推荐用 `--nsh-build`、`--slint-build` 提供产品归档
+以核对 Cargo 输入；裸二进制只记录字节摘要。输出 `interactions.json` 是本次观察，不利于 OCR 的环境可重跑，不是认证回执。
+
 ## 本目录的组成
 
 | 文件 | 职责 |

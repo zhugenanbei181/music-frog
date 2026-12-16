@@ -273,13 +273,15 @@ def settings_fixture(env):
     (configs / "default.yaml").write_bytes(PROFILE)
 
 
-def capture_surface(surface, product, workspace, out, xenv, port, channel, seal):
+@contextmanager
+def native_product_window(surface, product, workspace, out, xenv, port, channel, seal,
+                          prepare=settings_fixture):
+    workspace.mkdir(mode=0o700, exist_ok=True)
     env = runtime_environment(workspace / surface)
     for key in ("DISPLAY", "XAUTHORITY"):
         env[key] = xenv[key]
-    settings_fixture(env)
+    prepare(env)
     binary, cwd = product["binary_path"], product["working_directory"]
-    frames = []
     with ExitStack() as resources:
         sockets = [resources.enter_context(socket.create_connection(("127.0.0.1", port), timeout=3))
                    for _ in range(6)]
@@ -302,6 +304,13 @@ def capture_surface(surface, product, workspace, out, xenv, port, channel, seal)
             raise ValueError(f"{surface}: native window PID does not match the product")
         if not Path(f"/proc/{process.pid}/exe").samefile(binary):
             raise ValueError(f"{surface}: window process is not the selected executable")
+        yield process, window, env, identity
+
+
+def capture_surface(surface, product, workspace, out, xenv, port, channel, seal):
+    frames = []
+    with native_product_window(surface, product, workspace, out, xenv, port, channel, seal) as (
+            process, window, _, identity):
         run(["xdotool", "mousemove", "1375", "975"], xenv)
         for viewport, (width, height) in VIEWPORTS.items():
             run(["xdotool", "windowsize", window, str(width), str(height)], xenv)
@@ -347,25 +356,25 @@ def capture_surface(surface, product, workspace, out, xenv, port, channel, seal)
     return frames
 
 
-def product_tree_clean(env):
+def product_tree_clean(env, root=ROOT):
     return not run(["git", "status", "--porcelain", "--untracked-files=normal",
                     "--", "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo",
-                    "crates"], env, cwd=ROOT).stdout.strip()
+                    "crates"], env, cwd=root).stdout.strip()
 
 
-def product_info(surface, binary, manifest):
+def product_info(surface, binary, manifest, root=ROOT):
     if manifest:
-        record = product_build.verify(ROOT, manifest, surface)
-        if product_build.impact(ROOT, record)["status"] != "unchanged":
+        record = product_build.verify(root, manifest, surface)
+        if product_build.impact(root, record)["status"] != "unchanged":
             raise ValueError(f"{surface}: build inputs no longer match this checkout")
-        return {"binary_path": ROOT / record["binary"],
-                "working_directory": ROOT / record["runtime"] if record["runtime_files"] else ROOT,
+        return {"binary_path": root / record["binary"],
+                "working_directory": root / record["runtime"] if record["runtime_files"] else root,
                 "build_id": record["build_id"], "build_metadata_sha256": product_build.digest(manifest),
                 "binary_sha256": record["binary_sha256"], "source_binding": "verified-Cargo-inputs"}
-    path = (binary or ROOT / "target/debug" / SURFACE_PACKAGES[surface]).resolve()
+    path = (binary or root / "target/debug" / SURFACE_PACKAGES[surface]).resolve()
     if path.name != SURFACE_PACKAGES[surface] or not path.is_file():
         raise ValueError(f"{surface}: expected a native {SURFACE_PACKAGES[surface]} binary")
-    return {"binary_path": path, "working_directory": ROOT, "build_id": None,
+    return {"binary_path": path, "working_directory": root, "build_id": None,
             "binary_sha256": product_build.digest(path), "source_binding": "unverified-existing-binary"}
 
 
@@ -374,11 +383,11 @@ def fonts(env):
     return {file: product_build.digest(file) for file in sorted(set(inventory)) if Path(file).is_file()}
 
 
-def checked_sha(sha, env):
+def checked_sha(sha, env, root=ROOT):
     if not re.fullmatch(r"[0-9a-f]{40}", sha) or run(
-            ["git", "rev-parse", "HEAD"], env, cwd=ROOT).stdout.strip() != sha:
+            ["git", "rev-parse", "HEAD"], env, cwd=root).stdout.strip() != sha:
         raise ValueError("checkout must match the exact full --sha")
-    return run(["git", "rev-parse", "HEAD^{tree}"], env, cwd=ROOT).stdout.strip()
+    return run(["git", "rev-parse", "HEAD^{tree}"], env, cwd=root).stdout.strip()
 
 
 def compare(baseline, out, candidate, limit):
