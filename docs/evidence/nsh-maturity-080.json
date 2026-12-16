@@ -6,7 +6,9 @@
     "Use scripts/parity/README.md native acceptance prerequisites: disposable HOME/XDG, private Xvfb and loopback-only isolation, pinned Mihomo permitted -v only. Do not use the host desktop or run Core.",
     "Use the same synthetic profile fixture at 1180x780 and 720x480. Logs: type cedar, wait 1.8 s, click only Clear search, then type willow without clicking the field, and clear again. Do not clear live logs.",
     "Settings: click Go to Sync; observe Last sync and Snapshot history; press Escape and reread the Settings body. Never execute an actual sync.",
-    "Re-run functional synthetic-owner scenarios with the Nextest command in docs/NSH_MATURITY_080.md. Native screenshots are not a replacement for owner readback tests."
+    "Re-run functional synthetic-owner scenarios with the Nextest command in docs/NSH_MATURITY_080.md. Native screenshots are not a replacement for owner readback tests.",
+    "Rules: use the actual Rules navigation, type cedar; after 1.8 s click local Clear. Read the restored placeholder then type willow without manually reacquiring focus. This fixture supplies no live rule inventory.",
+    "Profiles: open Juniper's Subscription Settings in the existing local fixture. Scroll the inner form at 720x480. Check the no-source summary and initially empty replacement field. Type only an invalid dummy value for visible mask/local-validation, then close without saving; compare disposable config and catalog selections."
   ],
   "native": {
     "logs_search": {
@@ -461,6 +463,332 @@
           }
         ]
       }
+    },
+    "nsh_rules_and_local_profile_two_viewports": {
+      "source_sha256": "e79939bb3a9a8ee66a1aca0b93e1121c549667cc92b106799386ee23d9d7aebc",
+      "observation": {
+        "commit": "aa16f6b4cc1106c2e1d90fb1671246df2c94dcf9",
+        "tree": "36f0b0565fbe97ccfad463334b2e240ffeaefe18",
+        "elf_sha256": "9f020cb2f893b321ba510dad8c9451389e577abcd68eba101b0925d23eaf2fba",
+        "elf_bytes": 211495528,
+        "baseline_rules_receipt_sha256": "b24bad1cba111a1c7146ad1d7f53231074a15c6cc7662430679ddaaa9743d910",
+        "baseline_local_settings_receipt_sha256": "2b15467d1f3d0c845da0d3233e1fc0cdaa3ece8b37d793b540756ebb0e700719",
+        "kernel_probe": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "live_rules_provider_or_remote_subscription_verified": false,
+        "viewports": [
+          {
+            "viewport": "standard",
+            "geometry": [
+              1180,
+              780
+            ],
+            "painted_nav_bands": null,
+            "steps": [
+              {
+                "click": "Rules",
+                "point": [
+                  66,
+                  344
+                ],
+                "way": "actual-labelled-sidebar"
+              },
+              {
+                "step": "actual-rules-search-label-and-prompt",
+                "box": [
+                  266,
+                  187,
+                  363,
+                  205
+                ],
+                "ink_rgb": [
+                  240,
+                  246,
+                  252
+                ],
+                "background_rgb": [
+                  29,
+                  33,
+                  38
+                ],
+                "contrast_ratio": 14.866,
+                "frame_sha256": "50bec3b23c7fb8aabedf7b1706d696b0d83119787bd1eabf36499e16891bd007"
+              },
+              {
+                "step": "rules-draft-cedar-after-1.8s",
+                "frame_sha256": "351156b26844d0f33f77d80b85a5daabd1f2d313f438024f03e845ca8d06d49e"
+              },
+              {
+                "step": "rules-local-clear-restores-placeholder",
+                "point": [
+                  1138,
+                  195
+                ],
+                "frame_sha256": "409264bdd73a74088135060e2c8db1393e182fba96a18eef469b640806e609c4"
+              },
+              {
+                "step": "rules-retypes-without-refocusing",
+                "frame_sha256": "8cf350ccfd4e2aba5aaa336750bc72fa37c4008d7448a4272bb38093c88fb651"
+              },
+              {
+                "click": "Profiles",
+                "point": [
+                  73,
+                  147
+                ],
+                "way": "actual-labelled-sidebar"
+              },
+              {
+                "step": "opens-actual-Juniper-settings-action",
+                "point": [
+                  482,
+                  344
+                ]
+              },
+              {
+                "step": "safe-empty-source-summary-and-replacement-label",
+                "frame_sha256": "12918adc0030bdf4e9b1d99769d09c5c6833c4704a810ca5b46796066b84e5ec"
+              },
+              {
+                "step": "replacement-dummy-focus-and-masked-paint",
+                "point": [
+                  342,
+                  519
+                ],
+                "empty_interior_rgb_cardinality": 1,
+                "changed_interior_pixels": 96,
+                "compact_glyph_widths": [
+                  3,
+                  3,
+                  3,
+                  3,
+                  3
+                ],
+                "invalid_dummy_edit_readback": true,
+                "dummy_plaintext_detected": false,
+                "frame_sha256": "e43b4f69559de7d6927c68388d1753a1412fa60d5d474599a089e4a6ac212c86"
+              }
+            ],
+            "catalog_and_selection_unchanged": true,
+            "settings_unchanged": true
+          },
+          {
+            "viewport": "compact",
+            "geometry": [
+              720,
+              480
+            ],
+            "painted_nav_bands": 8,
+            "steps": [
+              {
+                "click": "Rules",
+                "point": [
+                  31,
+                  266
+                ],
+                "way": "actual-post-resize-720-rail"
+              },
+              {
+                "step": "actual-rules-search-label-and-prompt",
+                "box": [
+                  90,
+                  187,
+                  187,
+                  205
+                ],
+                "ink_rgb": [
+                  240,
+                  246,
+                  252
+                ],
+                "background_rgb": [
+                  29,
+                  33,
+                  38
+                ],
+                "contrast_ratio": 14.866,
+                "frame_sha256": "720da09848da4c862fce90943b96e856083fb2a2ac671e690299a7dbc7e346d9"
+              },
+              {
+                "step": "rules-draft-cedar-after-1.8s",
+                "frame_sha256": "6f00afd6e1559e2e1e5bbc7bda8b316e0b64cee3d8152ab9456689ab99228fe7"
+              },
+              {
+                "step": "rules-local-clear-restores-placeholder",
+                "point": [
+                  678,
+                  195
+                ],
+                "frame_sha256": "7867b32fd5306fc4c5e16b5ed851e2e66d00262001d2a3c377648bc9e7375662"
+              },
+              {
+                "step": "rules-retypes-without-refocusing",
+                "frame_sha256": "d8a91e637a738e7a9067ce26674e416811e623661c849edbe907e9f9b1ef04ca"
+              },
+              {
+                "click": "Profiles",
+                "point": [
+                  31,
+                  105
+                ],
+                "way": "actual-post-resize-720-rail"
+              },
+              {
+                "step": "opens-actual-Juniper-settings-action",
+                "point": [
+                  306,
+                  387
+                ]
+              },
+              {
+                "step": "safe-empty-source-summary-and-replacement-label",
+                "frame_sha256": "029321971aa78667059b8777e644e4ead381716171ea264b009d4501f95ff90c"
+              },
+              {
+                "step": "Profiles-not-observed",
+                "detail": "explicit replacement label exists but input border not measurable",
+                "frame_sha256": "1d9eb8479585f7f5d59aca541a83d3afbec1229cca51c1666c9e46a4f752525e"
+              }
+            ],
+            "rail_positions": {
+              "Rules": [
+                31,
+                266
+              ],
+              "Profiles": [
+                31,
+                105
+              ]
+            },
+            "catalog_and_selection_unchanged": true,
+            "settings_unchanged": true
+          }
+        ]
+      }
+    },
+    "nsh_compact_local_profile_field_followthrough": {
+      "source_sha256": "0202634da03262e3b5bd17ec52e5f24e453b2b52d293cc9a14d712ff3ca40128",
+      "observation": {
+        "commit": "aa16f6b4cc1106c2e1d90fb1671246df2c94dcf9",
+        "tree": "36f0b0565fbe97ccfad463334b2e240ffeaefe18",
+        "elf_sha256": "9f020cb2f893b321ba510dad8c9451389e577abcd68eba101b0925d23eaf2fba",
+        "elf_bytes": 211495528,
+        "baseline_rules_receipt_sha256": "b24bad1cba111a1c7146ad1d7f53231074a15c6cc7662430679ddaaa9743d910",
+        "baseline_local_settings_receipt_sha256": "2b15467d1f3d0c845da0d3233e1fc0cdaa3ece8b37d793b540756ebb0e700719",
+        "kernel_probe": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "live_rules_provider_or_remote_subscription_verified": false,
+        "viewports": [
+          {
+            "viewport": "compact",
+            "geometry": [
+              720,
+              480
+            ],
+            "painted_nav_bands": 8,
+            "steps": [
+              {
+                "click": "Profiles",
+                "point": [
+                  31,
+                  105
+                ],
+                "way": "actual-post-resize-720-rail"
+              },
+              {
+                "step": "opens-actual-Juniper-settings-action",
+                "point": [
+                  306,
+                  387
+                ]
+              },
+              {
+                "step": "safe-empty-source-summary-and-replacement-label",
+                "frame_sha256": "5dcf332c14cd83752be0e3bc004c2a2e74307cb24ed05c7039ab08b07fa286ec"
+              },
+              {
+                "step": "read-only-scroll-to-replacement-field",
+                "label_y": 409,
+                "wheel": 1
+              },
+              {
+                "step": "replacement-field-physically-framed",
+                "border_y": [
+                  333,
+                  369
+                ],
+                "label_y": 314
+              },
+              {
+                "step": "replacement-dummy-focus-and-masked-paint",
+                "point": [
+                  166,
+                  351
+                ],
+                "empty_interior_rgb_cardinality": 1,
+                "changed_interior_pixels": 96,
+                "compact_glyph_widths": [
+                  3,
+                  3,
+                  3,
+                  3,
+                  3
+                ],
+                "invalid_dummy_edit_readback": true,
+                "dummy_plaintext_detected": false,
+                "frame_sha256": "868ce91b01397d97ae51fa62dab98f1de5c0326922c30df16343468b7fc23662"
+              }
+            ],
+            "rail_positions": {
+              "Rules": [
+                31,
+                266
+              ],
+              "Profiles": [
+                31,
+                105
+              ]
+            },
+            "catalog_and_selection_unchanged": true,
+            "settings_unchanged": true
+          }
+        ]
+      }
     }
-  }
+  },
+  "native_product_equivalence": {
+    "physical_run_source": "aa16f6b4cc1106c2e1d90fb1671246df2c94dcf9",
+    "verified_source": "b13dd80c019f828b199b561aafc5dc428e436d69",
+    "verified_tree": "137a5e314fc9cbbf4a6dd69c61440d69d1dc7fe0",
+    "source_delta": [
+      "crates/infiltrator-nsh/tests/profile_subscription_settings.rs"
+    ],
+    "independent_rebuild_matches_elf_bytes": true,
+    "elf_sha256": "9f020cb2f893b321ba510dad8c9451389e577abcd68eba101b0925d23eaf2fba"
+  },
+  "headless": {
+    "command": "cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 2 --test-threads 4 --no-fail-fast --no-tests fail",
+    "source": "b13dd80c019f828b199b561aafc5dc428e436d69",
+    "tree": "137a5e314fc9cbbf4a6dd69c61440d69d1dc7fe0",
+    "nextest_run_id": "30820d0c-0c25-480d-84c6-63626058c47e",
+    "total": 221,
+    "passed": 221,
+    "skipped": 0,
+    "failed": 0,
+    "owner": "synthetic"
+  },
+  "not_verified": [
+    "live rule providers or rule traffic",
+    "live log sources",
+    "remote subscription networking",
+    "actual WebDAV transfer, restore or live conflict handling",
+    "Windows/macOS, Android/iOS device and VPN",
+    "independent CI or complete cross-surface parity"
+  ]
 }
