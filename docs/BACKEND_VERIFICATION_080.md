@@ -18,7 +18,23 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 
 脚本不会启动任何 GUI 或读取在用配置；不继承显示、会话总线、代理或凭据变量。Cargo 使用锁定依赖且禁止联网，测试使用隔离 HOME 与 MIHOMO_HOME。真实 Concord 测试只有显式提供可执行文件才运行，相关测试分别做资产校验、隔离配置和回环连接。`target/verify-080-backend/` 的 `result.json` 记录命令、退出码、日志摘要、源码树和资产摘要，缺测试或任何步骤失败均不会得到通过结论。
 
-## 固定源实测
+## 本轮固定 SHA
+
+验证源码：[§b8c72acd544b6b49d65f6fea03e452965e374f1a§](https://github.com/zhugenanbei181/music-frog/commit/b8c72acd544b6b49d65f6fea03e452965e374f1a)，源码树 §e66b34dbb3ad9cb45ec1149473b791b59d05ffca§。下表是 Linux GNU x86_64 隔离主机上的实测，[机器可读收据](evidence/backend-080.json)保留源码、测试命令、运行 ID 和日志摘要。它不是 GitHub CI、设备或发版认证。
+
+| 项目 | 固定 SHA 结果 | 本地运行 ID |
+| --- | --- | --- |
+| 离线无图形矩阵 | 1,991/1,991 通过，默认跳过 11 项。共享应用 736，desktop owner 316，composition 77，CLI 84，iOS 纯宿主 8，Concord 单元 5，两套契约共 765 | §7096ccd3-9457-4cef-842e-87771520f311§ |
+| Concord 原生 driver | 1/1，实跑回环 SOCKS5、版本拒绝、端口和会话清理 | §668c17b0-6776-4240-a69e-3a5fc19370c2§ |
+| Concord 共享桌面 owner | 1/1，独立产品会话的真实端口/所有权检查，不开窗口 | §fcae74e2-db34-4ace-986d-c159f0edf6f6§ |
+| Concord 实际 CLI | 4/4，真实 §-t§；坏配置或篡改资产不改变活动引用，同名配置按内核隔离 | §2b0bad00-1659-4562-8b88-5cc5a8b2caef§ |
+| Python 结构和封包门 | 51/51；Shell 语法、ELF 自检、文档及测试政策通过 | 见收据 |
+| Deb / AppImage 真实拒绝 | 2 个旧基线调试包 × 2 个低层封包入口全部以状态 1 拒绝；未执行产品二进制、创建 staging、下载或生成包 | 见收据中输入摘要 |
+| NSH ARM64 Android Debug | 同一候选离线重新链接、出包并独立复验，通过 debug 签名、JNI、锁定 Mihomo 和 3 个 AArch64 ELF 的 16 KiB LOAD 检查。仅包证据，未安装或运行 | [固定包摘要及复跑](../android/docs/NSH_ARM64_VALIDATION.md) |
+
+共享应用两条新增 owner 回归同时覆盖：无 scope 的 VPN 同意查询在读取平台端口之前就被拒绝；合法的本地命令返回保真的 typed 回执，关闭后不再接收。既有授权读取只模拟平台端口，未调用 Android 系统授权、撤回或 TUN。iOS 纯宿主通过不表示有可用的 iOS VPN。
+
+## 上轮固定源实测
 
 下列本地结果与源码冻结点 `ad88600236effc16eef35dad50a502cc9b194a9e` 绑定；附加回归与修复的验证另登记，不把上一棵源码树的产物改贴标签。
 

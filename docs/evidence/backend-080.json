@@ -1,0 +1,281 @@
+{
+  "scope": "development-only; not UI, CI, release, device, or VPN certification",
+  "commit": "b8c72acd544b6b49d65f6fea03e452965e374f1a",
+  "rust": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "nextest": "cargo-nextest 0.9.152 (26ebeda79 2026-11-13)",
+  "native": {
+    "scope": "non-UI development verification, not device or release certification",
+    "commit": "b8c72acd544b6b49d65f6fea03e452965e374f1a",
+    "tree": "e66b34dbb3ad9cb45ec1149473b791b59d05ffca",
+    "baseline": "ad88600236effc16eef35dad50a502cc9b194a9e",
+    "platform": "Linux",
+    "cargo_lock_sha256": "6268a64137054122d2b413395158c40b30721be40368bafb51aa011a97735d5f",
+    "architecture": "x86_64",
+    "started_utc": "2026-12-16T08:44:46+00:00",
+    "completed_utc": "2026-12-16T08:46:28+00:00",
+    "suites": [
+      "native"
+    ],
+    "concord_binary_sha256": "37e26a3c11c7ab8f7a0696561b5fca315f954bd4b8595209df9173caf75c740b",
+    "steps": [
+      {
+        "name": "driver-loopback",
+        "argv": [
+          "cargo",
+          "nextest",
+          "run",
+          "--locked",
+          "--offline",
+          "--no-fail-fast",
+          "--no-tests",
+          "fail",
+          "--build-jobs",
+          "1",
+          "--test-threads",
+          "4",
+          "-p",
+          "concord-driver",
+          "--test",
+          "native_loopback",
+          "--run-ignored",
+          "only"
+        ],
+        "exit_code": 0,
+        "log": "driver-loopback.log",
+        "sha256": "cc8ebd72b60766d2e61cd09464cf482dcc4aadbbfbe733fae87d63dddafeb15d",
+        "nextest_run_id": "668c17b0-6776-4240-a69e-3a5fc19370c2",
+        "tests_run": 1,
+        "passed": 1,
+        "skipped": 0,
+        "passed_by_package": {
+          "concord-driver": 1
+        }
+      },
+      {
+        "name": "owner-loopback",
+        "argv": [
+          "cargo",
+          "nextest",
+          "run",
+          "--locked",
+          "--offline",
+          "--no-fail-fast",
+          "--no-tests",
+          "fail",
+          "--build-jobs",
+          "1",
+          "--test-threads",
+          "4",
+          "-p",
+          "infiltrator-desktop",
+          "--test",
+          "concord_owner",
+          "--run-ignored",
+          "only"
+        ],
+        "exit_code": 0,
+        "log": "owner-loopback.log",
+        "sha256": "a298b49e9133756f162ae2d0b5723488170e00aaa702896d635153411f26c9c3",
+        "nextest_run_id": "fcae74e2-db34-4ace-986d-c159f0edf6f6",
+        "tests_run": 1,
+        "passed": 1,
+        "skipped": 0,
+        "passed_by_package": {
+          "infiltrator-desktop": 1
+        }
+      },
+      {
+        "name": "cli-config",
+        "argv": [
+          "cargo",
+          "nextest",
+          "run",
+          "--locked",
+          "--offline",
+          "--no-fail-fast",
+          "--no-tests",
+          "fail",
+          "--build-jobs",
+          "1",
+          "--test-threads",
+          "4",
+          "-p",
+          "infiltrator-cli",
+          "--test",
+          "concord_cli",
+          "--run-ignored",
+          "only"
+        ],
+        "exit_code": 0,
+        "log": "cli-config.log",
+        "sha256": "2576f187a0858081d400716a7685f36b23e5ad4f2809798038abe11c9c112278",
+        "nextest_run_id": "2b0bad00-1659-4562-8b88-5cc5a8b2caef",
+        "tests_run": 4,
+        "passed": 4,
+        "skipped": 0,
+        "passed_by_package": {
+          "infiltrator-cli": 4
+        }
+      }
+    ],
+    "passed": true
+  },
+  "matrix": {
+    "scope": "non-UI development verification, not device or release certification",
+    "commit": "b8c72acd544b6b49d65f6fea03e452965e374f1a",
+    "tree": "e66b34dbb3ad9cb45ec1149473b791b59d05ffca",
+    "baseline": "ad88600236effc16eef35dad50a502cc9b194a9e",
+    "platform": "Linux",
+    "cargo_lock_sha256": "6268a64137054122d2b413395158c40b30721be40368bafb51aa011a97735d5f",
+    "architecture": "x86_64",
+    "started_utc": "2026-12-16T08:46:28+00:00",
+    "completed_utc": "2026-12-16T08:51:31+00:00",
+    "suites": [
+      "contract",
+      "application",
+      "owner",
+      "cli",
+      "driver",
+      "ios-host"
+    ],
+    "concord_binary_sha256": null,
+    "steps": [
+      {
+        "name": "backend-matrix",
+        "argv": [
+          "cargo",
+          "nextest",
+          "run",
+          "--locked",
+          "--offline",
+          "--no-fail-fast",
+          "--no-tests",
+          "fail",
+          "--build-jobs",
+          "1",
+          "--test-threads",
+          "4",
+          "-p",
+          "lurker-core-contract",
+          "-p",
+          "infiltrator-contract",
+          "-p",
+          "infiltrator-application",
+          "-p",
+          "infiltrator-composition",
+          "-p",
+          "infiltrator-desktop",
+          "-p",
+          "infiltrator-cli",
+          "-p",
+          "concord-driver",
+          "-p",
+          "infiltrator-ios"
+        ],
+        "exit_code": 0,
+        "log": "backend-matrix.log",
+        "sha256": "673c10f1ae76a695a1a538e849d47dad11b3af279c272d0da4c004c2a226b343",
+        "nextest_run_id": "7096ccd3-9457-4cef-842e-87771520f311",
+        "tests_run": 1991,
+        "passed": 1991,
+        "skipped": 11,
+        "passed_by_package": {
+          "concord-driver": 5,
+          "infiltrator-application": 736,
+          "infiltrator-cli": 84,
+          "infiltrator-composition": 77,
+          "infiltrator-contract": 670,
+          "infiltrator-desktop": 316,
+          "infiltrator-ios": 8,
+          "lurker-core-contract": 95
+        }
+      }
+    ],
+    "passed": true
+  },
+  "python_structure": {
+    "packaging": 18,
+    "backend_runner": 6,
+    "android_single_apk": 8,
+    "android_locked_mihomo": 7,
+    "linux_archive_and_policy": 12,
+    "passed": 51,
+    "log_sha256": "53971a6f4faffbe06246658fcc9ca2a13b28037671b0bc72bf5ee02e1d65c08c"
+  },
+  "debug_deb_rejection": {
+    "built_at": "ad88600236effc16eef35dad50a502cc9b194a9e",
+    "input_sha256": {
+      "infiltrator-nsh_0.80.0_amd64.deb": "2fd90857874fb7a2cfd10201a6b4e1a01036305dd87b545e8681fe88d492bf80",
+      "infiltrator-slint_0.80.0_amd64.deb": "47693fe9ad36f6192453922d1a86f78647815953db5c21519a6f084006042957"
+    },
+    "architecture": "amd64",
+    "policy_glibc_floor": "2.17",
+    "observed_glibc_weak": "2.39",
+    "observed_glibc_nonweak": "2.35",
+    "early_rejections": 4,
+    "log_sha256": "f29db44ef20ee83fdd7fa87926b2332f8173036e3f79a88f6e096116053a9831"
+  },
+  "android_nsh_debug_apk": {
+    "schema_version": 1,
+    "build_commit": "b8c72acd544b6b49d65f6fea03e452965e374f1a",
+    "evidence_class": "package-only",
+    "variant": "nshDebug",
+    "abi": "arm64-v8a",
+    "app_launched": false,
+    "device_tested": false,
+    "published": false,
+    "toolchain": {
+      "platform": "37.2",
+      "build_tools": "37.0.0",
+      "ndk": "30.0.16248370",
+      "rust": "1.100.1"
+    },
+    "offline": {
+      "cargo_locked": true,
+      "cargo_offline": true,
+      "gradle_offline": true,
+      "native_jobs": 1
+    },
+    "apk": {
+      "filename": "app-nsh-arm64-v8a-debug.apk",
+      "size_bytes": 86275672,
+      "sha256": "dbc8a2702627b5d5c31c0db7b6b31ca8f04b47ad821c08cd789063586f3da092",
+      "application_id": "com.musicfrog.infiltrator.nsh",
+      "version_name": "0.80.0",
+      "version_code": 50352128,
+      "min_sdk": 29,
+      "signature": "isolated Android Debug v2 verified",
+      "debug_certificate_sha256": "1ac2950593a01f8bd6349f7ac3ef2f91d6e085e584d5ab2e59af2049eaad434b"
+    },
+    "native": {
+      "libinfiltrator_android.so": {
+        "machine": 183,
+        "sha256": "fccdc382cbab05056aa686621406738a37163e1c0c0788de08a5ee6f6e17aa9a",
+        "load_alignment_min": 16384,
+        "load_layout_16k": true,
+        "android_system_linker": false
+      },
+      "libjnidispatch.so": {
+        "machine": 183,
+        "sha256": "ddfc6c965bbe366615c000ec1f06552ddf0bb2b4f9d921d0bff8c75b3cb2ca4c",
+        "load_alignment_min": 16384,
+        "load_layout_16k": true,
+        "android_system_linker": false
+      },
+      "libmihomo.so": {
+        "machine": 183,
+        "sha256": "1369bebba2b7a6fe971fe6ece0cb5aa18c81e49c89dd8340f43e5e7583d3da36",
+        "load_alignment_min": 16384,
+        "load_layout_16k": true,
+        "android_system_linker": true
+      }
+    },
+    "log_sha256": {
+      "native": "25da55ab300f880205a4bdf54c79da1d9381969e410966e8d57d54d547ca4d32",
+      "pack": "7d2cd43a464c4f4aea8c53adbae6d99f8827e48a907d7ca16bc1b424692e43b0",
+      "verifier": "2e38bd9a9fe1500438f21b7ca5d70f3ca37d9eea9c1cf79ce318bac97f9a1cf9"
+    },
+    "uniffi_kotlin_sha256": "95f9ff3cb52a0ddd6340d50562e2521352af515298d2e00b68ad6cd52539cc85",
+    "previous_apk_sha256_unchanged": "80210592dbdc5020cfc713dfb8c84f96ee1259784dc17178bd065af81cbe6bda"
+  }
+}
