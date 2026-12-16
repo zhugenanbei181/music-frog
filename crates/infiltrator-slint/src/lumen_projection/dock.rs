@@ -15,6 +15,7 @@
 use crate::{AppWindow, DockSlot};
 use crate::{navigation_route, slint_model};
 use infiltrator_contract::shell_navigation::{NavigationItem, NavigationSurface};
+use slint::Model;
 
 /// Publish the compact dock rows the bar mounts.
 pub(super) fn project_dock(window: &AppWindow) {
@@ -28,7 +29,10 @@ pub(super) fn project_dock(window: &AppWindow) {
             })
         })
         .collect::<Vec<_>>();
-    window.set_dock_items(slint_model(rows));
+    // Preserve the mounted tab, and its focus, across equivalent readback.
+    if window.get_dock_items().iter().ne(rows.iter().cloned()) {
+        window.set_dock_items(slint_model(rows));
+    }
 }
 
 #[cfg(test)]

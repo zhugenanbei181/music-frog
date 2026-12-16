@@ -6,10 +6,13 @@ use crate::{
     AppWindow, LumenTheme, NavigationForm, ProfileCard, lumen_projection, mobile_dock_driver,
     slint_model,
 };
+use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::shell_navigation::{
     NavigationItem, NavigationSurface, desktop_items, destination_for_route,
 };
-use infiltrator_contract::surface::SurfaceKind;
+use infiltrator_contract::surface::{HostKind, SurfaceKind};
+use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use lurker_core_contract::error::Failure;
 use slint::platform::{Key, PointerEventButton, WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Window};
 
@@ -46,6 +49,13 @@ fn slint_navigation_mounts_profiles_and_settings_by_pointer_and_keyboard() {
         update_timers_and_animations();
         lumen_projection::project_initial(app, "en-US", None, SurfaceKind::SlintDesktop);
         mobile_dock_driver::install(app);
+        let mut owner = SurfaceSnapshot::unavailable(
+            SurfaceKind::SlintDesktop,
+            HostKind::Desktop,
+            Failure::unsupported("fixture does not start a Core"),
+        );
+        owner.language_settings.preference = Some(LanguagePreference::English);
+        surface.publish_snapshot(owner.clone());
         assert_eq!(app.get_active_destination(), "overview");
         app.set_profiles(slint_model(vec![
             profile("fixture-juniper", "Juniper"),
@@ -73,11 +83,26 @@ fn slint_navigation_mounts_profiles_and_settings_by_pointer_and_keyboard() {
             "profile data did not reach the painted body at viewport {width}"
         );
 
-        // A click focused the Profiles row. Its next genuine Tab stop is
-        // Settings, and Return uses the same activation handler as a click.
+        // Poll the same owner readback after the click, and repaint so a
+        // replaced repeater would discard the focused Profiles row now.
+        let sidebar = app.get_navigation_items();
+        let dock = app.get_dock_items();
+        surface.publish_snapshot(owner);
+        window.take_snapshot().unwrap();
+
+        // The next genuine Tab stop is still Settings; Return activates it
+        // without a pointer move, even after the owner has refreshed.
         key(window, Key::Tab);
         key(window, Key::Return);
-        assert_eq!(app.get_page(), "Settings", "viewport {width}");
+        assert_eq!(
+            app.get_page(),
+            "Settings",
+            "viewport {width} after owner readback"
+        );
+        assert!(
+            app.get_navigation_items() == sidebar && app.get_dock_items() == dock,
+            "equivalent readback replaced the mounted navigation at viewport {width}"
+        );
         assert_eq!(app.get_active_destination(), "settings", "viewport {width}");
         let pixels = body_pixels(app);
         assert!(

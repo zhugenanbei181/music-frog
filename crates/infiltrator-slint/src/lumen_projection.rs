@@ -47,7 +47,7 @@ use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::profile_protection::ProfileWriteProtection;
-use slint::ComponentHandle;
+use slint::{ComponentHandle, Model};
 use std::env;
 
 pub(super) const THIRD_PARTY_NOTICES: &str = include_str!("../../../THIRD-PARTY-NOTICES.md");
@@ -109,7 +109,15 @@ fn project_navigation(window: &AppWindow, lang: &Lang<'_>, surface: SurfaceKind)
             })
         })
         .collect::<Vec<_>>();
-    window.set_navigation_items(slint_model(rows));
+    // An owner poll isn't a navigation gesture. A fresh model would discard
+    // the repeated button instances, including the one with keyboard focus.
+    if window
+        .get_navigation_items()
+        .iter()
+        .ne(rows.iter().cloned())
+    {
+        window.set_navigation_items(slint_model(rows));
+    }
 }
 
 fn navigation_label(item: NavigationItem, lang: &Lang<'_>) -> String {
