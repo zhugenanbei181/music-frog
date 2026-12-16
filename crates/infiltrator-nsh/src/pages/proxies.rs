@@ -19,6 +19,7 @@
 //! and the wrapping grid the preference publishes.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::responsive_viewport::PAGE_PADDING_PX;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::filter_query::FilterQuery;
@@ -123,7 +124,7 @@ pub(crate) fn proxies() -> NavPage {
                 view()
                     .flex_col()
                     .gap_2()
-                    .p_4()
+                    .p(px(f32::from(PAGE_PADDING_PX)))
                     .child(dynamic(move || {
                         let row = view().flex_row().flex_wrap().items_center().gap_2();
                         if let Some(fence) = batch.get() {
@@ -167,13 +168,7 @@ pub(crate) fn proxies() -> NavPage {
                         })
                         .text_color(move || theme().muted_foreground),
                     )
-                    .child(
-                        when(
-                            move || current_layout.get() == Some(OutboundLayout::Grid),
-                            move || list::row_list(rows, true, expanded_detail),
-                        )
-                        .otherwise(move || list::row_list(rows, false, expanded_detail)),
-                    ),
+                    .child(list::row_list(rows, current_layout, expanded_detail)),
             ),
         )
 }

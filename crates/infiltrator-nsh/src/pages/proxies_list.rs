@@ -8,23 +8,42 @@ use super::{
     group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
 };
 use crate::store;
+use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, proxy_node_columns};
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::preferences::OutboundLayout;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
-/// Every rendered row as one list element: the compact column, or
-/// a wrapping row of half-width members under full-width group
-/// headers when the owner's published layout is the grid.
+/// Keep the keyed rows mounted while the grid changes tracks. The window
+/// supplies the form; the grid's own measured width is already inside the
+/// scroll viewport, gutters, and current sidebar.
 pub(super) fn row_list(
     rows: Memo<Vec<Row>>,
-    grid: bool,
+    layout: Memo<Option<OutboundLayout>>,
     expanded_detail: Signal<OpenDetail>,
 ) -> impl IntoElement {
-    let list = if grid {
-        view().flex_row().flex_wrap()
-    } else {
-        view().flex_col().gap_2()
+    let body_width = signal(0_u16);
+    let columns = move || {
+        let form = if layout.get() == Some(OutboundLayout::Grid) {
+            ProxyGridForm::of_tier(ViewportTier::from_width(window().width.0))
+        } else {
+            ProxyGridForm::Stacked
+        };
+        proxy_node_columns(form, body_width.get())
     };
+    let list = view()
+        .test_id("proxies-rows")
+        .w_full()
+        .min_w(px(0.))
+        .on_layout(move |bounds: &Bounds<Points>| {
+            let width = bounds.size.width.0 as u16;
+            if body_width.get_untracked() != width {
+                body_width.set(width);
+            }
+        })
+        .grid()
+        .grid_cols(columns)
+        .gap_2();
     list.child(each(
         move || rows.get(),
         |row: &Row| row.key(),
@@ -56,7 +75,8 @@ pub(super) fn row_list(
                             ));
                         }
                     }
-                    let mut header = view()
+                    view()
+                        .col_span_full()
                         .flex_col()
                         .gap_1()
                         .pt_3()
@@ -66,16 +86,13 @@ pub(super) fn row_list(
                             preferences_available,
                             fence,
                         )))
-                        .child(text(current_line).text_color(move || theme().muted_foreground));
-                    if grid {
-                        header = header.w_full();
-                    }
-                    header
+                        .child(text(current_line).text_color(move || theme().muted_foreground))
                 }
-                Row::Notice { text: notice } => {
-                    view().child(text(notice).text_color(move || theme().muted_foreground))
-                }
+                Row::Notice { text: notice } => view()
+                    .col_span_full()
+                    .child(text(notice).text_color(move || theme().muted_foreground)),
                 Row::Detail { label, detail, .. } => view()
+                    .col_span_full()
                     .flex_col()
                     .gap_1()
                     .px_3()
@@ -93,43 +110,43 @@ pub(super) fn row_list(
                     detail_expanded,
                     preferences_available,
                     fence,
-                } => {
-                    let mut line = view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(member_row(MemberRowProps {
-                            collection_id,
-                            outbound_id: outbound_id.clone(),
-                            label,
-                            selected,
-                            selectable,
-                            fence: fence.clone(),
-                        }))
-                        .child(favorite_button(
-                            outbound_id.clone(),
-                            favorite,
-                            preferences_available,
-                            fence.clone(),
-                        ))
-                        .child(detail_toggle_button(
-                            outbound_id.clone(),
-                            detail_expanded,
-                            expanded_detail,
-                            fence.clone(),
-                        ))
-                        .child(
-                            when(
-                                move || probeable,
-                                move || probe_button(outbound_id.clone(), fence.clone()),
-                            )
-                            .otherwise(view),
-                        );
-                    if grid {
-                        line = line.w(relative(0.5));
-                    }
-                    line
-                }
+                } => view()
+                    .test_id(&format!(
+                        "proxies-member-{}-{}",
+                        collection_id.value(),
+                        outbound_id.value()
+                    ))
+                    .min_w(px(0.))
+                    .flex_row()
+                    .flex_wrap()
+                    .gap_2()
+                    .child(member_row(MemberRowProps {
+                        collection_id,
+                        outbound_id: outbound_id.clone(),
+                        label,
+                        selected,
+                        selectable,
+                        fence: fence.clone(),
+                    }))
+                    .child(favorite_button(
+                        outbound_id.clone(),
+                        favorite,
+                        preferences_available,
+                        fence.clone(),
+                    ))
+                    .child(detail_toggle_button(
+                        outbound_id.clone(),
+                        detail_expanded,
+                        expanded_detail,
+                        fence.clone(),
+                    ))
+                    .child(
+                        when(
+                            move || probeable,
+                            move || probe_button(outbound_id.clone(), fence.clone()),
+                        )
+                        .otherwise(view),
+                    ),
             })
         },
     ))
@@ -161,6 +178,7 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
         ))
         .selected(selected)
         .disabled(!selectable)
+        .max_w(relative(1.0))
         .on_press(move || {
             dispatch_inventory_intent(&fence, |snapshot| {
                 selection_intent(snapshot, &fence, &collection_id, &outbound_id)
@@ -176,7 +194,7 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                 theme().sidebar_accent
             }
         })
-        .child(text(label).text_color(move || {
+        .child(text(label).min_w(px(0.)).truncate().text_color(move || {
             if selected {
                 theme().primary_foreground
             } else if !selectable {
