@@ -1,15 +1,14 @@
 //! The Proxies page's row rendering: the compact column and the
 //! wrapping grid, one member line, and the per-row buttons. Every
-//! press fences its intent through the parent page's typed intent
-//! constructors over the snapshot it re-reads; nothing here holds a
-//! second copy of any fact.
+//! press keeps the activation and revision of the rendered row; a newer
+//! owner reusing the same proxy IDs never receives a queued old press.
 
 use super::{
-    Row, dispatch_intent, favorite_intent, group_expansion_intent, group_move_intent,
-    node_probe_intent, selection_intent, toggled_detail,
+    InventoryFence, OpenDetail, Row, dispatch_inventory_intent, favorite_intent,
+    group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
 };
 use crate::store;
-use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::identity::OutboundId;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -19,7 +18,7 @@ use nsh_core::prelude::*;
 pub(super) fn row_list(
     rows: Memo<Vec<Row>>,
     grid: bool,
-    expanded_detail: Signal<Option<OutboundId>>,
+    expanded_detail: Signal<OpenDetail>,
 ) -> impl IntoElement {
     let list = if grid {
         view().flex_row().flex_wrap()
@@ -38,9 +37,13 @@ pub(super) fn row_list(
                     expanded,
                     can_move_up,
                     can_move_down,
+                    preferences_available,
+                    fence,
                 } => {
                     let move_up_id = collection_id.clone();
                     let move_down_id = collection_id.clone();
+                    let move_up_fence = fence.clone();
+                    let move_down_fence = fence.clone();
                     let mut header = view()
                         .flex_col()
                         .gap_1()
@@ -59,18 +62,35 @@ pub(super) fn row_list(
                                 .child(
                                     when(
                                         move || can_move_up,
-                                        move || group_move_button(move_up_id.clone(), true),
+                                        move || {
+                                            group_move_button(
+                                                move_up_id.clone(),
+                                                true,
+                                                move_up_fence.clone(),
+                                            )
+                                        },
                                     )
                                     .otherwise(view),
                                 )
                                 .child(
                                     when(
                                         move || can_move_down,
-                                        move || group_move_button(move_down_id.clone(), false),
+                                        move || {
+                                            group_move_button(
+                                                move_down_id.clone(),
+                                                false,
+                                                move_down_fence.clone(),
+                                            )
+                                        },
                                     )
                                     .otherwise(view),
                                 )
-                                .child(group_toggle_button(collection_id, expanded)),
+                                .child(group_toggle_button(
+                                    collection_id,
+                                    expanded,
+                                    preferences_available,
+                                    fence,
+                                )),
                         )
                         .child(text(current_line).text_color(move || theme().muted_foreground));
                     if grid {
@@ -97,7 +117,8 @@ pub(super) fn row_list(
                     favorite,
                     probeable,
                     detail_expanded,
-                    revision,
+                    preferences_available,
+                    fence,
                 } => {
                     let mut line = view()
                         .flex_row()
@@ -109,18 +130,24 @@ pub(super) fn row_list(
                             label,
                             selected,
                             selectable,
-                            revision,
+                            fence: fence.clone(),
                         }))
-                        .child(favorite_button(outbound_id.clone(), favorite))
+                        .child(favorite_button(
+                            outbound_id.clone(),
+                            favorite,
+                            preferences_available,
+                            fence.clone(),
+                        ))
                         .child(detail_toggle_button(
                             outbound_id.clone(),
                             detail_expanded,
                             expanded_detail,
+                            fence.clone(),
                         ))
                         .child(
                             when(
                                 move || probeable,
-                                move || probe_button(outbound_id.clone(), revision),
+                                move || probe_button(outbound_id.clone(), fence.clone()),
                             )
                             .otherwise(view),
                         );
@@ -140,7 +167,7 @@ struct MemberRowProps {
     label: String,
     selected: bool,
     selectable: bool,
-    revision: SnapshotRevision,
+    fence: InventoryFence,
 }
 
 fn member_row(props: MemberRowProps) -> impl IntoElement {
@@ -150,10 +177,21 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
         label,
         selected,
         selectable,
-        revision,
+        fence,
     } = props;
-    let mut row = button()
+    button()
+        .test_id(&format!(
+            "proxies-select-{}-{}",
+            collection_id.value(),
+            outbound_id.value()
+        ))
         .selected(selected)
+        .disabled(!selectable)
+        .on_press(move || {
+            dispatch_inventory_intent(&fence, |snapshot| {
+                selection_intent(snapshot, &fence, &collection_id, &outbound_id)
+            });
+        })
         .px_3()
         .py_2()
         .rounded(move || theme().radius)
@@ -167,43 +205,33 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
         .child(text(label).text_color(move || {
             if selected {
                 theme().primary_foreground
+            } else if !selectable {
+                theme().muted_foreground
             } else {
                 theme().foreground
             }
-        }));
-    if selectable {
-        row = row.on_press(move || {
-            let Some(intent) = selection_intent(revision, &collection_id, &outbound_id) else {
-                return;
-            };
-            spawn(async move {
-                if let Err(error) = store::dispatch(intent).await {
-                    log::warn!("nsh proxies: dispatch failed: {error}");
-                }
-            });
-        });
-    }
-    row
+        }))
 }
 
 /// One group's expand/collapse toggle; its word states the move the
 /// press makes from the rendered expansion.
-fn group_toggle_button(group_id: OutboundId, expanded: bool) -> impl IntoElement {
+fn group_toggle_button(
+    group_id: OutboundId,
+    expanded: bool,
+    preferences_available: bool,
+    fence: InventoryFence,
+) -> impl IntoElement {
     let key = if expanded {
         "rules_collapse"
     } else {
         "rules_expand"
     };
     button()
+        .disabled(!preferences_available)
         .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| group_expansion_intent(snapshot, &group_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
+            dispatch_inventory_intent(&fence, |snapshot| {
+                group_expansion_intent(snapshot, &group_id)
+            });
         })
         .px_2()
         .py_1()
@@ -214,17 +242,12 @@ fn group_toggle_button(group_id: OutboundId, expanded: bool) -> impl IntoElement
 
 /// One member's probe button, fenced to the inventory revision its
 /// row rendered.
-fn probe_button(outbound_id: OutboundId, revision: SnapshotRevision) -> impl IntoElement {
+fn probe_button(outbound_id: OutboundId, fence: InventoryFence) -> impl IntoElement {
     button()
         .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| node_probe_intent(snapshot, revision, &outbound_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
+            dispatch_inventory_intent(&fence, |snapshot| {
+                node_probe_intent(snapshot, &fence, &outbound_id)
+            });
         })
         .px_3()
         .py_2()
@@ -238,18 +261,17 @@ fn probe_button(outbound_id: OutboundId, revision: SnapshotRevision) -> impl Int
 
 /// One member's favourite pin; selected exactly while the owner's
 /// snapshot lists the node as a favourite.
-fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement {
+fn favorite_button(
+    outbound_id: OutboundId,
+    favorite: bool,
+    preferences_available: bool,
+    fence: InventoryFence,
+) -> impl IntoElement {
     button()
         .selected(favorite)
+        .disabled(!preferences_available)
         .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| favorite_intent(snapshot, &outbound_id))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
+            dispatch_inventory_intent(&fence, |snapshot| favorite_intent(snapshot, &outbound_id));
         })
         .px_3()
         .py_2()
@@ -263,7 +285,8 @@ fn favorite_button(outbound_id: OutboundId, favorite: bool) -> impl IntoElement 
 fn detail_toggle_button(
     outbound_id: OutboundId,
     expanded: bool,
-    expanded_detail: Signal<Option<OutboundId>>,
+    expanded_detail: Signal<OpenDetail>,
+    fence: InventoryFence,
 ) -> impl IntoElement {
     let key = if expanded {
         "rules_collapse"
@@ -273,8 +296,18 @@ fn detail_toggle_button(
     button()
         .selected(expanded)
         .on_press(move || {
-            let current = expanded_detail.get();
-            expanded_detail.set(toggled_detail(current.as_ref(), &outbound_id));
+            if !store::read(|snapshot| {
+                snapshot.is_some_and(|snapshot| fence.current(snapshot).is_some())
+            }) {
+                return;
+            }
+            let current = expanded_detail.get_untracked();
+            let current = current
+                .as_ref()
+                .filter(|(scope, _)| scope == fence.scope())
+                .map(|(_, id)| id);
+            expanded_detail
+                .set(toggled_detail(current, &outbound_id).map(|id| (fence.scope().clone(), id)));
         })
         .px_2()
         .py_1()
@@ -284,18 +317,13 @@ fn detail_toggle_button(
 }
 
 /// One group header's one-step move button in the given direction.
-fn group_move_button(group_id: OutboundId, up: bool) -> impl IntoElement {
+fn group_move_button(group_id: OutboundId, up: bool, fence: InventoryFence) -> impl IntoElement {
     let glyph = if up { "\u{2191}" } else { "\u{2193}" };
     button()
         .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot
-                .as_ref()
-                .and_then(|snapshot| group_move_intent(snapshot, &group_id, up))
-            else {
-                return;
-            };
-            dispatch_intent(intent);
+            dispatch_inventory_intent(&fence, |snapshot| {
+                group_move_intent(snapshot, &group_id, up)
+            });
         })
         .px_2()
         .py_1()

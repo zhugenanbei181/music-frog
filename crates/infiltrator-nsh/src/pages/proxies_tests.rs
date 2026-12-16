@@ -9,12 +9,17 @@ use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundDetailsSnapshot, OutboundDetailsState, OutboundProbeAvailability,
     OutboundSnapshot, OutboundUdpSupport,
 };
+use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::inventory::{OutboundInventorySnapshot, OutboundSelectionSet};
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
-use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
+use lurker_core_contract::outbound::probe::{OutboundProbeBatchScope, OutboundSelectionIntent};
 use lurker_core_contract::page::PageData;
+use lurker_core_contract::session::SessionToken;
+
+#[path = "proxies_fence_tests.rs"]
+mod fence_tests;
 
 fn engine() -> EngineId {
     EngineId::new("mihomo").unwrap()
@@ -32,7 +37,7 @@ fn scope() -> CoreScope {
             None,
         ),
         generation: CoreGeneration::new(1),
-        session_token: None,
+        session_token: Some(SessionToken::new(42)),
     }
 }
 
@@ -74,6 +79,11 @@ fn fixture_snapshot() -> SurfaceSnapshot {
         HostKind::Desktop,
         Failure::unsupported("test host"),
     );
+    let active = scope();
+    snapshot.core.identity = Some(active.identity);
+    snapshot.core.generation = active.generation.value();
+    snapshot.core.session_token = active.session_token;
+    snapshot.core.lifecycle = CoreLifecycle::Running;
     snapshot.outbound_inventory = PageData {
         status: PageStatus::Ready,
         data: Some(inventory),
@@ -311,8 +321,11 @@ fn rows_carry_group_current_and_member_selection_facts() {
 
 #[test]
 fn selection_intent_is_fenced_to_the_rendered_revision() {
+    let snapshot = fixture_snapshot();
+    let fence = InventoryFence::rendered(observed_inventory(&snapshot).unwrap());
     let intent = selection_intent(
-        SnapshotRevision::new(7),
+        &snapshot,
+        &fence,
         &outbound("group-auto"),
         &outbound("node-b"),
     )
@@ -331,8 +344,12 @@ fn selection_intent_is_fenced_to_the_rendered_revision() {
 
 #[test]
 fn probe_intent_is_fenced_to_inventory_and_published_settings() {
-    let snapshot = fixture_snapshot();
-    let intent = probe_all_intent(&snapshot).unwrap();
+    let mut snapshot = snapshot_with_details(vec![probeable_detail(
+        outbound("node-a"),
+        OutboundHealthObservation::Healthy,
+    )]);
+    let fence = InventoryFence::rendered(observed_inventory(&snapshot).unwrap());
+    let intent = probe_all_intent(&snapshot, &fence).unwrap();
     match intent {
         CommandIntent::ProbeOutboundBatch { request } => {
             assert_eq!(request.target_scope(), &OutboundProbeBatchScope::All);
@@ -345,11 +362,11 @@ fn probe_intent_is_fenced_to_inventory_and_published_settings() {
         }
         other => panic!("expected a batch probe intent: {other:?}"),
     }
-    let mut bare = fixture_snapshot();
-    bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
+    assert_eq!(probe_all_intent(&fixture_snapshot(), &fence), None);
+    snapshot.probe_settings = RuntimeProbeSettingsState::Unavailable {
         failure: Failure::unsupported("no settings"),
     };
-    assert_eq!(probe_all_intent(&bare), None);
+    assert_eq!(probe_all_intent(&snapshot, &fence), None);
 }
 
 #[test]
@@ -573,9 +590,12 @@ fn group_expansion_intent_negates_the_published_state() {
 
 #[test]
 fn node_probe_intent_is_fenced_to_inventory_and_published_settings() {
-    let snapshot = fixture_snapshot();
-    let intent =
-        node_probe_intent(&snapshot, SnapshotRevision::new(7), &outbound("node-b")).unwrap();
+    let mut snapshot = snapshot_with_details(vec![probeable_detail(
+        outbound("node-b"),
+        OutboundHealthObservation::Healthy,
+    )]);
+    let fence = InventoryFence::rendered(observed_inventory(&snapshot).unwrap());
+    let intent = node_probe_intent(&snapshot, &fence, &outbound("node-b")).unwrap();
     match intent {
         CommandIntent::ProbeOutbound { request } => {
             assert_eq!(request.outbound_id(), &outbound("node-b"));
@@ -588,12 +608,12 @@ fn node_probe_intent_is_fenced_to_inventory_and_published_settings() {
         }
         other => panic!("expected a per-node probe intent: {other:?}"),
     }
-    let mut bare = fixture_snapshot();
-    bare.probe_settings = RuntimeProbeSettingsState::Unavailable {
+    assert!(node_probe_intent(&snapshot, &fence, &outbound("node-a")).is_none());
+    snapshot.probe_settings = RuntimeProbeSettingsState::Unavailable {
         failure: Failure::unsupported("no settings"),
     };
     assert_eq!(
-        node_probe_intent(&bare, SnapshotRevision::new(7), &outbound("node-b")),
+        node_probe_intent(&snapshot, &fence, &outbound("node-b")),
         None,
         "unobserved settings, no invented probe parameters"
     );

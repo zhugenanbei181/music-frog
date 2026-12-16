@@ -1,7 +1,7 @@
 //! The Proxies page: proxy groups and their members from the host's
 //! outbound inventory and details snapshots. Selection is a typed
-//! `SelectOutbound` intent fenced to the inventory revision the user
-//! saw; nothing here derives a second selection truth. Batch latency
+//! `SelectOutbound` intent fenced to the activation and inventory
+//! revision the user saw; nothing here derives a second selection truth. Batch latency
 //! probing uses the owner's published probe settings fenced to the
 //! same inventory revision, and its button appears only when that
 //! intent can be constructed. Ordering is the owner's published sort
@@ -26,11 +26,13 @@ use infiltrator_presentation::proxies_page_model::{
     PROXY_SORT_OPTIONS, ProxiesPageModel, ProxyFilterTarget, proxy_protocol_chip,
 };
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundFeature, OutboundHealthObservation, OutboundObservation,
     OutboundProbeAvailability, OutboundProtocolObservation, OutboundUdpSupport,
 };
-use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::inventory::{
     OutboundGroupVisibility, OutboundInventoryState, OutboundSelectionState, SelectionAvailability,
 };
@@ -38,16 +40,16 @@ use lurker_core_contract::outbound::preferences::{
     OutboundFavoriteState, OutboundGroupExpansion, OutboundHealthFilter, OutboundLayout,
     OutboundSortOrder, OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
 };
-use lurker_core_contract::outbound::probe::{
-    OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
-    ProbeOutboundBatchRequest, ProbeOutboundRequest,
-};
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
+use fence::{
+    InventoryFence, node_probe_intent, observed_details, observed_inventory, observed_preferences,
+    probe_all_intent, selection_intent,
+};
 
 #[path = "proxies_list.rs"]
 mod list;
@@ -55,44 +57,45 @@ mod list;
 #[path = "proxies_detail.rs"]
 mod detail;
 
+#[path = "proxies_fence.rs"]
+mod fence;
+
+type OpenDetail = Option<(CoreScope, OutboundId)>;
+
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
     let query = signal(String::new());
-    let expanded_detail = signal(None::<OutboundId>);
+    let expanded_detail = signal(OpenDetail::None);
     let rows = computed(move || {
         let snapshot = store::snapshot();
         let filter = FilterQuery::parse(&query.get());
         let expanded = expanded_detail.get();
-        rows_for(
-            &store::locale(),
-            snapshot.as_ref(),
-            &filter,
-            expanded.as_ref(),
-        )
+        let current_scope = snapshot.as_ref().and_then(|snapshot| snapshot.core.scope());
+        let expanded = expanded
+            .as_ref()
+            .filter(|(scope, _)| current_scope.as_ref() == Some(scope))
+            .map(|(_, id)| id);
+        rows_for(&store::locale(), snapshot.as_ref(), &filter, expanded)
     });
-    let can_probe = computed(move || {
-        let snapshot = store::snapshot();
-        snapshot.as_ref().and_then(probe_all_intent).is_some()
+    let batch = computed(|| {
+        store::read(|snapshot| {
+            let snapshot = snapshot?;
+            let fence = InventoryFence::rendered(observed_inventory(snapshot)?);
+            probe_all_intent(snapshot, &fence)?;
+            Some(fence)
+        })
     });
-    let current_sort = computed(move || {
-        store::snapshot()
-            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
-            .map(|preferences| preferences.sort_order)
-    });
-    let current_health = computed(move || {
-        store::snapshot()
-            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
-            .map(|preferences| preferences.health_filter)
-    });
-    let current_layout = computed(move || {
-        store::snapshot()
-            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
-            .map(|preferences| preferences.layout)
-    });
-    let current_show_hidden = computed(move || {
-        store::snapshot()
-            .and_then(|snapshot| snapshot.outbound_ui_preferences.data)
-            .map(|preferences| preferences.show_hidden_groups)
+    let current_sort =
+        computed(|| store::read(|s| s.and_then(observed_preferences).map(|p| p.sort_order)));
+    let current_health =
+        computed(|| store::read(|s| s.and_then(observed_preferences).map(|p| p.health_filter)));
+    let current_layout =
+        computed(|| store::read(|s| s.and_then(observed_preferences).map(|p| p.layout)));
+    let current_show_hidden = computed(|| {
+        store::read(|s| {
+            s.and_then(observed_preferences)
+                .map(|p| p.show_hidden_groups)
+        })
     });
     nav_page()
         .title(heading.clone())
@@ -117,40 +120,32 @@ pub(crate) fn proxies() -> NavPage {
                     .flex_col()
                     .gap_2()
                     .p_4()
-                    .child(
-                        view().flex_row().flex_wrap().items_center().gap_2().child(
-                            when(
-                                move || can_probe.get(),
-                                move || {
-                                    let mut action = button()
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(move || theme().radius)
-                                        .child(
-                                            text(store::tr("runtime_delay_test_all"))
-                                                .text_color(move || theme().foreground),
-                                        );
-                                    action = action.on_press(|| {
-                                        let snapshot = store::snapshot();
-                                        let Some(intent) =
-                                            snapshot.as_ref().and_then(probe_all_intent)
-                                        else {
-                                            return;
-                                        };
-                                        spawn(async move {
-                                            if let Err(error) = store::dispatch(intent).await {
-                                                log::warn!("nsh proxies: dispatch failed: {error}");
-                                            }
+                    .child(dynamic(move || {
+                        let row = view().flex_row().flex_wrap().items_center().gap_2();
+                        if let Some(fence) = batch.get() {
+                            row.child(
+                                button()
+                                    .test_id("proxies-probe-all")
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(move || theme().radius)
+                                    .on_press(move || {
+                                        dispatch_inventory_intent(&fence, |snapshot| {
+                                            probe_all_intent(snapshot, &fence)
                                         });
-                                    });
-                                    action
-                                },
+                                    })
+                                    .child(
+                                        text(|| store::tr("runtime_delay_test_all"))
+                                            .text_color(move || theme().foreground),
+                                    ),
                             )
-                            .otherwise(view),
-                        ),
-                    )
+                        } else {
+                            row
+                        }
+                    }))
                     .child(
                         input()
+                            .test_id("proxies-search")
                             .value(move || query.get())
                             .on_change(move |text: &str| query.set(text.to_owned()))
                             .placeholder(store::tr("proxies_search_placeholder"))
@@ -180,8 +175,7 @@ pub(crate) fn proxies() -> NavPage {
 }
 
 /// One rendered line of the page: a collection header or one member.
-/// Revision rides along on members so the press fences the intent to
-/// exactly the inventory the user saw.
+/// Each action carries the exact owner activation and inventory it rendered.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Group {
@@ -191,6 +185,8 @@ enum Row {
         expanded: bool,
         can_move_up: bool,
         can_move_down: bool,
+        preferences_available: bool,
+        fence: InventoryFence,
     },
     Member {
         collection_id: OutboundId,
@@ -201,7 +197,8 @@ enum Row {
         favorite: bool,
         probeable: bool,
         detail_expanded: bool,
-        revision: SnapshotRevision,
+        preferences_available: bool,
+        fence: InventoryFence,
     },
     Detail {
         outbound_id: OutboundId,
@@ -231,19 +228,6 @@ impl Row {
     }
 }
 
-/// The typed selection intent for one member press, fenced to the
-/// inventory revision the surface rendered. A cross-engine pair cannot
-/// be built and yields no intent, never a guessed one.
-fn selection_intent(
-    revision: SnapshotRevision,
-    collection_id: &OutboundId,
-    outbound_id: &OutboundId,
-) -> Option<CommandIntent> {
-    OutboundSelectionRequest::new(collection_id.clone(), outbound_id.clone(), revision)
-        .ok()
-        .map(|request| CommandIntent::SelectOutbound { request })
-}
-
 /// The five shared sort orders' labels, in `PROXY_SORT_OPTIONS` order.
 const SORT_LABEL_KEYS: [&str; 5] = [
     "outbound_sort_default",
@@ -262,16 +246,13 @@ fn sort_switcher(current_sort: Memo<Option<OutboundSortOrder>>) -> impl IntoElem
         switcher = switcher.child(
             button()
                 .selected(move || current_sort.get() == Some(order))
+                .disabled(move || current_sort.get().is_none())
                 .on_press(move || {
                     let snapshot = store::snapshot();
                     let Some(intent) = snapshot.as_ref().and_then(|s| sort_intent(s, order)) else {
                         return;
                     };
-                    spawn(async move {
-                        if let Err(error) = store::dispatch(intent).await {
-                            log::warn!("nsh proxies: dispatch failed: {error}");
-                        }
-                    });
+                    dispatch_intent(intent);
                 })
                 .px_3()
                 .py_1()
@@ -297,7 +278,7 @@ fn preference_intent(
     snapshot: &SurfaceSnapshot,
     intent: OutboundUiPreferenceIntent,
 ) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     let request = OutboundUiPreferenceRequest::new(preferences.revision(), intent).ok()?;
     Some(CommandIntent::ApplyOutboundUiPreference { request })
 }
@@ -305,7 +286,7 @@ fn preference_intent(
 /// The typed alive-only toggle intent: it negates the health filter
 /// the owner's snapshot currently publishes, nothing local.
 fn health_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     let next = if preferences.health_filter == OutboundHealthFilter::HealthyOnly {
         OutboundHealthFilter::All
     } else {
@@ -317,7 +298,7 @@ fn health_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
 /// The typed favourite toggle intent for one member: it negates the
 /// membership the owner's snapshot currently publishes for that node.
 fn favorite_intent(snapshot: &SurfaceSnapshot, outbound_id: &OutboundId) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     let state = if preferences.favorite_outbound_ids.contains(outbound_id) {
         OutboundFavoriteState::Unpinned
     } else {
@@ -339,7 +320,7 @@ fn group_expansion_intent(
     snapshot: &SurfaceSnapshot,
     group_id: &OutboundId,
 ) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     let expansion = if preferences.collapsed_group_ids.contains(group_id) {
         OutboundGroupExpansion::Expanded
     } else {
@@ -388,7 +369,7 @@ fn group_move_intent(
     group_id: &OutboundId,
     up: bool,
 ) -> Option<CommandIntent> {
-    let inventory = snapshot.outbound_inventory.data.as_ref()?;
+    let inventory = observed_inventory(snapshot)?;
     let OutboundInventoryState::Ready { collections, .. } = inventory.inventory() else {
         return None;
     };
@@ -407,7 +388,7 @@ fn group_move_intent(
 }
 
 fn layout_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     let next = if preferences.layout == OutboundLayout::Grid {
         OutboundLayout::CompactList
     } else {
@@ -419,7 +400,7 @@ fn layout_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
 /// The typed show-hidden toggle intent: it negates the flag the
 /// owner's snapshot currently publishes.
 fn hidden_groups_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref()?;
+    let preferences = observed_preferences(snapshot)?;
     preference_intent(
         snapshot,
         OutboundUiPreferenceIntent::SetShowHiddenGroups(!preferences.show_hidden_groups),
@@ -431,6 +412,7 @@ fn hidden_groups_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
 fn layout_toggle(current_layout: Memo<Option<OutboundLayout>>) -> impl IntoElement {
     button()
         .selected(move || current_layout.get() == Some(OutboundLayout::Grid))
+        .disabled(move || current_layout.get().is_none())
         .on_press(move || {
             let snapshot = store::snapshot();
             let Some(intent) = snapshot.as_ref().and_then(layout_intent) else {
@@ -459,6 +441,7 @@ fn layout_toggle(current_layout: Memo<Option<OutboundLayout>>) -> impl IntoEleme
 fn hidden_toggle(current_show_hidden: Memo<Option<bool>>) -> impl IntoElement {
     button()
         .selected(move || current_show_hidden.get() == Some(true))
+        .disabled(move || current_show_hidden.get().is_none())
         .on_press(move || {
             let snapshot = store::snapshot();
             let Some(intent) = snapshot.as_ref().and_then(hidden_groups_intent) else {
@@ -481,6 +464,7 @@ fn hidden_toggle(current_show_hidden: Memo<Option<bool>>) -> impl IntoElement {
 fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl IntoElement {
     button()
         .selected(move || current_health.get() == Some(OutboundHealthFilter::HealthyOnly))
+        .disabled(move || current_health.get().is_none())
         .on_press(move || {
             let snapshot = store::snapshot();
             let Some(intent) = snapshot.as_ref().and_then(health_intent) else {
@@ -498,53 +482,26 @@ fn health_toggle(current_health: Memo<Option<OutboundHealthFilter>>) -> impl Int
 }
 
 fn dispatch_intent(intent: CommandIntent) {
+    // Store captures host and scope synchronously, before the task can yield.
+    let command = store::dispatch(intent);
     spawn(async move {
-        if let Err(error) = store::dispatch(intent).await {
+        if let Err(error) = command.await {
             log::warn!("nsh proxies: dispatch failed: {error}");
         }
     });
 }
 
-/// The typed batch-probe intent over the whole observed inventory,
-/// fenced to its revision and using the owner's published probe
-/// settings (never invented defaults). Without ready inventory or
-/// observed settings there is no intent and no button.
-fn probe_all_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
-    let inventory = snapshot.outbound_inventory.data.as_ref()?;
-    let RuntimeProbeSettingsState::Available { settings } = &snapshot.probe_settings else {
-        return None;
-    };
-    let concurrency = OutboundProbeConcurrency::new(snapshot.speedtest.concurrency.get()).ok()?;
-    let request = ProbeOutboundBatchRequest::new(
-        OutboundProbeBatchScope::All,
-        inventory.revision(),
-        settings.url().to_owned(),
-        u64::from(settings.timeout_ms()),
-        concurrency,
-    )
-    .ok()?;
-    Some(CommandIntent::ProbeOutboundBatch { request })
-}
-
-/// The typed per-node probe intent, fenced to the inventory
-/// revision the row rendered and using the owner's published probe
-/// settings. Without observed settings there is no intent.
-fn node_probe_intent(
-    snapshot: &SurfaceSnapshot,
-    revision: SnapshotRevision,
-    outbound_id: &OutboundId,
-) -> Option<CommandIntent> {
-    let RuntimeProbeSettingsState::Available { settings } = &snapshot.probe_settings else {
-        return None;
-    };
-    let request = ProbeOutboundRequest::new(
-        outbound_id.clone(),
-        revision,
-        settings.url().to_owned(),
-        u64::from(settings.timeout_ms()),
-    )
-    .ok()?;
-    Some(CommandIntent::ProbeOutbound { request })
+fn dispatch_inventory_intent(
+    fence: &InventoryFence,
+    intent: impl FnOnce(&SurfaceSnapshot) -> Option<CommandIntent>,
+) {
+    let snapshot = store::snapshot();
+    if let Some(snapshot) = snapshot.as_ref()
+        && fence.current(snapshot).is_some()
+        && let Some(intent) = intent(snapshot)
+    {
+        dispatch_intent(intent);
+    }
 }
 
 /// The summary line: group/node counts from the observed inventory,
@@ -555,7 +512,7 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
         return lang.text("shell_readout_unknown").into_owned();
     };
     let page = &snapshot.outbound_inventory;
-    match (&page.status, &page.data) {
+    match (&page.status, observed_inventory(snapshot)) {
         (_, Some(inventory)) => match inventory.inventory() {
             OutboundInventoryState::Ready {
                 entries,
@@ -573,7 +530,7 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
             ),
             _ => lang.text("shell_readout_unknown").into_owned(),
         },
-        (PageStatus::Failed { failure }, _) => format!(
+        (PageStatus::Failed { failure } | PageStatus::Unavailable { failure }, _) => format!(
             "{}: {}",
             lang.text("shell_readout_unknown"),
             failure.message
@@ -595,7 +552,7 @@ fn rows_for(
     let Some(snapshot) = snapshot else {
         return Vec::new();
     };
-    let Some(inventory) = snapshot.outbound_inventory.data.as_ref() else {
+    let Some(inventory) = observed_inventory(snapshot) else {
         return Vec::new();
     };
     let OutboundInventoryState::Ready {
@@ -605,8 +562,10 @@ fn rows_for(
     else {
         return Vec::new();
     };
-    let details = snapshot.outbound_details.data.as_ref();
-    let preferences = snapshot.outbound_ui_preferences.data.as_ref();
+    let fence = InventoryFence::rendered(inventory);
+    let details = observed_details(snapshot);
+    let preferences = observed_preferences(snapshot);
+    let running = snapshot.core.lifecycle == CoreLifecycle::Running;
     // Collections the profile declares hidden stay out of the list
     // unless the owner's published preference includes them; an
     // unreported visibility is not hidden.
@@ -646,7 +605,7 @@ fn rows_for(
         // A collapsed group renders its header only; its members
         // stay out of the list until the owner expands it again.
         let expanded = model.group_expanded(&collection.id);
-        let selectable = collection.availability == SelectionAvailability::Selectable;
+        let selectable = running && collection.availability == SelectionAvailability::Selectable;
         let mut members: Vec<MemberEntry> = Vec::new();
         for member_id in &collection.member_ids {
             if !expanded {
@@ -662,7 +621,8 @@ fn rows_for(
             if !model.keeps_health(health) {
                 continue;
             }
-            let probeable = probe_settings_available
+            let probeable = running
+                && probe_settings_available
                 && detail.is_some_and(|detail| {
                     detail.probe_availability == OutboundProbeAvailability::Supported
                 });
@@ -706,7 +666,8 @@ fn rows_for(
                     favorite,
                     probeable,
                     detail_expanded: is_expanded,
-                    revision: inventory.revision(),
+                    preferences_available: preferences.is_some(),
+                    fence: fence.clone(),
                 },
             };
             if filtering && !filter.matches(&entry) {
@@ -747,8 +708,10 @@ fn rows_for(
             title: name_of(&collection.id),
             current_line,
             expanded,
-            can_move_up: position > 0,
-            can_move_down: position + 1 < group_ids.len(),
+            can_move_up: preferences.is_some() && position > 0,
+            can_move_down: preferences.is_some() && position + 1 < group_ids.len(),
+            preferences_available: preferences.is_some(),
+            fence: fence.clone(),
         });
         rows.extend(member_rows);
     }
