@@ -536,3 +536,13 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `40f3d0ca89c8e019b6049c1a9f4b6b6376fc036a`（树 `966dcef1401f4c65cb6f00eddaa9bfec6dd9fc6b`，与程序同树），库内及真实合成挂载 **178/178**、0 skipped（`a1985d11-547d-4e20-b010-b9efaec7bae6`）；原 B1→B2 通过，正常同工作区跨页、合法取消和原有失败读回也继续通过。未运行真实恢复、访问外部 WebDAV 或写实际配置；本项不是其它平台、真机或 GitHub CI。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test snapshot_restore_review_navigation --test pilot_sync --test editor_draft_navigation --test sync_backup_observation
+
+## 续轮：Linux NSH 代理详情可连续按 Enter 展开和收起
+
+固定旧 `45f71fc151c1610413a083f4e61702d16983d5e3`（树 `8293a41fe902478857cf85c7f3878aeafe8acf82`）的 720×480 实际软件控件回放：Tab 到详情、第一次 Enter 已打开 Protocol 正文；详情按钮重新挂载（节点 431→489），没有刻意重聚焦的第二次 Enter 无法收起。旧定向结果见 `30ae5410-e723-43f7-8907-7a279f01961b`；在该批的两条详情回放中，连续 Enter 失败，换 Core/移除行不误触对照通过。零代理命令。
+
+`971613cdde10022353d88dc749608cbaa135f88b` 的 Linux 路径在同一成员及作用域保留已有详情按钮，使实际展开和收起反馈更新而不换键盘停靠点。不主动改焦点，不派发代理或测速；仍以按下和释放时匹配的宿主、CoreScope 及库存版本限定旧事件。原选择、收藏和测速路径不变，其他后台的键盘不计入此项。
+
+固定 `c205bb3cfaf940f5e90d75f0f270152e767d894a`（树 `934b0d2d6714db1e76dd3083a39da7499490ad2c`，与程序同树），原真回放、作用域及布局回归 **160/160**、0 skipped（`e57b210f-19ac-4932-90ba-5dd6f97952de`）。已看到不再重定位时能展开并直接收起，替换 owner/行不继承旧焦点，详情回放零代理命令。只是 Linux 合成数据软件挂载，不是 GTK 原生窗口、真实节点、其它平台或 GitHub CI。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test proxies_keyboard_readback --test proxies_scope --test proxies_grid --test proxies_order --test proxies_group_search --test proxies_layout_intent
