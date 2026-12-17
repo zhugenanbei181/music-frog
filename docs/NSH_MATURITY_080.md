@@ -329,3 +329,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test dns_settings_observation --test pilot_controls
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib
+
+## 续轮：NSH 连接详情不跟着可复用的裸 ID
+
+旧 `fcd58b83ad1e6e4c492a990a888a2275c1dfa637` 是只加真实合成连接页回放，Test `4e9a82fe-9e45-444f-a4e2-2da7cb8e6108` 1/5（其余 7 未选）。原行真实重排、一次 Failed 后恢复仍保留详情的对照通过；Ready 移除、Empty 移除、同 ID 的新 start、新 Core 激活同 ID/start 四条在已看见替代标题时都误展开了新行详情，不是点击未送或示意图。
+
+修复 `c9875093634b3ae0aed8d1e61c3b13f5a0540f94` 用观察到的 Core 激活、原 ID 和 start 持有详情；用原始权威列表退役，而不是依赖筛选后的可见行；Failed 不当作移除，暂停仍保留已冻结画面。只读详情不借用断开权限；实际按开/搜不到/清筛选仍能恢复原详情，不触发关闭。固定实测 `78cb85039f8991267db1a76fe01fbcbc8e8c50fe`（仅证明文档与程序版本不同），原有暂停/断开和新增 6 个详情场景、NSH 库内合计 **157/157**，0 skipped（`ae608641-8e82-4000-acb6-1f681a6e5861`）。新详情路径合成 owner 零命令，未访问实际连接、流量、账号或 VPN，也不代替 Slint 详情与其他平台实测。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test pilot_connections --lib
