@@ -1,459 +1,251 @@
 #!/usr/bin/env bash
-# ARM64 physical-device evidence procedure for the environment-blocked board.
-#
-# Board group: todos/CODE_TODO_BLOCKED.md §一 "ARM64 真机取证" (11 entries).
-#
-# What this script does
-# ---------------------
-# Locally (always, no device needed):
-#   1. proves that every blocked board entry has a procedure (coverage preflight);
-#   2. runs the Android toolchain check and the product-identity / manifest
-#      contract guards;
-#   3. locates the candidate APK, records its SHA-256 and its build age
-#      against the current HEAD;
-#   4. proves the ELF boundary of the packaged native driver: the
-#      `lib/arm64-v8a/*.so` entries must be AArch64 objects;
-#   5. writes the device evidence plan: for every one of the 11 ARM64 board
-#      entries, the exact on-device observation, the adb command that produces
-#      it and the evidence file it lands in.
-#
-# On a device (only when a physical ARM64 device is attached over adb):
-#   installs the candidate, reads back device/OS identity, the process and
-#   service state and a logcat excerpt, and writes the evidence report.
-#
-# A dry run never claims device evidence: `--dry-run` runs every local step and
-# prints exactly what remains. Without `--dry-run` the script refuses to run
-# when no physical ARM64 device is attached (exit code 2); it never fabricates
-# a device result and never accepts an emulator as the ARM64 leg.
+# Offline candidate admission, followed by optional physical-device startup
+# observations. Neither a dry run nor a running process closes a board entry.
 set -euo pipefail
-
+umask 077
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/blocked/lib.sh
 . "$SCRIPT_DIR/lib.sh"
-
 BLOCKED_SCRIPT="arm64-device-evidence"
-DRY_RUN=0
-APK=""
-FLAVOR="all"
-LIFECYCLE_CYCLES=0
 
 usage() {
-    cat <<'EOF'
+    cat <<'HELP'
 usage: bash scripts/blocked/arm64-device-evidence.sh [--dry-run] [--strict]
-                                                        [--apk PATH] [--flavor compose|bevy|slint|all]
-                                                        [--lifecycle-cycles N]
+        [--flavor nsh|slint|all] [--apk PATH] [--lifecycle-cycles 0..1000]
 
-  --dry-run            run every step that does not need a physical ARM64 device
-                       and print exactly what remains
-  --apk                use this APK as the device candidate instead of the
-                       discovered one
-  --flavor             which product flavor to install on the device (default: all)
-  --lifecycle-cycles   run the bounded lock/background/rotate cycle loop that
-                       backs the AppLifecycle entry (default: 0, skipped)
-  --strict             treat a repository gap as a failure
-
-Exit codes: 0 = local steps passed, 1 = real defect, 2 = environment missing.
-EOF
+Default: discover a separate ARM64 split or universal APK per registered flavor.
+--apk requires one explicit flavor. All selected candidates must pass before adb.
+--dry-run never calls adb. A live run requires ANDROID_SERIAL for a dedicated,
+authorized physical arm64-v8a test device; it installs and restarts the selected
+products. Optional sleep/wake/home/relaunch sampling does not test rotation/VPN.
+HELP
 }
 
+usage_error() { printf '%s\n' "$1" >&2; usage >&2; exit 2; }
+env_required() { printf 'environment required: %s\n' "$1" >&2; exit 2; }
+DRY_RUN=0
+APK=""
+FLAVOR=all
+CYCLES=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --dry-run)
-            DRY_RUN=1
-            ;;
-        --apk)
-            APK="$2"
-            shift
-            ;;
-        --flavor)
-            FLAVOR="$2"
-            shift
-            ;;
-        --lifecycle-cycles)
-            LIFECYCLE_CYCLES="$2"
-            shift
-            ;;
-        --strict)
-            BLOCKED_STRICT=1
-            ;;
-        --help | -h)
-            usage
-            exit 0
-            ;;
-        *)
-            printf 'unknown argument: %s\n' "$1" >&2
-            usage >&2
-            exit 2
-            ;;
+        --dry-run) DRY_RUN=1 ;;
+        --strict) BLOCKED_STRICT=1 ;;
+        --help|-h) usage; exit 0 ;;
+        --flavor|--apk|--lifecycle-cycles)
+            [[ -n "${2-}" && "$2" != --* ]] || usage_error "missing value for $1"
+            case "$1" in
+                --flavor) FLAVOR="$2" ;;
+                --apk) APK="$2" ;;
+                --lifecycle-cycles) CYCLES="$2" ;;
+            esac
+            shift ;;
+        *) usage_error "unknown argument: $1" ;;
     esac
     shift
 done
-
+[[ "$CYCLES" =~ ^(0|[1-9][0-9]{0,2}|1000)$ ]] || usage_error "invalid --lifecycle-cycles: expected 0..1000"
+[[ -z "$APK" || "$FLAVOR" != all ]] || usage_error "--apk requires one explicit --flavor"
+# Resolve relative --apk against the caller, not against the repository root.
+if [[ -n "$APK" && "$APK" != /* ]]; then APK="$PWD/$APK"; fi
 cd "$REPO_ROOT"
-blocked_evidence_dir "$BLOCKED_SCRIPT" >/dev/null
-EVIDENCE="$BLOCKED_EVIDENCE_DIR"
-
-blocked_step "blocked-board coverage preflight"
-blocked_coverage_preflight || true
-
-blocked_step "Android toolchain baseline"
-blocked_run "android-toolchain.py check" python3 scripts/android-toolchain.py check || true
-
-blocked_step "product identity and manifest contract"
-blocked_run "android-product-identity-guard.py" \
-    python3 scripts/quality/android-product-identity-guard.py || true
-blocked_run "android-manifest-contract-guard.py" \
-    python3 scripts/quality/android-manifest-contract-guard.py || true
-
-blocked_step "candidate APK discovery and identity"
-APK_CANDIDATES=(
-    "$REPO_ROOT/android/app/build/outputs/apk/compose/release/app-compose-universal-release.apk"
-    "$REPO_ROOT/android/app/build/outputs/apk/bevy/release/app-bevy-universal-release.apk"
-    "$REPO_ROOT/android/app/build/outputs/apk/slint/release/app-slint-universal-release.apk"
-    "$REPO_ROOT/android/app/build/outputs/apk/compose/debug/app-compose-universal-debug.apk"
-    "$REPO_ROOT/android/app/build/outputs/apk/bevy/debug/app-bevy-universal-debug.apk"
-    "$REPO_ROOT/android/app/build/outputs/apk/slint/debug/app-slint-universal-debug.apk"
-)
-if [ -n "$APK" ]; then
-    if [ ! -f "$APK" ]; then
-        blocked_fail "--apk does not exist: $APK"
-        blocked_finish
-        exit $?
-    fi
+REGISTERED="$(blocked_identity android.products)"
+IFS=, read -r -a PRODUCTS <<< "$REGISTERED"
+(( ${#PRODUCTS[@]} > 0 )) || usage_error "empty Android product registry"
+for product in "${PRODUCTS[@]}"; do
+    [[ "$product" =~ ^[a-z][a-z0-9_-]*$ ]] || usage_error "invalid Android product registry"
+done
+if [[ "$FLAVOR" == all ]]; then
+    SELECTED=("${PRODUCTS[@]}")
 else
-    APK=""
-    for candidate in "${APK_CANDIDATES[@]}"; do
-        if [ -f "$candidate" ]; then
-            APK="$candidate"
-            break
-        fi
+    SELECTED=()
+    for product in "${PRODUCTS[@]}"; do
+        if [[ "$product" == "$FLAVOR" ]]; then SELECTED+=("$product"); fi
     done
+    [[ ${#SELECTED[@]} -eq 1 ]] || usage_error "unknown Android flavor: $FLAVOR"
 fi
 
+blocked_evidence_dir "$BLOCKED_SCRIPT" >/dev/null
+# A refused or dry run must never inherit an earlier live report.
+EVIDENCE="$(mktemp -d "$BLOCKED_EVIDENCE_DIR/run.XXXXXXXX")"
+BLOCKED_EVIDENCE_DIR="$EVIDENCE"
+STAGE="$(mktemp -d "$EVIDENCE/candidates.XXXXXXXX")"
+trap 'rm -f -- "$STAGE/"*.apk; rmdir -- "$STAGE"' EXIT
 HEAD_SHA="$(git rev-parse HEAD)"
-HEAD_DATE="$(git log -1 --format=%cI HEAD)"
-if [ -z "$APK" ]; then
-    blocked_gap "no candidate APK found; build one with 'cd android && ./gradlew :app:assembleComposeRelease' (see README)"
-    APK_SHA=""
-    APK_STAMP=""
-else
-    APK_SHA="$(sha256sum "$APK" | awk '{print $1}')"
-    APK_STAMP="$(date -u -r "$APK" +%Y-%m-%dT%H:%M:%SZ)"
-    blocked_ok "candidate APK ${APK#"$REPO_ROOT"/} sha256=$APK_SHA"
-    {
-        echo "apk=$APK"
-        echo "apk_sha256=$APK_SHA"
-        echo "apk_built_at=$APK_STAMP"
-        echo "git_head=$HEAD_SHA"
-        echo "git_head_date=$HEAD_DATE"
-    } > "$EVIDENCE/candidate-apk.txt"
-    if [ -n "$APK_STAMP" ] && [ -n "$HEAD_DATE" ]; then
-        apk_epoch="$(date -d "$APK_STAMP" +%s 2>/dev/null || echo 0)"
-        head_epoch="$(date -d "$HEAD_DATE" +%s 2>/dev/null || echo 0)"
-    else
-        apk_epoch=0
-        head_epoch=0
-    fi
-    if [ "$apk_epoch" -gt 0 ] && [ "$head_epoch" -gt 0 ] && [ "$apk_epoch" -lt "$head_epoch" ]; then
-        blocked_gap "the candidate APK predates HEAD ($APK_STAMP < $HEAD_DATE); rebuild before the device run"
-    else
-        blocked_ok "candidate APK is not older than HEAD"
-    fi
-fi
+HEAD_TIME="$(git log -1 --format=%ct HEAD)"
+ANDROID_NAMESPACE="$(blocked_identity android.namespace)"
+declare -A HASHES PACKAGES ACTIVITIES
+blocked_step "local source and toolchain preflight"
+blocked_coverage_preflight || true
+blocked_run "android-toolchain.py check" python3 scripts/android-toolchain.py check || true
+blocked_run "android-product-identity-guard.py" python3 scripts/quality/android-product-identity-guard.py || true
+blocked_run "android-manifest-contract-guard.py" python3 scripts/quality/android-manifest-contract-guard.py || true
 
-blocked_step "ELF boundary of the packaged native driver"
-SO_LISTING="$EVIDENCE/apk-native-libraries.txt"
-
-# The ELF machine is read from the header bytes (e_machine at offset 0x12,
-# little endian) instead of from `readelf -h`, because the machine label of
-# readelf is localized and would make the check locale dependent.
-elf_machine() {
-    local file="$1"
-    local hex
-    hex="$(od -An -tx1 -j18 -N2 "$file" 2>/dev/null | tr -d ' \n')"
-    case "$hex" in
-        b700) printf 'AArch64\n' ;;
-        2800) printf 'ARM\n' ;;
-        3e00) printf 'x86-64\n' ;;
-        0300) printf 'x86\n' ;;
-        *) printf 'unknown(%s)\n' "$hex" ;;
-    esac
+discover() {
+    local f="$1" variant abi path
+    for variant in release debug; do
+        for abi in arm64-v8a universal; do
+            path="android/app/build/outputs/apk/$f/$variant/app-$f-$abi-$variant.apk"
+            if [[ -f "$path" ]]; then printf '%s\n' "$path"; return 0; fi
+        done
+    done
+    return 1
 }
-
-if [ -n "$APK" ] && [ -f "$APK" ]; then
-    unzip -l "$APK" > "$SO_LISTING" 2>/dev/null || true
-    ELF_OK=1
-    ELF_REPORT="$EVIDENCE/elf-boundary.txt"
-    : > "$ELF_REPORT"
-    while IFS= read -r entry; do
-        [ -n "$entry" ] || continue
-        so_name="${entry%% *}"
-        extracted="$EVIDENCE/$(basename "$so_name")"
-        if unzip -p "$APK" "$so_name" > "$extracted" 2>/dev/null && [ -s "$extracted" ]; then
-            machine="$(elf_machine "$extracted")"
-            printf '%s -> %s\n' "$so_name" "$machine" >> "$ELF_REPORT"
-            case "$machine" in
-                AArch64) ;;
-                *) ELF_OK=0 ;;
-            esac
-        else
-            printf '%s -> not extracted\n' "$so_name" >> "$ELF_REPORT"
-            ELF_OK=0
-        fi
-        rm -f "$extracted"
-    done < <(grep -oE 'lib/arm64-v8a/[^ ]+\.so' "$SO_LISTING" | sort -u)
-    if [ "$ELF_OK" -eq 1 ] && [ -s "$ELF_REPORT" ]; then
-        blocked_ok "every packaged lib/arm64-v8a/*.so is an AArch64 object"
-    else
-        blocked_fail "the packaged arm64-v8a native libraries are not all AArch64 (see elf-boundary.txt)"
+blocked_step "admit a separate package for every selected product"
+SDK="$(blocked_android_sdk_root || true)"
+for f in "${SELECTED[@]}"; do
+    path="$APK"
+    if [[ -z "$path" ]]; then path="$(discover "$f" || true)"; fi
+    if [[ -z "$path" ]]; then
+        blocked_gap "$f: no ARM64 candidate; build :app:assemble${f^}Debug or Release"
+        continue
+    elif [[ ! -f "$path" ]]; then
+        blocked_fail "$f: --apk does not exist: $path"
+        continue
     fi
-else
-    blocked_skip "no candidate APK to inspect"
-fi
-
-blocked_step "device evidence plan"
-PLAN="$EVIDENCE/device-plan.md"
-cat > "$PLAN" <<'EOF'
-# ARM64 device evidence plan
-
-Every row is one blocked board entry of `todos/CODE_TODO_BLOCKED.md` §一. The
-`adb` column is the exact command that produces the observation; the evidence
-column is the raw file the device stage writes, from which the observation is
-read. A leg is only closed by a real run on a physical ARM64 device — a dry
-run of this script closes none of them.
-
-| Board entry | On-device observation | adb command | Raw evidence file |
-| --- | --- | --- | --- |
-| BANDROID-041.3.2R.15 | the protocol editor form encodes, rejects, cancels and saves through the Application use case | `adb shell input text` plus `adb logcat -d` | `logcat.txt` |
-| CORE-007.2 | after a Binder death the Core and VPN state are read back before a new command is admitted | `adb shell am force-stop` plus relaunch | `session-readback.txt` |
-| BANDROID-041.3.3 | the packaged driver `.so` loads and the Bevy surface renders | `adb logcat -d` | `logcat.txt` and `elf-boundary.txt` |
-| BANDROID-002.4 | the WakeLock is held only inside the Start/Cleanup transaction and released at the terminal state | `adb shell dumpsys power` | `power.txt` |
-| BANDROID-005.1 | 100 or more lock/background/rotate cycles: no surface panic, no duplicated VPN command, flat memory curve | `bash scripts/blocked/arm64-device-evidence.sh --lifecycle-cycles 100` | `lifecycle-cycles.txt` and `meminfo-<package>.txt` |
-| BANDROID-040.5 | the Core and VPN state/generation are read back after a Binder death; a stale session does not rewrite the owner snapshot | `adb shell am force-stop` plus relaunch | `session-readback.txt` |
-| BANDROID-040.7 | Compose, Bevy and Slint observe the same owner snapshot revision | launch all three flavors | `session-readback.txt` |
-| BANDROID-040.8 | the Age credential read/set/clear round-trips over Binder with no secret in log, snapshot or profile state | UI interaction plus `adb logcat -d` | `logcat.txt` |
-| BANDROID-042.5c | the same-ABI Mihomo `-t` validates a candidate config while the Core is Stopped and writes nothing | UI interaction plus `adb logcat -d` | `logcat.txt` |
-| BANDROID-040.4 | the Bevy product path JNI to Activity to UniFFI to host to Messenger to owner answers a request | launch the Bevy flavor | `session-readback.txt` and `logcat.txt` |
-| BANDROID-043.4 | the JNI host waits asynchronously by request id; a late reply is dropped instead of forging success | UI interaction plus `adb logcat -d` | `logcat.txt` |
-
-## Shared evidence identity
-
-Every leg binds to the same identity, collected by the device stage:
-
-- the SHA-256 of the installed candidate APK (`candidate-apk.txt`);
-- the device model, Android API level, release and build fingerprint
-  (`report.md`);
-- the primary ABI, proven to be `arm64-v8a` (an emulator is refused);
-- the process id read back with `adb shell pidof` (`session-readback.txt`);
-- the VPN service state read back with `adb shell dumpsys activity services`
-  (`session-readback.txt`);
-- the logcat excerpt filtered by the package under test (`logcat.txt`).
-EOF
-blocked_ok "device evidence plan written to ${PLAN#"$REPO_ROOT"/}"
-
-blocked_step "device stage"
-ADB=""
-if command -v adb >/dev/null 2>&1; then
-    ADB="$(command -v adb)"
-elif SDK="$(blocked_android_sdk_root)" && [ -x "$SDK/platform-tools/adb" ]; then
-    ADB="$SDK/platform-tools/adb"
-fi
-
-device_state() {
-    [ -n "$ADB" ] || return 1
-    "$ADB" get-state 2>/dev/null | tr -d '\r' || true
-}
-
-DEVICE_STATE="$(device_state || true)"
-if [ "$DRY_RUN" -eq 1 ]; then
-    if [ -z "$ADB" ]; then
-        blocked_pending "adb is not installed: install the Android platform-tools to run the device stage"
-    elif [ "$DEVICE_STATE" != "device" ]; then
-        blocked_pending "no physical device attached (adb get-state='${DEVICE_STATE:-<none>}'): attach an ARM64 device and re-run without --dry-run"
-    else
-        blocked_pending "a device is attached but --dry-run was requested: re-run without --dry-run to collect the device evidence"
+    dir="$EVIDENCE/$f"
+    mkdir -p "$dir"
+    # Validate and install the very same private bytes, not a filename that a
+    # concurrent build can replace between inspection and adb install.
+    candidate="$STAGE/$f.apk"
+    cp --preserve=timestamps -- "$path" "$candidate"
+    chmod 400 "$candidate"
+    digest="$(sha256sum "$candidate" | cut -d ' ' -f1)"
+    mtime="$(stat -c %Y "$candidate")"
+    printf 'flavor=%s\napk=%s\napk_sha256=%s\napk_mtime=%s\ngit_head=%s\n' \
+        "$f" "$path" "$digest" "$mtime" "$HEAD_SHA" > "$dir/candidate-apk.txt"
+    if (( mtime < HEAD_TIME )); then
+        blocked_gap "$f: candidate predates HEAD; rebuild before a device run"
+        continue
     fi
+    if [[ -z "$SDK" ]]; then
+        blocked_pending "$f: install pinned SDK Build Tools to inspect the packaged candidate"
+        continue
+    fi
+    if ! python3 scripts/android/arm64_device_candidate.py --apk "$candidate" --flavor "$f" --sdk "$SDK" \
+            > "$dir/elf-boundary.txt" 2> "$dir/candidate-errors.txt"; then
+        cat "$dir/candidate-errors.txt" >&2
+        blocked_fail "$f: candidate identity/signature/native checks failed"
+        continue
+    fi
+    pkg="$(blocked_identity "$f.application_id")"
+    activity="$(blocked_identity "$f.launcher_activity")"
+    if [[ "$activity" == .* ]]; then activity="$ANDROID_NAMESPACE$activity"; fi
+    PACKAGES[$f]="$pkg"
+    ACTIVITIES[$f]="$activity"
+    HASHES[$f]="$digest"
+    blocked_ok "$f: admitted $pkg ($activity) sha256=$digest"
+done
+
+cat > "$EVIDENCE/device-plan.md" <<'PLAN'
+# ARM64 device plan
+The automatic leg admits each selected product separately, installs its exact
+snapshot, checks the installed base APK SHA-256, and reads back launch status
+and a main process ID. These are startup observations only.
+
+The following require separate controlled device observations (never populated
+by a startup or dry run):
+- BANDROID-041.3.2R.15: editor encode/reject/cancel/save.
+- CORE-007.2 / BANDROID-040.5: Binder death/rebind and owner generation.
+- BANDROID-041.3.3 / BANDROID-040.4: historical Bevy driver/JNI requirements
+  are not NSH evidence and cannot be closed by this 0.80 collector.
+- BANDROID-002.4 / BANDROID-005.1: bounded WakeLock and full lifecycle/rotation;
+  optional key-event samples cover only sleep/wake/home/relaunch.
+- BANDROID-040.7: each product's owner-authored snapshot (not its process ID).
+- BANDROID-040.8 / BANDROID-042.5c / BANDROID-043.4: secret-safe credential
+  handling, native validation and asynchronous owner responses, respectively.
+PLAN
+
+if [[ "$DRY_RUN" == 1 ]]; then
+    blocked_pending "dry run: no adb command issued; all physical observations remain open"
     blocked_finish
     exit $?
 fi
-
-if [ -z "$ADB" ]; then
-    printf 'environment required: adb (Android platform-tools) is not installed.\n' >&2
-    exit 2
-fi
-if [ "$DEVICE_STATE" != "device" ]; then
-    printf 'environment required: no physical device attached (adb get-state=%s).\n' "${DEVICE_STATE:-<none>}" >&2
-    printf 'This procedure never substitutes an emulator for the ARM64 leg.\n' >&2
-    exit 2
-fi
-
-QEMU="$( "$ADB" shell getprop ro.kernel.qemu 2>/dev/null | tr -d '\r' || true )"
-if [ "$QEMU" = "1" ]; then
-    printf 'environment required: the attached device reports ro.kernel.qemu=1 (emulator).\n' >&2
-    printf 'The ARM64 board entries require a physical ARM64 device.\n' >&2
-    exit 2
-fi
-
-DEVICE_ABI="$( "$ADB" shell getprop ro.product.cpu.abi 2>/dev/null | tr -d '\r' || true )"
-case "$DEVICE_ABI" in
-    *arm64*) ;;
-    *)
-        printf 'environment required: the attached device reports ABI %s, not arm64.\n' "${DEVICE_ABI:-<unknown>}" >&2
-        exit 2
-        ;;
-esac
-
-blocked_ok "physical ARM64 device attached (abi=$DEVICE_ABI)"
-
-DEVICE_MODEL="$( "$ADB" shell getprop ro.product.model 2>/dev/null | tr -d '\r' || true )"
-DEVICE_API="$( "$ADB" shell getprop ro.build.version.sdk 2>/dev/null | tr -d '\r' || true )"
-DEVICE_RELEASE="$( "$ADB" shell getprop ro.build.version.release 2>/dev/null | tr -d '\r' || true )"
-DEVICE_FINGERPRINT="$( "$ADB" shell getprop ro.build.fingerprint 2>/dev/null | tr -d '\r' || true )"
-
-INSTALL_LOG="$EVIDENCE/install.txt"
-INSTALL_OK=0
-if [ -n "$APK" ] && [ -f "$APK" ]; then
-    if "$ADB" install -r "$APK" > "$INSTALL_LOG" 2>&1; then
-        blocked_ok "installed ${APK#"$REPO_ROOT"/} sha256=$APK_SHA"
-        INSTALL_OK=1
-    else
-        blocked_fail "adb install failed (see install.txt)"
-    fi
-else
-    blocked_fail "no candidate APK to install; build one first"
-fi
-
-PACKAGES=()
-ACTIVITIES=()
-ANDROID_NAMESPACE="$(blocked_identity android.namespace)"
-launch_activity() {
-    local activity
-    activity="$(blocked_identity "$1.launcher_activity")"
-    case "$activity" in
-        .*) printf '%s%s' "$ANDROID_NAMESPACE" "$activity" ;;
-        *) printf '%s' "$activity" ;;
-    esac
-}
-register_flavor() {
-    local flavor="$1"
-    PACKAGES+=("$(blocked_identity "$flavor.application_id")")
-    ACTIVITIES+=("$(launch_activity "$flavor")")
-}
-case "$FLAVOR" in
-    all)
-        register_flavor compose
-        register_flavor bevy
-        register_flavor slint
-        ;;
-    compose | bevy | slint)
-        register_flavor "$FLAVOR"
-        ;;
-    *)
-        printf 'unknown flavor: %s\n' "$FLAVOR" >&2
-        exit 2
-        ;;
-esac
-
-PRIMARY_PACKAGE="${PACKAGES[0]}"
-PRIMARY_ACTIVITY="${ACTIVITIES[0]}"
-LAUNCH_ACTIVITY="$PRIMARY_PACKAGE/$PRIMARY_ACTIVITY"
-
-RUNNING_PACKAGES=0
-PID_FILE="$EVIDENCE/session-readback.txt"
-: > "$PID_FILE"
-for index in "${!PACKAGES[@]}"; do
-    pkg="${PACKAGES[$index]}"
-    activity="${ACTIVITIES[$index]}"
-    "$ADB" shell am force-stop "$pkg" >/dev/null 2>&1 || true
-    "$ADB" shell am start -n "$pkg/$activity" >> "$PID_FILE" 2>&1 || true
-    sleep 2
-    pid="$( "$ADB" shell pidof "$pkg" 2>/dev/null | tr -d '\r' || true )"
-    printf '%s pid=%s\n' "$pkg" "${pid:-<not running>}" >> "$PID_FILE"
-    "$ADB" shell dumpsys activity services "$pkg" >> "$PID_FILE" 2>&1 || true
-    "$ADB" shell dumpsys package "$pkg" | grep -E "versionCode|versionName" >> "$PID_FILE" 2>&1 || true
-    if [ -n "$pid" ]; then
-        RUNNING_PACKAGES=$((RUNNING_PACKAGES + 1))
-    fi
+if (( BLOCKED_FAILURES )); then blocked_finish; exit 1; fi
+for f in "${SELECTED[@]}"; do
+    [[ -n "${HASHES[$f]-}" ]] || env_required "$f: no admitted candidate; nothing installed"
 done
-blocked_ok "process/session readback collected for ${#PACKAGES[@]} package(s), $RUNNING_PACKAGES running"
 
-"$ADB" logcat -d > "$EVIDENCE/logcat.txt" 2>&1 || true
-for pkg in "${PACKAGES[@]}"; do
-    "$ADB" shell dumpsys power > "$EVIDENCE/power.txt" 2>&1 || true
-    "$ADB" shell dumpsys meminfo "$pkg" > "$EVIDENCE/meminfo-$pkg.txt" 2>&1 || true
+serial="${ANDROID_SERIAL:-}"
+[[ -n "$serial" && "$serial" != unknown && "$serial" != emulator-* && "$serial" != -* ]] \
+    || env_required "set ANDROID_SERIAL to the intended physical test device (never an emulator)"
+if command -v adb >/dev/null 2>&1; then adb_bin="$(command -v adb)"
+elif [[ -x "$SDK/platform-tools/adb" ]]; then adb_bin="$SDK/platform-tools/adb"
+else env_required "adb (Android platform-tools) is not installed"; fi
+adb_target() { "$adb_bin" -s "$serial" "$@"; }
+read_device() { adb_target "$@" | tr -d '\r'; }
+[[ "$(read_device get-serialno)" == "$serial" && "$(read_device get-state)" == device ]] \
+    || env_required "the selected adb device is not available"
+for prop in ro.kernel.qemu ro.boot.qemu; do
+    value="$(read_device shell getprop "$prop")" || env_required "cannot read $prop"
+    [[ -z "$value" || "$value" == 0 ]] || env_required "selected transport reports $prop=$value"
 done
-blocked_ok "logcat excerpt and power/memory dumps collected"
+[[ "$(read_device shell getprop ro.product.cpu.abi)" == arm64-v8a ]] || env_required "not an arm64-v8a device"
+MODEL="$(read_device shell getprop ro.product.model)" || env_required "device model unavailable"
+API="$(read_device shell getprop ro.build.version.sdk)" || env_required "Android API unavailable"
+RELEASE="$(read_device shell getprop ro.build.version.release)" || env_required "Android release unavailable"
+FINGERPRINT="$(read_device shell getprop ro.build.fingerprint)" || env_required "build fingerprint unavailable"
+[[ -n "$MODEL" && -n "$API" && -n "$RELEASE" && -n "$FINGERPRINT" ]] || env_required "incomplete device identity"
 
-if [ "$LIFECYCLE_CYCLES" -gt 0 ]; then
-    CYCLES_FILE="$EVIDENCE/lifecycle-cycles.txt"
+start_and_wait() {
+    local component="$1" result
+    result="$(read_device shell am start -W -n "$component")" || return 1
+    printf '%s\n' "$result"
+    grep -Fxq 'Status: ok' <<< "$result" && grep -Fxq "Activity: $component" <<< "$result"
+}
+observe() {
+    local f="$1" pkg="${PACKAGES[$1]}" component="${PACKAGES[$1]}/${ACTIVITIES[$1]}"
+    local dir="$EVIDENCE/$f" remote installed pid cycle key
+    if ! adb_target install -r "$STAGE/$f.apk" > "$dir/install.txt" 2>&1; then return 1; fi
+    tr -d '\r' < "$dir/install.txt" | grep -Fx 'Success' >/dev/null || return 1
+    remote="$(read_device shell pm path "$pkg")" || return 1
+    # Only accept one installed, standalone base APK. Reject multiple paths and
+    # shell metacharacters before passing the remote path to adb shell.
+    [[ "$remote" =~ ^package:(/(data/app|mnt/expand)/[a-zA-Z0-9_./+=~-]+/base\.apk)$ ]] || return 1
+    installed="$(read_device shell toybox sha256sum "${BASH_REMATCH[1]}")" || return 1
+    [[ "${installed%% *}" == "${HASHES[$f]}" ]] || return 1
     {
-        echo "cycles=$LIFECYCLE_CYCLES"
-        echo "started=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-        for cycle in $(seq 1 "$LIFECYCLE_CYCLES"); do
-            "$ADB" shell input keyevent KEYCODE_SLEEP >/dev/null 2>&1 || true
-            "$ADB" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
-            "$ADB" shell input keyevent KEYCODE_HOME >/dev/null 2>&1 || true
-            "$ADB" shell am start -n "$LAUNCH_ACTIVITY" >/dev/null 2>&1 || true
-            printf 'cycle=%s stamp=%s ' "$cycle" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-            "$ADB" shell pidof "$PRIMARY_PACKAGE" 2>/dev/null | tr -d '\r' || true
-            printf '\n'
-            "$ADB" shell dumpsys meminfo "$PRIMARY_PACKAGE" 2>/dev/null \
-                | grep -E "TOTAL PSS|TOTAL RSS" | tr -d '\r' || true
-        done
-        echo "finished=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    } > "$CYCLES_FILE" 2>&1
-    blocked_ok "the bounded lifecycle cycle loop wrote ${CYCLES_FILE#"$REPO_ROOT"/}"
-else
-    blocked_skip "the bounded lifecycle cycle loop (--lifecycle-cycles N)"
-fi
-
-STATUS="pass"
-REASONS=""
-if [ "$INSTALL_OK" -ne 1 ]; then
-    STATUS="incomplete"
-    REASONS+="- the candidate APK was not installed"$'\n'
-fi
-if [ "$RUNNING_PACKAGES" -eq 0 ]; then
-    STATUS="incomplete"
-    REASONS+="- no package under test was running after the launch"$'\n'
-fi
-if [ "$LIFECYCLE_CYCLES" -le 0 ]; then
-    REASONS+="- the bounded lifecycle cycle loop was not run (--lifecycle-cycles N)"$'\n'
-fi
-[ -n "$REASONS" ] || REASONS="- (none)"$'\n'
-
-REPORT="$EVIDENCE/report.md"
+        printf 'package=%s\ninstalled_sha256=%s\n' "$pkg" "${installed%% *}"
+        adb_target shell am force-stop "$pkg" || return 1
+        start_and_wait "$component" > "$dir/launch.txt" || return 1
+        pid="$(read_device shell pidof "$pkg")" || return 1
+        [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+        printf 'pid=%s\n' "$pid"
+        adb_target shell dumpsys activity services "$pkg" || return 1
+    } > "$dir/session-readback.txt" 2>&1
+    # Never save device-wide logcat or power dumps. PID-scoped logs are a
+    # diagnostic sample, not proof of a complete VPN or lifecycle run.
+    adb_target logcat -d -t 200 "--pid=$pid" > "$dir/logcat.txt" 2>&1 || return 1
+    adb_target shell dumpsys meminfo "$pkg" > "$dir/meminfo.txt" 2>&1 || return 1
+    if (( CYCLES > 0 )); then
+        for ((cycle=1; cycle<=CYCLES; cycle++)); do
+            for key in KEYCODE_SLEEP KEYCODE_WAKEUP KEYCODE_HOME; do
+                adb_target shell input keyevent "$key" || return 1
+            done
+            start_and_wait "$component" || return 1
+            pid="$(read_device shell pidof "$pkg")" || return 1
+            [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+            printf 'cycle=%s pid=%s\n' "$cycle" "$pid"
+            adb_target shell dumpsys meminfo "$pkg" || return 1
+        done > "$dir/lifecycle-cycles.txt" 2>&1
+    fi
+}
+blocked_step "physical startup observations"
+STATUS="startup-observed"
+for f in "${SELECTED[@]}"; do
+    if observe "$f"; then
+        blocked_ok "$f: installed payload matched, explicit launcher started and PID read back"
+    else
+        blocked_fail "$f: install, readback or sampling failed; stopping (see per-product files)"
+        STATUS=incomplete
+        break
+    fi
+done
 {
-    echo "# ARM64 device evidence"
-    echo
-    echo "STATUS: $STATUS"
-    echo
-    echo "| Field | Value |"
-    echo "| --- | --- |"
-    echo "| git HEAD | $HEAD_SHA |"
-    echo "| APK | ${APK#"$REPO_ROOT"/} |"
-    echo "| APK SHA-256 | ${APK_SHA:-<none>} |"
-    echo "| device model | $DEVICE_MODEL |"
-    echo "| Android API level | $DEVICE_API |"
-    echo "| Android release | $DEVICE_RELEASE |"
-    echo "| build fingerprint | $DEVICE_FINGERPRINT |"
-    echo "| primary ABI | $DEVICE_ABI |"
-    echo "| packages running | $RUNNING_PACKAGES of ${#PACKAGES[@]} |"
-    echo "| lifecycle cycles | $LIFECYCLE_CYCLES |"
-    echo
-    echo "Raw evidence: candidate-apk.txt, apk-native-libraries.txt, elf-boundary.txt,"
-    echo "install.txt, session-readback.txt, logcat.txt, power.txt, meminfo-*.txt"
-    echo "and, when the cycle loop ran, lifecycle-cycles.txt."
-    echo
-    echo "## Open points"
-    echo
-    printf '%s' "$REASONS"
-} > "$REPORT"
-if [ "$STATUS" = "pass" ]; then
-    blocked_ok "device evidence report written to ${REPORT#"$REPO_ROOT"/}"
-else
-    blocked_gap "the device evidence report is incomplete (see report.md)"
-fi
-
+    printf '# ARM64 startup observations\n\nSTATUS: %s\n\n' "$STATUS"
+    printf 'HEAD: %s\nDevice: %s; API %s, Android %s, arm64-v8a; fingerprint: %s\n\n' \
+        "$HEAD_SHA" "$MODEL" "$API" "$RELEASE" "$FINGERPRINT"
+    for f in "${SELECTED[@]}"; do printf '%s candidate: %s %s\n' "$f" "${PACKAGES[$f]}" "${HASHES[$f]}"; done
+    printf '\nRequested key-event samples per product: %s. No VPN, rendered UI, rotation, or board closure is asserted.\n' "$CYCLES"
+} > "$EVIDENCE/report.md"
 blocked_finish
-exit $?

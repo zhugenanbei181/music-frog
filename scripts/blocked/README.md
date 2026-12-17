@@ -2,8 +2,9 @@
 
 > 层级：L3
 
-Every entry of `todos/CODE_TODO_BLOCKED.md` (the environment-blocked board,
-29 entries) is an *executable procedure*, not a prose note. This directory
+Every open entry of `todos/CODE_TODO_BLOCKED.md` (the environment-blocked
+board) should have an executable procedure. Run the coverage checker below
+for the current mapping rather than treating the historical count as proof. This directory
 holds one script per blocker class; every script prepares and runs everything
 that can run on this machine, separates the environment-dependent step and
 prints exactly what remains.
@@ -34,7 +35,7 @@ legs. `--strict` promotes a `GAP` to a failure.
 
 | Script | Purpose |
 | --- | --- |
-| `scripts/blocked/arm64-device-evidence.sh` | prepares the ARM64 candidate build, proves the ELF boundary of the packaged driver and drives the physical-device evidence run |
+| `scripts/blocked/arm64-device-evidence.sh` | admits each selected NSH/Slint APK separately and collects narrowly scoped physical-device startup observations |
 | `scripts/blocked/tag-ci-evidence.sh` | validates the controlled `v*` tag release locally and prints the exact tag and run to request |
 | `scripts/blocked/release-keystore-evidence.sh` | validates the release signing wiring without a secret and performs the real signature checks once the secret exists |
 | `scripts/blocked/crates-publish-order.sh` | runs the ordered crates.io rehearsal, separates the publish-order gate from a real packaging defect and stops at the first defect |
@@ -45,8 +46,8 @@ legs. `--strict` promotes a `GAP` to a failure.
 | `scripts/blocked/lib.sh` | the shared result vocabulary, evidence directory handling and exit rules |
 
 All evidence lands in `target/blocked-evidence/<procedure>/` (git-ignored).
-The scripts only read the repository; they never mutate tracked files and they
-are idempotent.
+The scripts never mutate tracked files. The physical Android collector uses a
+new private subdirectory per attempt; live mode changes apps on the test device.
 
 ### Running them
 
@@ -69,7 +70,7 @@ bash scripts/blocked/foreign-target-evidence.sh --dry-run
 | --- | --- |
 | `--dry-run` | run everything that does not need the missing environment |
 | `--strict` | promote a repository gap to a failure |
-| `--apk` / `--apk-a` / `--apk-b` | the device candidate and the two release candidates |
+| `--apk` / `--apk-a` / `--apk-b` | one device candidate with an explicit `--flavor`, or the two release candidates |
 | `--with-checksums` | also build the `.crate` artifacts of the neutral chain and write the checksum manifest |
 | `--skip-cross-check` / `--skip-android-check` | skip the heavy aarch64 cross-check legs |
 | `BLOCKED_CARGO_TIMEOUT` | the per-crate timeout of the crates rehearsal (default 1800 s) |
@@ -87,21 +88,21 @@ cross-checks) are meant to be scheduled when no other stream is building. The
 three procedures that do not compile at all — the device, tag and keystore
 legs — can run any time.
 
-## Mapping of the 29 board entries
+## Board-to-procedure mapping (historical and open entries)
 
 | Board entry | Script | Command | Evidence produced | Environment still needed |
 | --- | --- | --- | --- | --- |
-| `BANDROID-041.3.2R.15` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `candidate-apk.txt`, `elf-boundary.txt`, `device-plan.md`, `logcat.txt`, `report.md` | ARM64 physical device (adb, `ro.kernel.qemu` must not be `1`) |
-| `CORE-007.2` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `session-readback.txt` (process id, service state, version readback after a Binder death/rebind) | ARM64 physical device |
-| `BANDROID-041.3.3` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `elf-boundary.txt` (every packaged `lib/arm64-v8a/*.so` is an AArch64 object) plus the on-device load record in `logcat.txt` | ARM64 physical device for the load record; the ELF half is already closed locally |
-| `BANDROID-002.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `power.txt` (WakeLock held only inside the Start/Cleanup transaction) | ARM64 physical device |
-| `BANDROID-005.1` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh --lifecycle-cycles 100` on the device | `lifecycle-cycles.txt` (the bounded lock/background/rotate cycle record) and `meminfo-<package>.txt` | ARM64 physical device |
-| `BANDROID-040.5` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `session-readback.txt` (Core and VPN state/generation read back before a command is admitted) | ARM64 physical device |
-| `BANDROID-040.7` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `session-readback.txt` (the same owner snapshot revision on Compose, Bevy and Slint) | ARM64 physical device |
-| `BANDROID-040.8` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `logcat.txt` (the Age credential read/set/clear round trip with no secret in log, snapshot or profile state) | ARM64 physical device |
-| `BANDROID-042.5c` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `logcat.txt` (the same-ABI Mihomo `-t` validation under a Stopped Core, zero write) | ARM64 physical device |
-| `BANDROID-040.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `session-readback.txt` (the JNI to Activity to UniFFI to host to Messenger to owner path answers a request) | ARM64 physical device |
-| `BANDROID-043.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run` then `bash scripts/blocked/arm64-device-evidence.sh` on the device | `logcat.txt` (asynchronous request-id wait; a late reply is dropped instead of forging success) | ARM64 physical device |
+| `BANDROID-041.3.2R.15` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Editor save/cancel/reject observations must be recorded separately. | dedicated physical ARM64 device or historical product evidence |
+| `CORE-007.2` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Binder death/rebind and owner readback are not established by startup. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-041.3.3` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Historical Bevy driver closure is not covered by an NSH or Slint ELF. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-002.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: WakeLock state during start/cleanup requires separate instrumentation; no device-wide power dump is saved. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-005.1` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Optional sleep/wake/home/relaunch PID/memory samples are not rotation, split-screen or VPN acceptance. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-040.5` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Core/VPN generation after Binder death requires a separate readback. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-040.7` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: NSH and Slint startup receipts do not establish equivalent owner snapshots; historical three-flavor claims remain separate. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-040.8` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Receipt of a secret-safe credential round trip is a separate test. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-042.5c` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Stopped-core same-ABI native validation requires an instrumented action. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-040.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Historical Bevy JNI request/response evidence is not covered by the 0.80 products. | dedicated physical ARM64 device or historical product evidence |
+| `BANDROID-043.4` | `scripts/blocked/arm64-device-evidence.sh` | `bash scripts/blocked/arm64-device-evidence.sh --dry-run`; see dedicated-device steps below | `device-plan.md`: Asynchronous request ID / stale reply observations must be recorded separately. | dedicated physical ARM64 device or historical product evidence |
 | `BANDROID-018.2` | `scripts/blocked/tag-ci-evidence.sh` | `bash scripts/blocked/tag-ci-evidence.sh --dry-run` then the printed tag push and `gh run watch --workflow release.yml` | `workflow-inventory.txt`, `existing-runs.txt`, `request.md` and the run URL of the tag run | the controlled `v*` tag push and its runner |
 | `BANDROID-019.2` | `scripts/blocked/tag-ci-evidence.sh` | `bash scripts/blocked/tag-ci-evidence.sh --dry-run` then the tag run | the manifest contract guard output (local leg) and the aapt identity output of the tag run, bound to the run id | the tag run |
 | `BANDROID-038.2` | `scripts/blocked/tag-ci-evidence.sh` | `bash scripts/blocked/tag-ci-evidence.sh --dry-run` then the tag run | the per-flavor APK SHA-256 of the tag run | the tag run |
@@ -125,24 +126,63 @@ legs — can run any time.
 
 ### ARM64 physical device (`arm64-device-evidence.sh`)
 
-Local legs, no device required:
+Start with `bash scripts/blocked/arm64-device-evidence.sh --dry-run`. It never
+runs adb, even if a device is connected. The source, toolchain and blocked-board
+preflights still run. A failure is not a waiver for installing on a phone.
 
-1. the blocked-board coverage preflight;
-2. `scripts/android-toolchain.py check` — the SDK/NDK/Gradle/JDK baseline;
-3. the product identity guard and the Android manifest contract guard;
-4. the candidate APK discovery, its SHA-256 and its build age against HEAD
-   (a candidate that predates HEAD is reported as a gap, not used silently);
-5. the ELF boundary: every `lib/arm64-v8a/*.so` inside the candidate must be an
-   AArch64 object;
-6. the device evidence plan: for each of the 11 board entries the exact
-   on-device observation, the adb command and the evidence file.
+Default `--flavor all` means **both** products from `android.products` (NSH and
+Slint). Each needs its own Android ARM64 split or universal APK. Discovery
+prefers Release then Debug, ARM64 split before universal within each type.
+For an explicit candidate, select exactly one flavor, for example:
 
-Device legs, only with a physical ARM64 device attached over adb. The script
-refuses an emulator (`ro.kernel.qemu` must not be `1`) and refuses a non-arm64
-ABI. It installs the candidate, records the device model, API level, release
-and build fingerprint, reads back the process id, the service state and the
-package version, and collects a logcat excerpt plus the power and memory
-dumps.
+```bash
+bash scripts/blocked/arm64-device-evidence.sh --dry-run --strict --flavor nsh --apk /path/to/candidate.apk
+python3 -B -m unittest discover -s scripts/quality/tests -p test_arm64_device_evidence.py
+```
+
+The physical collector checks a private snapshot of **every** selected APK
+before using adb: the registered application ID, version and launcher, valid
+APK signature, expected native members and matching ELF64 machines. A file
+older than HEAD is refused; a more recent mtime is **not** proof of source
+provenance. Signature validity does not pin the signer's identity. This is
+not the full Debug artifact verifier in `scripts/android/verify-debug-apks.py`.
+For package sanity alone, the local helper accepts `--sdk /path/to/sdk --flavor
+nsh --apk /path/to/candidate.apk` (`scripts/android/arm64_device_candidate.py`);
+this does not bypass the live runner's preflights.
+Missing or stale candidates remain gaps in a non-strict dry run, never
+permission to install a partial set.
+
+**Live mode installs/replaces and restarts the selected apps.** Use only
+approved artifacts on a dedicated, authorized physical test device with
+synthetic data. Set `ANDROID_SERIAL` to that device's serial and rerun
+without `--dry-run`. Every adb command is bound to that serial. The runner
+rejects emulator serials, qemu indicators and any primary ABI other than
+`arm64-v8a`. These are transport checks, not hardware attestation.
+
+Each invocation writes a new private `run.*` directory under
+`target/blocked-evidence/arm64-device-evidence/`; inspect the path printed
+by **this** run. Per-product files record source path and candidate digest,
+ELF inspection, install output, the installed base APK digest read from
+Package Manager's path, explicit launch result, PID, and PID-scoped logcat
+and package memory/service samples. No device-wide logs or power dumps
+are saved. Keep raw device diagnostics private.
+
+A complete observation requires an installed digest and a launcher/PID
+readback for **every** selected product. An install or readback failure
+stops the run, returns nonzero and cannot produce an overall success.
+`STATUS: startup-observed` is **not** a board pass, a VPN data-plane test or
+rendered UI evidence. Optional `--lifecycle-cycles N` (0–1000) samples
+sleep/wake/home/relaunch; rotation and the remaining manual observations
+in `device-plan.md` are not collected by this script. Offline regression
+tests use synthetic ZIPs, fake SDK binaries and a recording fake adb; they
+are evidence of the runner contract only.
+
+At baseline `d6a777e2f2fff13559e2df979c059a387b0a0fa7`, the synthetic NSH
+payload passed by name as Slint caused one mock install and an overall
+`STATUS: pass`; even a dry run invoked adb once. The same mismatch now fails
+before adb. The independent full-board audit at that baseline mapped 13/16
+open entries (and flagged extra historical mappings); this collector change
+does not close that separate audit or any physical-device leg.
 
 ### Controlled tag CI (`tag-ci-evidence.sh`)
 
@@ -223,7 +263,7 @@ and the table names them:
 | `PUB-003.2` | the topology rehearsal is green; only the registry state gates the chain | the registry state |
 | `PUB-003.3` | the topology rehearsal is green | the registry state |
 | `PUB-006.12` | the checksum manifest of the packageable crate is produced and the frozen-baseline count is reported | the `1.0.0-rc.1` freeze, the GPG material and the credentials |
-| `BANDROID-041.3.3` | the ELF boundary of the packaged driver is proven locally | the on-device load record |
+| `BANDROID-041.3.3` | the current collector can inspect NSH/Slint candidates, not the retired Bevy driver | the historical product cannot be substituted with another flavor |
 | `APPID-001.4` | the NSIS template is validated and the exact build commands are recorded | the Windows build and the install smoke |
 | `GAP-2.1` | the packaging templates of every desktop product are validated | the Windows install, tray and TUN smoke |
 | `GAP-2.2` | the DMG script, the Info.plist and the entitlements are validated | the macOS bundle, signing and notarisation |
@@ -284,8 +324,8 @@ any procedure.
 
 ## Evidence honesty
 
-* A dry run is **not** a device run, **not** a CI run, **not** a signature
-  check and **not** an upload. The dry runs in this directory close only the
+* A dry run is **not** a device run, **not** a CI run, **not** a signing operation
+  and **not** an upload; an existing candidate signature can be verified locally. The dry runs in this directory close only the
   local legs listed in the table above.
 * The device procedure refuses an emulator and refuses a non-arm64 device; it
   exits `2` instead of producing an empty report.

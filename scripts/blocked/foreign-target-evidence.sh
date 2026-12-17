@@ -6,10 +6,8 @@
 #
 # Two kinds of legs are involved:
 #
-#   * Legs this machine can close: the packaging templates (NSIS, DMG, AppImage,
-#     deb) are validated locally, the Apple CI deferral is proven, and the
-#     aarch64 desktop and Android cross-checks run on this host. These are the
-#     real, local part of the evidence.
+#   * Local checks report their actual outcome (including skip/fail). Even a
+#     successful local check does not demonstrate a foreign install or run.
 #   * Legs that need a foreign target machine: the Windows installer must be
 #     built and smoke-installed on Windows, the macOS bundle must be built,
 #     signed and notarised on macOS, and the iOS target must be built with the
@@ -113,52 +111,56 @@ fi
 blocked_step "foreign target legs and their exact commands"
 LEGS="$EVIDENCE/foreign-legs.md"
 VERSION="$(blocked_identity version.name)"
-cat > "$LEGS" <<EOF
+desktop_ids="$(blocked_identity desktop.products)"
+android_ids="$(blocked_identity android.products)"
+{
+    cat <<'HEADER'
 # Foreign target legs
 
-| Board entry | Target | What must run there | Exact command |
-| --- | --- | --- | --- |
-| APPID-001.4 | Windows x86_64 | NSIS installer build, then install/uninstall smoke | \`bash packaging/windows/nsis/build-nsis.sh iced $VERSION target/x86_64-pc-windows-msvc/release/infiltrator-iced.exe dist/Infiltrator-Setup-x86_64.exe\` |
-| APPID-001.4 | Windows x86_64 | Bevy NSIS installer | \`bash packaging/windows/nsis/build-nsis.sh bevy $VERSION target/x86_64-pc-windows-msvc/release/infiltrator-bevy-ui.exe dist/Infiltrator-Bevy-Setup-x86_64.exe\` |
-| APPID-001.4 | Windows x86_64 | Slint NSIS installer | \`bash packaging/windows/nsis/build-nsis.sh slint $VERSION target/x86_64-pc-windows-msvc/release/infiltrator-slint.exe dist/Infiltrator-Slint-Setup-x86_64.exe\` |
-| APPID-001.4 | Windows aarch64 | the ARM64 Windows binaries | \`cargo build --locked --release --target aarch64-pc-windows-msvc -p infiltrator-iced --bin infiltrator-iced\` |
-| GAP-2.1 | Windows x86_64 | install, tray and TUN smoke of the installed package | \`dist/Infiltrator-Setup-x86_64.exe /S\` then the tray and TUN observation |
-| GAP-2.1 | Windows x86_64 | uninstall smoke | \`dist/Infiltrator-Setup-x86_64.exe /S /uninstall\` |
-| GAP-2.2 | macOS aarch64 | bundle build | \`cargo build --locked --release --target aarch64-apple-darwin -p infiltrator-iced --bin infiltrator-iced\` |
-| GAP-2.2 | macOS aarch64 | DMG | \`bash packaging/macos/create-dmg.sh dist/Infiltrator-macOS.dmg "dist/Ice.app"\` |
-| GAP-2.2 | macOS aarch64 | signing and notarisation | \`codesign --sign "<Developer ID Application>" --options runtime --timestamp dist/"Ice.app"\` then \`xcrun notarytool submit\` |
-| GAP-3.1 | any | APK build and identity receipt | \`cd android && ./gradlew :app:assembleComposeRelease :app:assembleBevyRelease :app:assembleSlintRelease\` |
-| GAP-3.2 | iOS aarch64 | the real iOS target build | \`cargo build --locked --release --target aarch64-apple-ios\` |
-| GAP-3.2 | iOS aarch64 | app bundle and NetworkExtension package structure | package inspection of the produced \`.app\` / \`.appex\` |
+These are instructions, not receipts. Foreign builds, devices, installation and signing are **not run by this script**.
+Run from the repository root on the indicated host with its toolchain. An artifact is not runtime evidence.
 
-## Prerequisites of the foreign legs
-
-- **Windows**: a Windows host or runner with the NSIS toolchain
-  (\`choco install nsis\`) and the Rust \`x86_64-pc-windows-msvc\` /
-  \`aarch64-pc-windows-msvc\` targets. The installer smoke (install, tray,
-  TUN, uninstall) must run on the real Windows system.
-- **macOS**: a macOS host or runner with the Apple toolchain and a Developer ID
-  identity. The Apple CI deferral guard must be lifted *deliberately* before a
-  macOS runner is added to a workflow; the current decision keeps it closed.
-- **iOS**: the same deferral decision plus the \`aarch64-apple-ios\` target and
-  the NetworkExtension skeleton. Today the repository only holds a host stub.
-
-## Legs that this machine closes
-
-| Leg | Local command | Result |
+| Board entry | Host | Required next step |
 | --- | --- | --- |
-| packaging templates | \`python3 scripts/quality/verify-packaging.py\` | the NSIS/DMG/AppImage/deb templates are validated |
-| Apple deferral | \`python3 scripts/quality/apple-ci-deferral-guard.py\` | no macOS runner and no Apple target is scheduled |
-| aarch64 desktop | \`bash scripts/cross-check.sh\` | the aarch64 Linux and Windows product crates compile |
-| aarch64 Android | \`bash scripts/android-check.sh\` | the aarch64 and x86_64 Android crates compile and lint |
-EOF
+HEADER
+    IFS=, read -ra desktop_products <<< "$desktop_ids"
+    for product in "${desktop_products[@]}"; do
+        binary="$(blocked_identity "desktop.$product.binary_name")"
+        installer="$(blocked_identity "desktop.$product.windows_installer_prefix")-x86_64.exe"
+        bundle="$(blocked_identity "desktop.$product.macos_app_dir")"
+        prefix="$(blocked_identity "desktop.$product.release_artifact_prefix")"
+        printf '| APPID-001.4 | Windows x86_64 (%s) | `cargo build --locked --release --target x86_64-pc-windows-msvc -p %s --bin %s` then `bash packaging/windows/nsis/build-nsis.sh %s %s target/x86_64-pc-windows-msvc/release/%s.exe dist/%s` |\n' \
+            "$product" "$binary" "$binary" "$product" "$VERSION" "$binary" "$installer"
+        printf '| APPID-001.4 | Windows ARM64 (%s) | `cargo build --locked --release --target aarch64-pc-windows-msvc -p %s --bin %s`; the x64 installer is not an ARM64 installer. |\n' "$product" "$binary" "$binary"
+        printf '| GAP-2.1 | Windows x86_64 (%s) | On an approved test system use `dist/%s`; observe install/start/tray and use the installed product’s own uninstaller. Record actual outcomes separately. |\n' "$product" "$installer"
+        printf '| GAP-2.2 | macOS ARM64 (%s) | `cargo build --locked --release --target aarch64-apple-darwin -p %s --bin %s`; this builds a binary, not an app bundle. |\n' "$product" "$binary" "$binary"
+        printf '| GAP-2.2 | macOS ARM64 (%s) | Once the matching app bundle exists, `APP_PRODUCT=%s bash packaging/macos/create-dmg.sh dist/%s-macOS.dmg "dist/%s"`; signing and notarization require a separate authorized macOS host and identity. |\n' "$product" "$product" "$prefix" "$bundle"
+    done
+    IFS=, read -ra android_products <<< "$android_ids"
+    for product in "${android_products[@]}"; do
+        app_id="$(blocked_identity "$product.application_id")"
+        initial="$(printf '%s' "${product:0:1}" | tr '[:lower:]' '[:upper:]')"
+        printf '| GAP-3.1 | Android build host (%s) | `(cd android && ./gradlew :app:assemble%sRelease)`; inspect the APK identity against `%s`. A local build does not establish identity, device behavior or VPN traffic. |\n' \
+            "$product" "$initial${product:1}" "$app_id"
+    done
+    cat <<'FOOTER'
+| GAP-3.2 | iOS ARM64 | On an approved Apple toolchain, `cargo build --locked --release --target aarch64-apple-ios -p infiltrator-ios` is a library build, not an iOS app or Packet Tunnel extension. A native host, entitlements and target verification are separate prerequisites. |
+
+## Local checks from this invocation
+
+OK/FAIL/SKIP below are the checks actually run (or skipped) here. They do not close any foreign target leg.
+FOOTER
+    for item in "${BLOCKED_RESULTS[@]}"; do
+        printf -- '- **%s**: %s\n' "${item%%|*}" "${item#*|}"
+    done
+} > "$LEGS"
 blocked_ok "foreign leg table written to ${LEGS#"$REPO_ROOT"/}"
 
 blocked_step "what still needs the environment"
 blocked_pending "a Windows target machine for the NSIS build and the install/tray/TUN/uninstall smoke (APPID-001.4, GAP-2.1)"
 blocked_pending "a macOS target machine and the Apple CI deferral decision for the bundle, signing and notarisation (GAP-2.2)"
 blocked_pending "the Apple target unblocking decision and the macOS toolchain for the aarch64-apple-ios build (GAP-3.2)"
-blocked_pending "the tag-run APK build and its identity receipt for the Android packaging fix (GAP-3.1)"
+blocked_pending "matching NSH and Slint release APK identity evidence, distinct from target-device evidence (GAP-3.1)"
 
 blocked_finish
 exit $?
