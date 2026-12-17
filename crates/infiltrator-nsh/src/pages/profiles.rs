@@ -25,6 +25,8 @@ mod import;
 mod refresh;
 #[path = "profile_rename.rs"]
 mod rename;
+#[path = "profile_restore.rs"]
+mod restore;
 #[path = "profile_settings.rs"]
 mod settings;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
@@ -54,6 +56,7 @@ pub(crate) fn profiles() -> NavPage {
     let query = signal(String::new());
     let rename = rename::Rename::new(selection);
     let delete = delete::Delete::new(selection);
+    let restore = restore::Restore::new(selection);
     let importing = signal(false);
     let activation = activation::Activation::new();
     let refresh = refresh::Refresh::new();
@@ -121,7 +124,9 @@ pub(crate) fn profiles() -> NavPage {
                         move || rows.get(),
                         |row: &Row| row.key(),
                         move |row, _depth| {
-                            row::profile_row(row, selection, rename, delete, activation, refresh)
+                            row::profile_row(
+                                row, selection, rename, delete, restore, activation, refresh,
+                            )
                         },
                     )),
             ),

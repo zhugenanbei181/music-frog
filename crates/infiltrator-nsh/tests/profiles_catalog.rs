@@ -43,28 +43,28 @@ static BOOT: Mutex<()> = Mutex::new(());
 struct Request {
     scope: CoreScope,
     intent: CommandIntent,
-    reply: oneshot::Sender<CommandResult>,
+    reply: oneshot::Sender<Result<CommandResult, PortError>>,
 }
 
 impl Request {
     fn completed(self) {
         self.reply
-            .send(CommandResult::Completed {
+            .send(Ok(CommandResult::Completed {
                 request_id: RequestId(1),
-            })
+            }))
             .unwrap();
     }
 
     fn refuse(self) {
         self.reply
-            .send(CommandResult::Rejected {
+            .send(Ok(CommandResult::Rejected {
                 request_id: RequestId(1),
                 failure: Failure::new(
                     ErrorCode::Configuration,
                     "The owner rejected this workspace",
                     true,
                 ),
-            })
+            }))
             .unwrap();
     }
 }
@@ -72,7 +72,7 @@ impl Request {
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     calls: Sender<Request>,
-    delete_attempts: AtomicUsize,
+    destructive_attempts: AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -82,7 +82,7 @@ impl NshHost for Owner {
     }
 
     async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError> {
-        self.note_delete_attempt(&intent);
+        self.note_destructive_attempt(&intent);
         panic!("catalog writes must carry their rendered scope")
     }
 
@@ -92,7 +92,7 @@ impl NshHost for Owner {
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         // Count even a stale or missing scope before the fake fences it.
-        self.note_delete_attempt(&intent);
+        self.note_destructive_attempt(&intent);
         assert_eq!(scope, self.snapshot.lock().unwrap().core.scope());
         let (reply, result) = oneshot::channel();
         self.calls
@@ -104,19 +104,22 @@ impl NshHost for Owner {
             .unwrap();
         result
             .await
-            .map_err(|_| PortError::Failed("test did not settle the owner request".into()))
+            .map_err(|_| PortError::Failed("test did not settle the owner request".into()))?
     }
 }
 
 impl Owner {
-    fn note_delete_attempt(&self, intent: &CommandIntent) {
-        if matches!(intent, CommandIntent::DeleteProfile { .. }) {
-            self.delete_attempts.fetch_add(1, Ordering::SeqCst);
+    fn note_destructive_attempt(&self, intent: &CommandIntent) {
+        if matches!(
+            intent,
+            CommandIntent::DeleteProfile { .. } | CommandIntent::RestoreSubscriptionBackup { .. }
+        ) {
+            self.destructive_attempts.fetch_add(1, Ordering::SeqCst);
         }
     }
 
-    fn delete_attempts(&self) -> usize {
-        self.delete_attempts.load(Ordering::SeqCst)
+    fn destructive_attempts(&self) -> usize {
+        self.destructive_attempts.load(Ordering::SeqCst)
     }
 
     fn publish_active(&self, id: &str, generation: u64, instance: &str) {
@@ -202,7 +205,7 @@ fn start(
     let owner = Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         calls,
-        delete_attempts: AtomicUsize::new(0),
+        destructive_attempts: AtomicUsize::new(0),
     });
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());
@@ -642,7 +645,7 @@ fn catalog_delete_a_replacement_owner_cannot_reuse_a_prior_confirmation() {
     let (_boot, mut app, owner, calls) = start(namesake_profiles());
     open_delete_south(&mut app);
     assert!(calls.try_recv().is_err(), "opening a review is read-only");
-    assert_eq!(owner.delete_attempts(), 0);
+    assert_eq!(owner.destructive_attempts(), 0);
 
     owner_names(&owner, "Replacement South", Some("replacement-delete-core"));
     panel(&mut app, SUMMARY, "当前选用：Replacement Current Profile");
@@ -662,7 +665,7 @@ fn catalog_delete_a_replacement_owner_cannot_reuse_a_prior_confirmation() {
         );
     }
     assert_eq!(
-        owner.delete_attempts(),
+        owner.destructive_attempts(),
         0,
         "a retired review must not even attempt submission"
     );
@@ -681,7 +684,7 @@ fn catalog_delete_a_pending_confirmation_can_submit_only_once() {
     let sent = calls.recv_timeout(WAIT).unwrap();
     assert_south_delete(&sent);
     assert_eq!(sent.scope.identity, identity("profiles-catalog-owner"));
-    assert_eq!(owner.delete_attempts(), 1);
+    assert_eq!(owner.destructive_attempts(), 1);
 
     if app.screen().press_target(CONFIRM_DELETE).unwrap().is_some() {
         app.press(CONFIRM_DELETE).unwrap();
@@ -692,7 +695,7 @@ fn catalog_delete_a_pending_confirmation_can_submit_only_once() {
         "a repeat confirm submitted again before the first receipt"
     );
     assert_eq!(
-        owner.delete_attempts(),
+        owner.destructive_attempts(),
         1,
         "a second gesture must not attempt submission"
     );
@@ -711,7 +714,7 @@ fn catalog_delete_cancel_sends_no_command_and_keeps_the_current_profile() {
     assert!(app.screen().matches(SOUTH).unwrap());
     app.wait(Duration::from_millis(100)).unwrap();
     assert!(calls.recv_timeout(Duration::from_millis(160)).is_err());
-    assert_eq!(owner.delete_attempts(), 0);
+    assert_eq!(owner.destructive_attempts(), 0);
 }
 
 #[test]
@@ -734,7 +737,7 @@ fn catalog_delete_rejection_keeps_the_review_and_retry_targets_the_same_scope() 
     let retry = calls.recv_timeout(WAIT).unwrap();
     assert_south_delete(&retry);
     assert_eq!(retry.scope, scope);
-    assert_eq!(owner.delete_attempts(), 2);
+    assert_eq!(owner.destructive_attempts(), 2);
     retry.completed();
     panel(
         &mut app,
@@ -785,8 +788,11 @@ fn catalog_delete_a_renamed_row_needs_a_new_confirmation_even_on_the_same_core()
     app.press(DELETE_SOUTH).unwrap();
     app.wait_for("text:配置“Current Name from Owner”将被永久删除。")
         .unwrap();
-    assert_eq!(owner.delete_attempts(), 0);
+    assert_eq!(owner.destructive_attempts(), 0);
     app.press(CANCEL_DELETE).unwrap();
     app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
     assert!(calls.try_recv().is_err());
 }
+
+#[path = "profiles_catalog/restore_backup.rs"]
+mod restore_backup;

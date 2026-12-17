@@ -383,35 +383,8 @@ fn retired_host() -> PortError {
     ))
 }
 
-/// Send a command for a page that owns its pending/error state. The page
-/// must interpret the receipt and request readback separately. In particular,
-/// a command that legitimately advances the owner can return a terminal
-/// after its original scope has changed; never silently rebind a request.
-pub(crate) fn dispatch_local(
-    scope: CoreScope,
-    intent: CommandIntent,
-) -> impl Future<Output = Result<CommandResult, Failure>> {
-    let host = state().with_untracked(NshHostState::host);
-    async move {
-        let host = host.ok_or_else(no_host)?;
-        if !current_host(&host) {
-            return Err(retired_host().into());
-        }
-        let live = state().with_untracked(|s| s.snapshot.as_ref()?.core.scope());
-        if live.as_ref() != Some(&scope) {
-            return Err(Failure::new(
-                ErrorCode::InvalidState,
-                "The command belongs to a previous Core activation",
-                false,
-            ));
-        }
-        let result = submit(&host, Some(scope), intent).await;
-        if !current_host(&host) {
-            return Err(retired_host().into());
-        }
-        result.map_err(Failure::from)
-    }
-}
+mod local;
+pub(crate) use local::{dispatch_local, dispatch_local_receipt};
 
 /// Acknowledgments are not typed outputs. Validate a page-owned receipt
 /// against the original reviewed intent before allowing it to drive the UI.

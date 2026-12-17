@@ -3,11 +3,12 @@
 use super::activation::Activation;
 use super::delete::Delete;
 use super::rename::Rename;
+use super::restore::Restore;
 use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
 use crate::nav;
 use crate::route::Route;
 use crate::store;
-use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::command::CommandIntent;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -16,6 +17,7 @@ pub(super) fn profile_row(
     selection: Signal<RowAction>,
     rename: Rename,
     delete: Delete,
+    restore: Restore,
     activation: Activation,
     refresh: refresh::Refresh,
 ) -> impl IntoElement {
@@ -124,17 +126,7 @@ pub(super) fn profile_row(
             selection.set(RowAction::Settings(id()))
         }))
         .child(filter::trigger(row, selection))
-        .child(
-            when(
-                move || row.get().has_backup,
-                move || {
-                    action("profiles_restore_backup", move || {
-                        selection.set(RowAction::RestoreBackup(id()))
-                    })
-                },
-            )
-            .otherwise(view),
-        )
+        .child(restore.trigger(row))
         .child(delete.trigger(row))
         .child(
             when(
@@ -182,40 +174,7 @@ pub(super) fn profile_row(
         )
         .child(filter::inline_panel(id(), selection))
         .child(delete.panel(id()))
-        .child(
-            when(
-                move || selection.get() == RowAction::RestoreBackup(id()) && row.get().has_backup,
-                move || {
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(action("editor_restore_confirm", move || {
-                            if row.get().has_backup {
-                                submit_row(
-                                    selection,
-                                    CommandIntent::RestoreSubscriptionBackup { profile_id: id() },
-                                );
-                            }
-                        }))
-                        .child(close())
-                },
-            )
-            .otherwise(view),
-        )
-}
-
-fn submit_row(selection: Signal<RowAction>, intent: CommandIntent) {
-    let action = selection.get();
-    spawn(async move {
-        if matches!(
-            store::dispatch(intent).await,
-            Ok(CommandResult::Completed { .. } | CommandResult::Produced { .. })
-        ) && selection.try_get().as_ref() == Some(&action)
-        {
-            selection.set(RowAction::Closed);
-        }
-    });
+        .child(restore.panel(id()))
 }
 
 /// One catalog row's one-step move button in the given direction.
