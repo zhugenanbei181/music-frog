@@ -10,18 +10,13 @@
 //! Entries render in snapshot order, newest observations last
 //! exactly as the owner published them.
 
-use infiltrator_contract::command::{CommandIntent, CommandResult};
-use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::logs::{LogLevel, LogStreamState};
 use infiltrator_contract::surface_snapshot::{LogSnapshot, SurfaceSnapshot};
-use infiltrator_presentation::log_export_actions::{LogExportActions, LogExportPending};
-use infiltrator_presentation::log_export_projection::project_log_export;
 use infiltrator_presentation::log_page_model::{LogLevelFilter, LogsPageModel};
 use infiltrator_presentation::log_search::LogSearchOutcome;
 use infiltrator_shared::locales::Lang;
-use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::page::PageStatus;
-use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use lurker_ui_presentation::log_follow::LogFollowState;
 use nsh_base::{button, input, nav_page, theme};
@@ -30,13 +25,15 @@ use std::collections::HashSet;
 
 use crate::store;
 
+#[path = "logs_export.rs"]
+mod log_export;
+
 pub(crate) fn logs() -> NavPage {
     let heading = store::tr("nav_logs");
     let viewport = element_ref();
     let follow = signal_with(LogFollowState::default(), SignalEquals::Never);
     let query = signal(String::new());
-    let export = signal(LogExportActions::default());
-    let page = Owner::current();
+    let export = log_export::ExportWorkbench::new();
     let rows = computed(move || {
         let snapshot = store::snapshot();
         rows_for(&store::locale(), snapshot.as_ref(), &query.get())
@@ -117,20 +114,7 @@ pub(crate) fn logs() -> NavPage {
                                             .text_color(move || theme().foreground),
                                         ),
                                 )
-                                .child(
-                                    button()
-                                        .on_press(move || {
-                                            page.run(|| transition(export, LogExportActions::show))
-                                        })
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(move || theme().radius)
-                                        .bg(move || theme().sidebar_accent)
-                                        .child(
-                                            text(move || store::tr("logs_export_action"))
-                                                .text_color(move || theme().foreground),
-                                        ),
-                                )
+                                .child(export.control())
                                 .child(
                                     button()
                                         .on_press(|| dispatch_intent(clear_intent()))
@@ -147,13 +131,7 @@ pub(crate) fn logs() -> NavPage {
                     )
                     .otherwise(view),
                 )
-                .child(
-                    when(
-                        move || export.get().is_open(),
-                        move || dynamic(move || export_panel(export, page)),
-                    )
-                    .otherwise(view),
-                )
+                .child(export.panel())
                 .child(
                     scroll()
                         .element_ref(&viewport)
@@ -328,122 +306,6 @@ fn clear_intent() -> CommandIntent {
     CommandIntent::ClearLogs
 }
 
-/// Fold one dispatch result into the output the shared export
-/// state machine validates. A rejection carries its typed failure
-/// through; any other host failure, or a result with no produced
-/// output, becomes an honest failure instead of a guessed success.
-fn output_of(result: Result<CommandResult, PortError>) -> Result<CommandOutput, Failure> {
-    match result {
-        Err(PortError::Rejected(failure)) => Err(failure),
-        Err(other) => Err(Failure::new(ErrorCode::NotReady, other.to_string(), true)),
-        Ok(CommandResult::Produced { output, .. }) => Ok(*output),
-        Ok(_) => Err(Failure::new(
-            ErrorCode::NotReady,
-            "command produced no output",
-            true,
-        )),
-    }
-}
-
-/// Drive one pending export step: dispatch its intent, then fold
-/// the typed result back into the shared actions state machine.
-fn run_pending(export: Signal<LogExportActions>, pending: LogExportPending) {
-    spawn(async move {
-        let result = output_of(store::dispatch(pending.intent.clone()).await);
-        export.update(|actions| {
-            actions.finish(pending.operation, result);
-        });
-    });
-}
-
-/// Apply one shared transition (show/confirm/cancel/retry) and run
-/// the pending intent it produced, if any.
-fn transition(
-    export: Signal<LogExportActions>,
-    step: fn(&mut LogExportActions) -> Option<LogExportPending>,
-) {
-    let mut pending = None;
-    export.update(|actions| {
-        pending = step(actions);
-    });
-    if let Some(pending) = pending {
-        run_pending(export, pending);
-    }
-}
-
-/// The inline export panel: the shared projection's status,
-/// details and receipt path, with its confirm/retry/cancel-close
-/// availability. Pending phases render no action buttons.
-fn export_panel(export: Signal<LogExportActions>, page: Owner) -> impl IntoElement {
-    let model = export.get();
-    let projection = project_log_export(&model, &Lang(&store::locale()));
-    let has_receipt = model.receipt().is_some();
-    let mut panel = view()
-        .flex_col()
-        .gap_2()
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("logs_export_title"))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(move || theme().foreground),
-        )
-        .child(text(projection.status).text_color(move || theme().foreground));
-    if !projection.details.is_empty() {
-        panel = panel.child(text(projection.details).text_color(move || theme().muted_foreground));
-    }
-    if !projection.path.is_empty() {
-        panel = panel.child(text(projection.path).text_color(move || theme().muted_foreground));
-    }
-    let mut actions = view().flex_row().flex_wrap().gap_2();
-    if projection.close {
-        let label_key = if has_receipt {
-            "logs_export_close"
-        } else {
-            "logs_export_cancel"
-        };
-        actions = actions.child(
-            button()
-                .on_press(move || page.run(|| transition(export, LogExportActions::cancel)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
-        );
-    }
-    if projection.confirm {
-        actions = actions.child(
-            button()
-                .on_press(move || page.run(|| transition(export, LogExportActions::confirm)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(
-                    text(move || store::tr("logs_export_confirm"))
-                        .text_color(move || theme().foreground),
-                ),
-        );
-    }
-    if projection.retry {
-        actions = actions.child(
-            button()
-                .on_press(move || page.run(|| transition(export, LogExportActions::retry)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(
-                    text(move || store::tr("logs_export_retry"))
-                        .text_color(move || theme().foreground),
-                ),
-        );
-    }
-    panel.child(actions)
-}
-
 /// The typed level-filter intent for one switcher press. The wire
 /// value is the level's own label, exactly what the owner parses
 /// back on readback.
@@ -616,7 +478,6 @@ fn row_for(entry: &LogSnapshot) -> Row {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use infiltrator_contract::log_export::LogExportIdentity;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use infiltrator_contract::surface_snapshot::LogsPageSnapshot;
     use lurker_core_contract::error::Failure;
@@ -724,7 +585,8 @@ mod tests {
     }
 
     #[test]
-    fn level_intent_carries_the_owner_identifier() {
+    fn log_ui_intents_carry_the_owner_identifier() {
+        assert_eq!(clear_intent(), CommandIntent::ClearLogs);
         match level_intent(None) {
             CommandIntent::SetLogLevelFilter { level } => assert_eq!(level, None),
             other => panic!("expected a level-filter intent: {other:?}"),
@@ -753,82 +615,6 @@ mod tests {
             published_level(&bogus),
             None,
             "an identifier naming no level is no filter"
-        );
-    }
-
-    fn export_identity() -> LogExportIdentity {
-        use infiltrator_contract::logs::LogSession;
-        use lurker_core_contract::session::SessionToken;
-        LogExportIdentity {
-            session: LogSession::new(7, SessionToken::new(52)),
-            sequence: 1,
-            sha256: "a".repeat(64),
-        }
-    }
-
-    #[test]
-    fn dispatch_results_fold_into_typed_export_outputs() {
-        use infiltrator_contract::command::RequestId;
-        use infiltrator_contract::log_export::LogExportSummary;
-
-        assert_eq!(clear_intent(), CommandIntent::ClearLogs);
-
-        let summary = LogExportSummary {
-            identity: export_identity(),
-            records: 2,
-            bytes: 40,
-            first_record: Some(1),
-            last_record: Some(2),
-        };
-        let produced = output_of(Ok(CommandResult::Produced {
-            request_id: RequestId::new(19),
-            output: Box::new(CommandOutput::LogExportPrepared(summary.clone())),
-        }));
-        assert_eq!(produced.unwrap(), CommandOutput::LogExportPrepared(summary));
-
-        let failure = Failure::unsupported("no export owner");
-        assert_eq!(
-            output_of(Err(PortError::Rejected(failure.clone()))),
-            Err(failure)
-        );
-        assert!(
-            output_of(Ok(CommandResult::Accepted {
-                request_id: RequestId::new(19),
-            }))
-            .is_err(),
-            "a result without produced output is no success"
-        );
-        assert!(
-            output_of(Err(PortError::Failed("host gone".to_owned()))).is_err(),
-            "a host failure must not pose as an export output"
-        );
-    }
-
-    #[test]
-    fn export_actions_walk_prepare_review_save_through_the_shared_machine() {
-        use infiltrator_contract::log_export::LogExportSummary;
-
-        let mut actions = LogExportActions::default();
-        let pending = actions.show().unwrap();
-        assert_eq!(pending.intent, CommandIntent::PrepareLogExport);
-        let summary = LogExportSummary {
-            identity: export_identity(),
-            records: 2,
-            bytes: 40,
-            first_record: Some(1),
-            last_record: Some(2),
-        };
-        assert!(actions.finish(
-            pending.operation,
-            Ok(CommandOutput::LogExportPrepared(summary.clone())),
-        ));
-        assert!(actions.can_confirm());
-        let saving = actions.confirm().unwrap();
-        assert_eq!(
-            saving.intent,
-            CommandIntent::SaveLogExport {
-                identity: export_identity(),
-            }
         );
     }
 }
