@@ -301,3 +301,14 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
     cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test page_search_business_tests --test connections_and_logs_tests --test sync_navigation_tests --test window_key_palette --test profile_catalog_action_tests --test profile_scenario_tests
+
+## 续轮：NSH 返回列表后保留同源未提交 YAML 草稿
+
+固定旧回放 `f510028a1abff7ca428a35b5e02baf7b09ab4f68`（`1b8705df-a4f9-41ad-8723-db16db7cbb2a`）从真实配置行进入 Editor，在实际 YAML 控件加入合成注释、确认显示未保存，点 Back 回 Profiles 再开同一行；只记录两次同 ID 读，却恢复成原文，旧 0/1。
+
+修复程序 `285c75d764d884e6178533bfeb328a12c33253ac` 只为未提交的 Document/YAML 保留进程内副本，必须是同一个 host、完整 CoreScope 和已验证 Ready 的文档 workspace 才回填；同 ID、同 workspace 但换实际 Core 激活，不继承旧草稿。显式放弃或开始提交会清掉对应未提交副本；不缓存授权解锁、不落文件、不截断大文本，不能保留时明确提示。限 8 份、每份不超过 1 MiB。Save 手势下先捕获提交的 host/scope 再入异步队列，避免晚取新 owner；不声称已覆盖真实保存、待定提交跨页恢复、无作用域保留、应用重启、Mixin、脚本或跨端验证。
+
+固定树 `a027b312814e12a0403b6523579ae10baa46a308`：实际 Back→重开恢复、真正放弃后无旧稿、同 ID/同 workspace 的新 scope 不继承；合成 owner 只记录限定的文档读取（零写）。Editor/Profiles/导航 **10/10**、0 skipped（`90b5e62f-df4c-4606-bd20-75518bcdd6b8`），全 NSH **254/254**、0 skipped（`5c8ceea7-8c64-4c8d-a3f1-0f3cd559a3c3`），是本地软件挂载回归，不是 CI 或原生实窗。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test editor_draft_navigation --test flows --test navigation_preview
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
