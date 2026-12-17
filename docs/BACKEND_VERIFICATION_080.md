@@ -73,3 +73,20 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
     python3 -B scripts/quality/verify-packaging.py
 
 这些是候选选择和结构证据，不是正式产品的 GLIBC 兼容包、已签名发布、系统安装或真实运行验收。
+
+## 续轮：macOS 入口不再查找已退役的 Ice.app
+
+固定旧 `9f3c7cdbad54576f910518c013715c63cbb5a888`，在 Linux 的合成目录中同时放入 Shell.app 和 Lumen.app。真实 `create-dmg.sh` 无参仍因缺 `dist/Ice.app` 失败，两个显式路径是正常对照。相同回归在旧入口的四个子例失败（三个默认选择和未知产品），显式参数对照通过；旧日志 SHA-256 `913e649db094b40db0d3a790816d734661b1f74a219ff509e23ef6472cffc577`。
+
+`9ac01e78f26d3ff4d05f424892993bb6b73bf3fd` 让 `APP_PRODUCT` 使用原产品注册表派生默认应用目录、DMG 输出与卷名，未指定仍选 NSH。NSH 是 `Shell.app / Infiltrator-NSH-macOS.dmg / Shell`，Slint 是 `Lumen.app / Infiltrator-Slint-macOS.dmg / Lumen`。显式路径（含空格）和 `VOL_NAME` 仍覆盖；未知产品在 staging 之前失败。
+
+实测固定 `59166f0f4f937ad4453f15a472df00a3a43a683c`（树 `ca30919fb9f6723cab92ccb4bd7423d9ea6ed516`，与程序同树）：禁止创建 socket 的实际 Bash 入口在两个产品各自选中正确值后，故意停在临时 staging 之前。用显式选好产品的输入模板运行已有 Info.plist renderer，两套 executable、bundle ID、URL scheme、图标和版本与注册表一致；并未新增通用 renderer 的参数或改变其原语义。包装测试 **22/22**，模板 **15/15**，Apple deferral 与 shell 语法通过。套件日志 SHA-256 `a950af9418b0df166069383f6ae084170af32ae13ecc21a913b217e3df549212`，源码绑定的合成元数据日志 `2a611c2cee084cdd24922b2f742d721450ed5a74979ad585cd51b0d63b28b38b`。没有调用 Apple 目标工具、生成或签名 DMG、安装、运行或发布。
+
+    python3 -B -m unittest discover -s scripts/packaging_tests -p test_macos_dmg_defaults.py -v
+    python3 -B -m unittest discover -s scripts/packaging_tests -v
+    python3 -B scripts/quality/verify-packaging.py
+    python3 -B scripts/quality/apple-ci-deferral-guard.py
+
+### 仍未修改：发行清单的旧字段门槛
+
+同一 `9f3c7cdbad54576f910518c013715c63cbb5a888` 的离线回放用两产品共 20 个合成文件，通过现有生成器核对产品、名字、目标、摘要与 URL；均符合新 `packages` 目录契约。生成器有意保持旧 `latest.artifacts` 为空，避免旧客户端串选产品；现有发布工作流内嵌校验代码却要求该表非空。仅在隔离环境提取执行它的 Python 部分，实际退出 1，见日志 SHA-256 `02da37bfcf05140c759fe3a3c63403fd3cda9d11edf23be655b6d210eeb5c277`。这是未来发行流程需要处理的真实冲突，不是工作流运行结果。没有为绕过校验填回旧表，也没有改发布脚本、触发、Apple job 或工作流。
