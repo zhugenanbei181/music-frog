@@ -386,3 +386,6 @@ fn mounted_proxy_detail_focus_does_not_transfer_when_the_open_members_scope_or_r
     assert_eq!(details_are_open(app.screen()), before);
     assert!(owner.selected.lock().unwrap().is_empty());
 }
+
+#[path = "proxies_keyboard_readback/shared_member.rs"]
+mod shared_member;

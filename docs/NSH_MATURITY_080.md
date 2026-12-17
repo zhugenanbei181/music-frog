@@ -679,3 +679,18 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 Only the old native fixture's input and its measured low contrast, and the exact new software regressions, are recorded here. No new native contrast ratio, real nodes, Core, traffic, other platform or CI result is claimed.
+
+### NSH Traffic distinguishes a chart slot from a recorded interval
+
+The desktop history owner always projects 24 hourly slots, even if it has no recorded buckets. NSH now uses the owner's Today/Week presence flags to decide whether to show history and offer Clear. An explicitly recorded zero-byte interval still counts. A week-only snapshot no longer draws a placeholder Today chart.
+
+On the old source plus the two new fixture assertions (`81e4e22af06bcd5c46685eb5ca9ea6f3940b81f7`, tree `2bc12613471bce188f954c0cff8a7cbccb20741a`), a forced recompilation followed by Nextest `03f771ed-6873-4bc9-af83-5cbbae53c8f2` failed both cases: the fully empty chart drew 25 rows instead of one empty-state row, and week-only data drew 28 rows instead of three. Candidate `11c9caa47d6e644d31b1cfd254e6cc673666a588` (tree `0fe593716f1176f6adadd6d67e8a83a6308cc4f7`) passed all six Traffic unit tests, including those same two assertions, in Nextest `c762f4cc-a2d0-41db-b72f-0d70dfb4574d` (144 other tests filtered). Published `f784c6b681f9213f8bc2915d614b43aafcb4534b` has the same `pages/traffic.rs` Git blob as the tested candidate: `f1256e7536947ecb9298688f529e4678540c25d2`.
+
+Both test ELFs were named `infiltrator_nsh-259d06c47564c471` in the shared Cargo cache, but their SHA-256 digests differ: old `1cb752cc2d1a11e05724bfd6914d532b39cb31b0e6a0985547c6eff809e956c7` (23,997,728 bytes), fixed `e5dd14cd74e10eed292a05a6b571745c837639c2dcc8d1da6ef273b0cd3b2a6e` (23,996,360 bytes). A baseline invocation that reused the previous executable without rebuilding was discarded. When reusing a cache across checkouts, verify the compilation path before accepting the result.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --lib -E 'test(pages::traffic::tests)'
+```
+
+This exercises the page's history predicate and row projection with synthetic snapshots, under a private HOME/XDG and a no-socket policy. It does not exercise an actual window, a history clear or receipt, Slint, Android, a physical device, or VPN traffic.
