@@ -1012,6 +1012,231 @@
         ],
         "success": true
       }
+    },
+    "nsh_loaded_rules_synthetic_gtk": {
+      "runner_source": "b5cd59b621a943e43ea77d10ea818b779a9ba0f9",
+      "reconstructed_fixture_source": "cd12dacbb2e1470e6db0764023437de67f295d28",
+      "actual_fixture_tree_byte_equivalent": true,
+      "headless_test_anchor": "infiltrator-nsh::rules_search::mounted_rules_search_preserves_original_order_index_and_query_across_sections",
+      "headless_run_id": "eb6fd7ac-e238-48ba-9cdb-ed3a37ddd1f5",
+      "headless_run_source": "24d14ab56444e1889223e2d9d5e570dc0f24d535",
+      "source_sha256": "c8552c56a3fe17ef45bc91831c64810c6fff617b545ee04214e44fc7f4aef7c9",
+      "receipt": {
+        "kind": "test-only-native-synthetic-rules-search",
+        "real_linux_gtk_and_xtest": true,
+        "real_product_owner": false,
+        "highlight_tested": false,
+        "certifies_parity": false,
+        "scope": "Three synthetic loaded Rules, local search narrowing, no-match, and clear; no Core start",
+        "fixture_commit": "3e8a16603cfe4a56c6b09034917edb05fd0f1ad8",
+        "fixture_tree": "e5b30a523feeb11077034da1bbdd10a7da23097b",
+        "fixture_source_sha256": "2f6688eeec87a55cc526e7a5f760d9c9df5ceead01fb645b46a7f093f3c1a62f",
+        "fixture_binary_sha256": "dbc4fa219c997bca3595cf3f06bf2c59cb072f3f9f3be371641d1f529540fa30",
+        "tool_sha256": {
+          "native_rules_search_smoke.py": "70969e66d9c354f9abe00e4a81be23a474176f5279130971a856823eb2f51ac3",
+          "native_interaction_smoke.py": "2d1eaf1aac01a5086a95c532465ab53a3d3d3eab5c894c15b886f8c0ef0ed712",
+          "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+          "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524"
+        },
+        "mihomo": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "viewport_sizes": {
+          "standard": [
+            1180,
+            780
+          ],
+          "compact": [
+            720,
+            480
+          ]
+        },
+        "observations": [
+          {
+            "viewport": "standard",
+            "inputs": [
+              {
+                "click": "Rules",
+                "xy": [
+                  66,
+                  344
+                ]
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "local_search_draft": "No-ReSoLvE"
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "local_search_draft": "stonewall"
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "click": "Clear search draft",
+                "xy": [
+                  1134,
+                  195
+                ]
+              },
+              {
+                "wheel": "bottom"
+              }
+            ],
+            "checks": [
+              {
+                "step": "actual-rules-search-control",
+                "status": "observed",
+                "geometry": [
+                  1180,
+                  780
+                ],
+                "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+              },
+              {
+                "step": "three-rules-in-original-order",
+                "status": "observed",
+                "visible_rows": [
+                  "juniper",
+                  "redwood",
+                  "willow"
+                ],
+                "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+              },
+              {
+                "step": "query-shows-only-original-third-rule",
+                "status": "observed",
+                "visible_rows": [
+                  "willow"
+                ],
+                "frame_sha256": "8373b28515c770d3b91357b6091e721c4b5a96677d7d95e184919333e778e1dd"
+              },
+              {
+                "step": "query-shows-explicit-no-match",
+                "status": "observed",
+                "visible_rows": [],
+                "frame_sha256": "9708dd816f4f05104dc906151c7bea73c9f52c72689fb987270bb15c07beca92"
+              },
+              {
+                "step": "actual-clear-restores-original-order",
+                "status": "observed",
+                "visible_rows": [
+                  "juniper",
+                  "redwood",
+                  "willow"
+                ],
+                "frame_sha256": "9a372a3eeedc0ccc54f4de43e704dc45103e645cb025873c79935bdb1008da63"
+              },
+              {
+                "step": "synthetic-owner-read-and-zero-writes",
+                "status": "observed"
+              }
+            ],
+            "synthetic_owner_audit": {
+              "snapshot_reads": 39,
+              "write_attempts_rejected": 0
+            }
+          },
+          {
+            "viewport": "compact",
+            "inputs": [
+              {
+                "click": "Rules",
+                "xy": [
+                  66,
+                  344
+                ]
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "local_search_draft": "No-ReSoLvE"
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "local_search_draft": "stonewall"
+              },
+              {
+                "wheel": "bottom"
+              },
+              {
+                "click": "Clear search draft",
+                "xy": [
+                  674,
+                  196
+                ]
+              },
+              {
+                "wheel": "bottom"
+              }
+            ],
+            "checks": [
+              {
+                "step": "actual-rules-search-control",
+                "status": "observed",
+                "geometry": [
+                  720,
+                  480
+                ],
+                "frame_sha256": "62c8dfcdad8afd008fd59dadbd934422ff27f85ccd9b943cb3f151643ece7789"
+              },
+              {
+                "step": "three-rules-in-original-order",
+                "status": "observed",
+                "visible_rows": [
+                  "juniper",
+                  "redwood",
+                  "willow"
+                ],
+                "frame_sha256": "5c065e8f9c3ddd10b16b3d53d1970a62e4da6770faf5ef25de95e846b53f60d2"
+              },
+              {
+                "step": "query-shows-only-original-third-rule",
+                "status": "observed",
+                "visible_rows": [
+                  "willow"
+                ],
+                "frame_sha256": "657e4e7341c1aaedfbfa1546eb5a07e1ae3c21d39e302e2e0632390a2f3d6244"
+              },
+              {
+                "step": "query-shows-explicit-no-match",
+                "status": "observed",
+                "visible_rows": [],
+                "frame_sha256": "16f66f9cf9a2e537dea65e370fc150b2edcaed112b11ee98dfa614f45edea6fd"
+              },
+              {
+                "step": "actual-clear-restores-original-order",
+                "status": "observed",
+                "visible_rows": [
+                  "juniper",
+                  "redwood",
+                  "willow"
+                ],
+                "frame_sha256": "ae9cddfb8c2ae398db621fae0cf3f6e9b21cb6a46b831fbf7f0279777b8b0108"
+              },
+              {
+                "step": "synthetic-owner-read-and-zero-writes",
+                "status": "observed"
+              }
+            ],
+            "synthetic_owner_audit": {
+              "snapshot_reads": 28,
+              "write_attempts_rejected": 0
+            }
+          }
+        ],
+        "success": true
+      }
     }
   },
   "native_product_equivalence": {

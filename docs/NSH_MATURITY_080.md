@@ -171,3 +171,13 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 旧源码只加真实软件窗口回放（`a3b1fc69`，Nextest `a256e9d0-0cb7-4070-adec-14edc5bd27d6`）0/5：已有地址预填、取消后仍有旧草稿、纯改名未用不带 URL 的命令、同 ID 换 owner 和失败读回后仍路由写请求。写请求只送到合成 sink，没有实存或联网。
 
 新固定源码 Nextest `9dbb9f7a-bab4-422b-91f7-81ba745533d0` **27/27**，0 跳过，其中 8 条真实卡片/worker 测试均通过。用 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test subscription_settings_sheet --test age_credential_tests --test profile_catalog_action_tests --test sync_navigation_tests`。真软件窗同长度不同字符呈现同一组遮罩像素；不是实际远端订阅、原生窗口或系统 IME 认证。组合操作原契约不保证原子提交，不由此推断取消会撤销已经提交的写入。
+
+## 续轮：加载合成内容的规则页，两尺寸实际缩小列表
+
+此前的停核产品烟测只证明能键入与保留焦点，不能证明有规则时的结果。既有真实 Headless 回归在 `24d14ab` 重跑 **1/1**：`infiltrator-nsh::rules_search::mounted_rules_search_preserves_original_order_index_and_query_across_sections`，Nextest `eb6fd7ac-e238-48ba-9cdb-ed3a37ddd1f5`。
+
+正式工具与夹具 [`b5cd59b621a943e43ea77d10ea818b779a9ba0f9`](https://github.com/zhugenanbei181/music-frog/commit/b5cd59b621a943e43ea77d10ea818b779a9ba0f9)。它用测试专用 GTK example 给生产 NSH App 提供三条已加载的合成规则，禁止用它代表正常产品 owner。物理运行的输入树与 [可检出夹具 `cd12dacbb2e1470e6db0764023437de67f295d28`](https://github.com/zhugenanbei181/music-frog/commit/cd12dacbb2e1470e6db0764023437de67f295d28) 相同，实际 ELF SHA-256 `dbc4fa219c997bca3595cf3f06bf2c59cb072f3f9f3be371641d1f529540fa30`。
+
+1180×780 和 720×480 真实 GTK/XTEST 各 **6/6**。原三条 Juniper、Redwood、Willow 顺次可见，实际键入 `No-ReSoLvE` 仅保留原第三条，`stonewall` 明确无匹配且三条都不在；实际 Clear 恢复原顺序。两窗分别读合成 owner 39/28 次，两窗均零写入尝试。未运行真实内核、外部规则或 VPN。本批只验证匹配、空态和清除恢复，不验证高亮或两产品视觉等价。矩阵里的完整高亮项仍单独待证。
+
+[官方复跑入口](../scripts/parity/README.md) · [两窗收据](evidence/nsh-maturity-080.json)（`nsh_loaded_rules_synthetic_gtk`）。全套 Python parity **144/144**；守卫未新增自动触发工作流。
