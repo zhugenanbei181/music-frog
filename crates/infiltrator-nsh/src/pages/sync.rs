@@ -8,7 +8,6 @@
 //! yet.
 
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::snapshot_history::SNAPSHOT_DEFAULT_KEEP;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync_snapshot::SyncPageSnapshot;
 use infiltrator_presentation::sync_projection;
@@ -25,12 +24,15 @@ use crate::store;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
 #[path = "sync_command.rs"]
 mod command;
+#[path = "sync_history.rs"]
+mod history;
 #[path = "sync_review.rs"]
 pub(super) mod review;
 
 pub(crate) fn sync() -> NavPage {
     let review = review::ReviewPanel::new();
     let manual = command::ManualSync::new();
+    let history = history::HistoryReload::new();
     let heading = store::tr("nav_sync");
     let rows = computed(move || {
         let locale = store::locale();
@@ -39,9 +41,6 @@ pub(crate) fn sync() -> NavPage {
     let has_data = computed(|| store::read(|s| ready_page(s).is_some()));
     let has_conflict =
         computed(|| store::read(|s| ready_page(s).is_some_and(|data| data.conflict.is_some())));
-    let has_history = computed(|| {
-        store::read(|s| ready_page(s).is_some_and(|data| data.history_status == PageStatus::Ready))
-    });
     nav_page()
         .title(heading.clone())
         .header(
@@ -123,7 +122,23 @@ pub(crate) fn sync() -> NavPage {
                                         .text_color(move || theme().foreground),
                                 )
                                 .child(text(detail).text_color(move || theme().muted_foreground))
-                                .child(review.actions(target)),
+                                .child(when(
+                                    move || history.allows_actions(),
+                                    move || review.actions(target.clone()),
+                                )),
+                            Row::History { .. } => view()
+                                .flex_col()
+                                .gap_2()
+                                .child(
+                                    text(move || {
+                                        row.with(|row| match row {
+                                            Row::History { label } => label.clone(),
+                                            _ => String::new(),
+                                        })
+                                    })
+                                    .text_color(|| theme().foreground),
+                                )
+                                .child(history.controls()),
                             Row::Section { title } => view().child(
                                 text(title)
                                     .font_weight(FontWeight::SEMIBOLD)
@@ -160,25 +175,11 @@ pub(crate) fn sync() -> NavPage {
                     )
                     .child(
                         when(
-                            move || has_data.get(),
+                            move || history.allows_actions(),
                             move || {
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .child(header_button(
-                                        "editor_history_refresh",
-                                        load_history_intent(),
-                                    ))
-                                    .child(
-                                        when(
-                                            move || has_history.get(),
-                                            move || {
-                                                header_button("editor_prune_now", prune_intent())
-                                            },
-                                        )
-                                        .otherwise(view),
-                                    )
+                                header_button_when("editor_prune_now", prune_intent(), move || {
+                                    history.allows_actions()
+                                })
                             },
                         )
                         .otherwise(view),
@@ -197,6 +198,9 @@ enum Row {
     Section {
         title: String,
     },
+    History {
+        label: String,
+    },
     Entry {
         label: String,
         detail: String,
@@ -208,6 +212,7 @@ impl Row {
         match self {
             Self::Snapshot { target, detail } => format!("snapshot:{target:?}:{detail}"),
             Self::Section { title } => format!("section:{title}"),
+            Self::History { .. } => "history".into(),
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
         }
     }
@@ -228,15 +233,6 @@ fn take_remote_intent() -> CommandIntent {
     CommandIntent::ResolveConflictTakeRemote
 }
 
-/// The typed intent that refreshes the active profile's snapshot
-/// history at the shared default retention.
-fn load_history_intent() -> CommandIntent {
-    CommandIntent::LoadSnapshotHistory {
-        profile: None,
-        keep: SNAPSHOT_DEFAULT_KEEP,
-    }
-}
-
 /// The typed intent that runs the shared dedupe+LRU prune now at
 /// the default retention.
 fn prune_intent() -> CommandIntent {
@@ -254,11 +250,19 @@ fn dispatch_intent(intent: CommandIntent) {
 
 /// One header/conflict-row action button over a typed intent.
 fn header_button(label_key: &'static str, intent: CommandIntent) -> impl IntoElement {
+    header_button_when(label_key, intent, || true)
+}
+
+fn header_button_when(
+    label_key: &'static str,
+    intent: CommandIntent,
+    can_press: impl Fn() -> bool + 'static,
+) -> impl IntoElement {
     button()
         .on_press(move || {
             // Reject gestures from a stale still-mounted action after the
             // owner withdraws the corresponding page or history.
-            if store::read(|s| action_allowed(&intent, s)) {
+            if can_press() && store::read(|s| action_allowed(&intent, s)) {
                 dispatch_intent(intent.clone());
             }
         })
@@ -277,9 +281,7 @@ fn action_allowed(intent: &CommandIntent, snapshot: Option<&SurfaceSnapshot>) ->
             data.conflict.is_some()
         }
         CommandIntent::PruneSnapshots { .. } => data.history_status == PageStatus::Ready,
-        CommandIntent::LoadSnapshotHistory { .. } | CommandIntent::CreateBackupSnapshot { .. } => {
-            true
-        }
+        CommandIntent::CreateBackupSnapshot { .. } => true,
         _ => false,
     }
 }
@@ -351,9 +353,8 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             detail: String::new(),
         });
     }
-    rows.push(Row::Entry {
+    rows.push(Row::History {
         label: history_notice(&data.history_status, &lang),
-        detail: String::new(),
     });
     if data.history_status == PageStatus::Ready && !data.snapshots.is_empty() {
         rows.push(Row::Section {
@@ -429,7 +430,7 @@ mod tests {
             other => panic!("third row must be the auto-sync mode: {other:?}"),
         }
         match &rows[3] {
-            Row::Entry { label, .. } => {
+            Row::History { label } => {
                 assert_eq!(
                     *label,
                     Lang("zh-CN").text("sync_observation_history_hint"),
@@ -458,13 +459,6 @@ mod tests {
         assert_eq!(
             take_remote_intent(),
             CommandIntent::ResolveConflictTakeRemote
-        );
-        assert_eq!(
-            load_history_intent(),
-            CommandIntent::LoadSnapshotHistory {
-                profile: None,
-                keep: SNAPSHOT_DEFAULT_KEEP,
-            }
         );
         assert_eq!(
             prune_intent(),

@@ -4,6 +4,8 @@
 
 use async_trait::async_trait;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
+use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::snapshot_history::{SNAPSHOT_DEFAULT_KEEP, SnapshotHistorySnapshot};
 use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync::SyncStatus;
@@ -275,5 +277,115 @@ fn a_failed_history_read_keeps_cached_rows_from_authorizing_restore_or_prune() {
         snapshot.pages.sync.data.as_mut().unwrap().history_status = PageStatus::Ready;
     });
     fixture.app.wait_for("text:Fixture history row").unwrap();
+    fixture.expect_no_call();
+}
+
+fn load_history() -> CommandIntent {
+    CommandIntent::LoadSnapshotHistory {
+        profile: None,
+        keep: SNAPSHOT_DEFAULT_KEEP,
+    }
+}
+
+#[test]
+fn a_pending_history_reload_does_not_submit_the_same_local_read_twice() {
+    let mut fixture = Fixture::new();
+    let reload = "text:刷新列表";
+    fixture.app.wait_for(reload).unwrap();
+    fixture.app.press(reload).unwrap();
+    let first = fixture.expect_call(load_history());
+
+    // The first real button press is still awaiting the owner. A second
+    // press may hit either the still-mounted control or its busy rendering.
+    let _ = fixture.app.press(reload);
+    fixture.expect_no_call();
+    first
+        .terminal
+        .send(CommandResult::Produced {
+            request_id: RequestId(1),
+            output: Box::new(CommandOutput::SnapshotHistoryLoaded(
+                SnapshotHistorySnapshot::empty("history-fixture"),
+            )),
+        })
+        .unwrap();
+}
+
+#[test]
+fn a_refused_history_reload_has_a_local_retry_and_waits_for_owner_history() {
+    let mut fixture = Fixture::new();
+    fixture.app.wait_for("text:Fixture history row").unwrap();
+    fixture.update(|snapshot| {
+        snapshot.pages.sync.data.as_mut().unwrap().history_status = PageStatus::Failed {
+            failure: Failure::new(
+                ErrorCode::Storage,
+                "fixture local inventory unavailable",
+                true,
+            ),
+        };
+    });
+    fixture
+        .app
+        .wait_for("text:快照历史不可用：fixture local inventory unavailable")
+        .unwrap();
+    fixture.app.press("text:刷新列表").unwrap();
+    fixture
+        .expect_call(load_history())
+        .terminal
+        .send(CommandResult::Rejected {
+            request_id: RequestId(1),
+            failure: Failure::new(ErrorCode::Storage, "fixture reread refused", true),
+        })
+        .unwrap();
+
+    fixture
+        .app
+        .wait_for("id:sync-history-feedback >> text:fixture reread refused")
+        .unwrap();
+    fixture
+        .app
+        .press("id:sync-history-reload >> text:重试")
+        .unwrap();
+    fixture
+        .expect_call(load_history())
+        .terminal
+        .send(CommandResult::Produced {
+            request_id: RequestId(2),
+            output: Box::new(CommandOutput::SnapshotHistoryLoaded(
+                SnapshotHistorySnapshot::empty("history-fixture"),
+            )),
+        })
+        .unwrap();
+    fixture
+        .app
+        .wait_for_gone("id:sync-history-feedback", WAIT)
+        .unwrap();
+
+    // The typed output is not the separately published inventory. The
+    // owner still says failed and its retained payload cannot authorize writes.
+    fixture
+        .app
+        .wait_for("text:快照历史不可用：fixture local inventory unavailable")
+        .unwrap();
+    for selector in ["text:Fixture history row", "text:审阅快照", "text:立即修剪"] {
+        assert!(
+            !fixture.app.screen().matches(selector).unwrap(),
+            "{selector}"
+        );
+    }
+    fixture.update(|snapshot| {
+        let history = snapshot.pages.sync.data.as_mut().unwrap();
+        history.history_status = PageStatus::Ready;
+        history.snapshots[0].profile = "Fresh history row".into();
+        history.snapshots[0].id = "fresh-history-fixture".into();
+    });
+    fixture.app.wait_for("text:Fresh history row").unwrap();
+    assert!(
+        !fixture
+            .app
+            .screen()
+            .matches("text:Fixture history row")
+            .unwrap(),
+        "previous row is retired, not restored from the restart token"
+    );
     fixture.expect_no_call();
 }
