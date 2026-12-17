@@ -418,3 +418,14 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `60ea89b6cb9ec885f1a868eaea7d636330dd9d0a`（树 `df076313a4a3ce4b8a7f5a01bafaec6564d1110c`；概览程序与回放字节一致）原有控制与库内 **152/152**、0 skipped（`f25ca8a5-9f49-4f5d-8603-1573e5bab3f7`）；新概览路径 fake owner 零命令。只验证合成读回，没有启动内核、网路或真实 watchdog。不称覆盖所有平台、Demo 或不同 owner 状态组合。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test overview_watchdog --test pilot_controls
+## 续轮：明确拒绝保存后，重开同一 NSH 文档仍有草稿
+
+旧程序加合成挂载回放 `e9a796af58889e7c2eecc91bd9631a83def02f61`（`2e5b2c00-6b34-4586-8717-3b5398f57fbd`，**4/5**）：在真实 YAML 编辑控件按 Save，明确看到合成 owner 的 Permission 拒绝；保持同 owner、同源 Ready 回到列表再重开，旧程序只显示原文，丢掉了仍未提交的修改。无有效写回执及换 Core 两个负对照没有复活旧稿。每条 Save 只到假 owner，不写实际文件。
+
+`36089d0d084341bab8fe97cc3b7df946f05581ff` 仅在当前、明确不可重试类别的 typed 拒绝且同一 host/CoreScope、完整 Ready workspace、原基线摘要都被新样本复核时，重新保留同一个进程内原草稿。没有新 Ready 不会把缓存读当证明；已更新走快路径，尚未更新时最多等待 1.5 秒看真实镜像发布，再做一次只读核验。该界面不会重发 Save、不恢复解锁，也不把模糊回执、旧 owner、失败读或未更新镜像当明确拒绝。既有导入隐私提示隔离保持。
+
+补测试用明确手动时钟：固定 `53cd5bfe6f1585623f1c6c369d482950996cd57a`（`d5873819-f9bb-45be-be63-d9990b6649ca`，0/1）证实短等待候选在模拟 800 ms 的合法新样本之前已经错误完成；更早使用非手动时钟的夹具初始化报错不计产品红。与程序同树的固定 `ccdd97688adc8d77c700b61ae032036974db1547`（树 `bf22911076d56cecacfcf821b13e00d5dfaac4a6`）实际接受晚到的同源 Ready 文档，拒绝传输读失败、带旧内容的 Failed、陈旧或一直没更新的 Ready；新回放各只有原本一次假 Save，重开只 Load。
+
+全 NSH 隔离软件 **287/287**、0 skipped（`83ed4037-eebd-49f5-aaec-f9c418e08822`）。包括截至本轮的连接可读性、控制器和概览改动，不是 GitHub CI、真实配置持久化、内核或真机验收。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
