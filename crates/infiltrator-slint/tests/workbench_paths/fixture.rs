@@ -31,7 +31,7 @@ use infiltrator_slint::surface::harness::SurfaceHarness;
 use infiltrator_slint::surface::harness::SurfaceOutcome;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
-use lurker_core_contract::page::PageData;
+use lurker_core_contract::page::{PageData, PageStatus};
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
     ProfileDocumentSourceKind, ProfileFormatId, ProfileId, ProfileSchemaVersion,
@@ -318,6 +318,15 @@ pub fn workbench_surface(page: &str) -> SurfaceHarness {
             None,
         ));
         snapshot.core.generation = 1;
+        // This fixture already publishes snap-1. Only the Sync mount with a
+        // current owner may advertise that it observed that history.
+        snapshot
+            .pages
+            .sync
+            .data
+            .as_mut()
+            .expect("fixture Sync page")
+            .history_status = PageStatus::Ready;
     }
     let surface = SurfaceHarness::new(Some(snapshot)).expect("headless surface");
     surface.open_page(page);
