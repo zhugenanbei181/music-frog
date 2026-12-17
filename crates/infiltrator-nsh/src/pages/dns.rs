@@ -130,7 +130,7 @@ pub(crate) fn dns() -> NavPage {
                             probes
                         })
                     }))
-                    .child(when(config_ready, resolvers::resolver_form).otherwise(view))
+                    .child(resolvers::resolver_form())
                     .child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),

@@ -6,15 +6,17 @@
 use async_trait::async_trait;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::dns::{DnsCoreSwitches, DnsEnhancedMode, DnsSettingsPatch};
+use infiltrator_contract::dns_hosts::DnsHostsProfile;
 use infiltrator_contract::dns_query::DnsQuerySnapshot;
 use infiltrator_contract::surface::HostKind;
-use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, SurfaceSnapshot};
+use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot, SurfaceSnapshot};
 use infiltrator_nsh::store::{NshHost, queue_host};
 use infiltrator_nsh::{App, SURFACE};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreScope, EngineId};
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::page::PageData;
+use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
 use nsh_core::geometry::{Points, Size, px, size};
 use nsh_core::platform::{Idiom, Os};
@@ -257,4 +259,295 @@ fn ready_dns_can_submit_but_a_failed_read_retires_its_controls_until_read_retry(
     f.app.wait_for_gone(READ_STATUS, WAIT).unwrap();
     assert_eq!(f.owner.reads.load(Ordering::SeqCst), previous + 1);
     f.no_writes();
+}
+
+#[test]
+fn resolver_draft_survives_a_failed_read_from_the_same_core_and_profile() {
+    const RESOLVER: &str = "id:dns_field_nameserver";
+    const COMMITTED: &str = "192.0.2.53";
+    const DRAFT: &str = "198.51.100.53";
+    const PROFILE: &str = "fixture-dns-profile";
+
+    let mut ready = authoritative_readback();
+    ready
+        .data
+        .as_mut()
+        .unwrap()
+        .servers
+        .push(DnsServerSnapshot {
+            address: COMMITTED.into(),
+            protocol: "udp".into(),
+            latency_ms: None,
+            is_fallback: false,
+            tags: Vec::new(),
+        });
+    let mut snapshot = empty_readback();
+    snapshot.pages.dns = ready.clone();
+    snapshot.dns_hosts = PageData::ready(DnsHostsProfile {
+        profile: PROFILE.into(),
+        entries: Vec::new(),
+        legacy_entries: Vec::new(),
+    });
+
+    let mut f = Fixture::mount(snapshot, true);
+    f.app
+        .wait_until("committed nameserver observed", WAIT, |screen| {
+            screen.input_text(RESOLVER) == Ok(Some(COMMITTED))
+        })
+        .unwrap();
+    // Real input's key/edit events, not a draft signal set by the test.
+    f.app.clear(RESOLVER).unwrap();
+    f.app.type_text(RESOLVER, DRAFT).unwrap();
+    f.app
+        .wait_until("unapplied nameserver typed into the form", WAIT, |screen| {
+            screen.input_text(RESOLVER) == Ok(Some(DRAFT))
+        })
+        .unwrap();
+    f.no_writes();
+
+    f.owner.publish_dns(PageData::failed(Failure::new(
+        ErrorCode::NotReady,
+        "fixture resolver read interrupted",
+        true,
+    )));
+    f.app
+        .wait_for("无法读取DNS 配置：fixture resolver read interrupted")
+        .unwrap();
+    f.app.wait_for_gone(RESOLVER, WAIT).unwrap();
+    assert!(!f.app.screen().matches(APPLY_RESOLVERS).unwrap());
+
+    f.app.wait_for(READ_RETRY).unwrap();
+    f.app.pause_clock().unwrap();
+    let before = f.owner.reads.load(Ordering::SeqCst);
+    f.owner.publish_dns(ready.clone());
+    {
+        let published = f.owner.snapshot.lock().unwrap();
+        assert_eq!(published.core.scope().as_ref(), Some(&f.scope));
+        assert_eq!(published.dns_hosts.data.as_ref().unwrap().profile, PROFILE);
+        assert_eq!(published.pages.dns, ready);
+    }
+    f.app.press(READ_RETRY).unwrap();
+    f.app.wait_for_gone(READ_STATUS, WAIT).unwrap();
+    f.app
+        .wait_until(
+            "nameserver field reseeded after the same readback",
+            WAIT,
+            |screen| {
+                screen
+                    .input_text(RESOLVER)
+                    .is_ok_and(|value| value.is_some_and(|text| !text.is_empty()))
+            },
+        )
+        .unwrap();
+    assert_eq!(f.owner.reads.load(Ordering::SeqCst), before + 1);
+    f.no_writes();
+    assert_eq!(
+        f.app.screen().input_text(RESOLVER).unwrap(),
+        Some(DRAFT),
+        "same Core, profile, and committed readback must preserve the user's unapplied resolver draft"
+    );
+}
+
+const RESOLVER_FIELD: &str = "id:dns_field_nameserver";
+const LIVE_RESOLVER: &str = "192.0.2.53";
+const UNSAVED_RESOLVER: &str = "198.51.100.53";
+const PROFILE_A: &str = "fixture-profile-a";
+const PROFILE_B: &str = "fixture-profile-b";
+const SESSION_A: SessionToken = SessionToken::new(71);
+const SESSION_B: SessionToken = SessionToken::new(72);
+
+fn resolver_snapshot_with_sources(known_profile: bool) -> SurfaceSnapshot {
+    let mut snapshot = empty_readback();
+    snapshot.core.session_token = Some(SESSION_A);
+    let mut ready = authoritative_readback();
+    ready
+        .data
+        .as_mut()
+        .unwrap()
+        .servers
+        .push(DnsServerSnapshot {
+            address: LIVE_RESOLVER.into(),
+            protocol: "udp".into(),
+            latency_ms: None,
+            is_fallback: false,
+            tags: Vec::new(),
+        });
+    snapshot.pages.dns = ready;
+    if known_profile {
+        snapshot.dns_hosts = PageData::ready(DnsHostsProfile {
+            profile: PROFILE_A.into(),
+            entries: Vec::new(),
+            legacy_entries: Vec::new(),
+        });
+    }
+    snapshot
+}
+
+fn type_resolver_draft(f: &mut Fixture) {
+    f.app
+        .wait_until("original resolver published", WAIT, |screen| {
+            screen.input_text(RESOLVER_FIELD) == Ok(Some(LIVE_RESOLVER))
+        })
+        .unwrap();
+    f.app.clear(RESOLVER_FIELD).unwrap();
+    f.app.type_text(RESOLVER_FIELD, UNSAVED_RESOLVER).unwrap();
+    f.app
+        .wait_until("real resolver input changed", WAIT, |screen| {
+            screen.input_text(RESOLVER_FIELD) == Ok(Some(UNSAVED_RESOLVER))
+        })
+        .unwrap();
+    assert!(f.app.screen().enabled(APPLY_RESOLVERS).unwrap());
+}
+
+fn observe_read_only(f: &mut Fixture, message: &str) {
+    f.app
+        .wait_for(&format!("{READ_STATUS} >> text:{message}"))
+        .unwrap();
+    f.app.wait_for_gone(RESOLVER_FIELD, WAIT).unwrap();
+    assert!(!f.app.screen().matches(APPLY_RESOLVERS).unwrap());
+    assert!(f.app.screen().enabled(QUERY).unwrap());
+}
+
+fn interrupted(reason: &str) -> PageData<DnsPageSnapshot> {
+    PageData::failed(Failure::new(ErrorCode::NotReady, reason, true))
+}
+
+fn retry_and_check_new_clean_form(f: &mut Fixture) {
+    f.app.press(READ_RETRY).unwrap();
+    f.app.wait_for_gone(READ_STATUS, WAIT).unwrap();
+    f.app
+        .wait_until(
+            "recovered resolver field now shows its owner baseline",
+            WAIT,
+            |screen| {
+                screen
+                    .input_text(RESOLVER_FIELD)
+                    .is_ok_and(|value| value.is_some_and(|text| !text.is_empty()))
+            },
+        )
+        .unwrap();
+    assert_eq!(
+        f.app.screen().input_text(RESOLVER_FIELD).unwrap(),
+        Some(LIVE_RESOLVER),
+        "an unrelated or unverified source inherited the previous draft"
+    );
+    assert!(!f.app.screen().enabled(APPLY_RESOLVERS).unwrap());
+    f.no_writes();
+}
+
+#[derive(Clone, Copy)]
+enum Replacement {
+    Session,
+    Profile,
+}
+
+fn check_replaced_resolver_source(replacement: Replacement) {
+    let snapshot = resolver_snapshot_with_sources(true);
+    let ready = snapshot.pages.dns.clone();
+    let mut f = Fixture::mount(snapshot, true);
+    type_resolver_draft(&mut f);
+
+    f.owner.publish_dns(PageData::loading());
+    observe_read_only(&mut f, "正在加载控件…");
+    f.owner.publish_dns(empty_readback().pages.dns);
+    observe_read_only(&mut f, "暂无已观测的设置。");
+    f.owner.publish_dns(interrupted(
+        "fixture resolver unavailable before replacement",
+    ));
+    observe_read_only(
+        &mut f,
+        "无法读取DNS 配置：fixture resolver unavailable before replacement",
+    );
+
+    f.app.pause_clock().unwrap();
+    {
+        let mut next = f.owner.snapshot.lock().unwrap();
+        match replacement {
+            Replacement::Session => {
+                next.core.session_token = Some(SESSION_B);
+                let new_scope = next.core.scope().unwrap();
+                assert_eq!(new_scope.identity, f.scope.identity);
+                assert_eq!(new_scope.generation, f.scope.generation);
+                assert_ne!(new_scope.session_token, f.scope.session_token);
+            }
+            Replacement::Profile => {
+                next.dns_hosts.data.as_mut().unwrap().profile = PROFILE_B.into();
+                assert_eq!(next.core.scope().as_ref(), Some(&f.scope));
+            }
+        }
+        next.pages.dns = ready;
+        next.revision += 1;
+    }
+    retry_and_check_new_clean_form(&mut f);
+}
+
+#[test]
+fn a_different_core_session_does_not_inherit_the_resolver_draft() {
+    check_replaced_resolver_source(Replacement::Session);
+}
+
+#[test]
+fn a_different_profile_does_not_inherit_the_resolver_draft() {
+    check_replaced_resolver_source(Replacement::Profile);
+}
+
+#[test]
+fn a_known_source_replacement_during_failure_retires_the_hidden_draft() {
+    let snapshot = resolver_snapshot_with_sources(true);
+    let ready = snapshot.pages.dns.clone();
+    let mut f = Fixture::mount(snapshot, true);
+    type_resolver_draft(&mut f);
+    f.owner
+        .publish_dns(interrupted("fixture first source lost its readback"));
+    observe_read_only(
+        &mut f,
+        "无法读取DNS 配置：fixture first source lost its readback",
+    );
+    {
+        let mut next = f.owner.snapshot.lock().unwrap();
+        next.dns_hosts.data.as_mut().unwrap().profile = PROFILE_B.into();
+        next.pages.dns = interrupted("fixture replacement profile still unavailable");
+        next.revision += 1;
+    }
+    observe_read_only(
+        &mut f,
+        "无法读取DNS 配置：fixture replacement profile still unavailable",
+    );
+
+    // Even resuming the original profile/engine must not revive the
+    // draft the intervening, positively identified source retired.
+    f.app.pause_clock().unwrap();
+    {
+        let mut next = f.owner.snapshot.lock().unwrap();
+        next.dns_hosts.data.as_mut().unwrap().profile = PROFILE_A.into();
+        next.pages.dns = ready;
+        next.revision += 1;
+    }
+    retry_and_check_new_clean_form(&mut f);
+}
+
+#[test]
+fn an_unverified_profile_can_edit_while_ready_but_cannot_revive_a_suspended_draft() {
+    let snapshot = resolver_snapshot_with_sources(false);
+    let ready = snapshot.pages.dns.clone();
+    let mut f = Fixture::mount(snapshot, true);
+    type_resolver_draft(&mut f);
+    let mut next_ready = ready.clone();
+    next_ready.data.as_mut().unwrap().cache_entries = 321;
+    f.owner.publish_dns(next_ready);
+    f.app.wait_for("321").unwrap();
+    assert_eq!(
+        f.app.screen().input_text(RESOLVER_FIELD).unwrap(),
+        Some(UNSAVED_RESOLVER)
+    );
+
+    f.owner
+        .publish_dns(interrupted("fixture profile authority not observed"));
+    observe_read_only(
+        &mut f,
+        "无法读取DNS 配置：fixture profile authority not observed",
+    );
+    f.app.pause_clock().unwrap();
+    f.owner.publish_dns(ready);
+    retry_and_check_new_clean_form(&mut f);
 }
