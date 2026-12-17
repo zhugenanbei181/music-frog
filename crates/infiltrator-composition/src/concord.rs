@@ -4,6 +4,7 @@
 
 pub mod binary;
 pub mod capability;
+mod doctor;
 
 use binary::ConcordBinary;
 use capability::controller_available;

@@ -8,7 +8,7 @@ use crate::error::CoreError;
 use crate::{bootstrap, doctor};
 use infiltrator_contract::doctor::{
     BootstrapReport, BootstrapStep, DoctorCheckMeta, DoctorCheckResult, DoctorFixAction,
-    DoctorFixReport, DoctorReport, DoctorStatus,
+    DoctorFixReport, DoctorReport,
 };
 use infiltrator_domain::error::DomainFailureCategory;
 use infiltrator_ports::doctor::DoctorPort;
@@ -122,12 +122,7 @@ fn convert_report(report: doctor::DoctorReport) -> DoctorReport {
             .map(|check| DoctorCheckResult {
                 id: check.id,
                 category: check.category,
-                status: match check.status {
-                    doctor::DoctorStatus::Pass => DoctorStatus::Pass,
-                    doctor::DoctorStatus::Warn => DoctorStatus::Warn,
-                    doctor::DoctorStatus::Fail => DoctorStatus::Fail,
-                    doctor::DoctorStatus::Skip => DoctorStatus::Skip,
-                },
+                status: check.status,
                 summary: check.summary,
                 detail: check.detail,
                 hint: check.hint,

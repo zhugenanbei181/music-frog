@@ -35,20 +35,13 @@ use mihomo_config::manager::ConfigManager;
 use mihomo_config::manager::paths::{engine_config_dir, resolve_configs_dir_in};
 use mihomo_version::manager::VersionManager;
 use serde::{Deserialize, Serialize};
-use std::future::Future;
 use std::path::{Path, PathBuf};
-use std::pin::Pin;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// Outcome of a single check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DoctorStatus {
-    Pass,
-    Warn,
-    Fail,
-    Skip,
-}
+/// The public doctor status and optional read-only probe types are shared by
+/// CLI and desktop composition. Keep the original core import paths available.
+pub use infiltrator_contract::doctor::DoctorStatus;
+pub use infiltrator_ports::doctor::{BinaryAvailability, SelectedBinaryProbe};
 
 /// Result of one executed check.
 #[derive(Debug, Clone, Serialize)]
@@ -59,23 +52,6 @@ pub struct DoctorCheckResult {
     pub summary: String,
     pub detail: Option<String>,
     pub hint: Option<String>,
-}
-
-/// Read-only binary availability facts. The Doctor owns the check ID and
-/// category; a host-supplied probe only supplies this one check's outcome.
-pub struct BinaryAvailability {
-    pub status: DoctorStatus,
-    pub summary: String,
-    pub detail: Option<String>,
-    pub hint: Option<String>,
-}
-
-/// Read-only asset check for an optional engine. Invoked only when the
-/// persisted active profile belongs to this engine and the filter includes
-/// the existing binary availability check.
-pub trait SelectedBinaryProbe: Send + Sync {
-    fn engine_id(&self) -> EngineId;
-    fn observe(&self) -> Pin<Box<dyn Future<Output = BinaryAvailability> + Send + '_>>;
 }
 
 /// A full doctor run. Timestamps are unix seconds.
@@ -174,7 +150,7 @@ pub const CHECKS: &[DoctorCheckMeta] = &[
         id: "version.binary_available",
         category: "version",
         summary: "Default core binary exists and is executable",
-        why: "The CLI checks the selected engine with a read-only probe, or the default Mihomo binary when no engine is selected.",
+        why: "The CLI and desktop check the selected engine with a read-only probe, or the default Mihomo binary when no engine is selected.",
         fail_means: "The active profile selection could not be read, or the checked binary is missing, invalid, or not executable.",
         hint: "Inspect the reported selection or matching engine asset. An engine without a read-only probe is skipped, not verified.",
         fixable: false,

@@ -6,6 +6,8 @@
 
 桌面宿主负责 OS 资源，不重复业务用例。
 
+NSH 和 Slint 共用的桌面诊断与 CLI 从同一活动配置读取内核身份；`version.binary_available` 共用 Concord 的被动资产检查，只读取本地目标、文件、锁定摘要和 Unix 执行位，不启动程序。未接入检查的其他引擎不借用 Mihomo 作答。此项通过不等于内核正在运行。
+
 `DesktopProductSessionBinding` 同时提供当前 backend 的 `CoreApplication`、`ProfileApplication` 与 host handles。Profile application 与 Mihomo/sing-box/Concord backend 使用同一 engine-scoped profile store；跨引擎切换或恢复后，调用方必须重新获取 binding，旧 binding 的 profile 请求仍由 active-reference revision 与 Core owner authorization 围栏。
 
 ## Concord 桌面会话

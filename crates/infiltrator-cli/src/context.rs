@@ -44,6 +44,7 @@ use mihomo_version::manager::VersionManager;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+#[cfg(test)]
 mod concord_doctor;
 mod profile_read;
 
@@ -195,8 +196,7 @@ impl Runtime {
         let home = get_home_dir()?;
         let binary = ConcordBinary::new(home.clone());
         Ok(DoctorApplication::new(Arc::new(
-            MihomoDoctor::with_home(home)
-                .with_selected_binary_probe(concord_doctor::ConcordBinaryProbe(binary)),
+            MihomoDoctor::with_home(home).with_selected_binary_probe(binary),
         )))
     }
 

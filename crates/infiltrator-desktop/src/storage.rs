@@ -207,7 +207,9 @@ pub fn public_ip_probe() -> impl PublicIpProbe {
 }
 
 pub fn doctor() -> anyhow::Result<impl DoctorPort> {
-    Ok(MihomoDoctor::detect()?)
+    let home = home_dir()?;
+    let binary = ConcordBinary::new(home.clone());
+    Ok(MihomoDoctor::with_home(home).with_selected_binary_probe(binary))
 }
 
 pub fn profile_reset() -> impl ProfileResetPort {
