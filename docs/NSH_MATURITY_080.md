@@ -586,3 +586,20 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 Use an isolated Linux session with a fresh home and XDG roots and no non-loopback route. The software fixture accepts only its in-memory preference command; no selection or probe action, live traffic, actual Core, real preference data, native GTK replay, independent CI, or other-platform behavior is attested by this test.
+
+### NSH subscription Filter: a catalog draft belongs to its opening Core
+
+The actual mounted Profiles card opened Filter, typed `cedar`, then observed a replacement Core with the same profile ID and the same verified workspace bytes. Old source `f109eeb9c7c6ef720c6f110e7a4922a88c3e66c8` (tree `53e272678b74bca5115eedaaa03307b34a218540`) still allowed Apply, and the synthetic replacement owner's ledger received one `SaveSubscriptionFilter` carrying the old draft (generation 24, session 12). The unchanged old replay was **1/2** (nextest `d4f60e11-b3b9-4983-b8eb-f8590d77e639`); explicitly opening the replacement's form, applying its own `willow` draft once, and receiving its typed readback already worked.
+
+The inline catalog opening now knows its weak host, Core scope and opening ticket. It retires on host/scope changes; an Apply gesture rechecks the same scoped Ready profile and produces its locally scoped dispatch before yielding. The existing verified-workspace comparison still applies. Drafts are not carried to the replacement or automatically written/retried. The same fixture now observes zero misrouted requests and preserves the explicit new-opening positive control. A result already admitted by its original owner is not cancelled retroactively; the code checks that the opening is still current before projecting its completion. No shared command contract, Editor filter entry or Slint behavior was changed by this patch.
+
+Exact source `39c4e192515b2cbe8f2cb71fb272d3e67efe8672` (tree `1fd5a1331eccbfbacdd3c59324efbe9be4836f27`; published program has identical tree), **183/183**, 0 skipped, nextest `d6e51686-e6a8-4cf8-9a93-da54f8c18aa4`:
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --lib --test profile_subscription_filter_owner --test profiles_catalog \
+  --test profile_subscription_settings --test profile_subscription_refresh \
+  --test editor_draft_navigation
+```
+
+This is an isolated Linux software mount with in-memory profiles and owners, no real subscription source, file writes, VPN, other host, native GTK gesture or CI result.
