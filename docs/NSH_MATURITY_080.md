@@ -284,3 +284,9 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 测试修正 `6c3393aaa94d71dc2216c3cf072c448e4bbd8205` 在主窗挂稳、owner 已读后 resize，验同一主窗根框；打开时再验预览根框，两尺寸都必须与请求相同，才接受原来的真实手势、焦点和零命令断言。不改生产导航或窗口 API。固定验证 `3a9759034d679b838182ef1066e11ac57e7278d7`（测试与导航程序字节一致），两真实 Headless 布局及 Workspace、Rules **10/10**，0 skipped（`222d90f0-2a5c-46c0-8866-5e39cd41ec2c`）。它不代替 GTK/XTEST 实窗、真实 IME 或移动端。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace --test rules_search
+
+## 续轮：NSH 本地导航和编辑保护的真实 GTK 两宽
+
+[同一次完整的原生回执](evidence/nsh-navigation-native-080.json)，SHA-256 `b805c0a04244cf8bdd96923e61ef79b59d1ef3bbfa705369235c122b848bd5ea`。固定同一 NSH `App` 的只读 GTK Rules 测试夹具：`0f3c386029eef8532d35407450b47f8351e4658e` / 树 `148daa553df18e4fc040ca0b79edc113e2f3a830`；锁定默认特性离线构建，ELF SHA-256 `7f1934befed27a705b70cf8d158cef28e23f3c9c4e4a93965b55bb90b5e2b9d2`、BuildID `dce422f474a7ed1f11e438c33dece286ddf9550e`。驱动 `04738c7880b0571bab8df43f8a1b6300f3fe3c27` 每个依赖摘要在回执内，与已合并的 Slint 通用脚本一起再跑。合并工具全套 Python **164/164**。
+
+实际认证私有 Xvfb/GTK/XTEST 的 1180×780、720×480 各 **7/7**：冷 Ctrl+K、直接键入且只留对应结果、Tab+Return 打开真实 Logs 正文、Alt+Left 回到 Overview 和原焦点；指针再进实际 Rules，原输入内 `will` 经 Ctrl+K 后不抢焦点，直接续成 `willow`，滚动后的规则行证实只留下原 Willow。独立合成 owner 账本各读 38/26 次、写入尝试均 0。实际窗口几何不同于此前 Headless 旧回执的请求值；不把任何前轮局部观察拼成本轮。未启动真实内核、访问外部规则/账户、开 VPN 或物理系统输入法，不是完整的跨端验收。复跑见 [parity README](../scripts/parity/README.md#nsh-原生窗口中的本地页面导航)。

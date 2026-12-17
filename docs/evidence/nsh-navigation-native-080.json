@@ -1,0 +1,323 @@
+{
+  "kind": "test-only-native-nsh-navigation",
+  "real_linux_gtk_and_xtest": true,
+  "real_product_owner": false,
+  "system_ime_verified": false,
+  "certifies_parity": false,
+  "scope": "GTK window shortcut, typed local navigation, and ordinary Rules input; no Core",
+  "fixture_commit": "0f3c386029eef8532d35407450b47f8351e4658e",
+  "fixture_tree": "148daa553df18e4fc040ca0b79edc113e2f3a830",
+  "fixture_source_sha256": "c7e320e5d9a08209cf3abad00c4f2c0bca300e087de702cc20f763986a7b46af",
+  "fixture_binary_sha256": "7f1934befed27a705b70cf8d158cef28e23f3c9c4e4a93965b55bb90b5e2b9d2",
+  "tool_sha256": {
+    "native_nsh_navigation_smoke.py": "25fa5617da36e94fb6d5256c05cecc05719b439876d2fd00e0ca2cc43595701f",
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524"
+  },
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "viewport_sizes": {
+    "standard": [
+      1180,
+      780
+    ],
+    "compact": [
+      720,
+      480
+    ]
+  },
+  "observations": [
+    {
+      "viewport": "standard",
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "Go to Logs"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "alt+Left"
+        },
+        {
+          "click": "Search pages",
+          "xy": [
+            323,
+            28
+          ]
+        },
+        {
+          "synthetic_text": "Go to Rules"
+        },
+        {
+          "click": "Go to Rules",
+          "xy": [
+            400,
+            306
+          ]
+        },
+        {
+          "click": "Rules search field",
+          "xy": [
+            345,
+            195
+          ]
+        },
+        {
+          "synthetic_text": "will"
+        },
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "ow"
+        },
+        {
+          "wheel": "bottom"
+        }
+      ],
+      "checks": [
+        {
+          "step": "cold-window-shortcut",
+          "status": "observed",
+          "query_box": [
+            365,
+            247,
+            589,
+            270
+          ],
+          "initial_visible_results": [
+            "Go to Profiles",
+            "Go to Rules"
+          ],
+          "frame_sha256": "47acebaa73993542e887920c34417282c1b15331c8b2e04377799462fd4ff94d"
+        },
+        {
+          "step": "keyboard-query-and-filter",
+          "status": "observed",
+          "query": "Go to Logs",
+          "visible_result": "Go to Logs",
+          "frame_sha256": "7437b0b4d67b709e9525ff943f46140962e1559bffbf23082f623d28a975b4cb"
+        },
+        {
+          "step": "keyboard-logs-body",
+          "status": "observed",
+          "body_markers": [
+            "Search logs",
+            "Regex filter"
+          ],
+          "frame_sha256": "bc6ba281c477e97c9daad61e507ec75313f881f52feb3dfd1f7b134dbb04b62e"
+        },
+        {
+          "step": "back-to-overview",
+          "status": "observed",
+          "body_markers": [
+            "Overview",
+            "Kernel Management"
+          ],
+          "toolbar_label_box": [
+            277,
+            16,
+            370,
+            40
+          ],
+          "frame_sha256": "becf9df8f1de9da474d0b1383a41004d276484bcf8282e0b276c87f6a79a3efa"
+        },
+        {
+          "step": "pointer-rules-body",
+          "status": "observed",
+          "body_markers": [
+            "Rules List",
+            "Search rules by expression, type or target"
+          ],
+          "rules_field_box": [
+            265,
+            187,
+            451,
+            207
+          ],
+          "frame_sha256": "25c2f311cf78d0a26b33f8d868afd333df7d4cee72cca523c1fb63a15c79edce"
+        },
+        {
+          "step": "rules-input-keeps-ctrl-k",
+          "status": "observed",
+          "pre_shortcut_query": "will",
+          "rules_query": "willow",
+          "palette_visible": false,
+          "visible_rules": [
+            "willow"
+          ],
+          "rule_row_ocr": "rule set forward no resolve",
+          "frame_sha256": "e6d5123534e2dcedfdd68acb73c5be9027bb67a46749b338d5ca3c9cc8fb0921"
+        },
+        {
+          "step": "synthetic-owner-read-and-zero-writes",
+          "status": "observed"
+        }
+      ],
+      "geometry": [
+        1180,
+        780
+      ],
+      "synthetic_owner_audit": {
+        "snapshot_reads": 38,
+        "write_attempts_rejected": 0
+      }
+    },
+    {
+      "viewport": "compact",
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "Go to Logs"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "alt+Left"
+        },
+        {
+          "click": "Search pages",
+          "xy": [
+            147,
+            28
+          ]
+        },
+        {
+          "synthetic_text": "Go to Rules"
+        },
+        {
+          "click": "Go to Rules",
+          "xy": [
+            170,
+            156
+          ]
+        },
+        {
+          "click": "Rules search field",
+          "xy": [
+            169,
+            195
+          ]
+        },
+        {
+          "synthetic_text": "will"
+        },
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "ow"
+        },
+        {
+          "wheel": "bottom"
+        }
+      ],
+      "checks": [
+        {
+          "step": "cold-window-shortcut",
+          "status": "observed",
+          "query_box": [
+            135,
+            97,
+            359,
+            120
+          ],
+          "initial_visible_results": [
+            "Go to Profiles",
+            "Go to Rules"
+          ],
+          "frame_sha256": "16948b57c3ff125084226eebf4106283881f48bb671500c93afe9d7524f028b1"
+        },
+        {
+          "step": "keyboard-query-and-filter",
+          "status": "observed",
+          "query": "Go to Logs",
+          "visible_result": "Go to Logs",
+          "frame_sha256": "462d9841daa3cd1965100dc4cb64774b1ba70e2ede6794c0a3dcb8e0b84833be"
+        },
+        {
+          "step": "keyboard-logs-body",
+          "status": "observed",
+          "body_markers": [
+            "Search logs",
+            "Regex filter"
+          ],
+          "frame_sha256": "3445007d863f7dc52b9b5c07633aecdfb7737212834d40490875b0250bfe26d2"
+        },
+        {
+          "step": "back-to-overview",
+          "status": "observed",
+          "body_markers": [
+            "Overview",
+            "Kernel Management"
+          ],
+          "toolbar_label_box": [
+            101,
+            16,
+            194,
+            40
+          ],
+          "frame_sha256": "cba6244ed52b07a339067c2d9fbb42e1944693ae9a574baef3aaf2a137fe7cfc"
+        },
+        {
+          "step": "pointer-rules-body",
+          "status": "observed",
+          "body_markers": [
+            "Rules List",
+            "Search rules by expression, type or target"
+          ],
+          "rules_field_box": [
+            89,
+            187,
+            275,
+            207
+          ],
+          "frame_sha256": "771b2ceddcd312d191dfd9c89389a71ad7eef92753088a22e99154341b9e9f67"
+        },
+        {
+          "step": "rules-input-keeps-ctrl-k",
+          "status": "observed",
+          "pre_shortcut_query": "will",
+          "rules_query": "willow",
+          "palette_visible": false,
+          "visible_rules": [
+            "willow"
+          ],
+          "rule_row_ocr": "rule set fixture forward no resolve",
+          "frame_sha256": "0966a860b21333e1b435d0867d8a1513459bde5824200ca2cb8736160445fc27"
+        },
+        {
+          "step": "synthetic-owner-read-and-zero-writes",
+          "status": "observed"
+        }
+      ],
+      "geometry": [
+        720,
+        480
+      ],
+      "synthetic_owner_audit": {
+        "snapshot_reads": 26,
+        "write_attempts_rejected": 0
+      }
+    }
+  ],
+  "success": true
+}
