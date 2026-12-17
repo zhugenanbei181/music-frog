@@ -546,3 +546,26 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `c205bb3cfaf940f5e90d75f0f270152e767d894a`（树 `934b0d2d6714db1e76dd3083a39da7499490ad2c`，与程序同树），原真回放、作用域及布局回归 **160/160**、0 skipped（`e57b210f-19ac-4932-90ba-5dd6f97952de`）。已看到不再重定位时能展开并直接收起，替换 owner/行不继承旧焦点，详情回放零代理命令。只是 Linux 合成数据软件挂载，不是 GTK 原生窗口、真实节点、其它平台或 GitHub CI。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test proxies_keyboard_readback --test proxies_scope --test proxies_grid --test proxies_order --test proxies_group_search --test proxies_layout_intent
+
+### Slint Add URL: typed errors stay in the initiating sheet
+
+An isolated Linux software AppWindow opened the actual Add URL sheet with the pointer, then drove its registered Add and Back callbacks and the production worker against a synthetic owner. The fixture seeds fields and calls the registered sheet callbacks, rather than simulating physical text entry or popup button presses. On old source `0b074c46a0ae47c1bdc1cc3dc14e0b81e708974d` (tree `804ad99ae25c4327045e384a291115ebc821faa4`), exact same replay had **0/1 pass** (run `66c01d5f-6793-43aa-9c37-79d33640e55e`): the live error displayed the synthetic URL marker rather than the typed YAML location; after Back, a delayed refusal also surfaced the marker in the unrelated global notice. No real URL, token, account, or external request participated.
+
+Add URL now uses its own typed worker reply, scoped to the current opening of that sheet. The applicable refusal shows only a fixed localized category or validated typed YAML location (the fixture asserts line 23, column 9), never the raw diagnostics. Back clears the notice and an old reply cannot write into the global banner or a reopened sheet. Existing local Age format guidance and unrelated theme errors remain available. File/QR import and global error policy are unchanged; dismissing is not a promise to abort an already dispatched background request.
+
+Exact verification: `220c9a0803d19a8e2d26fa752b00e4445c497d5c` (tree `135c7ee2c39494fed2a227d059664f3ecea725db`; this change's program commit has the same tree), Linux offline **45/45**, 0 skipped, nextest `2fb722ec-a34f-4e29-9249-d8c8f8912539`. Rerun from that tree in an isolated no-egress Linux session:
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-slint --jobs 1 \
+  --config 'profile.test.package.infiltrator-slint.codegen-units=512' \
+  --test add_url_import_notice --test age_credential_tests \
+  --test profile_scenario_tests --test rules_and_settings_tests \
+  --test subscription_settings_sheet
+```
+
+Additional whole-crate offline receipts, each at its own named prior SHA:
+
+- **NSH 307/307**, zero skipped, `0c112464-7d84-4bc1-9240-637159ce8d6a`, `c205bb3cfaf940f5e90d75f0f270152e767d894a` / `934b0d2d6714db1e76dd3083a39da7499490ad2c` (the same program tree as published `971613cdde10022353d88dc749608cbaa135f88b`). Re-run `cargo nextest run --locked --offline -p infiltrator-nsh --jobs 1` in the same private Linux conditions.
+- **Shared application 733/733**, zero skipped, `6cb0466b-91c5-45b1-9632-b60f2d427a44`, `b27b591375742b809bd426a9455aa88dd97112b1` / `10749728e36ed0e73e313662a64ab0a42856c148`. Re-run `cargo nextest run --locked --offline -p infiltrator-application --jobs 1`. This precedes the Slint-only patch.
+
+These are local Linux and synthetic-owner results, not a new native-input screenshot, independent CI run, live-data check, release, or other-platform acceptance.
