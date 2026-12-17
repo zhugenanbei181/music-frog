@@ -3,9 +3,9 @@
 //! press keeps the activation and revision of the rendered row; a newer
 //! owner reusing the same proxy IDs never receives a queued old press.
 
-use super::fence::SelectionHold;
+use super::fence::{FavoriteFence, SelectionHold};
 use super::{
-    InventoryFence, OpenDetail, Row, dispatch_inventory_intent, favorite_intent,
+    InventoryFence, OpenDetail, Row, dispatch_intent, dispatch_inventory_intent, favorite_intent,
     group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
 };
 use crate::store;
@@ -151,6 +151,23 @@ fn member_entry(
             })
         })
     };
+    let favorite = if os() == Os::Linux {
+        focusable_favorite(row, collection_id.clone(), outbound_id.clone()).into_element()
+    } else {
+        dynamic(move || {
+            let Row::Member {
+                outbound_id,
+                favorite,
+                preferences_revision,
+                fence,
+                ..
+            } = row.get()
+            else {
+                unreachable!("a key cannot change row kind");
+            };
+            favorite_button(outbound_id, favorite, preferences_revision.is_some(), fence)
+        })
+    };
     let details = if os() == Os::Linux {
         focusable_details(row, outbound_id.clone(), expanded_detail).into_element()
     } else {
@@ -178,19 +195,7 @@ fn member_entry(
         .flex_wrap()
         .gap_2()
         .child(select)
-        .child(dynamic(move || {
-            let Row::Member {
-                outbound_id,
-                favorite,
-                preferences_available,
-                fence,
-                ..
-            } = row.get()
-            else {
-                unreachable!("a key cannot change row kind");
-            };
-            favorite_button(outbound_id, favorite, preferences_available, fence)
-        }))
+        .child(favorite)
         .child(details)
         .child(dynamic(move || {
             let Row::Member {
@@ -395,6 +400,69 @@ fn probe_button(outbound_id: OutboundId, fence: InventoryFence) -> impl IntoElem
             text(move || store::tr("runtime_delay_test_one"))
                 .text_color(move || theme().foreground),
         )
+}
+
+/// Keep the GTK favorite button on the keyed member while a confirmed
+/// favorite moves it to a different grid/list position. Never move focus.
+fn focusable_favorite(
+    row: ReadSignal<Row>,
+    collection_id: OutboundId,
+    outbound_id: OutboundId,
+) -> impl IntoElement {
+    let mounted = store::observed_host_scope();
+    let rendered = computed(move || {
+        let (owner, Some(scope)) = mounted.as_ref()? else {
+            return None;
+        };
+        let (live_host, Some(live_scope)) = store::observed_host_scope()? else {
+            return None;
+        };
+        if !owner.ptr_eq(&live_host) || scope != &live_scope {
+            return None;
+        }
+        row.with(|row| match row {
+            Row::Member {
+                favorite,
+                preferences_revision: Some(revision),
+                fence,
+                ..
+            } if fence.scope() == scope => {
+                Some(FavoriteFence::rendered(fence, *revision, *favorite))
+            }
+            _ => None,
+        })
+    });
+    let held = signal(None::<FavoriteFence>);
+    effect(move || {
+        let current = rendered.get();
+        if held.with_untracked(|pressed| pressed.is_some() && pressed != &current) {
+            held.set(None);
+        }
+    });
+    button()
+        .selected(move || row.with(|item| matches!(item, Row::Member { favorite: true, .. })))
+        .disabled(move || rendered.with(Option::is_none))
+        .on_press_down(move || held.set(rendered.get_untracked()))
+        .on_press(move || {
+            let began = held.get_untracked();
+            held.set(None);
+            let Some(fence) =
+                began.and_then(|down| down.release(rendered.get_untracked().as_ref()))
+            else {
+                return;
+            };
+            if let Some(intent) =
+                store::read(|snapshot| fence.intent(snapshot?, &collection_id, &outbound_id))
+            {
+                dispatch_intent(intent);
+            }
+        })
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
+        .child(text(|| store::tr("proxies_favorite")).text_color(|| theme().foreground))
 }
 
 /// One member's favourite pin; selected exactly while the owner's

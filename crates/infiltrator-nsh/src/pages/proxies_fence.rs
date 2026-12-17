@@ -11,7 +11,10 @@ use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventorySnapshot, OutboundInventoryState, SelectionAvailability,
 };
-use lurker_core_contract::outbound::preferences::OutboundUiPreferencesSnapshot;
+use lurker_core_contract::outbound::preferences::{
+    OutboundFavoriteState, OutboundUiPreferenceIntent, OutboundUiPreferenceRequest,
+    OutboundUiPreferencesSnapshot,
+};
 use lurker_core_contract::outbound::probe::{
     OutboundProbeBatchScope, OutboundProbeConcurrency, OutboundSelectionRequest,
     ProbeOutboundBatchRequest, ProbeOutboundRequest,
@@ -68,6 +71,72 @@ impl SelectionHold {
 
     pub(super) fn release(self, rendered: Option<&InventoryFence>) -> Option<InventoryFence> {
         self.0.filter(|pressed| Some(pressed) == rendered)
+    }
+}
+
+/// The member's painted inventory and favorite facts, held together at
+/// press-down even when a confirmed sort moves the retained button.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct FavoriteFence {
+    inventory: InventoryFence,
+    preferences_revision: SnapshotRevision,
+    pinned: bool,
+}
+
+impl FavoriteFence {
+    pub(super) fn rendered(
+        inventory: &InventoryFence,
+        preferences_revision: SnapshotRevision,
+        pinned: bool,
+    ) -> Self {
+        Self {
+            inventory: inventory.clone(),
+            preferences_revision,
+            pinned,
+        }
+    }
+
+    pub(super) fn release(self, rendered: Option<&Self>) -> Option<Self> {
+        (rendered == Some(&self)).then_some(self)
+    }
+
+    pub(super) fn intent(
+        &self,
+        snapshot: &SurfaceSnapshot,
+        collection_id: &OutboundId,
+        outbound_id: &OutboundId,
+    ) -> Option<CommandIntent> {
+        let OutboundInventoryState::Ready { collections, .. } =
+            self.inventory.current(snapshot)?.inventory()
+        else {
+            return None;
+        };
+        if !collections
+            .iter()
+            .any(|group| &group.id == collection_id && group.member_ids.contains(outbound_id))
+        {
+            return None;
+        }
+        let preferences = observed_preferences(snapshot)?;
+        if preferences.revision() != self.preferences_revision
+            || preferences.favorite_outbound_ids.contains(outbound_id) != self.pinned
+        {
+            return None;
+        }
+        let state = if self.pinned {
+            OutboundFavoriteState::Unpinned
+        } else {
+            OutboundFavoriteState::Pinned
+        };
+        let request = OutboundUiPreferenceRequest::new(
+            self.preferences_revision,
+            OutboundUiPreferenceIntent::SetFavorite {
+                outbound_id: outbound_id.clone(),
+                state,
+            },
+        )
+        .ok()?;
+        Some(CommandIntent::ApplyOutboundUiPreference { request })
     }
 }
 

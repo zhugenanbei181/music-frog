@@ -1,6 +1,6 @@
 //! Regressions for retained member events across observations and owners.
 
-use super::fence::SelectionHold;
+use super::fence::{FavoriteFence, SelectionHold};
 use super::*;
 
 #[test]
@@ -127,5 +127,84 @@ fn holding_select_does_not_rearm_on_a_fresh_or_returning_member_observation() {
             &outbound("node-b")
         )
         .is_some()
+    );
+}
+
+#[test]
+fn held_favorite_does_not_take_a_new_preference_revision_or_toggle_a_different_value() {
+    let mut snapshot = fixture_snapshot();
+    let inventory = InventoryFence::rendered(observed_inventory(&snapshot).unwrap());
+    let group = outbound("group-auto");
+    let member = outbound("node-b");
+    let initial = SnapshotRevision::new(11);
+    let next = SnapshotRevision::new(12);
+    let readback = |revision, pinned| {
+        PageData::ready(
+            OutboundUiPreferencesSnapshot::new(
+                inventory.scope().clone(),
+                revision,
+                OutboundUiPreferencesValues {
+                    favorite_outbound_ids: if pinned { vec![member.clone()] } else { vec![] },
+                    ..Default::default()
+                },
+            )
+            .unwrap(),
+        )
+    };
+    snapshot.outbound_ui_preferences = readback(initial, false);
+    let pressed = FavoriteFence::rendered(&inventory, initial, false);
+    assert_eq!(
+        pressed
+            .clone()
+            .release(Some(&pressed))
+            .unwrap()
+            .intent(&snapshot, &group, &member),
+        Some(CommandIntent::ApplyOutboundUiPreference {
+            request: OutboundUiPreferenceRequest::new(
+                initial,
+                OutboundUiPreferenceIntent::SetFavorite {
+                    outbound_id: member.clone(),
+                    state: OutboundFavoriteState::Pinned
+                },
+            )
+            .unwrap()
+        })
+    );
+    // Even an otherwise identical newer preference revision invalidates a
+    // press that began on the older paint; a current but unrendered value
+    // cannot decide which toggle action to emit either.
+    snapshot.outbound_ui_preferences = readback(next, false);
+    let advanced = FavoriteFence::rendered(&inventory, next, false);
+    assert_eq!(pressed.clone().release(Some(&advanced)), None);
+    assert_eq!(pressed.intent(&snapshot, &group, &member), None);
+    snapshot.outbound_ui_preferences = readback(initial, true);
+    let different_pin = FavoriteFence::rendered(&inventory, initial, true);
+    assert_eq!(pressed.clone().release(Some(&different_pin)), None);
+    assert_eq!(pressed.intent(&snapshot, &group, &member), None);
+    assert_eq!(pressed.release(None), None);
+    // A new physical press can now revoke an observed pin, and must use
+    // exactly the preference revision captured by that new press.
+    snapshot.outbound_ui_preferences = readback(next, true);
+    let fresh = FavoriteFence::rendered(&inventory, next, true);
+    assert_eq!(
+        fresh
+            .clone()
+            .release(Some(&fresh))
+            .unwrap()
+            .intent(&snapshot, &group, &member),
+        Some(CommandIntent::ApplyOutboundUiPreference {
+            request: OutboundUiPreferenceRequest::new(
+                next,
+                OutboundUiPreferenceIntent::SetFavorite {
+                    outbound_id: member.clone(),
+                    state: OutboundFavoriteState::Unpinned
+                },
+            )
+            .unwrap()
+        })
+    );
+    assert_eq!(
+        fresh.intent(&snapshot, &outbound("wrong-group"), &member),
+        None
     );
 }

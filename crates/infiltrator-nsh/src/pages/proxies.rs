@@ -199,7 +199,7 @@ enum Row {
         favorite: bool,
         probeable: bool,
         detail_expanded: bool,
-        preferences_available: bool,
+        preferences_revision: Option<SnapshotRevision>,
         fence: InventoryFence,
     },
     Detail {
@@ -617,7 +617,7 @@ fn rows_for(
                     favorite,
                     probeable,
                     detail_expanded: is_expanded,
-                    preferences_available: preferences.is_some(),
+                    preferences_revision: preferences.map(|p| p.revision()),
                     fence: fence.clone(),
                 },
             };
