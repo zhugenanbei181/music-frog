@@ -56,3 +56,20 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 ## 界面边界
 
 本阶段不做新的界面改动、截图或设备交互验收。上一个冻结候选 `ad88600236effc16eef35dad50a502cc9b194a9e` 的两套 Linux 概览窗口曾完成双视口启动检查及原图复跑；不是业务像素认证。其后，Slint 真实侧栏点击 Profiles 的两种视口均曾只显示标题、正文为空，NSH 深色配置搜索占位提示对比度偏低。这两项留为界面侧缺口，不冒充已修复、已认证或使用旧图达标。正式业务像素仍为 0/120。
+
+## 续轮：Linux 低层打包入口按产品选择默认载荷
+
+旧 `d69a796171045a8a76e6034a079f11ca25b56756`，用两份不同 SHA 的合成 ELF 走实际脚本且只解包：`APP_PRODUCT=slint` 不传二进制参数时，Debian 元数据是 Lumen / `infiltrator-slint %U`，包内却是 Shell/NSH 的 ELF；显式指定 Slint 文件及 NSH 默认选项都正常。AppImage 的实际入口也把 Slint 默认为 NSH 文件。旧回放日志 SHA-256 `ffcdc348ad3eb8561df7054a09e30fcafdede963d60dbaa247a4e58e30884a41`；同一个测试在旧入口两个 Slint 子例红、两个 NSH 子例绿。
+
+`73540c032561cbfa4a6dfd1608511cb447d994bc` 仅更改 Deb 和 AppImage 两个低层入口：先从已有产品注册表取得 `APP_BIN`，再从 `target/release/${APP_BIN}` 派生缺省文件；已有显式路径、架构、ABI 前置门和打包工具不变。不改旧成品、不发包、不改 workflow。
+
+固定 `bc95bda0472216bb5b9bf76b75645daf457b00bb`（树 `fd85e17f7507cd5c7c6dd07fcae30e7e34de062f`，与程序同树）在阻断 socket 的 Linux x86-64 环境实际构建并解包三次：NSH 默认只含 NSH 字节，Slint 默认与显式含空格的路径均只含 Slint 字节。元数据和 ELF 检查每包 19/19。缓存中的锁定 Linux 内核资产仅核摘要并复制，不执行。AppImage 两个真实入口分别预检自己的 ELF，并在创建 staging 前有意停止，**没有生成 AppImage**。打包用例 19/19、Linux 质量用例 12/12、模板 15/15、Shell 语法都通过。套件日志 SHA-256 `75b4fc135272658091cbef6576292f1b3bd4a870bbfb9d76a8623b54878a6a1d`，真实封包回放日志 SHA-256 `165fdb4b24cd39b08db1734f3928db22f1231c18b85bae1e748514017d91faff`。
+
+复跑新的四子例（双产品 × 双入口）以及打包套件：
+
+    python3 -B -m unittest discover -s scripts/packaging_tests -p test_linux_candidate_preflight.py -k default_to_the_selected_product_binary -v
+    python3 -B -m unittest discover -s scripts/packaging_tests -v
+    python3 -B -m unittest discover -s scripts/quality/tests -p test_linux_packaging.py -v
+    python3 -B scripts/quality/verify-packaging.py
+
+这些是候选选择和结构证据，不是正式产品的 GLIBC 兼容包、已签名发布、系统安装或真实运行验收。
