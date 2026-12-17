@@ -1,3 +1,4 @@
+import { PaletteTextFocus } from "./command_palette_keys.slint";
 import { DesignType } from "./design-type.slint";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { LumenTheme } from "theme.slint";
@@ -147,6 +148,8 @@ export component DraftField inherits Rectangle {
     in property <string> placeholder;
     in property <bool> mono: false;
     in property <bool> password: false;
+    in property <bool> focus-on-mount: false;
+    init => { if root.focus-on-mount { input.focus(); } }
     in-out property <string> text;
 
     callback edited(string, string);
@@ -159,26 +162,28 @@ export component DraftField inherits Rectangle {
     border-color: input.has-focus ? LumenTheme.accent : LumenTheme.border;
     animate border-color { duration: 120ms; easing: ease-out; }
 
-    HorizontalLayout {
-        padding-left: 14 * LumenUiScale.unit;
-        padding-right: 14 * LumenUiScale.unit;
-        padding-top: root.mono ? 8 * LumenUiScale.unit : 0 * LumenUiScale.unit;
-        padding-bottom: root.mono ? 8 * LumenUiScale.unit : 0 * LumenUiScale.unit;
-        cross-axis-alignment: root.mono ? start : center;
+    PaletteTextFocus {
+        HorizontalLayout {
+            padding-left: 14 * LumenUiScale.unit;
+            padding-right: 14 * LumenUiScale.unit;
+            padding-top: root.mono ? 8 * LumenUiScale.unit : 0 * LumenUiScale.unit;
+            padding-bottom: root.mono ? 8 * LumenUiScale.unit : 0 * LumenUiScale.unit;
+            cross-axis-alignment: root.mono ? start : center;
 
-        input := TextInput {
-            // The padded layout owns the field's inner width. Asking the
-            // parent for its width instead made the input 28u wider than the
-            // field, so a long draft ran past the field's right edge.
-            text <=> root.text;
-            color: LumenTheme.text-primary;
-            font-size: DesignType.mono-size;
-            font-family: root.mono ? LumenTheme.mono-family : "";
-            wrap: root.mono ? word-wrap : no-wrap;
-            vertical-alignment: root.mono ? top : center;
-            input-type: root.password ? InputType.password : InputType.text;
-            edited => { root.edited(root.draft-id, self.text); }
-            accepted => { root.accepted(self.text); }
+            input := TextInput {
+                // The padded layout owns the field's inner width. Asking the
+                // parent for its width instead made the input 28u wider than the
+                // field, so a long draft ran past the field's right edge.
+                text <=> root.text;
+                color: LumenTheme.text-primary;
+                font-size: DesignType.mono-size;
+                font-family: root.mono ? LumenTheme.mono-family : "";
+                wrap: root.mono ? word-wrap : no-wrap;
+                vertical-alignment: root.mono ? top : center;
+                input-type: root.password ? InputType.password : InputType.text;
+                edited => { root.edited(root.draft-id, self.text); }
+                accepted => { root.accepted(self.text); }
+            }
         }
     }
 

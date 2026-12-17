@@ -162,6 +162,7 @@ export component PageWorkbench inherits VerticalLayout {
 
     if root.draft-id != "": DraftField {
         draft-id: root.draft-id;
+        focus-on-mount: root.draft-id == "command-query";
         placeholder: root.draft-placeholder;
         text <=> root.draft;
         edited(id, value) => { root.draft-edited(id, value); }

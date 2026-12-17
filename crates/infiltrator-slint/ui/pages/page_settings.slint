@@ -1,3 +1,4 @@
+import { PaletteTextFocus } from "../components/command_palette_keys.slint";
 import { DesignType } from "../components/design-type.slint";
 import { ProductIdentity } from "../components/product-identity.slint";
 import { CheckBox } from "std-widgets.slint";
@@ -320,17 +321,19 @@ export component PageOverrides inherits VerticalLayout {
             border-width: 1 * LumenUiScale.unit;
             border-color: LumenTheme.border;
 
-            TextInput {
-                x: 14 * LumenUiScale.unit;
-                y: 10 * LumenUiScale.unit;
-                width: parent.width - 28 * LumenUiScale.unit;
-                height: parent.height - 20 * LumenUiScale.unit;
-                text <=> root.override-body;
-                color: LumenTheme.text-primary;
-                font-family: DesignType.mono-family;
-                font-size: DesignType.mono-size;
-                single-line: false;
-                wrap: word-wrap;
+            PaletteTextFocus {
+                TextInput {
+                    x: 14 * LumenUiScale.unit;
+                    y: 10 * LumenUiScale.unit;
+                    width: parent.width - 28 * LumenUiScale.unit;
+                    height: parent.height - 20 * LumenUiScale.unit;
+                    text <=> root.override-body;
+                    color: LumenTheme.text-primary;
+                    font-family: DesignType.mono-family;
+                    font-size: DesignType.mono-size;
+                    single-line: false;
+                    wrap: word-wrap;
+                }
             }
 
             if root.override-body == "": Text {

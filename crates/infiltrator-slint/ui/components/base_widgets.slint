@@ -1,3 +1,4 @@
+import { PaletteTextFocus } from "./command_palette_keys.slint";
 import { DesignType, TextRole } from "./design-type.slint";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { LumenTheme } from "theme.slint";
@@ -250,16 +251,18 @@ export component LightRoundedInput inherits Rectangle {
     border-width: 1 * LumenUiScale.unit;
     border-color: input.has-focus ? LumenTheme.accent : LumenTheme.border;
     animate border-color { duration: 120ms; easing: ease-out; }
-    input := TextInput {
-        x: 18 * LumenUiScale.unit;
-        width: parent.width - (root.password ? 60 * LumenUiScale.unit : 36 * LumenUiScale.unit);
-        height: parent.height;
-        text <=> root.text;
-        input-type: (root.password && !root.show-password) ? InputType.password : InputType.text;
-        color: LumenTheme.text-primary;
-        font-size: DesignType.body-size;
-        vertical-alignment: center;
-        accessible-label: root.label;
+    PaletteTextFocus {
+        input := TextInput {
+            x: 18 * LumenUiScale.unit;
+            width: parent.width - (root.password ? 60 * LumenUiScale.unit : 36 * LumenUiScale.unit);
+            height: parent.height;
+            text <=> root.text;
+            input-type: (root.password && !root.show-password) ? InputType.password : InputType.text;
+            color: LumenTheme.text-primary;
+            font-size: DesignType.body-size;
+            vertical-alignment: center;
+            accessible-label: root.label;
+        }
     }
     if root.text == "": Text {
         x: 18 * LumenUiScale.unit;
@@ -306,17 +309,19 @@ export component RoundedInputField inherits Rectangle {
     border-width: 1 * LumenUiScale.unit;
     border-color: input.has-focus ? LumenTheme.accent : LumenTheme.border;
     animate border-color { duration: 120ms; easing: ease-out; }
-    input := TextInput {
-        x: 18 * LumenUiScale.unit; y: 0 * LumenUiScale.unit;
-        width: max(0 * LumenUiScale.unit, parent.width - (root.password ? 60 * LumenUiScale.unit : 36 * LumenUiScale.unit));
-        height: parent.height;
-        text <=> root.text;
-        input-type: (root.password && !root.show-password) ? InputType.password : InputType.text;
-        color: LumenTheme.text-primary;
-        font-size: DesignType.body-size;
-        vertical-alignment: center;
-        accessible-label: root.label;
-        edited => { root.edited(root.text); }
+    PaletteTextFocus {
+        input := TextInput {
+            x: 18 * LumenUiScale.unit; y: 0 * LumenUiScale.unit;
+            width: max(0 * LumenUiScale.unit, parent.width - (root.password ? 60 * LumenUiScale.unit : 36 * LumenUiScale.unit));
+            height: parent.height;
+            text <=> root.text;
+            input-type: (root.password && !root.show-password) ? InputType.password : InputType.text;
+            color: LumenTheme.text-primary;
+            font-size: DesignType.body-size;
+            vertical-alignment: center;
+            accessible-label: root.label;
+            edited => { root.edited(root.text); }
+        }
     }
     if root.text == "": Text {
         x: 18 * LumenUiScale.unit;
@@ -565,35 +570,37 @@ export component SearchField inherits Rectangle {
     border-color: search-input.has-focus ? LumenTheme.accent : LumenTheme.border;
     animate border-color { duration: 120ms; easing: ease-out; }
 
-    HorizontalLayout {
-        padding-left: 14 * LumenUiScale.unit;
-        padding-right: 14 * LumenUiScale.unit;
-        spacing: 10 * LumenUiScale.unit;
-        cross-axis-alignment: center;
+    PaletteTextFocus {
+        HorizontalLayout {
+            padding-left: 14 * LumenUiScale.unit;
+            padding-right: 14 * LumenUiScale.unit;
+            spacing: 10 * LumenUiScale.unit;
+            cross-axis-alignment: center;
 
-        Image {
-            source: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/search.svg");
-            width: 18 * LumenUiScale.unit;
-            height: 18 * LumenUiScale.unit;
-            image-fit: contain;
-            colorize: LumenTheme.text-muted;
-        }
+            Image {
+                source: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/search.svg");
+                width: 18 * LumenUiScale.unit;
+                height: 18 * LumenUiScale.unit;
+                image-fit: contain;
+                colorize: LumenTheme.text-muted;
+            }
 
-        search-input := TextInput {
-            horizontal-stretch: 1;
-            text <=> root.text;
-            color: LumenTheme.text-primary;
-            font-size: DesignType.mono-size;
-            vertical-alignment: center;
-            edited => { root.search(self.text); }
-            accepted => { root.search(self.text); }
-        }
+            search-input := TextInput {
+                horizontal-stretch: 1;
+                text <=> root.text;
+                color: LumenTheme.text-primary;
+                font-size: DesignType.mono-size;
+                vertical-alignment: center;
+                edited => { root.search(self.text); }
+                accepted => { root.search(self.text); }
+            }
 
-        if root.text != "": Rectangle {
-            width: 20 * LumenUiScale.unit; height: 20 * LumenUiScale.unit; border-radius: 10 * LumenUiScale.unit;
-            background: (clear-touch.has-hover && LumenTheme.hover-allowed) ? LumenTheme.surface-raised : transparent;
-            Text { text: "✕"; color: LumenTheme.text-secondary; font-size: DesignType.micro-size; horizontal-alignment: center; vertical-alignment: center; }
-            clear-touch := TouchArea { clicked => { root.text = ""; root.search(""); } }
+            if root.text != "": Rectangle {
+                width: 20 * LumenUiScale.unit; height: 20 * LumenUiScale.unit; border-radius: 10 * LumenUiScale.unit;
+                background: (clear-touch.has-hover && LumenTheme.hover-allowed) ? LumenTheme.surface-raised : transparent;
+                Text { text: "✕"; color: LumenTheme.text-secondary; font-size: DesignType.micro-size; horizontal-alignment: center; vertical-alignment: center; }
+                clear-touch := TouchArea { clicked => { root.text = ""; root.search(""); } }
+            }
         }
     }
 

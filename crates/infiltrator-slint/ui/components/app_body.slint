@@ -19,7 +19,10 @@ import { PagesRouter } from "../pages/pages_router.slint";
 import { ConnectionSort, LogLevel, NetworkMode, RouteMode, RuntimeStatus, ThemeMode, TrafficRange } from "./domain_enums.slint";
 import { MobileDockBandState, MobileDockBandProjection } from "./mobile_dock_state.slint";
 
-export component AppBody inherits Rectangle {
+export component AppBody inherits FocusScope {
+        // A desktop shortcut can bubble through the page's focused control
+        // without creating a new stop in the existing keyboard Tab order.
+        focus-on-tab-navigation: false;
         out property <CaptureRect> capture-page-clip: {
             left: page-scroll.absolute-position.x, top: page-scroll.absolute-position.y,
             width: page-scroll.visible-width, height: page-scroll.visible-height,
@@ -362,8 +365,6 @@ export component AppBody inherits Rectangle {
         let delta = pos - target-y;
         page-scroll.content-y = max(page-scroll.visible-height - page-scroll.content-height, min(0 * LumenUiScale.unit, page-scroll.content-y - delta));
         }
-
-        background: transparent;
 
         HorizontalLayout {
         width: parent.width;

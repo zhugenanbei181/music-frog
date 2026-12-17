@@ -1,3 +1,4 @@
+import { PaletteTextFocus } from "../components/command_palette_keys.slint";
 import { DesignType } from "../components/design-type.slint";
 import { IconButton } from "@material";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
@@ -107,15 +108,17 @@ export component PageProxies inherits VerticalLayout {
                 }
                 search-content := Rectangle {
                     horizontal-stretch: 1; height: parent.height; background: transparent;
-                    TextInput {
-                        width: parent.width; height: parent.height;
-                        text <=> root.proxy-search;
-                        color: LumenTheme.text-primary;
-                        font-size: DesignType.label-size;
-                        font-weight: DesignType.label-weight;
-                        font-family: DesignType.label-family;
-                        vertical-alignment: center;
-                        edited => { root.search-proxy-nodes(self.text); }
+                    PaletteTextFocus {
+                        TextInput {
+                            width: parent.width; height: parent.height;
+                            text <=> root.proxy-search;
+                            color: LumenTheme.text-primary;
+                            font-size: DesignType.label-size;
+                            font-weight: DesignType.label-weight;
+                            font-family: DesignType.label-family;
+                            vertical-alignment: center;
+                            edited => { root.search-proxy-nodes(self.text); }
+                        }
                     }
                     if root.proxy-search == "": Text {
                         x: 0 * LumenUiScale.unit; width: parent.width; height: parent.height;

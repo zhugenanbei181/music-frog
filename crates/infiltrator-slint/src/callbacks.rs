@@ -1,5 +1,6 @@
 //! Callback registration split by product workflow.
 
+mod keyboard;
 mod navigation;
 mod outbound;
 mod page_chrome;
@@ -21,6 +22,7 @@ pub(super) fn register_callbacks(
     workbenches: Arc<Workbenches>,
 ) {
     page_chrome::register(window);
+    keyboard::register(window);
     navigation::register(
         window,
         requests.clone(),

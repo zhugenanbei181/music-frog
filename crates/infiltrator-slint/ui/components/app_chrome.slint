@@ -1,4 +1,5 @@
 import { DesignType } from "./design-type.slint";
+import { CommandPaletteKeys } from "./command_palette_keys.slint";
 import { IconButton, PopupMenu } from "@material";
 import { LumenUiScale } from "../lumen-ui-scale.slint";
 import { LumenTheme } from "./theme.slint";
@@ -525,7 +526,7 @@ export component DesktopTitleBar inherits Rectangle {
                 height: 16 * LumenUiScale.unit;
                 width: kbd-text.preferred-width + 8 * LumenUiScale.unit;
                 kbd-text := Text {
-                    text: "Ctrl+K";
+                    text: CommandPaletteKeys.accelerator;
                     color: LumenTheme.text-muted;
                     font-size: DesignType.monoTag-size;
                     font-family: DesignType.monoTag-family;

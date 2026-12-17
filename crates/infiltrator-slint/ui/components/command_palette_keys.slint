@@ -1,0 +1,25 @@
+// The surface adapter supplies the shared product chord and its display
+// string. Only the command palette is wired here, not owner actions.
+export global CommandPaletteKeys {
+    in-out property <string> accelerator;
+    pure callback matches-chord(string, bool, bool, bool, bool) -> bool;
+
+    public pure function matches(event: KeyEvent) -> bool {
+        return root.matches-chord(event.text, event.modifiers.control,
+            event.modifiers.shift, event.modifiers.alt, event.modifiers.meta);
+    }
+}
+
+// The TextInput handles normal editing and IME before the event bubbles here.
+// If it declines this one app chord, keep the press local rather than losing
+// an editor draft/composition by navigating the window.
+export component PaletteTextFocus inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+
+    key-pressed(event) => {
+        return CommandPaletteKeys.matches(event) ? accept : reject;
+    }
+
+    @children
+}

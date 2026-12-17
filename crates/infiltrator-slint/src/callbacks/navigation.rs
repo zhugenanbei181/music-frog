@@ -21,6 +21,7 @@ pub(super) fn register(
     // Navigation and appearance previews belong to this shared component.
     let weak_for_navigation = weak.clone();
     let latest_for_navigation = Arc::clone(&latest);
+    let workbenches_for_navigation = Arc::clone(&workbenches);
     window.on_navigate(move |page| {
         let (warning, sync_snapshot) = latest_for_navigation
             .lock()
@@ -40,7 +41,7 @@ pub(super) fn register(
             && let Some(window) = weak_for_navigation.upgrade()
             && window.get_page() == page
         {
-            lumen_projection::project_workbench(&window, snapshot, &workbenches);
+            lumen_projection::project_workbench(&window, snapshot, &workbenches_for_navigation);
         }
         let _ = weak_for_navigation
             .clone()
@@ -50,6 +51,8 @@ pub(super) fn register(
             });
     });
     let weak_for_search = weak.clone();
+    let latest_for_search = Arc::clone(&latest);
+    let workbenches_for_search = Arc::clone(&workbenches);
     window.on_title_bar_search_clicked(move || {
         if let Some(window) = weak_for_search.upgrade() {
             // The shell workbench page hosts the shared command palette, so
@@ -57,6 +60,15 @@ pub(super) fn register(
             // destination in the markup.
             window.set_page("ShellWorkbench".into());
             window.invoke_navigate("ShellWorkbench".into());
+            // Render the local preview now, without starting a host command
+            // or waiting for the next periodic owner observation.
+            let snapshot = latest_for_search
+                .lock()
+                .ok()
+                .and_then(|guard| guard.clone());
+            if let Some(snapshot) = snapshot.as_ref() {
+                lumen_projection::project_workbench(&window, snapshot, &workbenches_for_search);
+            }
         }
     });
     let weak_for_scheme = weak.clone();
