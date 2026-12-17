@@ -2,6 +2,9 @@
 //! A real Profiles card's filter form over two synthetic Core activations.
 //! The owner only records and applies typed filter intents in memory.
 
+#[path = "profile_subscription_filter_owner/late_receipt.rs"]
+mod late_receipt;
+
 use async_trait::async_trait;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;

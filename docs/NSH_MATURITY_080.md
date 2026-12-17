@@ -603,3 +603,26 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 This is an isolated Linux software mount with in-memory profiles and owners, no real subscription source, file writes, VPN, other host, native GTK gesture or CI result.
+
+### Shared manual Sync reports incomplete work instead of success
+
+The two desktop surfaces use the same scoped `SyncNow` dispatcher. The underlying owner may return a report with per-item failures, even though the operation itself returned a report normally. Old source `21689db5e0606d7c089fe60752ac92abcb7f077c` (tree `0c7ce7a70319eb746ba2f157c931695998693ceb`) discarded those counts and returned `Completed` for both one success plus one failure and no successes plus two failures. Both isolated fixtures confirmed one actual fake-port attempt before failing the terminal assertion: **0/2**, nextest `67fafc0a-f2de-4c62-a96d-1f6c6f7a7930`.
+
+The shared command now reports a typed incomplete and manually retryable result when its owner's report contains any failed action. It includes only the three safe counts, not per-item provider diagnostics. A successful or empty owner report still completes normally; an original provider error remains unchanged. No operation is automatically retried, successful actions are not rolled back, and the underlying report available to other callers is unchanged. The scoped tests confirm both incomplete outcomes and a separately requested successful retry, and check the terminal and event for absence of synthetic credential markers.
+
+Exact source `89697bd935c3ccd1bd2b8d84e9a97b0749955cb9` (tree `019694b99263ac12ce51491d7b94b3e3e44c1286`, matching the published program), full isolated application suite **737/737**, 0 skipped, nextest `730df483-61fd-45aa-a52e-7701c3bc6e76`. Both zero-work and original provider-error controls passed.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-application --no-default-features --build-jobs 1
+```
+
+### Additional NSH inline Filter late-receipt replay
+
+On a separate fixed snapshot `bbb9f25d44f393a22edb23dc62caa9ede6ff33e4` (tree `dd135be402326a6a0216ba1e189c3fdd58a8368f`), the actual mounted Apply sent one command to the original fake owner. After the replacement's heading was visibly read back, the fixture released the valid original owner's typed receipt. It did not display the former opening's success/pending state in the replacement, send another request, or modify the replacement's workspace. This adds a regression to the preceding Filter patch, not another product change. The two original mounted controls and the delayed receipt replay passed **3/3**, 0 skipped, nextest `a26ecf07-1102-4b35-8bf1-4e0d07511fc4`.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --test profile_subscription_filter_owner
+```
+
+Both receipts used Linux software and synthetic owners only. No WebDAV session, real credential, real workspace write, target platform, desktop input, or CI was involved.
