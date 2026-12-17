@@ -92,3 +92,6 @@ mod abort_candidate;
 
 #[path = "active_profile_backend_tests/unowned_recovery.rs"]
 mod unowned_recovery;
+
+#[path = "active_profile_backend_tests/recovery_document.rs"]
+mod recovery_document;

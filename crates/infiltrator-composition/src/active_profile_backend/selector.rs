@@ -6,6 +6,11 @@ use tokio::sync::Mutex;
 #[path = "selector_switch.rs"]
 mod selector_switch;
 
+struct RecoveryExpectation<'a> {
+    selection: &'a ActiveProfileReferenceState,
+    prepared_document: &'a ProfileDocument,
+}
+
 impl ActiveProfileBackendSelector {
     pub fn new(
         references: Arc<dyn ActiveProfileReferenceStore>,
@@ -33,20 +38,23 @@ impl ActiveProfileBackendSelector {
         &self,
         previous_owner: &PreviousCoreOwner,
     ) -> Result<SelectedActiveProfileBackend, PortError> {
-        self.select_backend_at_reference(previous_owner, None).await
+        self.select_unowned_backend(previous_owner, None).await
     }
 
-    async fn select_backend_at_reference(
+    async fn select_unowned_backend(
         &self,
         previous_owner: &PreviousCoreOwner,
-        expected: Option<&ActiveProfileReferenceState>,
+        expected: Option<RecoveryExpectation<'_>>,
     ) -> Result<SelectedActiveProfileBackend, PortError> {
         let _writer = self.selection_gate.lock().await;
         require_unowned_startup(previous_owner)?;
         let selection_lease = self.references.acquire_provider_selection_lease().await?;
         // Recovery's read/CAS and provider admission take separate store locks.
         // Check the whole receipt under the admitting lease, including ABA revisions.
-        if expected.is_some_and(|receipt| receipt != selection_lease.state()) {
+        if expected
+            .as_ref()
+            .is_some_and(|receipt| receipt.selection != selection_lease.state())
+        {
             return Err(recovery_required(
                 "active profile selection changed before unowned recovery could admit the provider",
             ));
@@ -55,6 +63,16 @@ impl ActiveProfileBackendSelector {
             .resolve_reference(selection_lease.state().clone())
             .await?;
         let validated = self.load_and_validate_document(referenced).await?;
+        // A legal edit while the target was still inactive can change inputs
+        // the desktop already used to prepare its provider (e.g. its controller).
+        if expected
+            .as_ref()
+            .is_some_and(|receipt| receipt.prepared_document != &validated.workspace.document)
+        {
+            return Err(recovery_required(
+                "profile document changed after unowned recovery preflight",
+            ));
+        }
         let authorized = self.authorize_target(validated).await?;
         self.compose_backend(
             authorized,

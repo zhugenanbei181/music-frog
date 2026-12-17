@@ -53,7 +53,8 @@ impl ActiveProfileBackendSelector {
             .await?
         {
             EngineSwitchRecovery::NoPendingSwitch => {
-                self.select_recovery_target_unowned(target).await
+                self.select_recovery_target_unowned(target, prepared_document)
+                    .await
             }
             EngineSwitchRecovery::ResumeClosingOld {
                 owner_identity,
@@ -125,7 +126,8 @@ impl ActiveProfileBackendSelector {
                 self.references
                     .recover_candidate_after_terminal(snapshot.revision, CoreGeneration::new(0))
                     .await?;
-                self.select_recovery_target_unowned(target).await
+                self.select_recovery_target_unowned(target, prepared_document)
+                    .await
             }
         }
     }
@@ -153,6 +155,7 @@ impl ActiveProfileBackendSelector {
     async fn select_recovery_target_unowned(
         &self,
         target: ActiveProfileReferenceTarget,
+        prepared_document: &ProfileDocument,
     ) -> Result<SelectedActiveProfileBackend, PortError> {
         let current = self.references.read().await?;
         let expected = if reference_matches_target(&current, &target) {
@@ -175,8 +178,14 @@ impl ActiveProfileBackendSelector {
             }
             published
         };
-        self.select_backend_at_reference(&PreviousCoreOwner::Unowned, Some(&expected))
-            .await
+        self.select_unowned_backend(
+            &PreviousCoreOwner::Unowned,
+            Some(RecoveryExpectation {
+                selection: &expected,
+                prepared_document,
+            }),
+        )
+        .await
     }
 
     async fn resume_from_old_stopped(

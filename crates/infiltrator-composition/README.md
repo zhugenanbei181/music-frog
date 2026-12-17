@@ -26,3 +26,5 @@ cargo nextest run --locked --offline -p infiltrator-composition --no-default-fea
 ```
 
 在只含修复前生产代码 `d6a777e2f2fff13559e2df979c059a387b0a0fa7` 和同一组测试的隔离树中，两例均失败：一次交付了 C@3，另一次交付了 B@4，各构造 1 个 fake provider。修复后两例均通过；选择器组 31/31（含这两例，非全包测试）。这是组合层证据，不代表测试了真实进程启动。
+
+恢复还须核对**已准备的文档**，不是同一配置名就可以接手新内容：准备 B v1、全局仍选 A 时，对 B 的合法离线保存可以发生在恢复预检与 provider 准入之间。准入时在独占租约内对比已重读的完整文档，不改写 v2；若不符就让调用方重新准备。运行 `cargo nextest run --locked --offline -p infiltrator-composition --no-default-features --lib -E 'test(/^active_profile_backend::tests::recovery_document::/)'`。两项用例使用真实临时文件存储和桌面 sing-box 控制器策略解析，覆盖编辑先于/晚于预检，以及用 v2 重新准备后的成功路径；不打开控制器端口，不启动内核。
