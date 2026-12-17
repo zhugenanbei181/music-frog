@@ -364,3 +364,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定实测 `c34e429e7848bae4f087a3258e435b844b978d94`（树 `b3b6cf11e768c567b78882fc212f17e39a8f7a37`，与程序同树），含同源恢复、换 session、换 profile、失败中 A→B→A、未证 profile、旧 Empty/Ready 和 Hosts Empty 写围栏。新草稿场景均零合成 owner 写入；已有合法 Ready 场景仍检验假 owner 指令。含已落地连接端点标记与详情的全 NSH **271/271**、0 skipped（`291cee2b-688f-4dd1-b6d3-1b78066faca0`）。这不是实际 DNS 请求/应用、真实内核、CI 或跨平台验收。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+## 续轮：NSH 导入失败不把订阅来源带到错误提示
+
+适配器可能在连接异常的诊断文本里带请求地址。固定旧 `9d0a64edf9fd51dea6d6deb546ff9c523ffaf9be`（树 `8e96ee128a7a65905e578655bf062c9a87b737db`）只加合成回放，不建立网络客户端或发送请求：在真实导入对话框输入保留域名的虚构地址，假 owner 明确拒绝。旧界面在预期输入框之外的错误节点重复路径/查询，实际取消后 shell 提示仍含同一来源；编辑稿保留、只在手动再确认时重试的对照通过。旧定向 **1/3**（`6987b07c-87da-4b0a-80b5-296f10f5b764`，11 未选），不等于已发生过真实泄露。
+
+程序 `2d6ce2ba1813a365a56a5e96d02b06e61e52f053` 只让导入拒绝投影为本地化类别及结构化 YAML 行列，错误诊断原文不放进提示；导入及其读回不会写入或抹掉其他操作的 shell 提示。保留按下时捕获的原可选 CoreScope、旧 owner 退役、合成成功读回、取消与用户明确重试；新测试没有改变实际订阅适配器/下载认证或读取真实剪贴板。
+
+固定 `81d9722b96395c5fb1eb723254c9cf537ef4033e`（树 `3ea545f5250d783eb6dd78d757081c8581845058`，与程序同树）挂载导入三回放、可访问控件及 NSH 库内 **161/161**、0 skipped（`f2f92df0-ffad-4d9e-ae78-8962301b76ac`）。两失败路径的断言原样保留，也确认有无作用域的原边界和无关提示隔离。这里只验证 NSH 自身弹窗与 shell，不代替 Slint、核心日志、第三方站点或真实账号验证。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test pilot_data --test profile_import_accessibility
