@@ -245,3 +245,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 程序 `1f065f72953d85b3c5f8ebb3c2a711a5a7a895f0` 只把允许的类型化本地页面变成按钮，由导览堆栈打开；不显示非导航条目，输入中的 Return 不替用户跳转、无任意命令执行。固定树 `fb662c502906ff214c6090000931a3661d65f023`，实挂 Linux Headless 的两宽：实际 Tab+Enter 打开 Logs 正文，指针打开 Profiles；旧 Alt+Left 回到 Rules、保持原搜索文字，焦点回到原 Search 入口可继续使用。合成 owner 观察零命令，窗口编辑/预览与既有 Back 回归共 **9/9**，0 skipped（`c8159047-8a39-44f1-bd61-6ad4f075ee3d`）。不算系统级热键、原生 GTK 窗口、真 IME 或其他平台。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace
+
+## 续轮：搜索实际看到的完整连接端点
+
+旧程序 `d3dfaa4` 加同一桌面回归 `935a27f2841853d46446aa408a8a55cc446d6e44`，三个合成连接原来都可见；在 NSH 真实挂载控件输入已显示的 `west.fixture.test:8443`（不同大小写、带首尾空格）后却显示 0/3，定向 0/1（`abd855d3-8cca-49c6-9f91-98454552ed42`）。原因是原共享过滤只匹配独立元数据字段，地址与端口只作为两条匹配数据。
+
+修复 `0069ff4a35d2b5e2c4a8c7a6a55e1fad297e9d09` 将已有的完整显示端点匹配交回同一个共享列表过滤，而不是为某一 UI 额外加一次命中。固定树 `6b0d6f7fe8d706fbf22d536856ed670bd3b63155`：桌面 NSH 实际输入得 1/3，目标保留，相同主机错端口和相同端口错主机均消失，owner 零写，**1/1**（`b677ec94-d3e5-44b7-b3ce-28405feef70e`）。两界面共用模型的应用层定向 **3/3**（`91520cb3-bad2-4f3d-8597-848b90378369`，其余 723 未选），也核对括号 IPv6、原有 IP/进程字段、计数与排序。不称 Slint 已原生实测这条搜索或界面已渲染高亮，不访问任何实际端点/连接。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_endpoint_search
+    cargo nextest run --locked --offline -p infiltrator-application --no-default-features --lib -E 'test(connection_search_presentation_tests)'
