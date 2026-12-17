@@ -9,11 +9,13 @@ use infiltrator_contract::backup_restore::{
     BackupExportIntent, BackupOperationReceipt, BackupRestoreIntent,
 };
 use lurker_core_contract::error::ErrorCode;
+use lurker_core_contract::identity::CoreScope;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 impl CommandApplication {
     pub(super) async fn execute_backup_export(
         &self,
+        scope: Option<&CoreScope>,
         intent: BackupExportIntent,
         passphrase: String,
     ) -> Result<(), Failure> {
@@ -23,7 +25,7 @@ impl CommandApplication {
             .ok_or_else(|| Failure::unsupported("this host injected no backup/restore owner"))?;
         backup_receipt(
             application
-                .export_intent(intent, &passphrase, now_unix_ms())
+                .export_intent_in_scope(intent, &passphrase, now_unix_ms(), scope)
                 .await,
         )
     }

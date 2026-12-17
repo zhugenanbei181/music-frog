@@ -199,6 +199,10 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "sync_history_empty" => "Snapshot history read: no records".into(),
         "sync_history_failed" => "Snapshot history unavailable: {reason}".into(),
 
+        "sync_local_archive_title" => "Local encrypted archive".into(),
+        "sync_local_archive_unavailable" => "Local archive owner has not reported".into(),
+        "sync_local_archive_observed" => "No local export observed for this Core".into(),
+        "sync_local_archive_confirmed" => "Local export confirmed by the owner for this Core".into(),
         "sync_observation_unknown" => "Not observed".into(),
         "sync_observation_configured" => "Configured; connection not verified".into(),
         "sync_observation_connected" => "Connected; ready to sync".into(),

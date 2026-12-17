@@ -229,9 +229,16 @@ impl CoreApplication {
         let outcome = match handler {
             Some(handler) => {
                 let expected = intent.clone();
+                // Attribute the archive receipt to the command's checked
+                // scope, never to an observation made after the gesture.
+                let scope = if matches!(&intent, CommandIntent::ExportBackup { .. }) {
+                    Some(scope)
+                } else {
+                    self.snapshot().scope()
+                };
                 handler
                     .handle_output_scoped(
-                        ValidatedCoreCommandScope::from_core_application(self.snapshot().scope()),
+                        ValidatedCoreCommandScope::from_core_application(scope),
                         intent,
                     )
                     .await

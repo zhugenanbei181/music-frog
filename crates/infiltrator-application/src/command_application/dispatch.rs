@@ -138,7 +138,7 @@ impl CommandApplication {
                 .await
                 .map(|_| ()),
             CommandIntent::ExportBackup { intent, passphrase } => {
-                self.execute_backup_export(intent, passphrase).await
+                self.execute_backup_export(scope, intent, passphrase).await
             }
             CommandIntent::RestoreBackup { intent, passphrase } => {
                 self.execute_backup_restore(intent, passphrase).await

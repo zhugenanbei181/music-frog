@@ -22,6 +22,8 @@ use nsh_core::{element::NavPage, prelude::*};
 use super::workspace_status;
 use crate::store;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
+#[path = "sync_archive.rs"]
+mod archive;
 #[path = "sync_command.rs"]
 mod command;
 #[path = "sync_history.rs"]
@@ -87,6 +89,7 @@ pub(crate) fn sync() -> NavPage {
                         "sync_observation_unknown",
                         || store::read(|s| workspace_status::status(s.map(|s| &s.pages.sync))),
                     ))
+                    .child(archive::panel())
                     .child(
                         when(
                             move || has_data.get(),

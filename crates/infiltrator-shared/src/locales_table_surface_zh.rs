@@ -204,6 +204,10 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "sync_history_empty" => "已读取快照历史：暂无记录".into(),
         "sync_history_failed" => "快照历史不可用：{reason}".into(),
 
+        "sync_local_archive_title" => "本地加密归档".into(),
+        "sync_local_archive_unavailable" => "本地归档模块尚未报告状态".into(),
+        "sync_local_archive_observed" => "尚未观测到当前内核的本地归档导出".into(),
+        "sync_local_archive_confirmed" => "归档模块已确认当前内核的本地归档导出".into(),
         "sync_observation_unknown" => "未观测".into(),
         "sync_observation_configured" => "已配置 · 连接未验证".into(),
         "sync_observation_connected" => "已连接 · 同步就绪".into(),

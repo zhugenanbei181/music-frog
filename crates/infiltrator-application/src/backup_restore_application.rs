@@ -2,12 +2,14 @@
 
 use infiltrator_contract::backup_restore::{
     BackupBundleHeader, BackupDeliveryTarget, BackupExportIntent, BackupOperationReceipt,
-    BackupRestoreIntent, BackupRestoreScope, BackupRestoreSnapshot, BackupVerificationFailure,
+    BackupOwnerObservation, BackupRestoreIntent, BackupRestoreScope, BackupRestoreSnapshot,
+    BackupVerificationFailure,
 };
 use infiltrator_domain::backup::{
     BackupBundle, BackupError, export_encrypted_bundle, import_encrypted_bundle,
 };
 use infiltrator_ports::backup_restore::BackupRestorePort;
+use lurker_core_contract::identity::CoreScope;
 use std::fmt::{self, Debug, Formatter};
 use std::sync::{Arc, Mutex};
 
@@ -22,6 +24,7 @@ struct InnerState {
     selected_target: BackupDeliveryTarget,
     selected_scope: BackupRestoreScope,
     last_receipt: BackupOperationReceipt,
+    local_export_scope: Option<CoreScope>,
     available_bundles: Vec<BackupBundleHeader>,
 }
 
@@ -32,6 +35,7 @@ impl Default for InnerState {
             selected_target: BackupDeliveryTarget::LocalFile,
             selected_scope: BackupRestoreScope::FullData,
             last_receipt: BackupOperationReceipt::Idle,
+            local_export_scope: None,
             available_bundles: Vec::new(),
         }
     }
@@ -231,6 +235,17 @@ impl BackupRestoreApplication {
         destination_hint: &str,
         now_unix_ms: u64,
     ) -> BackupOperationReceipt {
+        self.export_backup_in_scope(passphrase, destination_hint, now_unix_ms, None)
+            .await
+    }
+
+    async fn export_backup_in_scope(
+        &self,
+        passphrase: &str,
+        destination_hint: &str,
+        now_unix_ms: u64,
+        scope: Option<&CoreScope>,
+    ) -> BackupOperationReceipt {
         let target = self
             .state
             .lock()
@@ -293,12 +308,7 @@ impl BackupRestoreApplication {
                     profile_count: bundle.profiles.len(),
                     exported_at_unix_ms: now_unix_ms,
                 };
-                if let Ok(mut guard) = self.state.lock() {
-                    guard.available_bundles.push(header);
-                    guard.last_receipt = receipt.clone();
-                    guard.revision = guard.revision.saturating_add(1);
-                }
-                receipt
+                self.record_export(header, receipt, scope)
             }
             Err(err) => self.record_receipt(BackupOperationReceipt::Failed {
                 failure: BackupVerificationFailure::DeliveryFailed {
@@ -318,9 +328,20 @@ impl BackupRestoreApplication {
         passphrase: &str,
         now_unix_ms: u64,
     ) -> BackupOperationReceipt {
+        self.export_intent_in_scope(intent, passphrase, now_unix_ms, None)
+            .await
+    }
+
+    pub(crate) async fn export_intent_in_scope(
+        &self,
+        intent: BackupExportIntent,
+        passphrase: &str,
+        now_unix_ms: u64,
+        scope: Option<&CoreScope>,
+    ) -> BackupOperationReceipt {
         self.set_delivery_target(intent.destination.target());
         self.set_restore_scope(intent.scope);
-        self.export_backup(passphrase, intent.destination.path(), now_unix_ms)
+        self.export_backup_in_scope(passphrase, intent.destination.path(), now_unix_ms, scope)
             .await
     }
 
@@ -412,17 +433,46 @@ impl BackupRestoreApplication {
             selected_scope: guard.selected_scope,
             last_receipt: guard.last_receipt.clone(),
             available_bundles: guard.available_bundles.clone(),
+            observation: BackupOwnerObservation::Observed {
+                local_export_scope: guard.local_export_scope.clone(),
+            },
         }
+    }
+
+    fn record_export(
+        &self,
+        header: BackupBundleHeader,
+        receipt: BackupOperationReceipt,
+        scope: Option<&CoreScope>,
+    ) -> BackupOperationReceipt {
+        if let Ok(mut guard) = self.state.lock() {
+            guard.available_bundles.push(header);
+            guard.local_export_scope = match &receipt {
+                BackupOperationReceipt::ExportSucceeded {
+                    target: BackupDeliveryTarget::LocalFile,
+                    ..
+                } => scope.cloned(),
+                _ => None,
+            };
+            guard.last_receipt = receipt.clone();
+            guard.revision = guard.revision.saturating_add(1);
+        }
+        receipt
     }
 
     fn record_receipt(&self, receipt: BackupOperationReceipt) -> BackupOperationReceipt {
         if let Ok(mut guard) = self.state.lock() {
+            guard.local_export_scope = None;
             guard.last_receipt = receipt.clone();
             guard.revision = guard.revision.saturating_add(1);
         }
         receipt
     }
 }
+
+#[cfg(test)]
+#[path = "backup_restore_observation_tests.rs"]
+mod observation_tests;
 
 #[cfg(test)]
 mod tests {

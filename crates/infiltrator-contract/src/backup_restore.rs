@@ -4,7 +4,7 @@
 //! authenticated encryption verification, local/WebDAV delivery targets, and
 //! `ConfigOnly` vs `FullData` restore strategies (FlClash v0.9.2 parity).
 
-use lurker_core_contract::identity::EngineId;
+use lurker_core_contract::identity::{CoreScope, EngineId};
 use serde::{Deserialize, Serialize};
 
 /// Supported delivery targets for encrypted backup bundles.
@@ -288,6 +288,29 @@ pub struct BackupBundleHeader {
     pub engine_id: Option<EngineId>,
 }
 
+/// Whether the shared archive owner actually published a readback.
+///
+/// This is observation, not permission to export or restore. An omitted
+/// observation in an older payload cannot authorize displaying a receipt.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum BackupOwnerObservation {
+    #[default]
+    Unavailable,
+    Observed {
+        /// The scope carried by the latest successful local export command.
+        /// Unscoped, remote, failed and restore receipts leave this absent.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        local_export_scope: Option<CoreScope>,
+    },
+}
+
+impl BackupOwnerObservation {
+    fn is_unavailable(&self) -> bool {
+        matches!(self, Self::Unavailable)
+    }
+}
+
 /// Read-model snapshot of the encrypted backup and restore owner.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BackupRestoreSnapshot {
@@ -301,6 +324,11 @@ pub struct BackupRestoreSnapshot {
     pub last_receipt: BackupOperationReceipt,
     /// Known verified bundle headers available for restore.
     pub available_bundles: Vec<BackupBundleHeader>,
+    #[serde(
+        default,
+        skip_serializing_if = "BackupOwnerObservation::is_unavailable"
+    )]
+    pub observation: BackupOwnerObservation,
 }
 
 impl Default for BackupRestoreSnapshot {
@@ -311,6 +339,7 @@ impl Default for BackupRestoreSnapshot {
             selected_scope: BackupRestoreScope::FullData,
             last_receipt: BackupOperationReceipt::Idle,
             available_bundles: Vec::new(),
+            observation: BackupOwnerObservation::Unavailable,
         }
     }
 }
@@ -318,6 +347,32 @@ impl Default for BackupRestoreSnapshot {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn archived_wire_without_an_explicit_observation_is_not_observed() {
+        let legacy = BackupRestoreSnapshot {
+            revision: 8,
+            ..BackupRestoreSnapshot::default()
+        };
+        let json = serde_json::to_value(&legacy).unwrap();
+        assert!(json.get("observation").is_none());
+        assert_eq!(
+            serde_json::from_value::<BackupRestoreSnapshot>(json).unwrap(),
+            legacy
+        );
+
+        let idle = BackupRestoreSnapshot {
+            observation: BackupOwnerObservation::Observed {
+                local_export_scope: None,
+            },
+            ..BackupRestoreSnapshot::default()
+        };
+        let json = serde_json::to_value(&idle).unwrap();
+        assert_eq!(
+            serde_json::from_value::<BackupRestoreSnapshot>(json).unwrap(),
+            idle
+        );
+    }
 
     #[test]
     fn target_and_scope_labels_and_predicates_are_consistent() {
