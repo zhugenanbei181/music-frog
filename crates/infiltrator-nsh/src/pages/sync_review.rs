@@ -8,15 +8,17 @@ use infiltrator_contract::yaml_ast_diff::YamlAstDiffSnapshot;
 use infiltrator_presentation::diff::project_diff_chunks;
 use infiltrator_presentation::profile_preview::redact_profile_preview_bounded;
 use infiltrator_presentation::snapshot_restore_projection::project_restore;
-use infiltrator_presentation::snapshot_restore_workbench::{
-    RestorePending, SnapshotRestoreWorkbench,
-};
+use infiltrator_presentation::snapshot_restore_workbench::SnapshotRestoreWorkbench;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::failure_projection::failure_message;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
+
+#[path = "sync_review_authority.rs"]
+pub(crate) mod authority;
+use authority::{Action, HistorySource, Visibility};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 enum Comparison {
@@ -80,41 +82,22 @@ fn comparison_text(comparison: &Comparison, lang: &Lang<'_>) -> String {
     }
 }
 
-fn run_review(
-    state: Signal<SnapshotRestoreWorkbench>,
-    step: impl FnOnce(&mut SnapshotRestoreWorkbench) -> Option<RestorePending>,
-) {
-    let mut pending = None;
-    state.update(|model| pending = step(model));
-    if let Some(pending) = pending {
-        // A global review can be opened in Editor and finished in Sync.
-        Owner::detached().run(|| {
-            spawn(async move {
-                let result = store::dispatch_output(pending.intent).await;
-                state.update(|model| model.finish(pending.operation, result));
-            })
-        });
-    }
-}
-
 #[derive(Clone, Copy)]
 pub(in crate::pages) struct ReviewPanel {
-    restore: Signal<SnapshotRestoreWorkbench>,
+    source: HistorySource,
     comparison: Signal<Comparison>,
 }
 
 impl ReviewPanel {
-    pub(in crate::pages) fn new() -> Self {
+    pub(in crate::pages) fn new(source: HistorySource) -> Self {
         Self {
-            // The application owns a single active review. Navigating from
-            // Editor to Sync must not strand the frozen identity.
-            restore: global::<SnapshotRestoreWorkbench>(),
+            source,
             comparison: signal(Comparison::Closed),
         }
     }
 
     fn load(self, target: SnapshotRestoreTarget) {
-        if self.restore.with(SnapshotRestoreWorkbench::is_visible)
+        if authority::current_opening().is_some()
             || self
                 .comparison
                 .with(|v| matches!(v, Comparison::Loading(_)))
@@ -144,11 +127,13 @@ impl ReviewPanel {
     pub(in crate::pages) fn actions(self, target: SnapshotRestoreTarget) -> impl IntoElement {
         let source = target.clone();
         let busy = move || {
-            self.restore.with(SnapshotRestoreWorkbench::is_visible)
+            authority::current_opening().is_some()
                 || self
                     .comparison
                     .with(|v| matches!(v, Comparison::Loading(_)))
         };
+        let row = target.clone();
+        let rendered = computed(move || self.source.bind(&row));
         view()
             .flex_row()
             .flex_wrap()
@@ -166,12 +151,17 @@ impl ReviewPanel {
                             .text_color(move || theme().foreground),
                     ),
             )
-            .child(
+            .child(dynamic(move || {
+                let origin = rendered.get();
+                let target = target.clone();
+                let unavailable = origin.is_none();
                 button()
-                    .disabled(busy)
+                    .disabled(move || unavailable || busy())
                     .on_press(move || {
-                        self.comparison.set(Comparison::Closed);
-                        run_review(self.restore, |model| model.open(target.clone()));
+                        if let Some(origin) = origin.clone() {
+                            self.comparison.set(Comparison::Closed);
+                            authority::open(self.source, target.clone(), origin);
+                        }
                     })
                     .px_3()
                     .py_2()
@@ -180,12 +170,12 @@ impl ReviewPanel {
                     .child(
                         text(move || store::tr("snapshot_restore_review_action"))
                             .text_color(move || theme().foreground),
-                    ),
-            )
+                    )
+            }))
     }
 
     pub(in crate::pages) fn panel(self) -> impl IntoElement {
-        let state = self.restore;
+        let opening = computed(authority::current_opening);
         view()
             .flex_col()
             .gap_2()
@@ -221,13 +211,9 @@ impl ReviewPanel {
                 )
                 .otherwise(view),
             )
-            .child(
-                when(
-                    move || state.with(SnapshotRestoreWorkbench::is_visible),
-                    move || review_body(state),
-                )
-                .otherwise(view),
-            )
+            .child(dynamic(move || {
+                Some(review_body(opening.get()?, self.source))
+            }))
     }
 }
 
@@ -258,7 +244,7 @@ fn review_text(model: &SnapshotRestoreWorkbench, lang: &Lang<'_>) -> String {
     text
 }
 
-fn review_body(state: Signal<SnapshotRestoreWorkbench>) -> impl IntoElement {
+fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
     view()
         .flex_col()
         .gap_2()
@@ -269,8 +255,19 @@ fn review_body(state: Signal<SnapshotRestoreWorkbench>) -> impl IntoElement {
         )
         .child(
             scroll().h(px(216.0)).child(
-                text(move || state.with(|model| review_text(model, &Lang(&store::locale()))))
-                    .text_color(move || theme().foreground),
+                text(move || match authority::visibility(opening, viewing) {
+                    Some(Visibility::Verified) => authority::with_model(opening, |model| {
+                        review_text(model, &Lang(&store::locale()))
+                    })
+                    .unwrap_or_default(),
+                    Some(Visibility::Committed) => store::tr("snapshot_restore_committed"),
+                    Some(Visibility::AwaitingHistory) => {
+                        store::tr("snapshot_restore_history_unverified")
+                    }
+                    Some(Visibility::Retired) => store::tr("snapshot_restore_scope_retired"),
+                    None => String::new(),
+                })
+                .text_color(move || theme().foreground),
             ),
         )
         .child(
@@ -278,40 +275,38 @@ fn review_body(state: Signal<SnapshotRestoreWorkbench>) -> impl IntoElement {
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(
-                    when(
-                        move || state.with(SnapshotRestoreWorkbench::can_confirm),
-                        move || {
-                            action("snapshot_restore_confirm", move || {
-                                run_review(state, SnapshotRestoreWorkbench::confirm)
-                            })
-                        },
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || state.with(SnapshotRestoreWorkbench::can_retry),
-                        move || {
-                            action("snapshot_restore_retry", move || {
-                                run_review(state, SnapshotRestoreWorkbench::retry)
-                            })
-                        },
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || state.with(SnapshotRestoreWorkbench::can_cancel),
-                        move || {
-                            action("snapshot_restore_cancel", move || {
-                                run_review(state, SnapshotRestoreWorkbench::cancel)
-                            })
-                        },
-                    )
-                    .otherwise(view),
-                ),
+                .child(review_action(
+                    opening,
+                    viewing,
+                    Action::Confirm,
+                    "snapshot_restore_confirm",
+                ))
+                .child(review_action(
+                    opening,
+                    viewing,
+                    Action::Retry,
+                    "snapshot_restore_retry",
+                ))
+                .child(review_action(
+                    opening,
+                    viewing,
+                    Action::Cancel,
+                    "snapshot_restore_cancel",
+                )),
         )
+}
+
+fn review_action(
+    opening: u64,
+    viewing: HistorySource,
+    step: Action,
+    label: &'static str,
+) -> impl IntoElement {
+    when(
+        move || authority::allows(opening, viewing, step),
+        move || action(label, move || authority::act(opening, viewing, step)),
+    )
+    .otherwise(view)
 }
 
 #[cfg(test)]

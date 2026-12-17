@@ -2,6 +2,7 @@
 //! the shared reducers own draft status and the native controls own no files.
 use super::profiles::{action, filter};
 use super::sync::review::ReviewPanel;
+use super::sync::review::authority::HistorySource;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::ProfileEditorSnapshot;
@@ -237,7 +238,7 @@ pub(crate) fn editor() -> NavPage {
     let busy = move || {
         document.busy() || mixin.busy() || filter.with(|f| f.dirty() || f.pending().is_some())
     };
-    let review = ReviewPanel::new();
+    let review = ReviewPanel::new(HistorySource::Editor);
     let script = script::model();
     let mut tabs = view().flex_row().flex_wrap().gap_2();
     for pane in [

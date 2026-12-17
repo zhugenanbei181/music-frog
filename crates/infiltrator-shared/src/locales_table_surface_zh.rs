@@ -114,6 +114,8 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "snapshot_restore_preparing" => "正在准备恢复审阅…".into(),
         "snapshot_restore_pending" => "恢复事务处理中；等待真实结果".into(),
         "snapshot_restore_ready" => "确认后将以审阅的快照替换此配置；选项保持原样".into(),
+        "snapshot_restore_scope_retired" => "这份审阅属于已切换的 Core 会话。".into(),
+        "snapshot_restore_history_unverified" => "当前历史无法核实这份审阅。请刷新历史或取消审阅。".into(),
         "snapshot_restore_committed" => "恢复事务已完成".into(),
         "snapshot_restore_failed" => "恢复失败：{reason}".into(),
         "snapshot_restore_details" => "配置：{profile}\n快照：{snapshot}\n当前来源 SHA-256：{source}\n恢复内容 SHA-256：{hash}".into(),

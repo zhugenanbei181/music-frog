@@ -18,6 +18,7 @@ pub mod store;
 use infiltrator_contract::surface::SurfaceKind;
 use nsh_base::theme;
 use nsh_core::{element::desktop::window, prelude::*};
+use pages::sync::review::authority::observe_review_origin;
 
 /// The host and the view must agree on the owner-authored snapshot identity.
 #[cfg(target_os = "android")]
@@ -41,6 +42,7 @@ pub fn App() -> impl IntoElement {
     // before the first frame settles.
     effect(store::install_queued_host);
     effect(scrollbars::install);
+    observe_review_origin();
     let content = || {
         view()
             .flex_1()

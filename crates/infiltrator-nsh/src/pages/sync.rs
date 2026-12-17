@@ -29,10 +29,12 @@ mod command;
 #[path = "sync_history.rs"]
 mod history;
 #[path = "sync_review.rs"]
-pub(super) mod review;
+pub(crate) mod review;
+use review::ReviewPanel;
+use review::authority::HistorySource;
 
 pub(crate) fn sync() -> NavPage {
-    let review = review::ReviewPanel::new();
+    let review = ReviewPanel::new(HistorySource::Sync);
     let manual = command::ManualSync::new();
     let history = history::HistoryReload::new();
     let heading = store::tr("nav_sync");

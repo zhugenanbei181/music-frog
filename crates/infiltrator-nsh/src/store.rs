@@ -142,6 +142,22 @@ pub(crate) fn read<T>(project: impl FnOnce(Option<&SurfaceSnapshot>) -> T) -> T 
     state().with(|s| project(s.snapshot.as_ref()))
 }
 
+/// The installed surface host and a live observed Core activation. A missing
+/// activation may be transient and is not a replacement surface host.
+pub(crate) fn observed_host_scope() -> Option<(Weak<dyn NshHost>, Option<CoreScope>)> {
+    use lurker_core_contract::page::SurfaceOrigin;
+
+    state().with(|state| {
+        let host = Arc::downgrade(state.host.as_ref()?);
+        let scope = state
+            .snapshot
+            .as_ref()
+            .filter(|snapshot| snapshot.origin == SurfaceOrigin::Live)
+            .and_then(|snapshot| snapshot.core.scope());
+        Some((host, scope))
+    })
+}
+
 /// Project the current editor fact and its host/scope as one observation.
 pub(crate) fn editor_draft_origin<T>(
     project: impl FnOnce(&SurfaceSnapshot) -> Option<T>,
