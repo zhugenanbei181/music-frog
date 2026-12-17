@@ -526,3 +526,13 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
     cargo nextest run --locked --offline -p infiltrator-composition --no-default-features --build-jobs 1 --test editor_snapshot_history_readback
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test flows --test editor_draft_navigation --test snapshot_restore_review_navigation
     cargo nextest run --locked --offline -p infiltrator-contract --no-default-features --build-jobs 1 --lib -E 'test(/older_editor_snapshots_do_not_supply_a_history/)'
+
+## 续轮：重新加载同一配置不会复活旧的恢复审阅
+
+固定旧 `45f71fc151c1610413a083f4e61702d16983d5e3`（树 `8293a41fe902478857cf85c7f3878aeafe8acf82`）的实际合成软件挂载：从已核实的 B1 打开恢复审阅，工作区变为 B2 未核实期间旧预览正确隐藏；使用真实 Editor 选择控件重新读取并核实同 Core、同 ID 的 B2 后，旧 B1 的预览和「恢复配置」却在 Editor 和活跃配置仍为 A 的 Sync 都再次出现。旧 Editor 项失败（`30ae5410-e723-43f7-8907-7a279f01961b`；该批另选了两条独立详情回放）。旧测试只核控件可按性并明确假取消，从未点击恢复；后端仍有完整工作区的拒绝门，不能据此声称误写实际文件。
+
+`b9e0e781640dab87ce0d89763c6daad986f179ff` 把 Editor 发起的已准备审阅另外绑定到完整已核实的工作区（含来源、修订和选项）。未核实时保持现有不可确认提示；明确不匹配时移除旧预览、恢复确认和重试，显示取消后重新审阅，保留显式 Cancel。切到 Sync 继续核对来源 Editor 的 B，不拿 Sync 活跃的 A 作替代。保留原 CoreScope、宿主和同源跨页语义。
+
+固定 `40f3d0ca89c8e019b6049c1a9f4b6b6376fc036a`（树 `966dcef1401f4c65cb6f00eddaa9bfec6dd9fc6b`，与程序同树），库内及真实合成挂载 **178/178**、0 skipped（`a1985d11-547d-4e20-b010-b9efaec7bae6`）；原 B1→B2 通过，正常同工作区跨页、合法取消和原有失败读回也继续通过。未运行真实恢复、访问外部 WebDAV 或写实际配置；本项不是其它平台、真机或 GitHub CI。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test snapshot_restore_review_navigation --test pilot_sync --test editor_draft_navigation --test sync_backup_observation
