@@ -341,6 +341,7 @@ pub(super) fn translate_workflow_en(key: &str) -> Cow<'static, str> {
         "surface_empty" => "No data to display".into(),
         "surface_host_unavailable" => "Host unavailable · {message}".into(),
         "surface_read_failed" => "Read failed · {message}".into(),
+        "connections_search_input_label" => "Search connections".into(),
         "connections_search_placeholder" => "Search connections by domain, IP or process".into(),
         "proxies_list_view" => "List view".into(),
         "profiles_snapshot_diff_title" => "Snapshot comparison".into(),

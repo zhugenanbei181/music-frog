@@ -208,3 +208,32 @@ python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-ro
 使用默认桌面特性。入库的原始回执 `docs/evidence/nsh-connections-native-080.json` 绑定本地提交 `017ec336ff3f0e5719a5e1572875a4f925ab09f9`，
 原 ELF SHA-256 为 `aacadf64ccbbdadb2e787294eda5de666788de4a5469aa52912fb49e0d6da750`。
 复跑只要求同上面的源树与工具字节；新本地提交和 ELF 摘要可以不同，必须记录新一次的实际值，不覆盖历史回执。
+
+### NSH 连接搜索输入：暗色实窗可读性
+
+继续使用上节独立的 source/driver 两棵树、认证私有 Xvfb 与锁定只允许版本查询的 Mihomo。为重建此次对照，在只读示例复制后、源树记录前，再从含本节的实际入库 `READABILITY_REF` 叠入三个生产文件（不复制测试或其它改动），用下面的树摘要替换上节的检查：
+
+```bash
+for file in crates/infiltrator-nsh/src/pages/connections.rs \
+    crates/infiltrator-shared/src/locales_table_workflow_en.rs \
+    crates/infiltrator-shared/src/locales_table_workflow_zh.rs; do
+  git show "$READABILITY_REF:$file" > "$checkout/$file"
+  git -C "$checkout" add -- "$file"
+done
+git -C "$checkout" add -- "$example"
+test "$(git -C "$checkout" write-tree)" = 6b18cfea734f2aa2087f7afe7de9742645fc44a6
+```
+
+然后按上节创建本地固定提交，离线构建相同示例，并保留已按摘要导出的高亮驱动及辅助工具。这次不运行上节的高亮回放，改为：
+
+```bash
+probe=scripts/parity/probe_nsh_connections_search_paint.py
+git show "$READABILITY_REF:$probe" > "$tools/$probe"
+printf '%s  %s\n' 8fb14f63e02c29b6485ac771567a6133fdc708f6785acaa74a1d34a5c45ccf44 "$tools/$probe" | sha256sum -c
+python3 -B "$tools/$probe" --helpers "$tools/scripts/parity" \
+  --sha "$(git -C "$checkout" rev-parse HEAD)" --checkout "$checkout" \
+  --fixture "$fixture" --fixture-sha256 "$(sha256sum "$fixture" | cut -d' ' -f1)" \
+  --mihomo "$VERIFIED_MIHOMO" --out "$PRIVATE_WORKSPACE/receipt-search-input"
+```
+
+只读合成暗色 GTK 中测实际占位、输入字与键盘焦点边线；不保存截图、不会断开连接，也不认证系统输入法或浅色原生外观。原回执是 `docs/evidence/nsh-connections-search-paint-080.json`，不同于上节的标题着色。每次新复跑记录自己的真实源码/工具/ELF 摘要，不覆盖原件。

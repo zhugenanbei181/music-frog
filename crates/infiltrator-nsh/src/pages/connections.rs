@@ -186,15 +186,7 @@ pub(crate) fn connections() -> NavPage {
                         })
                         .text_color(move || theme().muted_foreground),
                     )
-                    .child(
-                        input()
-                            .value(move || query.get())
-                            .readonly(move || paused.get())
-                            .on_change(move |text: &str| query.set(text.to_owned()))
-                            .placeholder(store::tr("connections_search_placeholder"))
-                            .px_3()
-                            .py_2(),
-                    )
+                    .child(search_control(query, paused))
                     .child(
                         text(move || match phase.get() {
                             FeedPhase::Paused { search, .. } => search,
@@ -513,6 +505,38 @@ fn folded_search(
     model.observe(connections);
     model.edit_query(query);
     model
+}
+
+/// Keep a visible and accessible name distinct from the existing input hint.
+fn search_control(query: Signal<String>, paused: Memo<bool>) -> impl IntoElement {
+    let label = || store::tr("connections_search_input_label");
+    view()
+        .flex_col()
+        .gap_1()
+        .min_w(px(0.0))
+        .child(
+            text(label)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            input()
+                .test_id("connections-search")
+                .label(label)
+                .value(move || query.get())
+                .readonly(move || paused.get())
+                .on_change(move |text: &str| query.set(text.to_owned()))
+                .placeholder(|| store::tr("connections_search_placeholder"))
+                .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                .bg(|| theme().card)
+                .text_color(|| theme().card_foreground)
+                .border_1()
+                .border_color(|| theme().muted_foreground)
+                .rounded(|| theme().radius)
+                .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().card_foreground))
+                .px_3()
+                .py_2(),
+        )
 }
 
 /// The search match-count line; an empty query renders nothing.

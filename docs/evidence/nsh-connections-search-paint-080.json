@@ -1,0 +1,219 @@
+{
+  "kind": "test-only-native-nsh-connections-search-readability",
+  "fixture_commit": "e813cee923583d432d6ad3b6b267386730155084",
+  "fixture_tree": "6b18cfea734f2aa2087f7afe7de9742645fc44a6",
+  "fixture_binary_sha256": "fd35b3d4ec84d3a898b52d6c9e14d5a2898e16954ab5d3433e73098c97fc2af5",
+  "fixture_source_sha256": "e4820d3dfccbb9afb5e6e537447baaa7291281e6a042ea49a3989e0e21afe868",
+  "tool_sha256": {
+    "probe_nsh_connections_search_paint.py": "8fb14f63e02c29b6485ac771567a6133fdc708f6785acaa74a1d34a5c45ccf44",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524",
+    "native_nsh_connections_highlight_smoke.py": "0c22364d613b049331edcf8fab98867a3fb7f3db6b15deca64cfcfeb2cfd11de",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "native_nsh_navigation_smoke.py": "25fa5617da36e94fb6d5256c05cecc05719b439876d2fd00e0ca2cc43595701f",
+    "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+    "native_rules_highlight_pixels.py": "e4263fd79443ce36ffff0e27e49b5a8a613195fe14a47075ae43817890d526c2"
+  },
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "scope": "dark GTK paint on fixed synthetic owner; no real connection or system IME",
+  "certifies_parity": false,
+  "observations": [
+    {
+      "viewport": "standard",
+      "geometry": [
+        1180,
+        780
+      ],
+      "label": "Search connections",
+      "label_box": [
+        256,
+        204,
+        391,
+        216
+      ],
+      "placeholder": {
+        "text_box": [
+          269,
+          236,
+          561,
+          251
+        ],
+        "background_rgb": [
+          29,
+          33,
+          38
+        ],
+        "ink_rgb": [
+          240,
+          246,
+          252
+        ],
+        "sampled_ink_pixels": 67,
+        "contrast_ratio": 14.866,
+        "frame_sha256": "d7b8b2da6ee21a8ba954cf56a1e504b88771438e1676affdfa204abdfe62e216"
+      },
+      "focus_after_tab_and_shift_tab": {
+        "x_range": [
+          576,
+          816
+        ],
+        "field_fill_edges": [
+          225,
+          259
+        ],
+        "top_rim": {
+          "y": 223,
+          "pixels": 240,
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "contrast_ratio": 14.866
+        },
+        "bottom_rim": {
+          "y": 262,
+          "pixels": 240,
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "contrast_ratio": 14.866
+        },
+        "frame_sha256": "d6e6d7ece6ed465ad90c3ed1b7c77aaf9d72e106219028ba52c7ad3403966f40"
+      },
+      "typed_without_refocus": {
+        "text_box": [
+          269,
+          236,
+          410,
+          247
+        ],
+        "background_rgb": [
+          29,
+          33,
+          38
+        ],
+        "ink_rgb": [
+          240,
+          246,
+          252
+        ],
+        "sampled_ink_pixels": 31,
+        "contrast_ratio": 14.866,
+        "frame_sha256": "2c2d3aef277a87d78b8d52c8b8d4b57312fca4e479b5da3e494cb356c711ae2f"
+      },
+      "count": [
+        1,
+        3
+      ],
+      "status": "observed",
+      "synthetic_owner_audit": {
+        "snapshot_reads": 23,
+        "write_attempts_rejected": 0
+      }
+    },
+    {
+      "viewport": "compact",
+      "geometry": [
+        720,
+        480
+      ],
+      "label": "Search connections",
+      "label_box": [
+        80,
+        204,
+        215,
+        216
+      ],
+      "placeholder": {
+        "text_box": [
+          93,
+          236,
+          385,
+          251
+        ],
+        "background_rgb": [
+          29,
+          33,
+          38
+        ],
+        "ink_rgb": [
+          240,
+          246,
+          252
+        ],
+        "sampled_ink_pixels": 67,
+        "contrast_ratio": 14.866,
+        "frame_sha256": "70bec7c5b4cd5af131ac7d32f858b3e7cc51249c009b52ea2978a2de4e9d295a"
+      },
+      "focus_after_tab_and_shift_tab": {
+        "x_range": [
+          400,
+          640
+        ],
+        "field_fill_edges": [
+          225,
+          259
+        ],
+        "top_rim": {
+          "y": 223,
+          "pixels": 240,
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "contrast_ratio": 14.866
+        },
+        "bottom_rim": {
+          "y": 262,
+          "pixels": 240,
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "contrast_ratio": 14.866
+        },
+        "frame_sha256": "c87cacf2f3ce31733c0011ad6e4a24fbb258f30ca0840d452f2d23a315f64f82"
+      },
+      "typed_without_refocus": {
+        "text_box": [
+          93,
+          236,
+          234,
+          247
+        ],
+        "background_rgb": [
+          29,
+          33,
+          38
+        ],
+        "ink_rgb": [
+          240,
+          246,
+          252
+        ],
+        "sampled_ink_pixels": 48,
+        "contrast_ratio": 14.866,
+        "frame_sha256": "b581c945c534ddc5911705f321c5452283dbccc62bbafc8cdca1d93493e10ee8"
+      },
+      "count": [
+        1,
+        3
+      ],
+      "status": "observed",
+      "synthetic_owner_audit": {
+        "snapshot_reads": 23,
+        "write_attempts_rejected": 0
+      }
+    }
+  ],
+  "success": true
+}

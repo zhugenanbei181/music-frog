@@ -346,6 +346,7 @@ pub(super) fn translate_workflow_zh(key: &str) -> Cow<'static, str> {
         "surface_empty" => "当前没有可展示的数据".into(),
         "surface_host_unavailable" => "当前宿主不可用 · {message}".into(),
         "surface_read_failed" => "读取失败 · {message}".into(),
+        "connections_search_input_label" => "搜索连接".into(),
         "connections_search_placeholder" => "按域名/IP/进程即时搜索连接".into(),
         "proxies_list_view" => "紧凑列表".into(),
         "profiles_snapshot_diff_title" => "历史快照比对".into(),
