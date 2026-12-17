@@ -760,6 +760,258 @@
           }
         ]
       }
+    },
+    "nsh_formal_import_runner": {
+      "runner_source": "77853a17119cd380d97ab763270823724916c752",
+      "runner_tree": "bf50777c17f5a5d38b7ead3014cabb95d92acd5c",
+      "runner_source_mode": "manual scenario; separately built immutable product ELF",
+      "product_build_command": "cargo build --locked --offline --jobs 3 -p infiltrator-nsh --bin infiltrator-nsh",
+      "raw_receipt_sha256": "ae8a40435a388f46115e529fdf7240f738b92934a5a0a251023a854fcc94d7b5",
+      "receipt": {
+        "kind": "native-linux-desktop-interaction-smoke",
+        "certifies_parity": false,
+        "scenario": "nsh-import",
+        "observe_timeout_seconds": 12.0,
+        "sha": "24d14ab56444e1889223e2d9d5e570dc0f24d535",
+        "tree": "4b160f9de6da0b42eb78cfa8de4e4f5a72983bb9",
+        "utc": "2026-12-17T05:26:28+00:00",
+        "scope": "XTEST input, OCR readback, disposable local profile catalog; no Core start",
+        "mihomo": {
+          "version": "v1.19.34",
+          "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+          "execution": "only -v"
+        },
+        "viewport_sizes": {
+          "standard": [
+            1180,
+            780
+          ],
+          "compact": [
+            720,
+            480
+          ]
+        },
+        "fixture_sha256": {
+          "settings": "d1f9f6557eaeffd318d61875a012f5d3dfb748e6bfd0f690bc36115b1a4b58e8",
+          "profile": "666e31339ade6789d0e7d05b5e6e019a42016cce3a68efe0cb5c57d1c530a7f7"
+        },
+        "tool_sha256": {
+          "native_interaction_smoke.py": "2d1eaf1aac01a5086a95c532465ab53a3d3d3eab5c894c15b886f8c0ef0ed712",
+          "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+          "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524"
+        },
+        "products": {
+          "nsh": {
+            "build_id": null,
+            "binary_sha256": "790493e64314aba87a04013517ae066283f48899b3827731d08781bf7b14a8f8",
+            "source_binding": "unverified-existing-binary"
+          }
+        },
+        "observations": [
+          {
+            "surface": "nsh",
+            "viewport": "standard",
+            "checks": [
+              {
+                "step": "profiles-navigation",
+                "status": "observed",
+                "last_frame_sha256": "5e27e98d24b7ee3f9e45bb22054caf2d3adc5be58ee24b64f897ec4505487419"
+              },
+              {
+                "step": "import-dialog-open",
+                "status": "observed",
+                "last_frame_sha256": "18c6c068dfe81b3192f19154dbd29ffa5331af13e7b942add744f4857207919b"
+              },
+              {
+                "step": "import-field-labels",
+                "status": "observed",
+                "last_frame_sha256": "8ea4d105625dd23a74777e9bc86226a4dde16926cc156f4f37888471149be7b9"
+              },
+              {
+                "step": "import-name-hint-readable",
+                "status": "observed",
+                "last_frame_sha256": "18c6c068dfe81b3192f19154dbd29ffa5331af13e7b942add744f4857207919b"
+              },
+              {
+                "step": "import-url-hint-readable",
+                "status": "observed",
+                "last_frame_sha256": "18c6c068dfe81b3192f19154dbd29ffa5331af13e7b942add744f4857207919b"
+              },
+              {
+                "step": "import-initial-keyboard-focus",
+                "status": "observed",
+                "last_frame_sha256": "1668417a05da82f5024121249e76dae34065e42db65bd1d509e7ae24eb356936"
+              },
+              {
+                "step": "import-click-tab-and-reverse-focus",
+                "status": "observed",
+                "last_frame_sha256": "2fd84dd8265358c720f74accaf64bd9738a6c4aa6820046e45c5c07489ce4203"
+              },
+              {
+                "step": "import-form-open-then-cancel",
+                "status": "observed",
+                "last_frame_sha256": "5e27e98d24b7ee3f9e45bb22054caf2d3adc5be58ee24b64f897ec4505487419"
+              }
+            ],
+            "inputs": [
+              {
+                "click": "Profiles",
+                "xy": [
+                  73,
+                  147
+                ]
+              },
+              {
+                "click": "Import from URL file or clipboard",
+                "xy": [
+                  579,
+                  158
+                ]
+              },
+              {
+                "type_without_refocus": "Cedar"
+              },
+              {
+                "click": "Profile name field",
+                "xy": [
+                  403,
+                  337
+                ]
+              },
+              {
+                "key": "Tab",
+                "type": "Maple"
+              },
+              {
+                "key": "Shift+Tab",
+                "type": "Willow"
+              },
+              {
+                "click": "Cancel",
+                "xy": [
+                  481,
+                  495
+                ]
+              }
+            ],
+            "profile_catalog_witness": "same-frame",
+            "import_cancel_readback": {
+              "before_sha256": "e56ac82c710ebc34cf0c57acf1b4603b7539bcf8ca6d32c6ee12030f3ff48a86",
+              "after_sha256": "e56ac82c710ebc34cf0c57acf1b4603b7539bcf8ca6d32c6ee12030f3ff48a86",
+              "fixture_profiles_checked": true,
+              "active_selection_checked": true
+            },
+            "cancel_checked_selection_record": true
+          },
+          {
+            "surface": "nsh",
+            "viewport": "compact",
+            "checks": [
+              {
+                "step": "profiles-navigation",
+                "status": "observed",
+                "last_frame_sha256": "5e27e98d24b7ee3f9e45bb22054caf2d3adc5be58ee24b64f897ec4505487419"
+              },
+              {
+                "step": "profiles-retained-after-resize",
+                "status": "observed",
+                "last_frame_sha256": "582b12e6e4b99df64b4301bfb73621be7ebd097ac74bfb9be58a4fbaa8d9efe9"
+              },
+              {
+                "step": "import-dialog-open",
+                "status": "observed",
+                "last_frame_sha256": "5e554f56e5208dabc63293cb92e2d467cd7ca9d25f80cf0bc4749137ae325747"
+              },
+              {
+                "step": "import-field-labels",
+                "status": "observed",
+                "last_frame_sha256": "5e554f56e5208dabc63293cb92e2d467cd7ca9d25f80cf0bc4749137ae325747"
+              },
+              {
+                "step": "import-name-hint-readable",
+                "status": "observed",
+                "last_frame_sha256": "5e554f56e5208dabc63293cb92e2d467cd7ca9d25f80cf0bc4749137ae325747"
+              },
+              {
+                "step": "import-url-hint-readable",
+                "status": "observed",
+                "last_frame_sha256": "5e554f56e5208dabc63293cb92e2d467cd7ca9d25f80cf0bc4749137ae325747"
+              },
+              {
+                "step": "import-initial-keyboard-focus",
+                "status": "observed",
+                "last_frame_sha256": "7482f14d24bbbe793641a2b21721094f62f43a67ee451538034b36c9d89de8e9"
+              },
+              {
+                "step": "import-click-tab-and-reverse-focus",
+                "status": "observed",
+                "last_frame_sha256": "df953c3634160d2289c2522e600a7fb8e1e86d3bdbcd84b3faa97d1747dd71bb"
+              },
+              {
+                "step": "import-form-open-then-cancel",
+                "status": "observed",
+                "last_frame_sha256": "582b12e6e4b99df64b4301bfb73621be7ebd097ac74bfb9be58a4fbaa8d9efe9"
+              }
+            ],
+            "inputs": [
+              {
+                "click": "Profiles",
+                "xy": [
+                  73,
+                  147
+                ]
+              },
+              {
+                "wheel_down": 4
+              },
+              {
+                "click": "Import from URL file or clipboard",
+                "xy": [
+                  403,
+                  159
+                ]
+              },
+              {
+                "type_without_refocus": "Cedar"
+              },
+              {
+                "click": "Profile name field",
+                "xy": [
+                  173,
+                  187
+                ]
+              },
+              {
+                "key": "Tab",
+                "type": "Maple"
+              },
+              {
+                "key": "Shift+Tab",
+                "type": "Willow"
+              },
+              {
+                "click": "Cancel",
+                "xy": [
+                  251,
+                  345
+                ]
+              },
+              {
+                "wheel_down": 4
+              }
+            ],
+            "profile_catalog_witness": "separate-frames-with-scroll",
+            "import_cancel_readback": {
+              "before_sha256": "b289a6da0332b50979f928b22809ead08ccf7e72643b5d8019ccd67f8463e276",
+              "after_sha256": "b289a6da0332b50979f928b22809ead08ccf7e72643b5d8019ccd67f8463e276",
+              "fixture_profiles_checked": true,
+              "active_selection_checked": true
+            },
+            "cancel_checked_selection_record": true
+          }
+        ],
+        "success": true
+      }
     }
   },
   "native_product_equivalence": {
