@@ -1,6 +1,11 @@
 //! test-intent: behavior
 use crate::connection_rate_application::project_connection;
+use infiltrator_domain::connection_view::{
+    ConnectionGroupingMode, ConnectionSortKey, ConnectionView,
+};
+use infiltrator_domain::runtime::{Connection, ConnectionMetadata};
 use infiltrator_presentation::connection_grouping::ConnectionGroupingState;
+use infiltrator_presentation::connection_page_model::ConnectionsPageModel;
 use infiltrator_presentation::connection_search::project_search_row;
 use infiltrator_test_support::connection_grouping_fixtures::grouping_snapshot;
 
@@ -76,4 +81,119 @@ fn cached_search_counts_follow_refresh_and_distinguish_unavailable_from_observed
     assert!(!owner.summary_empty());
     assert!(!owner.source_current());
     assert_eq!(owner.query(), "api-0");
+}
+
+#[test]
+fn displayed_endpoint_search_preserves_live_and_projected_counts_groups_and_order() {
+    fn connection(id: &str, host: &str, ip: &str, port: &str, download: u64) -> Connection {
+        Connection {
+            id: id.into(),
+            metadata: ConnectionMetadata {
+                host: host.into(),
+                destination_ip: ip.into(),
+                destination_port: port.into(),
+                ..Default::default()
+            },
+            download,
+            ..Default::default()
+        }
+    }
+
+    fn assert_fold<C: ConnectionView + Clone>(rows: &[C], query: &str, expected: &[&str]) {
+        let mut model = ConnectionsPageModel::default();
+        model.observe(rows);
+        model.edit_query(query);
+        model.select(ConnectionGroupingMode::ByHost);
+        model.select_sort(ConnectionSortKey::DownloadDesc);
+        assert_eq!(model.source_count(), rows.len());
+        assert_eq!(model.matched_count(), expected.len(), "matches for {query}");
+        assert_eq!(
+            model.rows().iter().map(|group| group.count).sum::<usize>(),
+            expected.len(),
+            "grouped matches for {query}"
+        );
+        let mut visible: Vec<C> = model.visible_rows().into_iter().cloned().collect();
+        model.sort_rows(&mut visible);
+        let ids: Vec<_> = visible.iter().map(|row| row.view_id()).collect();
+        assert_eq!(ids, expected, "visible page rows for {query}");
+    }
+
+    let mut primary = connection(
+        "west-primary",
+        "west.fixture.test",
+        "198.51.100.12",
+        "8443",
+        30,
+    );
+    primary.metadata.process_path = "/fixtures/west-client".into();
+    let mut duplicate_match = connection(
+        "west-both",
+        "west.fixture.test",
+        "198.51.100.13",
+        "8443",
+        60,
+    );
+    // A row matching the visible endpoint and the original metadata still
+    // contributes a single count to the page and its group.
+    duplicate_match.rule_payload = "west.fixture.test:8443".into();
+    let live = [
+        primary,
+        duplicate_match,
+        connection(
+            "same-host",
+            "west.fixture.test",
+            "198.51.100.14",
+            "9443",
+            20,
+        ),
+        connection(
+            "same-port",
+            "east.fixture.test",
+            "198.51.100.15",
+            "8443",
+            10,
+        ),
+        connection("ipv6", "", "2001:db8::9", "853", 15),
+    ];
+    let projected: Vec<_> = live
+        .iter()
+        .map(|row| project_connection(row, Default::default()))
+        .collect();
+
+    for (query, expected) in [
+        (
+            " WeSt.FIXTURE.TEST:8443 ",
+            &["west-both", "west-primary"][..],
+        ),
+        ("east.fixture.test:9443", &[][..]),
+        ("[2001:Db8::9]:853", &["ipv6"][..]),
+        (
+            "west.fixture.test",
+            &["west-both", "west-primary", "same-host"][..],
+        ),
+        ("8443", &["west-both", "west-primary", "same-port"][..]),
+        ("198.51.100.12", &["west-primary"][..]),
+        ("/fixtures/west-client", &["west-primary"][..]),
+    ] {
+        assert_fold(&live, query, expected);
+        assert_fold(&projected, query, expected);
+    }
+
+    let endpoint = project_search_row(&live[0], "WEST.FIXTURE.TEST:8443");
+    assert_eq!(
+        endpoint,
+        project_search_row(&projected[0], "WEST.FIXTURE.TEST:8443")
+    );
+    assert!(endpoint.visible);
+    assert_eq!(endpoint.endpoint.len(), 1);
+    assert_eq!(endpoint.endpoint[0].text, "west.fixture.test:8443");
+    assert!(endpoint.endpoint[0].highlighted);
+    assert!(endpoint.matched_term.is_empty());
+
+    let metadata_query = "198.51.100.12";
+    let metadata = project_search_row(&projected[0], metadata_query);
+    assert!(metadata.visible);
+    assert_eq!(metadata.matched_term.len(), 1);
+    assert_eq!(metadata.matched_term[0].text, metadata_query);
+    assert!(metadata.matched_term[0].highlighted);
 }
