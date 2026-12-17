@@ -337,3 +337,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 修复 `c9875093634b3ae0aed8d1e61c3b13f5a0540f94` 用观察到的 Core 激活、原 ID 和 start 持有详情；用原始权威列表退役，而不是依赖筛选后的可见行；Failed 不当作移除，暂停仍保留已冻结画面。只读详情不借用断开权限；实际按开/搜不到/清筛选仍能恢复原详情，不触发关闭。固定实测 `78cb85039f8991267db1a76fe01fbcbc8e8c50fe`（仅证明文档与程序版本不同），原有暂停/断开和新增 6 个详情场景、NSH 库内合计 **157/157**，0 skipped（`ae608641-8e82-4000-acb6-1f681a6e5861`）。新详情路径合成 owner 零命令，未访问实际连接、流量、账号或 VPN，也不代替 Slint 详情与其他平台实测。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test pilot_connections --lib
+
+### DNS 与连接详情合并后的全 NSH 回归
+
+固定测试提交 `78cb85039f8991267db1a76fe01fbcbc8e8c50fe`（树 `23d66b7c8ca730375fa53cf561ec407be26a8eea`）
+与 `224bd91bdfa746395b959f32d2f87883fbcbf5b5` 只差此证明文档；同树组合了 Editor、DNS 未观测闸、连接详情身份和既有工作。
+全 NSH 本地离线 Nextest **263/263**、0 skipped（`ff0b8e52-fc62-45a2-9599-595c99c76ec3`）。
+这是 Linux 软件挂载和合成 owner 的回归，不增加 CI、真实内核或平台实测范围。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
