@@ -90,3 +90,23 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 ### 仍未修改：发行清单的旧字段门槛
 
 同一 `9f3c7cdbad54576f910518c013715c63cbb5a888` 的离线回放用两产品共 20 个合成文件，通过现有生成器核对产品、名字、目标、摘要与 URL；均符合新 `packages` 目录契约。生成器有意保持旧 `latest.artifacts` 为空，避免旧客户端串选产品；现有发布工作流内嵌校验代码却要求该表非空。仅在隔离环境提取执行它的 Python 部分，实际退出 1，见日志 SHA-256 `02da37bfcf05140c759fe3a3c63403fd3cda9d11edf23be655b6d210eeb5c277`。这是未来发行流程需要处理的真实冲突，不是工作流运行结果。没有为绕过校验填回旧表，也没有改发布脚本、触发、Apple job 或工作流。
+
+### 独立合成发行目录校验器（不接入旧工作流）
+
+新增 `scripts/verify-release-catalog-fixture.py`，只读指定的本地合成目录。独立的 `expected.json` 定义版本、文件及其产品/目标/格式；从 `dist/` 的合成标记字节核算长度与 SHA-256，并派生预期 URL 字符串。全量清单与 `latest.packages` 分别按唯一文件名与预期一一对应，且 `latest.artifacts` 必须恰为空对象。同一目标出现 NSH、Slint 或多种包格式有效；两个目录同读错的产品、同计数的重复文件顶替缺项，以及任一摘要或长度不符均拒绝。它不处理真实安装包、不读取签名材料、不访问 URL，也没有被工作流调用。
+
+在固定 `145d9e8e5d14a5c773c9ea174957676dcb70c7df`（树 `d300e8b251227cbc3be313a3846dcf09324a50ec`，与提交的程序树相同）复跑：两产品 18 份相同合成输出，旧工作流仅提取的 Python 检查仍退出 1；新入口连续两次退出 0，旧表填值、对调产品、同计数重复、两清单一致错摘要、两清单一致错长度的负控分别退出 1。socket 和 socketpair 均实测被内核拒绝；本地套件 **11/11**（包含在全部打包 **33/33** 中）、模板 **15/15**。本次完整复验输出 SHA-256 `95926417c5aef439c272344998ccde817c63f4bbbec39c25cc3c104702680624`。生成器、原质量门及全部 `.github` 字节未变；这一结果没有解除旧发行门的冲突。
+
+在无外联的私有验证环境复跑：
+
+```sh
+fixture="$(mktemp -d)"
+python3 -B -c 'import runpy, sys; from pathlib import Path; runpy.run_path("scripts/packaging_tests/test_release_catalog_fixture.py").get("generate_fixture")(Path(sys.argv[1]))' "$fixture"
+python3 -B scripts/verify-release-catalog-fixture.py --fixture-root "$fixture"
+python3 -B -m unittest discover -s scripts/packaging_tests -v
+python3 -B scripts/quality/verify-packaging.py
+```
+
+### Concord 真回环复跑的当前宿主条件
+
+当前不把历史通过标签重新贴到新源码。已有检出和私有合成缓存中未找到锁定的 GNU x86_64 Concord 可执行文件；缓存中的 Rust 库和 Mihomo 不能代替。仅有回环接口且无 IPv4 路由的本地预检，在 `59166f0f4f937ad4453f15a472df00a3a43a683c` 的同一 runner 上还确认浅历史缺少祖先 `ad88600236effc16eef35dad50a502cc9b194a9e`，因此以 2 退出，未运行内核或 Cargo。将来从可证明祖先链的干净检出提供已预置的官方 v0.1.0+3 独立资产（GNU x86_64 预期 SHA-256 `37e26a3c11c7ab8f7a0696561b5fca315f954bd4b8595209df9173caf75c740b`），才可用本文上方 `--suite native` 入口运行 driver/owner/CLI 真回环。不需要真实节点、账户、系统代理或 VPN，也不阻挡其它离线路径。
