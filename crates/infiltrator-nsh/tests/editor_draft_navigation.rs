@@ -368,3 +368,65 @@ fn toolbar_back_does_not_silently_discard_the_editors_unsaved_yaml() {
     );
     assert!(!app.screen().matches(UNSAVED).unwrap());
 }
+
+#[test]
+fn an_open_yaml_draft_is_not_saveable_by_a_replacement_core() {
+    let owner = Arc::new(fixture());
+    let first = owner.scope();
+    queue_host(owner.clone());
+    let mut config = EngineConfig::new(Root::of::<App>());
+    config.environment.os = Os::Linux;
+    config.environment.idiom = Idiom::Desktop;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("id:shell-workspace").unwrap();
+    assert!(app.window_state("main").unwrap().unwrap().visible);
+    app.set_viewport(Size {
+        width: px(1180.0),
+        height: px(900.0),
+    })
+    .unwrap();
+    app.wait_for(PROFILE_NAV).unwrap();
+    app.press(PROFILE_NAV).unwrap();
+    press_edit(&mut app);
+    let (yaml, original) = mounted_document(&mut app);
+    assert_eq!(original, ORIGINAL);
+    edit_document(&mut app, &yaml, EDITED);
+
+    // The owner will not see a Save press at either scope. Inspect the real
+    // rendered affordance rather than invoking a command or synthetic Save.
+    let save = "text:Save";
+    app.wait_for(save).unwrap();
+    assert!(app.screen().press_target(save).unwrap().is_some());
+    owner.assert_loads(from_ref(&first));
+
+    owner.advance_core_owner();
+    // This is the selected profile picker inside the still-mounted editor,
+    // not the catalog and not just the fake's in-memory scope change.
+    app.wait_for(&format!("text:{REPLACEMENT}")).unwrap();
+    let _ = app.settle();
+    assert!(!app.screen().matches(CATALOG).unwrap());
+    let shown = app.screen().input_text(&yaml).unwrap().unwrap().to_owned();
+    owner.assert_loads(from_ref(&first));
+    assert!(
+        app.screen().press_target(save).unwrap().is_none(),
+        "the replacement Core can still Save the previous activation's draft"
+    );
+
+    // If the draft is still visible, it is an old read-only local edit,
+    // not the replacement owner's authoritative YAML. A composite editor
+    // may keep a keyboard sink to select and copy even when it rejects
+    // edits, so check the semantic YAML, not the sink's editability.
+    if shown == EDITED {
+        if let Err(error) = app.type_text(&yaml, "!") {
+            assert!(error.contains("not editable"), "{error}");
+        }
+        assert_eq!(
+            app.screen().input_text(&yaml).unwrap(),
+            Some(EDITED),
+            "typing after the switch must not edit the retired draft"
+        );
+    } else {
+        assert_eq!(shown, ORIGINAL, "no other value was published by the owner");
+    }
+    owner.assert_loads(from_ref(&first));
+}
