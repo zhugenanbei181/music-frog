@@ -10,11 +10,13 @@ use infiltrator_contract::surface_snapshot::{DnsPageSnapshot, DnsServerSnapshot,
 use infiltrator_presentation::dns_cache_actions::DnsCacheActions;
 use infiltrator_presentation::dns_health_projection::project_dns_health;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use super::workspace_status;
 use crate::store;
 
 #[path = "dns_editors.rs"]
@@ -26,7 +28,9 @@ mod resolvers;
 
 pub(crate) fn dns() -> NavPage {
     let heading = store::tr("nav_dns");
-    let data = computed(|| store::read(|s| s.and_then(|s| s.pages.dns.data.clone())));
+    let observed = computed(|| store::read(|s| s.map(|s| s.pages.dns.clone())));
+    let config_ready =
+        move || observed.with(|page| page.as_ref().and_then(workspace_status::ready).is_some());
     let cache_actions = signal(DnsCacheActions::default());
     let page = Owner::current();
     // Fold every published cache execution into the shared actions
@@ -64,9 +68,18 @@ pub(crate) fn dns() -> NavPage {
                     .flex_col()
                     .gap_2()
                     .p_4()
+                    .child(workspace_status::banner(
+                        "dns-settings-observation",
+                        "dns_config_sec",
+                        "workspace_settings_empty",
+                        || store::read(|s| workspace_status::status(s.map(|s| &s.pages.dns))),
+                    ))
                     .child(
-                        text(|| store::read(|s| summary_line(&store::locale(), s)))
-                            .text_color(|| theme().muted_foreground),
+                        when(config_ready, || {
+                            text(|| store::read(|s| summary_line(&store::locale(), s)))
+                                .text_color(|| theme().muted_foreground)
+                        })
+                        .otherwise(view),
                     )
                     .child(
                         view().flex_row().flex_wrap().gap_2().child(
@@ -94,18 +107,30 @@ pub(crate) fn dns() -> NavPage {
                     .child(editors::hosts())
                     .child(panels::leak_section())
                     .child(
-                        when(
-                            move || data.with(Option::is_some),
-                            move || {
-                                view()
-                                    .flex_col()
-                                    .gap_2()
-                                    .child(dynamic(move || data.with(|d| dns_controls(d.as_ref()))))
-                                    .child(resolvers::resolver_form())
-                            },
-                        )
+                        when(config_ready, move || {
+                            dynamic(move || {
+                                observed.with(|page| {
+                                    dns_controls(page.as_ref().and_then(workspace_status::ready))
+                                })
+                            })
+                        })
                         .otherwise(view),
                     )
+                    // An Empty runtime page may still carry independent probe observations.
+                    .child(dynamic(move || {
+                        observed.with(|page| {
+                            let mut probes = view();
+                            if let Some(data) = page.as_ref().and_then(|page| {
+                                matches!(page.status, PageStatus::Ready | PageStatus::Empty)
+                                    .then_some(page.data.as_ref())
+                                    .flatten()
+                            }) {
+                                probes = probes.child(panels::probe_section(data));
+                            }
+                            probes
+                        })
+                    }))
+                    .child(when(config_ready, resolvers::resolver_form).otherwise(view))
                     .child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),
@@ -165,23 +190,14 @@ impl Row {
     }
 }
 
+fn ready_configuration(snapshot: &SurfaceSnapshot) -> Option<&DnsPageSnapshot> {
+    workspace_status::ready(&snapshot.pages.dns)
+}
+
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
+    let Some(data) = snapshot.and_then(ready_configuration) else {
         return lang.text("shell_readout_unknown").into_owned();
-    };
-    let page = &snapshot.pages.dns;
-    let Some(data) = page.data.as_ref() else {
-        return match &page.status {
-            PageStatus::Failed { failure } => {
-                format!(
-                    "{}: {}",
-                    lang.text("shell_readout_unknown"),
-                    failure.message
-                )
-            }
-            _ => lang.text("shell_readout_unknown").into_owned(),
-        };
     };
     format!(
         "{}: {}",
@@ -213,10 +229,7 @@ fn switch_label_key(field: DnsSwitchField) -> &'static str {
 
 fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return Vec::new();
-    };
-    let Some(data) = snapshot.pages.dns.data.as_ref() else {
+    let Some(data) = snapshot.and_then(ready_configuration) else {
         return Vec::new();
     };
     let mut rows = Vec::new();
@@ -317,13 +330,38 @@ fn filter_patch_intent(mode: DnsFakeIpFilterMode) -> CommandIntent {
     }
 }
 
+#[derive(PartialEq, Eq)]
+struct ConfigurationTarget {
+    scope: Option<CoreScope>,
+    profile: Option<String>,
+}
+
+fn configuration_target(snapshot: Option<&SurfaceSnapshot>) -> Option<ConfigurationTarget> {
+    let snapshot = snapshot?;
+    ready_configuration(snapshot)?;
+    Some(ConfigurationTarget {
+        scope: snapshot.core.scope(),
+        profile: snapshot.dns_hosts.data.as_ref().map(|p| p.profile.clone()),
+    })
+}
+
 fn dispatch_intent(mut intent: CommandIntent) {
-    if let CommandIntent::ApplyDnsSettings { patch } = &mut intent {
-        patch.expected_profile =
-            store::read(|s| s?.dns_hosts.data.as_ref().map(|p| p.profile.clone()));
-    }
+    let target = if let CommandIntent::ApplyDnsSettings { patch } = &mut intent {
+        // A delayed press must not turn an unobserved configuration into a write.
+        let Some(target) = store::read(configuration_target) else {
+            return;
+        };
+        patch.expected_profile.clone_from(&target.profile);
+        Some(target)
+    } else {
+        None
+    };
+    let command = store::dispatch(intent);
     spawn(async move {
-        if let Err(error) = store::dispatch(intent).await {
+        if target.is_some() && store::read(configuration_target) != target {
+            return;
+        }
+        if let Err(error) = command.await {
             log::warn!("nsh dns: dispatch failed: {error}");
         }
     });
@@ -348,7 +386,7 @@ fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoE
                     let Some(snapshot) = store::snapshot() else {
                         return;
                     };
-                    let Some(data) = snapshot.pages.dns.data.as_ref() else {
+                    let Some(data) = ready_configuration(&snapshot) else {
                         return;
                     };
                     dispatch_intent(switch_patch_intent(data.switches, field));
@@ -369,7 +407,7 @@ fn dns_controls(data: Option<&DnsPageSnapshot>) -> impl IntoElement + use<> {
     };
     let current_mode = data.enhanced_mode;
     let current_filter = data.filter_mode;
-    let controls = view()
+    view()
         .flex_col()
         .gap_2()
         .child(
@@ -418,8 +456,7 @@ fn dns_controls(data: Option<&DnsPageSnapshot>) -> impl IntoElement + use<> {
                     current_filter == DnsFakeIpFilterMode::Rules,
                     filter_patch_intent(DnsFakeIpFilterMode::Rules),
                 )),
-        );
-    controls.child(panels::probe_section(data))
+        )
 }
 
 /// One selectable pill: selected exactly when the readback already

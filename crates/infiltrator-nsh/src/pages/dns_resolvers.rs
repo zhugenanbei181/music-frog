@@ -10,6 +10,7 @@ use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
 
+use super::ready_configuration;
 use crate::store;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,7 +25,7 @@ fn baseline(snapshot: Option<&SurfaceSnapshot>) -> Option<Baseline> {
     Some(Baseline {
         scope: s.core.scope(),
         profile: s.dns_hosts.data.as_ref().map(|p| p.profile.clone()),
-        form: DnsWorkbenchForm::from_snapshot(s.pages.dns.data.as_ref()?),
+        form: DnsWorkbenchForm::from_snapshot(ready_configuration(s)?),
     })
 }
 
@@ -213,9 +214,10 @@ pub(super) fn resolver_form() -> impl IntoElement {
                         busy.get() || problem.get().is_some() || pending.with(Option::is_none)
                     })
                     .on_press(move || {
+                        let reviewed = seed.get();
                         if busy.get()
                             || problem.get().is_some()
-                            || seed.get() != store::read(baseline)
+                            || reviewed != store::read(baseline)
                         {
                             return;
                         }
@@ -223,9 +225,11 @@ pub(super) fn resolver_form() -> impl IntoElement {
                             return;
                         };
                         busy.set(true);
+                        let command = store::dispatch(CommandIntent::ApplyDnsSettings { patch });
                         spawn(async move {
-                            let _ =
-                                store::dispatch(CommandIntent::ApplyDnsSettings { patch }).await;
+                            if reviewed == store::read(baseline) {
+                                let _ = command.await;
+                            }
                             busy.set(false);
                         });
                     })
