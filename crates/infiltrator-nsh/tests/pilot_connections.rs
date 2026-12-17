@@ -646,3 +646,37 @@ fn connections_close_all_refusal_needs_a_new_review_and_only_old_connections_hol
     f.gone(BULK_DIALOG);
     f.quiet("new traffic did not cause an automatic repeat");
 }
+
+#[test]
+fn connections_details_remain_readable_without_close_capability_and_across_search() {
+    const SEARCH: &str = "text:按域名/IP/进程即时搜索连接";
+    const FACT: &str = "text:本地地址: 192.0.2.46:51100";
+
+    let mut f = Fixture::mount();
+    f.publish(|s| {
+        s.core_capability_snapshot =
+            PageData::unavailable(Failure::unsupported("fixture cannot close connections"));
+        s.pages.connections = active("readonly.fixture.test", START);
+        let row = &mut s.pages.connections.data.as_mut().unwrap().connections[0];
+        row.source_ip = "192.0.2.46".into();
+        row.source_port = "51100".into();
+    });
+    f.see(ROW, "readonly.fixture.test");
+    f.see(CLOSE, "不可用");
+    f.gone(FACT);
+    f.app.press(ROW).unwrap();
+    f.app.wait_for(FACT).unwrap();
+
+    f.app
+        .type_text(SEARCH, "does-not-match.fixture.test")
+        .unwrap();
+    f.gone(ROW);
+    f.gone(FACT);
+    f.app.clear("text:does-not-match.fixture.test").unwrap();
+    f.see(ROW, "readonly.fixture.test");
+    f.app.wait_for(FACT).unwrap();
+    f.quiet("reading details and filtering without a Close capability");
+}
+
+#[path = "pilot_connections/detail_selection.rs"]
+mod detail_selection;

@@ -235,11 +235,21 @@ fn expanded_row_carries_labeled_detail_facts() {
         data.connections[0].destination_ip = "93.184.216.34".to_owned();
         data.connections[0].destination_port = "443".to_owned();
     }
+    let selected = DetailKey::rendered(
+        snapshot.core.scope().as_ref(),
+        &snapshot
+            .pages
+            .connections
+            .data
+            .as_ref()
+            .unwrap()
+            .connections[0],
+    );
     let rows = rows_for(
         "zh-CN",
         Some(&snapshot),
         "",
-        Some("c1"),
+        Some(&selected),
         ConnectionSortKey::default(),
         ConnectionGroupingMode::Flat,
     );
@@ -275,9 +285,14 @@ fn expanded_row_carries_labeled_detail_facts() {
 
 #[test]
 fn headline_press_toggles_only_the_selection() {
-    assert_eq!(toggled_selection(None, "c1"), Some("c1".to_owned()));
-    assert_eq!(toggled_selection(Some("c2"), "c1"), Some("c1".to_owned()));
-    assert_eq!(toggled_selection(Some("c1"), "c1"), None);
+    let first = DetailKey::rendered(None, &connection("c1", "a.example", "chrome"));
+    let second = DetailKey::rendered(None, &connection("c2", "b.example", "chrome"));
+    assert_eq!(toggled_selection(None, &first), Some(first.clone()));
+    assert_eq!(
+        toggled_selection(Some(&second), &first),
+        Some(first.clone())
+    );
+    assert_eq!(toggled_selection(Some(&first), &first), None);
 }
 
 #[test]
@@ -404,6 +419,7 @@ fn sample_row(id: &str) -> Row {
     Row::Connection {
         connection_id: id.to_owned(),
         target: None,
+        detail_key: Arc::new(DetailKey::rendered(None, &connection(id, id, ""))),
         label: id.to_owned(),
         detail: String::new(),
         expanded: false,

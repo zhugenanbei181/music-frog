@@ -30,6 +30,7 @@ use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
+use std::sync::Arc;
 
 use crate::store;
 
@@ -37,13 +38,16 @@ use crate::store;
 mod bulk_close;
 #[path = "connections_close.rs"]
 mod close;
+#[path = "connections_details.rs"]
+mod details;
 use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
+use details::DetailKey;
 
 pub(crate) fn connections() -> NavPage {
     let heading = store::tr("nav_connections");
     let query = signal(String::new());
-    let selected = signal(None::<String>);
+    let selected = details::selection();
     let sort_key = signal(ConnectionSortKey::default());
     let grouping = signal(ConnectionGroupingMode::default());
     let phase = signal(FeedPhase::Live);
@@ -60,7 +64,7 @@ pub(crate) fn connections() -> NavPage {
                             &locale,
                             snapshot,
                             &query.get(),
-                            selected.get().as_deref(),
+                            selected.get().as_ref(),
                             sort_key.get(),
                             grouping.get(),
                         )
@@ -121,7 +125,7 @@ pub(crate) fn connections() -> NavPage {
                                                     &locale,
                                                     snapshot.as_ref(),
                                                     &query.get(),
-                                                    selected.get().as_deref(),
+                                                    selected.get().as_ref(),
                                                     sort_key.get(),
                                                     grouping.get(),
                                                 );
@@ -291,6 +295,7 @@ enum Row {
     Connection {
         connection_id: String,
         target: Option<CloseTarget>,
+        detail_key: Arc<DetailKey>,
         label: String,
         detail: String,
         expanded: bool,
@@ -326,22 +331,19 @@ impl Row {
 
 /// The selection a headline press produces: pressing the expanded
 /// row collapses it, pressing any other row expands exactly that one.
-fn toggled_selection(current: Option<&str>, connection_id: &str) -> Option<String> {
-    if current == Some(connection_id) {
-        None
-    } else {
-        Some(connection_id.to_owned())
-    }
+fn toggled_selection(current: Option<&DetailKey>, headline: &DetailKey) -> Option<DetailKey> {
+    (!current.is_some_and(|current| current.matches(headline))).then(|| headline.clone())
 }
 
 fn connection_row(
     row: Row,
-    selected: Signal<Option<String>>,
+    selected: Signal<Option<DetailKey>>,
     close: CloseActions,
 ) -> impl IntoElement {
     let Row::Connection {
         connection_id,
         target,
+        detail_key,
         label,
         detail,
         expanded,
@@ -350,7 +352,6 @@ fn connection_row(
     else {
         return view();
     };
-    let headline_id = connection_id.clone();
     let label_id = format!("connections-row-{connection_id}");
     let mut column = view().flex_col().gap_1().child(
         view()
@@ -365,7 +366,13 @@ fn connection_row(
                     .selected(expanded)
                     .disabled(move || close.paused())
                     .on_press(move || {
-                        let next = toggled_selection(selected.get().as_deref(), &headline_id);
+                        if close.paused() || !store::read(|snapshot| detail_key.observed(snapshot))
+                        {
+                            return;
+                        }
+                        let next = selected.with_untracked(|current| {
+                            toggled_selection(current.as_ref(), &detail_key)
+                        });
                         selected.set(next);
                     })
                     .px_3()
@@ -620,13 +627,15 @@ fn traffic_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 fn connection_data(
     lang: &Lang<'_>,
     connection: &ConnectionSnapshot,
-    selected: Option<&str>,
+    selected: Option<&DetailKey>,
     scope: Option<&CoreScope>,
 ) -> Row {
-    let expanded = selected == Some(connection.id.as_str());
+    let detail_key = DetailKey::rendered(scope, connection);
+    let expanded = selected.is_some_and(|selected| selected.matches(&detail_key));
     Row::Connection {
         connection_id: connection.id.clone(),
         target: scope.and_then(|scope| CloseTarget::rendered(scope, connection)),
+        detail_key: Arc::new(detail_key),
         label: row_label(connection),
         detail: row_detail(connection),
         expanded,
@@ -664,7 +673,7 @@ fn rows_for(
     locale: &str,
     snapshot: Option<&SurfaceSnapshot>,
     query: &str,
-    selected: Option<&str>,
+    selected: Option<&DetailKey>,
     sort: ConnectionSortKey,
     mode: ConnectionGroupingMode,
 ) -> Vec<Row> {
