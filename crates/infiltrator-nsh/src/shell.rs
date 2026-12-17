@@ -33,6 +33,7 @@ pub(crate) fn shell() -> impl IntoElement {
     let form = computed(navigation_form);
     let workspace = element_ref();
     let preview = signal(false);
+    let search_opener = element_ref();
     navigation_preview::bind_shortcut(preview);
     if !cfg!(any(target_os = "android", target_os = "ios")) {
         on_key("alt+left", move |_| nav::go_back(workspace));
@@ -54,7 +55,7 @@ pub(crate) fn shell() -> impl IntoElement {
                         .element_ref(&workspace)
                         .label(|| store::tr(nav::current().page_label_key()))
                         .test_id("shell-workspace")
-                        .child(navigation_bar::bar(form, workspace, preview))
+                        .child(navigation_bar::bar(form, workspace, preview, search_opener))
                         .child(nav_stack().flex_1().child(overview()).child(each(
                             nav::screens,
                             |screen: &nav::Screen| screen.id,
@@ -71,7 +72,7 @@ pub(crate) fn shell() -> impl IntoElement {
         .child(
             when(
                 move || preview.get(),
-                move || navigation_preview::preview(preview),
+                move || navigation_preview::preview(preview, search_opener),
             )
             .otherwise(view),
         )

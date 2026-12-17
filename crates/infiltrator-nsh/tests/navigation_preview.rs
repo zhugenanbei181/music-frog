@@ -137,7 +137,7 @@ fn cold_window_opens_local_navigation_preview_at_both_widths() {
         app.type_text(QUERY, "o to profiles").unwrap();
         app.wait_for("text:Go to Profiles").unwrap();
         app.wait_for_gone(RULES, WAIT).unwrap();
-        assert!(app.screen().press_target(PROFILES).unwrap().is_none());
+        assert!(app.screen().press_target(PROFILES).unwrap().is_some());
 
         app.type_text(QUERY, " zz-no-page").unwrap();
         app.wait_for(EMPTY).unwrap();
@@ -196,4 +196,52 @@ fn the_window_shortcut_does_not_steal_rules_text_or_synthetic_preedit() {
     assert_eq!(app.screen().input_text(RULES_SEARCH).unwrap(), Some("bc"));
     app.compose(RULES_SEARCH, "").unwrap();
     assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn navigation_results_open_real_pages_by_keyboard_and_pointer_without_owner_writes() {
+    for (width, height) in [(1180.0, 780.0), (720.0, 480.0)] {
+        let (mut app, owner) = mount(width, height);
+        app.press("id:shell-side-rules").unwrap();
+        app.wait_for(RULES_SEARCH).unwrap();
+        app.type_text(RULES_SEARCH, "cedar").unwrap();
+
+        // A deliberate click can open Search even when a draft is focused.
+        app.press(OPEN).unwrap();
+        app.wait_for(QUERY).unwrap();
+        app.type_text(QUERY, "Restart Core Service").unwrap();
+        app.wait_for(EMPTY).unwrap();
+        app.press_key("Ctrl+a").unwrap();
+        app.type_text(QUERY, "Go to Logs").unwrap();
+        app.wait_for("id:shell-navigation-result-nav.logs").unwrap();
+
+        // Really press the focused result; do not invoke a route or callback
+        // from the harness. In the read-only baseline Tab reaches Close.
+        app.press_key("Tab").unwrap();
+        app.press_key("Enter").unwrap();
+        assert!(
+            app.wait_for_within("id:log-viewport", WAIT).is_ok(),
+            "the visible Logs result did not open its real page at {width}×{height}"
+        );
+        app.wait_for_gone(PREVIEW, WAIT).unwrap();
+        app.wait_for_gone(RULES_SEARCH, WAIT).unwrap();
+
+        // The route stack, not the modal, owns Back. Keep the previous Rules
+        // draft and return focus to the shell Search button that opened Logs.
+        app.press_key("Alt+Left").unwrap();
+        app.wait_for(RULES_SEARCH).unwrap();
+        assert_eq!(
+            app.screen().input_text(RULES_SEARCH).unwrap(),
+            Some("cedar")
+        );
+        app.press_key("Enter").unwrap();
+        app.wait_for(QUERY).unwrap();
+
+        app.type_text(QUERY, "Go to Profiles").unwrap();
+        app.wait_for(PROFILES).unwrap();
+        app.press(PROFILES).unwrap();
+        app.wait_for("id:profiles-catalog-summary").unwrap();
+        app.wait_for_gone(PREVIEW, WAIT).unwrap();
+        assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
+    }
 }

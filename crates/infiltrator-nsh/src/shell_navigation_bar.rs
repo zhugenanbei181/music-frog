@@ -15,6 +15,7 @@ pub(super) fn bar(
     form: Memo<SidebarForm>,
     workspace: ElementRef,
     preview: Signal<bool>,
+    search_opener: ElementRef,
 ) -> impl IntoElement {
     let compact = move || !form.get().has_column();
     let open = signal(false);
@@ -65,7 +66,10 @@ pub(super) fn bar(
                             })
                             .otherwise(view),
                         )
-                        .child(when(is_desktop, move || search_button(preview)).otherwise(view)),
+                        .child(
+                            when(is_desktop, move || search_button(preview, search_opener))
+                                .otherwise(view),
+                        ),
                 )
                 .child(
                     when(
@@ -79,9 +83,10 @@ pub(super) fn bar(
     .otherwise(view)
 }
 
-fn search_button(preview: Signal<bool>) -> impl IntoElement {
+fn search_button(preview: Signal<bool>, opener: ElementRef) -> impl IntoElement {
     button()
         .test_id("shell-navigation-search")
+        .element_ref(&opener)
         .on_press(move || preview.set(true))
         .px_3()
         .py_2()

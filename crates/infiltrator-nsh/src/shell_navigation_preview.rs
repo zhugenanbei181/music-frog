@@ -1,7 +1,8 @@
-//! The desktop shell's local page preview. The shared catalogue supplies
-//! names and matching, but no action handler or owner port enters this view.
+//! Search the desktop shell's local page destinations. The shared catalogue
+//! supplies names and matching, but no owner command handler enters this view.
 
-use crate::store;
+use crate::route::Route;
+use crate::{nav, store};
 use infiltrator_contract::command_catalogue::{CommandCatalogue, CommandTarget, ShellPage};
 use infiltrator_contract::shared_copy::SharedCopyKey;
 use infiltrator_contract::shortcuts::ShortcutAction;
@@ -67,7 +68,7 @@ fn pages(catalogue: &CommandCatalogue, query: &str, locale: &str) -> Vec<PageRow
     .collect()
 }
 
-pub(super) fn preview(open: Signal<bool>) -> impl IntoElement {
+pub(super) fn preview(open: Signal<bool>, opener: ElementRef) -> impl IntoElement {
     let query = signal(String::new());
     let catalogue = CommandCatalogue::new();
     let rows = computed(move || query.with(|query| pages(&catalogue, query, &store::locale())));
@@ -146,15 +147,7 @@ pub(super) fn preview(open: Signal<bool>) -> impl IntoElement {
                                         move || rows.get(),
                                         |row: &PageRow| row.page,
                                         move |row, _| {
-                                            let row = row.get_untracked();
-                                            text(move || store::tr(row.page.title_key()))
-                                                .test_id(&format!(
-                                                    "shell-navigation-result-{}",
-                                                    row.id
-                                                ))
-                                                .text_color(|| theme().card_foreground)
-                                                .px_2()
-                                                .py_1()
+                                            result(row.get_untracked(), rows, open, opener)
                                         },
                                     )),
                             ),
@@ -176,4 +169,40 @@ pub(super) fn preview(open: Signal<bool>) -> impl IntoElement {
                         ),
                 ),
         )
+}
+
+/// Only a typed page can reach the shell's existing local Back stack.
+/// Confirm the row is still in the results and dismiss this palette before
+/// opening its destination, so Back returns to the original page and opener.
+fn result(
+    row: PageRow,
+    rows: Memo<Vec<PageRow>>,
+    open: Signal<bool>,
+    opener: ElementRef,
+) -> impl IntoElement {
+    let page = row.page;
+    button()
+        .test_id(&format!("shell-navigation-result-{}", row.id))
+        .on_press(move || {
+            if open.get_untracked()
+                && rows.with_untracked(|rows| rows.iter().any(|r| r.page == page))
+            {
+                open.set(false);
+                nav::push_from(Route::from_shell_page(page), opener);
+            }
+        })
+        .flex_row()
+        .justify_start()
+        .px_2()
+        .py_1()
+        .rounded(|| theme().radius)
+        .bg(|| theme().card)
+        .hover(|style| style.bg(|| theme().sidebar_accent))
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().card_foreground)
+        })
+        .child(text(move || store::tr(page.title_key())).text_color(|| theme().card_foreground))
 }
