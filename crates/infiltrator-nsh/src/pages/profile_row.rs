@@ -91,11 +91,10 @@ pub(super) fn profile_row(
                     }
                 })),
         );
-    let line = view()
-        .flex_row()
-        .flex_wrap()
-        .gap_2()
-        .child(action("edit", move || {
+    let edit_opener = element_ref();
+    let edit = button()
+        .element_ref(&edit_opener)
+        .on_press(move || {
             let intent = CommandIntent::LoadProfileDocument {
                 profile: Some(id()),
             };
@@ -103,10 +102,20 @@ pub(super) fn profile_row(
                 if store::dispatch(intent).await.is_ok()
                     && nav::open_routes().last() == Some(&Route::Profiles)
                 {
-                    nav::push(Route::Editor);
+                    nav::push_from(Route::Editor, edit_opener);
                 }
             });
-        }))
+        })
+        .px_3()
+        .py_2()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr("edit")).text_color(move || theme().foreground));
+    let line = view()
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(edit)
         .child(action("profiles_rename_action", move || {
             let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
             rename.toggle(&profile, scope.as_ref());

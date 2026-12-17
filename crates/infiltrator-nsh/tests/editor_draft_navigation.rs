@@ -568,3 +568,6 @@ fn a_refused_save_does_not_restore_its_draft_to_a_new_core_scope() {
 
 #[path = "editor_draft_navigation/refusal_readback.rs"]
 mod refusal_readback;
+
+#[path = "editor_draft_navigation/profile_focus.rs"]
+mod profile_focus;
