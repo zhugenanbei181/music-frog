@@ -409,3 +409,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 复跑见 [暗色实窗可读性](../scripts/parity/README.md#nsh-连接搜索输入暗色实窗可读性)。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_search_readability --test connections_endpoint_search --test pilot_connections
+## 续轮：NSH 概览能区分自动重连与普通故障
+
+旧固定回放 `5147a0e319c837d75736b26d5cbf9388ff762375`（树 `38ca2cde8f4728d8f0ca8bdedd2d0fcbf2b4b27e`），实际 Linux 1180×780 挂载已读到合成 Core 故障和保留但标为失效的 8 条连接；同一 owner 正发布 Waiting（第 2 次、3000 ms），概览却没有相应提示。旧定向 **0/1**（`db159493-c359-4638-b1cb-e6dc40844e82`）。NSH 的 Doctor 页和 Slint 的独立工作台另有投影，不把它们当作普通首页已覆盖。
+
+`3a8f71aae2d5e761b30592708022a11b019ffbec` 只在桌面当前真实来源类型的同 Core 会话有相符的 watchdog 与重连观察时，显示现有共享等待/重启文案；不转显原始 mask 消息、不启动倒计时/控制、不把已经失效的指标升级为新鲜、不用旧 session 状态冒充新激活，也不替代 Android VPN owner。实际新回放观察到 Waiting → Restarting（没有 0ms 假倒数）→ Running，新会话的真实读回为 11 条合成连接，旧提示消失，原生命周期与流量写法保留。
+
+固定 `60ea89b6cb9ec885f1a868eaea7d636330dd9d0a`（树 `df076313a4a3ce4b8a7f5a01bafaec6564d1110c`；概览程序与回放字节一致）原有控制与库内 **152/152**、0 skipped（`f25ca8a5-9f49-4f5d-8603-1573e5bab3f7`）；新概览路径 fake owner 零命令。只验证合成读回，没有启动内核、网路或真实 watchdog。不称覆盖所有平台、Demo 或不同 owner 状态组合。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test overview_watchdog --test pilot_controls
