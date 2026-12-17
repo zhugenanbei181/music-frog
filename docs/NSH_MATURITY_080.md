@@ -155,3 +155,11 @@ cbb 仅加同组测试：旧版真实预填完整地址，并且同 ID 换 owner
 旧版仅加回归 `3fb6046`，Nextest `a112252b-f243-4373-9164-d58c022c69ab`，旧导航红、Shell 预览回归过。修复用实际 Slint AppWindow 软件事件在 **1180×780 / 720×780** 点击和按键、检查正文像素与 owner 更新，Settings 导航/重返零 owner 命令。实际复验源码 `a5546c38ebcabbbd951ea3863e9476fb373daf59`，与上面的 Slint 树逐字节相同；差异仅 NSH 本地历史及其测试和记载。Nextest `35ff937d-b1bf-4c8d-a6a5-f5697d442710` **2/2**，0 跳过，入口 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --test sync_navigation_tests --build-jobs 1`。
 
 Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通用 Confirm 在合成 owner 里仍只是原有的 `UpdateSetting(command_palette)`，不是跳转或同步。此次不主张 GTK 原生、720×480 的同步页滚动、真实 WebDAV、备份恢复或全产品等价已验。
+
+## 续轮：NSH 网格与紧凑列表切换只提交一次
+
+源码 [`63ee09d75ad6a99e6dfe4995276277d37d4ed42c`](https://github.com/zhugenanbei181/music-frog/commit/63ee09d75ad6a99e6dfe4995276277d37d4ed42c)。实际按钮连续点时，第二次不重复提交同 scope/revision 的 `SetLayout`；终结回执只改变等待提示，等 owner 发来新布局和修订才切换画面和解锁。拒绝仍保留旧形态并允许原动作重试，上一 Core 的迟到拒绝不会污染新 Core 的等待。其它偏好操作不算本片范围。
+
+固定未修源码只加鼠标测试时，双向切换都带正确修订且不提前换形态，重复点却实际发出第二笔（Nextest `9fcef69d-7be8-438d-a5ef-f22b69c411f2`：1 过、1 红）。这是独立于旧 Python 判式的问题：旧判式要求内联表达式，但生产已改用更严格的 Ready/CoreScope helper。新判式验证该 helper 与 revision 接线，并保留对绕过及缺 Ready、scope、revision 的负突变。
+
+固定 NSH 复验 `b32460385cb17463bd2ee9ee7d5be6c3fa2d2fd3`（与最终 NSH 树一致；其后合入的仅 Slint Sync 和记录），Nextest `94a0edb3-d157-4032-8dd3-da7db65eb254` **12/12**，0 跳过。可在本页命令加 `--test proxies_layout_intent --test proxies_grid --test pilot_sync --test rules_search`。最终合拢的 parity Python **140/140**，旧的五个 GridFormOwnership 静态红均消失；不算原生像素或跨平台验证。真实 App 回放仅使用合成 owner，未切换真实代理。
