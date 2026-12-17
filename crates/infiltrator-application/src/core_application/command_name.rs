@@ -49,6 +49,9 @@ pub(super) fn command_name(intent: &CommandIntent) -> &'static str {
         CommandIntent::UpdateProfile { .. } => "update_profile",
         CommandIntent::UpdateAllSubscriptions => "update_all_subscriptions",
         CommandIntent::RestoreSubscriptionBackup { .. } => "restore_subscription_backup",
+        CommandIntent::RestoreSubscriptionBackupWithReceipt { .. } => {
+            "restore_subscription_backup_with_receipt"
+        }
         CommandIntent::UpdateSubscriptionFetchSettings { .. } => {
             "update_subscription_fetch_settings"
         }

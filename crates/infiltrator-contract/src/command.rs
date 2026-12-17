@@ -673,6 +673,10 @@ pub enum CommandIntent {
     },
     CancelPalettePreferenceDraft,
     CheckUpdates,
+    /// Return the storage owner's observed result without changing the legacy command's receipt.
+    RestoreSubscriptionBackupWithReceipt {
+        profile_id: String,
+    },
 }
 
 /// Coarser command category used in event streams and telemetry.
@@ -732,6 +736,7 @@ impl CommandIntent {
             | Self::UpdateProfile { .. }
             | Self::UpdateAllSubscriptions
             | Self::RestoreSubscriptionBackup { .. }
+            | Self::RestoreSubscriptionBackupWithReceipt { .. }
             | Self::ExportBackup { .. }
             | Self::RestoreBackup { .. }
             | Self::UpdateSubscriptionFetchSettings { .. }

@@ -132,11 +132,20 @@ impl CommandApplication {
                     .await
                     .map(|_| ())
             }
-            CommandIntent::RestoreSubscriptionBackup { profile_id } => self
-                .profile()?
-                .restore_inactive_profile_backup(&profile_id)
-                .await
-                .map(|_| ()),
+            CommandIntent::RestoreSubscriptionBackup { profile_id } => {
+                use infiltrator_contract::command_output::SubscriptionBackupRestoreOutcome;
+                match self.subscription_backup_outcome(&profile_id).await? {
+                    SubscriptionBackupRestoreOutcome::Restored => Ok(()),
+                    SubscriptionBackupRestoreOutcome::NoBackup => Err(Failure::new(
+                        ErrorCode::NotReady,
+                        "no subscription backup exists for the requested profile",
+                        false,
+                    )),
+                }
+            }
+            CommandIntent::RestoreSubscriptionBackupWithReceipt { .. } => {
+                unreachable!("typed subscription backup output is handled before unit dispatch")
+            }
             CommandIntent::ExportBackup { intent, passphrase } => {
                 self.execute_backup_export(scope, intent, passphrase).await
             }

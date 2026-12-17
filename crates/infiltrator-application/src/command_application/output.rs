@@ -9,7 +9,7 @@ use crate::routing_intent_application::RoutingIntentApplication;
 use crate::settings_application::SettingsApplication;
 use crate::traffic_audit_application::TrafficAuditApplication;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
 use infiltrator_contract::palette_preference::PalettePreferenceMutationReceipt;
 use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::profile_document::ProfileDocumentSaved;
@@ -70,12 +70,36 @@ impl CommandApplication {
         self.execute_output_dispatch(None, intent).await
     }
 
+    pub(super) async fn subscription_backup_outcome(
+        &self,
+        profile_id: &str,
+    ) -> Result<SubscriptionBackupRestoreOutcome, Failure> {
+        self.profile()?
+            .restore_inactive_profile_backup(profile_id)
+            .await
+            .map(|restored| {
+                if restored {
+                    SubscriptionBackupRestoreOutcome::Restored
+                } else {
+                    SubscriptionBackupRestoreOutcome::NoBackup
+                }
+            })
+    }
+
     async fn execute_output_dispatch(
         &self,
         scope: Option<&CoreScope>,
         intent: CommandIntent,
     ) -> Result<CommandOutput, Failure> {
         match intent {
+            CommandIntent::RestoreSubscriptionBackupWithReceipt { profile_id } => {
+                let outcome = self.subscription_backup_outcome(&profile_id).await?;
+                Ok(CommandOutput::SubscriptionBackupRestore {
+                    profile_id,
+                    scope: scope.cloned(),
+                    outcome,
+                })
+            }
             CommandIntent::SetRoutingIntent { intent } => {
                 let scope = required_routing_scope(scope)?;
                 let port = self.routing_intent_port.as_ref().ok_or_else(|| {

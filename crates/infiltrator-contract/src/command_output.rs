@@ -23,6 +23,7 @@ use crate::subscription_filter_result::SubscriptionFilterApplied;
 use crate::sync::{SyncConflictResolution, SyncConflictResolutionReceipt};
 use crate::yaml_ast_diff::YamlAstDiffSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::inventory::{
     OutboundInventorySnapshot, OutboundProbeSnapshot, OutboundProbeState,
 };
@@ -31,6 +32,14 @@ use lurker_core_contract::outbound::probe::OutboundProbeBatchSnapshot;
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::routing_intent::{RoutingIntent, RoutingIntentSnapshot};
 use serde::{Deserialize, Serialize};
+
+/// A restore reports whether backup bytes were found and written; success does
+/// not consume the backup. Neither outcome contains paths or document contents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum SubscriptionBackupRestoreOutcome {
+    Restored,
+    NoBackup,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CommandOutput {
@@ -75,11 +84,23 @@ pub enum CommandOutput {
     SyncConflictResolved(SyncConflictResolutionReceipt),
     /// The user-owned palette preference mutation receipt.
     PalettePreferenceMutated(PalettePreferenceMutationReceipt),
+    SubscriptionBackupRestore {
+        profile_id: String,
+        scope: Option<CoreScope>,
+        outcome: SubscriptionBackupRestoreOutcome,
+    },
 }
 
 impl CommandOutput {
     pub fn validate_for(&self, intent: &CommandIntent) -> Result<(), Failure> {
         let matches = match (intent, self) {
+            (
+                CommandIntent::RestoreSubscriptionBackupWithReceipt { profile_id },
+                Self::SubscriptionBackupRestore {
+                    profile_id: observed,
+                    ..
+                },
+            ) => !profile_id.is_empty() && profile_id == observed,
             (
                 CommandIntent::SetRoutingIntent { intent },
                 Self::RoutingIntentApplied { observed },
@@ -295,6 +316,7 @@ impl CommandOutput {
                 | CommandIntent::LoadProfileDocument { .. }
                 | CommandIntent::SaveProfileDocument { .. }
                 | CommandIntent::SaveMixinOverlay { .. }
+                | CommandIntent::RestoreSubscriptionBackupWithReceipt { .. }
                 | CommandIntent::SetRoutingIntent { .. }
                 | CommandIntent::GetRoutingIntent
                 | CommandIntent::PrepareLogExport

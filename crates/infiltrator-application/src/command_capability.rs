@@ -81,6 +81,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::ResetOverviewCardOrder
         | CommandIntent::SetOverviewLayoutLock { .. }
         | CommandIntent::RestoreSubscriptionBackup { .. }
+        | CommandIntent::RestoreSubscriptionBackupWithReceipt { .. }
         | CommandIntent::UpdateSubscriptionFetchSettings { .. }
         | CommandIntent::SetSubscriptionAutoReload { .. }
         | CommandIntent::UpdateSubscriptionSchedule { .. }
@@ -409,6 +410,7 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         | CommandIntent::SetProfileOverrideBinding { .. }
         | CommandIntent::ReorderProfileOverrides { .. }
         | CommandIntent::RestoreSubscriptionBackup { .. }
+        | CommandIntent::RestoreSubscriptionBackupWithReceipt { .. }
         | CommandIntent::UpdateSubscriptionFetchSettings { .. }
         | CommandIntent::SetSubscriptionAutoReload { .. }
         | CommandIntent::UpdateSubscriptionSchedule { .. }
