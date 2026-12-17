@@ -116,6 +116,7 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "snapshot_restore_ready" => "Confirm to replace this profile with the reviewed snapshot; options remain unchanged".into(),
         "snapshot_restore_scope_retired" => "This review belongs to a previous Core session.".into(),
         "snapshot_restore_history_unverified" => "The current history cannot verify this review. Reload history or cancel the review.".into(),
+        "snapshot_restore_editor_workspace_changed" => "The editor workspace no longer matches this review. Cancel it and review the snapshot again.".into(),
         "snapshot_restore_committed" => "Restoration transaction committed".into(),
         "snapshot_restore_failed" => "Restoration failed: {reason}".into(),
         "snapshot_restore_details" => "Profile: {profile}\nSnapshot: {snapshot}\nObserved source SHA-256: {source}\nRestored content SHA-256: {hash}".into(),

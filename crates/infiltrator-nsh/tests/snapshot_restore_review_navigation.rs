@@ -444,3 +444,6 @@ fn a_prepared_sync_review_cannot_offer_restore_from_failed_history() {
 
 #[path = "snapshot_restore_review_navigation/authority.rs"]
 mod authority;
+
+#[path = "snapshot_restore_review_navigation/workspace_revision.rs"]
+mod workspace_revision;

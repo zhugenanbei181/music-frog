@@ -143,6 +143,7 @@ pub(super) enum Visibility {
     Verified,
     Committed,
     AwaitingHistory,
+    EditorWorkspaceChanged,
     Retired,
 }
 
@@ -182,17 +183,32 @@ impl OpenReview {
         if self.retired || current_scope != Some(&self.origin.scope) {
             return Visibility::Retired;
         }
-        if let Some(target) = self.model.target()
-            && store::read(|snapshot| {
-                snapshot.is_some_and(|s| {
-                    self.source.contains(s, target) && viewing.viewing_context(s, target)
-                })
-            })
-        {
-            Visibility::Verified
-        } else {
-            Visibility::AwaitingHistory
-        }
+        let Some(target) = self.model.target() else {
+            return Visibility::AwaitingHistory;
+        };
+        store::read(|snapshot| {
+            let Some(snapshot) = snapshot else {
+                return Visibility::AwaitingHistory;
+            };
+            // The prepared receipt is bound to the exact document and its
+            // options, not just the profile ID. Keep checking the Editor
+            // source even when Sync is showing a different active profile.
+            if matches!(self.source, HistorySource::Editor)
+                && let Some(review) = self.model.review()
+            {
+                let Some(workspace) = snapshot.profile_editor.read.verified_workspace() else {
+                    return Visibility::AwaitingHistory;
+                };
+                if workspace != &review.identity.workspace_identity {
+                    return Visibility::EditorWorkspaceChanged;
+                }
+            }
+            if self.source.contains(snapshot, target) && viewing.viewing_context(snapshot, target) {
+                Visibility::Verified
+            } else {
+                Visibility::AwaitingHistory
+            }
+        })
     }
 
     fn allows(&self, action: Action, scope: &CoreScope, viewing: HistorySource) -> bool {

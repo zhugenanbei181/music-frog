@@ -264,6 +264,9 @@ fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
                     Some(Visibility::AwaitingHistory) => {
                         store::tr("snapshot_restore_history_unverified")
                     }
+                    Some(Visibility::EditorWorkspaceChanged) => {
+                        store::tr("snapshot_restore_editor_workspace_changed")
+                    }
                     Some(Visibility::Retired) => store::tr("snapshot_restore_scope_retired"),
                     None => String::new(),
                 })
