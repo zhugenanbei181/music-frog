@@ -1267,5 +1267,38 @@
     "actual WebDAV transfer, restore or live conflict handling",
     "Windows/macOS, Android/iOS device and VPN",
     "independent CI or complete cross-surface parity"
-  ]
+  ],
+  "headless_current": {
+    "package": "infiltrator-nsh",
+    "source": "b7ab07156b7fbbc09368d77067e2d5f488170708",
+    "tree": "7366653c003b6e2d5afb90ced3e116749f68053c",
+    "run_id": "bcbaeb82-7468-4b0e-83ad-ebb6165d7a1f",
+    "passed": 234,
+    "failed": 0,
+    "skipped": 0,
+    "workspace_wide": false
+  },
+  "slint_window_keyboard": {
+    "source": "4d0fed018d8146c183f3dfbb8206381717f238dc",
+    "actual_test_source": "c0f4b2dcf462b7b80150832d5ed570112b31c25b",
+    "old_test_source": "3efb836cbe68378bf06072d0471319315c55338b",
+    "old_run_id": "49faf8ea-e367-4de0-b4f3-0044647e89b0",
+    "new_run_id": "572f047c-fb9c-4cb8-b799-9c8aaf046949",
+    "viewports": [
+      [
+        1180,
+        740
+      ],
+      [
+        720,
+        740
+      ]
+    ],
+    "mode": "actual Slint AppWindow software WindowEvent",
+    "passed": 12,
+    "failed": 0,
+    "skipped": 0,
+    "owner_write_attempts_in_keyboard_scenarios": 0,
+    "verified_product_scope": "in-window preview and typing, not an operating-system shortcut or device IME"
+  }
 }

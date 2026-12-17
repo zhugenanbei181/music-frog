@@ -197,3 +197,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 实际无头 App 输入带字面加号和大小写变化的查询，读到包含中文和非 BMP 字符后的两处精确 UTF-16 范围。旧代码可筛选但两处均无样式（Nextest `62089f78-d3ee-4fef-aad6-572fbfa4c36a` 真红）；首版有跨度但前/底色的对比未到 4.5，因此没有推，改过配对后才验证。
 
 固定实测 `8de6324a2372ded10478fb9fe5462525b2bf3a1b` 与最终 NSH 源/测试和共享契约树相同。Nextest `ca6b08d8-6990-436a-b967-a65520c2089f` **16/16**，0 跳过：`--test rules_highlight --test rules_search --test rules_provider_refresh --test pilot_routing`。确切跨度、颜色对比断言与筛选/空态已通过；原先两尺寸 GTK 收据仍只证明筛选结果，本条没有冒充原生高亮像素或 Slint 高亮已验。
+
+## 续轮：Slint 窗口的 Ctrl+K 打开命令预览
+
+源码 [`4d0fed018d8146c183f3dfbb8206381717f238dc`](https://github.com/zhugenanbei181/music-frog/commit/4d0fed018d8146c183f3dfbb8206381717f238dc)。桌面标题栏已有的 Ctrl+K 用共享默认绑定接到真实窗口，打开预览并聚焦查询，不确认运行任何条目。真实 Rules 搜索、脚本字段和多行 YAML 保留自己的输入焦点、选择与换行，普通键和其它组合也不被当成 Ctrl+K。
+
+旧版只加同一 WindowEvent 回归（`3efb836c` / `49faf8ea-e367-4de0-b4f3-0044647e89b0`），实按 Ctrl+K 仍停 Home；输入保护用例通过。新版实测 `c0f4b2dcf462b7b80150832d5ed570112b31c25b` 的 Slint 与依赖树与最终源相同，Nextest `572f047c-fb9c-4cb8-b799-9c8aaf046949` **12/12**，0 跳过。1180×740 / 720×740 实际软件窗口事件打开预览、直接键入、收到 owner 快照后仍能继续输入；快捷键场景零 owner 命令。入口加 `--test window_key_palette --test sync_navigation_tests --test subscription_settings_sheet --build-jobs 1`。不等同操作系统全局快捷键或真设备 IME 验证。
+
+同时已在 `b7ab07156b7fbbc09368d77067e2d5f488170708` 离线复跑本页的整套 NSH 命令，Nextest `bcbaeb82-7468-4b0e-83ad-ebb6165d7a1f` **234/234**、0 跳过。这是 NSH 包全套，不等于 workspace 全量、其它平台或独立 CI。
