@@ -373,3 +373,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `81d9722b96395c5fb1eb723254c9cf537ef4033e`（树 `3ea545f5250d783eb6dd78d757081c8581845058`，与程序同树）挂载导入三回放、可访问控件及 NSH 库内 **161/161**、0 skipped（`f2f92df0-ffad-4d9e-ae78-8962301b76ac`）。两失败路径的断言原样保留，也确认有无作用域的原边界和无关提示隔离。这里只验证 NSH 自身弹窗与 shell，不代替 Slint、核心日志、第三方站点或真实账号验证。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test pilot_data --test profile_import_accessibility
+
+## 累计补验：Slint 同步恢复夹具与全包软件回归
+
+固定 `aa6269318f33858190ca88784ac1700b5e947377`（树 `e4dffc56258783eae2fc822f961f0f87155772c0`）实际全包 **432/434**（`a7821c65-df8f-43cd-ba12-1775bfc550a4`，0 skipped）。两条旧恢复回放都收到真实的 `NotReady`：合成夹具虽有当前 CoreScope 与列表，内层 `history_status` 却未提供，合同缺省为 Loading；这是夹具不完整，不是绕开 `Failed`历史守卫的理由。
+
+`c64630c8c0d608b031a206a4f94db0ed5f11f891` 只为已发布一条假记录、具明确 CoreScope 的 Sync 工作台夹具补 Ready。生产不改，原准备/取消及命令账本断言不改，Failed 带旧行仍不可操作。固定唯一测试差分 `863dc9d1a906be95b5b948b3d7666805d851a14e`（树 `91817c0e94774e02c9d65eacd0817f7abd300811`），与该提交间仅 NSH 代码与证明/清单不同，Slint、共同生产依赖和锁未变。同步与工作台定向 **14/14**（`a47bee49-324e-49d2-87c7-a586d47bac37`）；全 Slint 本地 Linux 软件 **434/434**、0 skipped（`ed2b8627-db60-40fe-b215-7625dbe25837`）。三次均为隔离合成检查，不进行真实恢复、WebDAV、CI 或其他平台验收。
+
+    cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test workbench_service_path_tests --test sync_navigation_tests
+    cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1
