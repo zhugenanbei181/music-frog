@@ -459,3 +459,22 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
     cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test page_search_business_tests
+
+## 续轮：NSH 快照恢复确认只信当前会话和已核实历史
+
+旧固定 `51aac0c6f1dae8440bec0ecae77e3efd92406a07`（树 `a918bbc7e98d4ad48400344217367cab785224dd`）只加真挂载合成见证。Editor 同源审阅带到 Sync 的正对照通过；Sync 已读到替代会话，或同一会话的历史明确 Failed 时，旧预览还在、旧「恢复配置」仍可按。旧定向 **1/3**（`136d58fd-fd9c-4334-b81e-aca5cefcfa5c`）。未按恢复，没据此声称后端曾提交跨会话恢复。
+
+`4149157fbda05d2c1cd2a0d8c26103c7acc9a498` 把恢复审阅绑定到具体打开、宿主和 CoreScope；来源必须仍有对应的 Ready 历史，当前页也必须有可用读回。换代或历史不可信时，撤掉旧预览、确认和恢复重试；同源合法审阅可以从 Editor 到 Sync，Sync 的活跃配置列表不必复制 Editor 的非活跃项。A 已获准的准备回执晚到 B 时只可能留下供手动取消的旧审阅身份，不显示旧内容。只有用户明确按 Cancel 才向仍是同一宿主的命令所有者释放对应令牌，等匹配的 typed 回执才关闭；没有自动恢复或取消。整套运行时重组导致后端审阅所有者更换并拒绝旧令牌的情况不算本次已覆盖。
+
+同源树的固定 `3b3f1dfc7de9ff338da78512a61f2ab7c82b94e4`（树 `b1bb9fbaf9b86100ad0bd509d00521eb6601b8cf`）的 Edit/Sync、真实控件合成挂载 **26/26**，0 skipped（`4f4b2a07-b1fa-4686-a0bd-a9b89adbb6b6`）。其中 6 条是恢复审阅路径，已观察 Failed 后同源手动 Cancel 及新审阅、换代后实际释放 A 的迟到回执及 B 的新审阅。不按恢复、不接 WebDAV、不写真实配置，不能代表设备或写入验收。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --test snapshot_restore_review_navigation --test pilot_sync --test sync_backup_observation --test editor_draft_navigation
+
+### 现有 Linux 支撑：全 NSH 软件与默认 GTK 目标
+
+日志审阅已入库、此轮快照修改之前的固定 `d69a796171045a8a76e6034a079f11ca25b56756`（树 `826a17f30b64d1222ee098e7566e404c9ae7cebe`）全 NSH 离线软件 **290/290**，0 skipped（`ae797d63-e4d8-418d-bdbf-edbced429e38`）。
+
+在已入库代理组搜索程序 `7e9b53b826916326b155cfbe61a65d7d2dd82d5c` 的同一源码树 `335b5b946d15bf58a8c81f01ed273aa99ff094b7`（本地固定构建源 `4d4f686da4e38a2fe31f13ba642d379129415115`），默认桌面 feature 的 Linux x86-64 debug 二进制在隔离环境编译退出 0。ELF64 PIE 链接 `libgtk-4.so.1`，213871624 字节，SHA-256 `97e4b8b2661be942457692db53ab4c732b8f1e4badf52f9c42686fb9b3c8b3b7`，Build ID `5451b128aea7886044c5700f9fe1561ab6bddfc7`，构建日志 SHA-256 `202272490614270807cec402d9ccac0b69711bb06655ed8983f977adcc749d16`。只编译和查 ELF，未启动实际 NSH/内核，不是后续提交的二进制、兼容发行包、真机或 GitHub CI。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+    cargo build --locked --offline -p infiltrator-nsh --bin infiltrator-nsh --jobs 1
