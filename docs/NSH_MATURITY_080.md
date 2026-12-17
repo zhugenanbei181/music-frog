@@ -488,3 +488,19 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `d17e46bf0349ad853fcc49bdff53afac7a8df6c0`（树 `26fe5c986513647be0038e5092dbfa8ad7fa457b`，与程序同树），库内现有控制及挂载回放 **152/152**、0 skipped（`e8f7eca6-684c-4b08-b770-ee5870d25b25`）。合成 owner 只收已确认开关的两次请求。Failed、Unsupported 实挂无额外请求；没有切换真实 OS 设置、实际代理、VPN 或检查其他平台。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test settings_system_proxy_readback --test pilot_controls
+
+## 续轮：重组后的 owner 能确认旧快照审阅已不存在
+
+旧实际应用测试 `5655a49b88cfab0b86e7fa394eb365b9b184414e`，从两个独立内存 SnapshotApplication 执行。B 重组后确实没有 A 的审阅，显式 Cancel 却返回和 Busy 同一大类的 InvalidState，旧定向 **0/1**（`617e39aa-3c24-4746-9fca-de44a100680d`，其余 726 未选）。固定旧软件挂载 `789e58d3be0c3f565c2bcce8226c38d4f156e6dd` 也真实读到 B Ready，但这条拒绝使旧审阅持续挡住新入口；Busy 仍应保留审阅的对照通过，旧定向 **1/2**（`51ed8a2c-19a6-4693-bbf2-fa803fb206bc`，另 6 未选）。未按真实恢复。
+
+`1e8fe33a6d6dc70da92b52adb60fa91c8463a21f` 只令显式取消区分同一不透明 ID 已释放、当前 owner 确实没有此 ID、以及仍在准备或提交而不能确认。确认缺失不会碰另一条审阅或写存储，Busy 与错误身份回执不会关闭旧审阅；仍不自动取消或恢复。原仅携带身份的成功释放格式可继续读取，常规释放的线格式保持原样。现有共享界面只接受匹配命令身份的 typed 取消回执，不猜原因字符串。
+
+固定 `1ba96339d34a0fad26175aa475ed1742d8f8d345`（树 `9995214a2ab7797b653e438a41bd3bca08e49d5f`，与程序同树）：
+- NSH 真控件合成挂载及原 Sync 路径 **20/20**、0 skipped（`32f983c5-113e-4860-bd86-e8cad9f99076`）。新四条覆盖新 owner 确认缺失后重开、Busy、错误 echo、以及 B 自己另有审阅不被触碰。
+- 共享应用恢复定向 **5/5**（`b64f68cf-d0b8-4b5b-b8f5-808334102c93`，另 722 未选），共享回执/投影定向 **4/4**（`37fd8748-4428-433b-935e-bc4194891af5`，另 472 未选）。共享层兼容不是新的 Slint 原生窗口验证。无真实配置、外部 WebDAV、系统代理或设备操作。
+
+前一个系统代理批精确 `f0906172ca690453102d4963bc9e9d7983acf26a` 的全 NSH 另为 **297/297**、0 skipped（`324f1069-0434-4ab7-93e0-14cc189f608e`），不把这项覆盖冒充本轮全套、CI 或真机结果。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --test snapshot_restore_review_navigation --test pilot_sync --test sync_backup_observation
+    cargo nextest run --locked --offline -p infiltrator-application --no-default-features --build-jobs 1 --lib -E 'test(/snapshot_application::snapshot_application_test::restoration::/)'
+    cargo nextest run --locked --offline -p infiltrator-presentation --no-default-features --build-jobs 1 --lib -E 'test(/snapshot_restore_workbench/)'

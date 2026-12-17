@@ -24,7 +24,35 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-16 0.80 非图形验收，不发版）
+## 当前状态（2026-12-17 0.80 开发分支，不发版）
+
+按固定源码逐项记录 [NSH 和 Slint 已验路径](NSH_MATURITY_080.md) 与[非图形证据](BACKEND_VERIFICATION_080.md)。历史记录只适用于对应候选；下面的本地证据不是当前头的完整交付验收。
+
+| # | 结论 | 等级 | 缺口 / owner |
+| --- | --- | --- | --- |
+| 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
+| 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
+| 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI |
+| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
+| 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，真实提供者、其他系统和真机仍需目标测试 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；不声称全范围检查完成 |
+| 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
+
+## 最近一批问答
+
+1. [L] Linux x86_64 执行过锁定 Concord 的原生回环；Android 历史交叉检查不是 Linux aarch64 构建。目标工具链、系统依赖与产物仍分开验。
+2. [L] Linux 编译和合成 Debian 包身份有证据，原 ELF 兼容门仍在。macOS 的合成路径和模板不是 DMG；不从 Linux 包或脚本推断 Windows 或 Apple 系统通过。
+3. [L] [Android ARM64 静态收据](../android/docs/NSH_ARM64_VALIDATION.md) 中，离线实构并重验的 `b8c72acd` 调试 APK 晚于 `ad886002`，两者都是历史候选而非当前分支头，未安装或验证设备 VPN。iOS 宿主拒绝路径不是 Apple Packet Tunnel。
+4. [L] 旧 Slint Profiles/Settings 空页已在 [1180×780 和 720×480 的固定 Linux 窗口](evidence/slint-native-navigation-080.json) 观察到修复后的正文；延迟读回焦点的受限复验也见 [NSH/Slint 路径收据](NSH_MATURITY_080.md#slint-对照等待-owner-回读不会丢键盘焦点)。NSH 相应的 [原生查询和导入字段](evidence/nsh-native-import-080.json) 只验证指定输入与使其可读的像素，不冒称两端全量相同。
+5. [L] 共享快照恢复 owner 对显式取消返回精确身份；释放审阅或确认该 ID 本就不存在与待处理状态区分，NSH/Slint 用既有回执鉴别机制。
+5a. [L] 没有修改设计资源标准或现有视觉通过门；已通过的小范围窗口验证没有填补正式业务像素矩阵。
+6. [L] 合成的当前/替代会话、Busy、错误回执和显式取消有本地证据；不按真实恢复、不写实际配置，也没有验证设备、真实流量或所有流程。
+7. [L] 恢复回执由共同应用 owner 决定，界面不能把未知结果当成获准，确认与取消仍受现有宿主和作用域边界约束。
+8. [L] 本批只在固定树离线复跑并记录摘要，不签名发行、不新增工作流。缓存和自动化效率未做全面验收，发行清单校验仍按 [记录的边界](BACKEND_VERIFICATION_080.md) 保持现状。
+
+## 历史状态（2026-12-16 0.80 非图形验收，不发版）
 
 | # | 结论 | 等级 | 缺口 / owner |
 | --- | --- | --- | --- |
@@ -38,7 +66,7 @@
 | 7 | 部分 | L | 权限读取、仅本地调用、原生回环、CLI、平台 FFI 与封包预检分别归属明确 owner |
 | 8 | 部分 | L | 新增固定 SHA 非图形验收入口，无自动新增 workflow、tag 或发版签名 |
 
-## 最近一批问答
+## 历史问答（2026-12-16 0.80 非图形验收）
 
 1. [L] 验证机只有 Linux GNU x86_64 桌面环境；实际原生 Concord 回环成功。SDK/NDK 可对 NSH 作 Android aarch64 与 x86_64 交叉检查；这与 Linux aarch64 目标产物是不同命题。
 2. [L] 两个 Linux 调试包的 ABI 实测否定 2.17 发行兼容：GLIBC_2.39 条目是弱需求，非弱仍到 2.35。Deb 与 AppImage 的正式低层入口现在在写 staging、下载和打包之前预检 ELF，不放宽原门。缺目标兼容 sysroot、GTK4 完整依赖闭包与运行验证；不从源码或解包推断 Windows/macOS 通过。
@@ -50,7 +78,7 @@
 7. [L] 原生测试在隔离配置与回环内，CLI 使用共享端口与结果；本地命令没有借入生命周期子的能力。平台 FFI 只报告可证事实，Linux 预检复用同一 ELF 政策。
 8. [L] `scripts/verify-backend-080.py` 只对干净固定 SHA 执行规定的离线套件、记录命令和摘要。没有签名发行、tag、发版、GitHub Actions 新触发器。精确命令、实测回执与解除条件见[非图形验收记录](BACKEND_VERIFICATION_080.md)。
 
-[上轮交互候选](https://github.com/zhugenanbei181/music-frog/commit/ad88600236effc16eef35dad50a502cc9b194a9e)。当时 NSH 十项回放 32/32、全量无头 175/175，Slint 定向 21/21，Linux 双 UI 启动双视口两轮四对原图一致，均不是本轮新增的图形认证。Slint 配置正文侧栏问题待 UI 工作恢复后复验。
+[上轮交互候选](https://github.com/zhugenanbei181/music-frog/commit/ad88600236effc16eef35dad50a502cc9b194a9e)。当时 NSH 十项回放 32/32、全量无头 175/175，Slint 定向 21/21，Linux 双 UI 启动双视口两轮四对原图一致，均不是本轮新增的图形认证。Slint 配置正文侧栏问题在该候选当时仍待复验；后续限定通过见[真实 Linux 路由回执](evidence/slint-native-navigation-080.json)。
 
 ## 历史状态（2026-12-15 0.71 固定候选三表面复采，未放行）
 
