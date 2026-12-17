@@ -45,6 +45,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 mod concord_doctor;
+mod profile_read;
 
 struct RuntimeControllerContext {
     scope_source: Arc<dyn CoreScopeSource>,

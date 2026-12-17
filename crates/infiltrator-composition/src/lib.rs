@@ -560,6 +560,7 @@ pub mod concord;
 pub mod engine_capability_provider_registry;
 pub mod mihomo_configuration;
 pub mod mihomo_engine_backend_provider;
+pub mod profile_catalog_read;
 pub mod singbox_engine_backend_provider;
 pub mod snapshot_restore_fixture;
 pub mod surface_reader;

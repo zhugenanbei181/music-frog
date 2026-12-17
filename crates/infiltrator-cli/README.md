@@ -6,6 +6,12 @@
 
 命令行为和错误语义复用 contract。Outbound 命令为本次 invocation 建立本地 `CoreApplication` owner session，并将当前运行进程接入该 session；CLI 不复制 outbound 业务规则。
 
+## 只读配置查询
+
+三种内核使用相同配置名时的[真实 CLI 对照、校验范围与复跑指令](../../docs/CLI_NATIVE_PROFILE_READER_080.md)。
+
+`profile list`、`profile show [名称]`、`profile current` 按持久化的活动内核读取。Mihomo 与 Concord 使用各自的 YAML 命名空间，sing-box 使用独立的 JSON 命名空间；同名文件不互相替代。没有选择时，仍可列出或按名称查看 Mihomo 配置，但 `current` 和省略名称的 `show` 不会猜测当前文件。未登记的内核会明确报错。此约定不改变 `profile use` 切回 Mihomo 或 `profile concord` 显式选用 Concord 的写入语义。
+
 ## Outbound 命令
 
 `outbound list` 显示当前 Core 的 typed inventory、opaque ID 与已观察到的当前选择；`outbound select <collection-id> <outbound-id>` 和 `outbound probe <outbound-id>` 使用该 inventory revision 创建 contract request。选择操作要求 membership 校验与写后读回；探测结果保留 `Measured`、`TimedOut`、`Unsupported`、`Failed` 状态。

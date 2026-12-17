@@ -127,7 +127,7 @@ pub enum KernelAction {
 
 #[derive(Subcommand)]
 pub enum ProfileAction {
-    /// List configuration profiles
+    /// List profiles in the current engine namespace (Mihomo if unselected)
     List {
         /// Render the profiles as JSON
         #[arg(long)]
@@ -150,7 +150,7 @@ pub enum ProfileAction {
         /// Profile name to activate
         name: String,
     },
-    /// Show a profile's YAML content (default: the current profile)
+    /// Show a profile's native document (default: the current profile)
     Show {
         /// Profile name; defaults to the current profile
         name: Option<String>,

@@ -90,12 +90,8 @@ async fn select_concord(
 }
 
 async fn list(runtime: &Runtime, json: bool) -> anyhow::Result<()> {
-    let profiles = runtime
-        .active_profiles()
-        .await?
-        .list_profiles()
-        .await
-        .map_err(|failure| anyhow!(failure.message))?;
+    let catalog = runtime.profile_read_catalog().await?;
+    let profiles = catalog.list().await?;
     if json {
         let values: Vec<serde_json::Value> = profiles.iter().map(profile_json).collect();
         output::print_json(&values)?;
@@ -127,32 +123,22 @@ pub(crate) fn profile_json(profile: &ProfileInfo) -> serde_json::Value {
 }
 
 async fn current(runtime: &Runtime) -> anyhow::Result<()> {
-    let application = runtime.active_profiles().await?;
-    let name = application
-        .current_profile()
-        .await
-        .map_err(|failure| anyhow!(failure.message))?;
-    let path = application.config_dir().join(format!("{name}.yaml"));
-    println!("current engine: {}", application.engine_id().as_str());
-    println!("current profile: {name}");
+    let catalog = runtime.profile_read_catalog().await?;
+    let (reference, path) = catalog.current()?;
+    println!("current engine: {}", reference.engine_id.as_str());
+    println!("current profile: {}", reference.profile_id.as_str());
     println!("config path: {}", path.display());
     Ok(())
 }
 
 async fn show(runtime: &Runtime, name: Option<String>) -> anyhow::Result<()> {
-    let application = runtime.active_profiles().await?;
+    let catalog = runtime.profile_read_catalog().await?;
     let name = match name {
-        Some(name) => name,
-        None => application
-            .current_profile()
-            .await
-            .map_err(|failure| anyhow!(failure.message))?,
+        Some(name) => sanitize_profile_name(&name)?,
+        None => catalog.current()?.0.profile_id.as_str().to_owned(),
     };
-    let detail = application
-        .load_profile_detail(&name)
-        .await
-        .map_err(|failure| anyhow!(failure.message))?;
-    println!("{}", detail.content);
+    let content = catalog.content(&name).await?;
+    println!("{content}");
     Ok(())
 }
 

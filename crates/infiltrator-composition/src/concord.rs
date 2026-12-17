@@ -56,6 +56,13 @@ pub fn profile_store(
     config_root: PathBuf,
     credentials: impl SecureStore + 'static,
 ) -> Result<Arc<dyn ProfileStore>, PortError> {
+    Ok(registered_store(config_root, credentials)?)
+}
+
+pub(super) fn registered_store<S: SecureStore + 'static>(
+    config_root: PathBuf,
+    credentials: S,
+) -> Result<Arc<EngineProfileStore<S>>, PortError> {
     Ok(Arc::new(EngineProfileStore::new(
         EngineId::concord(),
         config_root,
