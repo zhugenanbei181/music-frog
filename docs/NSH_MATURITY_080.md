@@ -226,7 +226,7 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
 旧树 `4c44e56` 只加入同一组回归（冻结 `30a2c641f11871487131f49dac32857b7de7309c`）；真实 mounted App 在冷窗口收到 Ctrl+K 后未挂载页面预览，而原 Rules 普通输入和合成预编辑保护通过（Nextest `7746a76f-1f9a-44b8-8494-4bdbaf88b880`，1/2）。
 
-程序 `c8f7398e444c592cb8051e9bf413738c42d0f7a1` 加入桌面 “Search pages” 入口；默认主修饰键+K 在不编辑时打开。预览只从共享目录展示当前语言的类型化页面项，可以输入、筛选、退出及恢复原触发按钮，不列未授权类别、不能执行命令或操作 owner。固定已测 `272bea291364437ecc9ea0187c47633e9cdb11f5`（与程序提交仅另一批测试夹具的三个等价导入不同）；合成 owner 和 Linux Headless 挂载下 1180×780、720×480 冷键、筛选/空态、Escape、Search 回焦、Rules 输入与合成 preedit 及既有 Back 回归 **9/9**，0 skipped（`58040d11-ef9b-48ab-8569-9d82552906f2`）。回放观察到零 owner 命令。没有把结果点击跳转、物理输入法、GTK 实窗或移动端计入此轮。
+程序 `c8f7398e444c592cb8051e9bf413738c42d0f7a1` 加入桌面 “Search pages” 入口；默认主修饰键+K 在不编辑时打开。预览只从共享目录展示当前语言的类型化页面项，可以输入、筛选、退出及恢复原触发按钮，不列未授权类别、不能执行命令或操作 owner。固定已测 `272bea291364437ecc9ea0187c47633e9cdb11f5`（与程序提交仅另一批测试夹具的三个等价导入不同）；合成 owner 和 Linux Headless 挂载的原始回放验证冷键、筛选/空态、Escape、Search 回焦、Rules 输入与合成 preedit 及既有 Back 回归 **9/9**，0 skipped（`58040d11-ef9b-48ab-8569-9d82552906f2`）。回放观察到零 owner 命令。当时请求两个尺寸，但未核对实际主窗口，不能算两宽（见后续尺寸更正）。没有把结果点击跳转、物理输入法、GTK 实窗或移动端计入此轮。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace --test rules_search
 
@@ -242,7 +242,7 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
 只读预览基线 `d3dfaa4` 加回归 `a26fceb51d89303038a9b6f5f70a3d4da136f630`。真键盘已打开搜索、排除 “Restart Core Service” 并看到 “Go to Logs”，Tab+Enter 后却没有 Logs 正文，定向旧例 0/1（`cff5945e-ca54-4418-b78e-13f948ddcf7b`）。
 
-程序 `1f065f72953d85b3c5f8ebb3c2a711a5a7a895f0` 只把允许的类型化本地页面变成按钮，由导览堆栈打开；不显示非导航条目，输入中的 Return 不替用户跳转、无任意命令执行。固定树 `fb662c502906ff214c6090000931a3661d65f023`，实挂 Linux Headless 的两宽：实际 Tab+Enter 打开 Logs 正文，指针打开 Profiles；旧 Alt+Left 回到 Rules、保持原搜索文字，焦点回到原 Search 入口可继续使用。合成 owner 观察零命令，窗口编辑/预览与既有 Back 回归共 **9/9**，0 skipped（`c8159047-8a39-44f1-bd61-6ad4f075ee3d`）。不算系统级热键、原生 GTK 窗口、真 IME 或其他平台。
+程序 `1f065f72953d85b3c5f8ebb3c2a711a5a7a895f0` 只把允许的类型化本地页面变成按钮，由导览堆栈打开；不显示非导航条目，输入中的 Return 不替用户跳转、无任意命令执行。固定树 `fb662c502906ff214c6090000931a3661d65f023`，实挂 Linux Headless：实际 Tab+Enter 打开 Logs 正文，指针打开 Profiles；旧 Alt+Left 回到 Rules、保持原搜索文字，焦点回到原 Search 入口可继续使用。合成 owner 观察零命令，窗口编辑/预览与既有 Back 回归共 **9/9**，0 skipped（`c8159047-8a39-44f1-bd61-6ad4f075ee3d`）。当时两个尺寸仅为请求，此原回执不算两宽；实际根框见后续尺寸更正。不算系统级热键、原生 GTK 窗口、真 IME 或其他平台。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace
 
@@ -276,3 +276,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 修复程序 `6c1ac54bcbd18784af1cdc2723a30488d921cfd9`：点击 Close all 先打开不提交的确认；真实 Cancel、Escape、默认 Enter 均不提交，只有明确确认发一次带原 CoreScope 的请求，暂停或换 owner 退役旧确认；失败可重新确认，受理后等待当前 owner 活动行确实变化。独立的单条 Retry 受实际内容宽度约束，真实 390×844 桌面仍可点击并走原有重试。固定树 `9f74fb96ce01ae443bd077d1c03230975e2edac4` 的原有关闭/暂停与新确认整组 **7/7**，0 skipped（`9b769cc5-99ce-4250-92c7-0773049077d9`）。上述尺寸来自 mounted Headless 布局根断言，不是截图/请求值；全用合成 owner，未断开真实连接、开 VPN 或比较其他平台。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test pilot_connections
+
+## 尺寸更正：NSH 导航重放须测主窗和预览窗
+
+上面两个旧回执的动作/零写结果保留，但不能用早启动的 resize 请求证明它们已在两种实际尺寸进行。原启动时序只加布局观测（`978b94c42fe7e896ca4a5da043bb577a267d221f`，`828839e3-40f7-4dff-b0bc-d8634aa6d48d`）确认：两个场景的外部主窗都为 **390×844**，子预览才是请求的 1180×780/720×480。两例动作走完后只在精确根框断言失败；原 Rules 输入保护通过。
+
+测试修正 `6c3393aaa94d71dc2216c3cf072c448e4bbd8205` 在主窗挂稳、owner 已读后 resize，验同一主窗根框；打开时再验预览根框，两尺寸都必须与请求相同，才接受原来的真实手势、焦点和零命令断言。不改生产导航或窗口 API。固定验证 `3a9759034d679b838182ef1066e11ac57e7278d7`（测试与导航程序字节一致），两真实 Headless 布局及 Workspace、Rules **10/10**，0 skipped（`222d90f0-2a5c-46c0-8866-5e39cd41ec2c`）。它不代替 GTK/XTEST 实窗、真实 IME 或移动端。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace --test rules_search
