@@ -26,6 +26,9 @@ mod fence_tests;
 #[path = "proxies_order_tests.rs"]
 mod order_tests;
 
+#[path = "proxies_disclosure_tests.rs"]
+mod disclosure_tests;
+
 fn engine() -> EngineId {
     EngineId::new("mihomo").unwrap()
 }
@@ -730,57 +733,4 @@ fn layout_intent_negates_the_published_layout() {
         None,
         "no published preferences, no guessed intent"
     );
-}
-
-#[test]
-fn expanded_member_renders_its_detail_lines_and_toggle_collapses() {
-    let snapshot = snapshot_with_details(vec![detail(
-        outbound("node-a"),
-        OutboundHealthObservation::Healthy,
-    )]);
-    let node_a = outbound("node-a");
-    let rows = rows_for(
-        "zh-CN",
-        Some(&snapshot),
-        &FilterQuery::MatchAll,
-        Some(&node_a),
-    );
-    let member_pos = rows
-        .iter()
-        .position(|row| matches!(row, Row::Member { outbound_id, .. } if *outbound_id == node_a))
-        .expect("node-a member row");
-    match &rows[member_pos] {
-        Row::Member {
-            detail_expanded, ..
-        } => {
-            assert!(detail_expanded, "the expanded member is marked")
-        }
-        other => panic!("expected the member row: {other:?}"),
-    }
-    let lines: Vec<&Row> = rows[member_pos + 1..]
-        .iter()
-        .take_while(|row| matches!(row, Row::Detail { .. }))
-        .collect();
-    assert_eq!(lines.len(), 12, "twelve inspection facts");
-    let find_line = |key: &str| {
-        lines.iter().find_map(|row| match row {
-            Row::Detail { label, detail, .. } if label == key => Some(detail.clone()),
-            _ => None,
-        })
-    };
-    let health_key = Lang("zh-CN").text("proxy_inspection_health").into_owned();
-    let delay_key = Lang("zh-CN").text("proxy_inspection_delay").into_owned();
-    assert_eq!(
-        find_line(&health_key).expect("health line"),
-        Lang("zh-CN").text("proxy_inspection_alive"),
-    );
-    assert_eq!(
-        find_line(&delay_key).expect("delay line"),
-        Lang("zh-CN").text("proxy_inspection_unmeasured"),
-        "an unprobed delay never reads as a measurement",
-    );
-    assert_eq!(toggled_detail(Some(&node_a), &node_a), None);
-    let node_b = outbound("node-b");
-    assert_eq!(toggled_detail(Some(&node_a), &node_b), Some(node_b));
-    assert_eq!(toggled_detail(None, &node_a), Some(node_a));
 }

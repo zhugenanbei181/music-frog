@@ -5,8 +5,9 @@
 
 use super::fence::{FavoriteFence, SelectionHold};
 use super::{
-    InventoryFence, OpenDetail, Row, dispatch_intent, dispatch_inventory_intent, favorite_intent,
-    group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
+    DetailTarget, Disclosure, InventoryFence, Row, dispatch_intent, dispatch_inventory_intent,
+    favorite_intent, group_expansion_intent, group_move_intent, node_probe_intent,
+    selection_intent,
 };
 use crate::store;
 use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, proxy_node_columns};
@@ -22,7 +23,7 @@ use nsh_core::prelude::*;
 pub(super) fn row_list(
     rows: Memo<Vec<Row>>,
     layout: Memo<Option<OutboundLayout>>,
-    expanded_detail: Signal<OpenDetail>,
+    expanded_detail: Signal<Disclosure>,
 ) -> impl IntoElement {
     let body_width = signal(0_u16);
     let columns = move || {
@@ -102,14 +103,40 @@ pub(super) fn row_list(
                 Row::Notice { text: notice } => view()
                     .col_span_full()
                     .child(text(notice).text_color(move || theme().muted_foreground)),
-                Row::Detail { label, detail, .. } => view()
-                    .col_span_full()
-                    .flex_col()
-                    .gap_1()
-                    .px_3()
-                    .py_1()
-                    .child(text(label).text_color(move || theme().foreground))
-                    .child(text(detail).text_color(move || theme().muted_foreground)),
+                Row::Detail {
+                    target,
+                    index,
+                    label,
+                    detail,
+                } => {
+                    let fact = view()
+                        .col_span_full()
+                        .flex_col()
+                        .gap_1()
+                        .px_3()
+                        .py_1()
+                        .child(text(label).text_color(move || theme().foreground))
+                        .child(text(detail).text_color(move || theme().muted_foreground));
+                    if index == 0 {
+                        let first = element_ref();
+                        fact.element_ref(&first)
+                            .on_layout(move |bounds: &Bounds<Points>| {
+                                let mut open = expanded_detail.get_untracked();
+                                if bounds.size.height.0 > 0.0 && open.take_reveal(&target) {
+                                    expanded_detail.set(open);
+                                    // Reveal the first fact, not the twelve-row block. Do
+                                    // not focus it: Enter again must close the same button.
+                                    first.reveal(
+                                        RevealOptions::default()
+                                            .vertical(ScrollAlignment::Nearest)
+                                            .animated(false),
+                                    );
+                                }
+                            })
+                    } else {
+                        fact
+                    }
+                }
                 Row::Member { .. } => unreachable!("a key cannot change row kind"),
             })
         },
@@ -120,7 +147,7 @@ fn member_entry(
     row: ReadSignal<Row>,
     collection_id: OutboundId,
     outbound_id: OutboundId,
-    expanded_detail: Signal<OpenDetail>,
+    expanded_detail: Signal<Disclosure>,
 ) -> impl IntoElement {
     // GTK gives keyboard, pointer and accessible activation a press-down.
     // Keep the previous immutable targets on backends whose direct
@@ -169,10 +196,17 @@ fn member_entry(
         })
     };
     let details = if os() == Os::Linux {
-        focusable_details(row, outbound_id.clone(), expanded_detail).into_element()
+        focusable_details(
+            row,
+            collection_id.clone(),
+            outbound_id.clone(),
+            expanded_detail,
+        )
+        .into_element()
     } else {
         dynamic(move || {
             let Row::Member {
+                collection_id,
                 outbound_id,
                 detail_expanded,
                 fence,
@@ -181,7 +215,13 @@ fn member_entry(
             else {
                 unreachable!("a key cannot change row kind");
             };
-            detail_toggle_button(outbound_id, detail_expanded, expanded_detail, fence)
+            detail_toggle_button(
+                collection_id,
+                outbound_id,
+                detail_expanded,
+                expanded_detail,
+                fence,
+            )
         })
     };
     view()
@@ -490,8 +530,9 @@ fn favorite_button(
 /// recreated detail contents. Never request focus as those contents change.
 fn focusable_details(
     row: ReadSignal<Row>,
+    collection_id: OutboundId,
     outbound_id: OutboundId,
-    expanded_detail: Signal<OpenDetail>,
+    expanded_detail: Signal<Disclosure>,
 ) -> impl IntoElement {
     let mounted = store::observed_host_scope();
     let rendered = computed(move || {
@@ -537,7 +578,7 @@ fn focusable_details(
             let began = held.get_untracked();
             held.set(SelectionHold::default());
             if let Some(fence) = began.release(rendered.get_untracked().as_ref()) {
-                toggle_member_detail(&outbound_id, expanded_detail, &fence);
+                toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence);
             }
         })
         .px_2()
@@ -560,9 +601,10 @@ fn focusable_details(
 /// One member's detail-lines toggle; its word states the move the
 /// press makes from the rendered expansion, like the group toggle.
 fn detail_toggle_button(
+    collection_id: OutboundId,
     outbound_id: OutboundId,
     expanded: bool,
-    expanded_detail: Signal<OpenDetail>,
+    expanded_detail: Signal<Disclosure>,
     fence: InventoryFence,
 ) -> impl IntoElement {
     let key = if expanded {
@@ -572,7 +614,9 @@ fn detail_toggle_button(
     };
     button()
         .selected(expanded)
-        .on_press(move || toggle_member_detail(&outbound_id, expanded_detail, &fence))
+        .on_press(move || {
+            toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence)
+        })
         .px_2()
         .py_1()
         .rounded(move || theme().radius)
@@ -581,19 +625,21 @@ fn detail_toggle_button(
 }
 
 fn toggle_member_detail(
+    collection_id: &OutboundId,
     outbound_id: &OutboundId,
-    expanded_detail: Signal<OpenDetail>,
+    expanded_detail: Signal<Disclosure>,
     fence: &InventoryFence,
 ) {
     if !store::read(|snapshot| snapshot.is_some_and(|snapshot| fence.current(snapshot).is_some())) {
         return;
     }
-    let current = expanded_detail.get_untracked();
-    let current = current
-        .as_ref()
-        .filter(|(scope, _)| scope == fence.scope())
-        .map(|(_, id)| id);
-    expanded_detail.set(toggled_detail(current, outbound_id).map(|id| (fence.scope().clone(), id)));
+    expanded_detail.update(|open| {
+        open.toggle(DetailTarget {
+            scope: fence.scope().clone(),
+            collection: collection_id.clone(),
+            member: outbound_id.clone(),
+        })
+    });
 }
 
 /// One group header's one-step move button in the given direction.

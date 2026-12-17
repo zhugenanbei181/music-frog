@@ -27,7 +27,6 @@ use infiltrator_presentation::proxies_page_model::{
     PROXY_SORT_OPTIONS, ProxiesPageModel, ProxyFilterTarget, proxy_protocol_chip,
 };
 use infiltrator_shared::locales::Lang;
-use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundFeature, OutboundHealthObservation, OutboundObservation,
@@ -68,22 +67,24 @@ mod fence;
 #[path = "proxies_order.rs"]
 mod order;
 
-type OpenDetail = Option<(CoreScope, OutboundId)>;
+#[path = "proxies_disclosure.rs"]
+mod disclosure;
+use disclosure::{DetailTarget, Disclosure};
 
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
     let query = signal(String::new());
-    let expanded_detail = signal(OpenDetail::None);
+    let expanded_detail = signal(Disclosure::Closed);
     let rows = computed(move || {
         let snapshot = store::snapshot();
         let filter = FilterQuery::parse(&query.get());
         let expanded = expanded_detail.get();
-        let current_scope = snapshot.as_ref().and_then(|snapshot| snapshot.core.scope());
-        let expanded = expanded
-            .as_ref()
-            .filter(|(scope, _)| current_scope.as_ref() == Some(scope))
-            .map(|(_, id)| id);
-        rows_for(&store::locale(), snapshot.as_ref(), &filter, expanded)
+        rows_for(
+            &store::locale(),
+            snapshot.as_ref(),
+            &filter,
+            expanded.target(),
+        )
     });
     let batch = computed(|| {
         store::read(|snapshot| {
@@ -213,7 +214,8 @@ enum Row {
         fence: InventoryFence,
     },
     Detail {
-        outbound_id: OutboundId,
+        target: DetailTarget,
+        index: usize,
         label: String,
         detail: String,
     },
@@ -235,9 +237,7 @@ impl Row {
                 "member:{collection_id:?}:{outbound_id:?}:{:?}",
                 fence.scope()
             ),
-            Self::Detail {
-                outbound_id, label, ..
-            } => format!("detail:{outbound_id:?}:{label}"),
+            Self::Detail { target, index, .. } => format!("detail:{target:?}:{index}"),
             Self::Notice { text } => format!("notice:{text}"),
         }
     }
@@ -512,7 +512,7 @@ fn rows_for(
     locale: &str,
     snapshot: Option<&SurfaceSnapshot>,
     filter: &FilterQuery,
-    expanded_detail: Option<&OutboundId>,
+    expanded_detail: Option<&DetailTarget>,
 ) -> Vec<Row> {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
@@ -609,7 +609,11 @@ fn rows_for(
                 Some(ms) => format!("{ms} ms"),
                 None => "—".to_owned(),
             };
-            let is_expanded = expanded_detail == Some(member_id);
+            let is_expanded = expanded_detail.is_some_and(|target| {
+                &target.scope == fence.scope()
+                    && target.collection == collection.id
+                    && &target.member == member_id
+            });
             let entry = MemberEntry {
                 facts,
                 outbound_id: member_id.clone(),
@@ -642,9 +646,14 @@ fn rows_for(
             let outbound_id = member.outbound_id.clone();
             let detail_lines = member.detail_lines;
             member_rows.push(member.row);
-            for (label, detail) in detail_lines {
+            for (index, (label, detail)) in detail_lines.into_iter().enumerate() {
                 member_rows.push(Row::Detail {
-                    outbound_id: outbound_id.clone(),
+                    target: DetailTarget {
+                        scope: fence.scope().clone(),
+                        collection: collection.id.clone(),
+                        member: outbound_id.clone(),
+                    },
+                    index,
                     label,
                     detail,
                 });
@@ -678,19 +687,6 @@ fn rows_for(
         });
     }
     rows
-}
-
-/// The expansion toggle for one member's detail lines: pressing
-/// the expanded member collapses it; pressing another member (or
-/// any member while none is open) expands exactly that one.
-pub(super) fn toggled_detail(
-    current: Option<&OutboundId>,
-    outbound_id: &OutboundId,
-) -> Option<OutboundId> {
-    match current {
-        Some(open) if open == outbound_id => None,
-        _ => Some(outbound_id.clone()),
-    }
 }
 
 /// One member's filter facts, folded from its inventory entry and
