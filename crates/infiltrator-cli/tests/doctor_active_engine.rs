@@ -113,3 +113,6 @@ fn version_diagnostic_follows_the_selected_engine() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+#[path = "doctor_active_engine/selection_boundary.rs"]
+mod selection_boundary;

@@ -27,6 +27,7 @@ mod checks;
 mod doctor_test;
 mod fixes;
 mod pidfile;
+mod selected_binary;
 mod settings;
 
 use infiltrator_platform::paths::get_home_dir;
@@ -173,9 +174,9 @@ pub const CHECKS: &[DoctorCheckMeta] = &[
         id: "version.binary_available",
         category: "version",
         summary: "Default core binary exists and is executable",
-        why: "Service lifecycle commands require a runnable default binary.",
-        fail_means: "No default version is set, its binary is missing, or it is not executable.",
-        hint: "Install a core version and set it as default.",
+        why: "The CLI checks the selected engine with a read-only probe, or the default Mihomo binary when no engine is selected.",
+        fail_means: "The active profile selection could not be read, or the checked binary is missing, invalid, or not executable.",
+        hint: "Inspect the reported selection or matching engine asset. An engine without a read-only probe is skipped, not verified.",
         fixable: false,
         default_enabled: true,
     },
@@ -401,29 +402,13 @@ pub(crate) async fn run_with_selected_binary(
         .iter()
         .filter(|meta| filter.matches(meta.id, meta.category))
     {
-        if meta.id == "version.binary_available"
-            && let Some(probe) = selected_binary
-            && let Ok(ActiveProfileObservation::SelectedForAnotherEngine { engine_id }) =
-                env.active_profile_observation().await
-            && engine_id == probe.engine_id()
-        {
-            let BinaryAvailability {
-                status,
-                summary,
-                detail,
-                hint,
-            } = probe.observe().await;
-            checks.push(DoctorCheckResult {
-                id: meta.id.to_owned(),
-                category: meta.category.to_owned(),
-                status,
-                summary,
-                detail,
-                hint,
-            });
-        } else {
-            checks.push(run_check(env, meta.id).await);
-        }
+        let check = match (meta.id, selected_binary) {
+            ("version.binary_available", Some(probe)) => {
+                selected_binary::check(env, meta, probe).await
+            }
+            _ => run_check(env, meta.id).await,
+        };
+        checks.push(check);
     }
     DoctorReport {
         started_at,
