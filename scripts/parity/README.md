@@ -86,6 +86,18 @@ xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、
 默认运行两产品；`--surface nsh` 或 `--surface slint` 明确缩小范围。推荐用 `--nsh-build`、`--slint-build` 提供产品归档
 以核对 Cargo 输入；裸二进制只记录字节摘要。输出 `interactions.json` 是本次观察，不利于 OCR 的环境可重跑，不是认证回执。
 
+### 单跑 NSH 导入表单
+
+`--scenario nsh-import` 只打开 NSH，分别在 1180×780 和 720×480 跑同一流程。先打开配置页；紧凑轮在缩窗后才点击导入。
+按实际可见标签定位名称和订阅 URL 输入框，各自裁读提示与键入的合成文本。真 Tab、Shift+Tab 后分别确认输入进入新的框、原框内容不变；
+只点击 **Cancel**，不按提交、不输入实际订阅链接。取消后同时核对私有夹具的配置文件摘要与既有活动选择，缺少选择记录也不算通过。
+`--observe-timeout` 可以为慢环境调整读回等待和单次捕获/OCR 子进程的时限（默认 7 秒，最大 60 秒），不需要替换两套坐标。
+
+    python3 -B scripts/parity/native_interaction_smoke.py --scenario nsh-import --sha "$FROZEN_SHA" --checkout "$CLEAN_CHECKOUT" --mihomo "$VERIFIED_MIHOMO" --nsh-build "$NSH_BUILD_MANIFEST" --observe-timeout 12 --out target/native-nsh-import
+
+也可以传 `--nsh-binary "$NSH_BINARY"`（只记录二进制摘要）。两轮均须观察到名称/URL、正反向键盘焦点与无写入的取消；
+回执中的 `import_cancel_readback` 保存取消前后摘要，不保存截图、活动选择内容或配置文本。它不验证提交、订阅下载或多端认证。
+
 ## 本目录的组成
 
 | 文件 | 职责 |

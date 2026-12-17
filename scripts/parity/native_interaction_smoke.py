@@ -31,6 +31,9 @@ from surface_catalogue import SURFACE_PACKAGES
 
 ROOT = native.ROOT
 PROFILE_NAMES = ("Juniper", "Redwood")
+WORKSPACE = "workspace"
+NSH_IMPORT = "nsh-import"
+DEFAULT_OBSERVE_TIMEOUT = 7.0
 # No providers, external nodes, TUN or automatic geodata retrieval.
 SAFE_PROFILE = native.PROFILE + b"geodata-mode: false\ngeo-auto-update: false\ntun:\n  enable: false\n"
 TARGETS = {"x86_64": "x86_64-unknown-linux-gnu", "aarch64": "aarch64-unknown-linux-gnu"}
@@ -188,8 +191,9 @@ def catalog_readback(home):
 
 
 class Desktop:
-    def __init__(self, process, window, env):
+    def __init__(self, process, window, env, observe_timeout=DEFAULT_OBSERVE_TIMEOUT):
         self.process, self.window, self.env = process, window, env
+        self.observe_timeout = observe_timeout
         self.last_frame_sha256 = None
         self.last_business_body_dominant_fraction = None
         self.focus()
@@ -223,17 +227,35 @@ class Desktop:
         # Actual paint is verified by the subsequent OCR checks.
         time.sleep(0.35)
 
-    def wait(self, check, description, timeout=7):
+    def wait(self, check, description, timeout=None):
+        if timeout is None:
+            timeout = self.observe_timeout
         try:
             return native.await_value(check, self.process, description, timeout=timeout)
         except (TimeoutError, ValueError) as error:
             raise NotObserved(str(error)) from error
 
     def frame(self):
-        raw = subprocess.run(["import", "-silent", "-window", self.window, "png:-"],
-                             env=self.env, check=True, capture_output=True, timeout=6).stdout
+        try:
+            raw = subprocess.run(["import", "-silent", "-window", self.window, "png:-"],
+                                 env=self.env, check=True, capture_output=True,
+                                 timeout=self.observe_timeout).stdout
+        except subprocess.TimeoutExpired as error:
+            raise NotObserved(f"native frame capture timed out after {self.observe_timeout:g}s") from error
         self.last_frame_sha256 = hashlib.sha256(raw).hexdigest()
         return Image.open(io.BytesIO(raw))
+
+    def recognize(self, png, page_mode, *formats):
+        # OCR runs in its own process; keep it bounded when offline builders
+        # share the same machine. Do not expose this environment to the app.
+        env = {**self.env, "OMP_THREAD_LIMIT": "1"}
+        try:
+            result = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", page_mode, *formats],
+                                    input=png, env=env, check=True, capture_output=True,
+                                    timeout=self.observe_timeout)
+        except subprocess.TimeoutExpired as error:
+            raise NotObserved(f"Tesseract readback timed out after {self.observe_timeout:g}s") from error
+        return result.stdout.decode("utf-8")
 
     def see(self, region="body"):
         with self.frame() as image:
@@ -257,10 +279,7 @@ class Desktop:
             field = ImageOps.autocontrast(image.crop(box).convert("L"))
             out = io.BytesIO()
             field.resize((field.width * scale, field.height * scale), Image.Resampling.LANCZOS).save(out, format="PNG")
-        tsv = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "11", "tsv"],
-                             input=out.getvalue(), env=self.env, check=True,
-                             capture_output=True, timeout=6).stdout
-        return read_words(tsv.decode("utf-8"), box[:2], scale)
+        return read_words(self.recognize(out.getvalue(), "11", "tsv"), box[:2], scale)
 
     def field_box(self, label):
         def locate():
@@ -281,9 +300,7 @@ class Desktop:
             line = ImageOps.expand(line.resize((line.width * 4, line.height * 4)), 16, 255)
             buf = io.BytesIO()
             line.save(buf, format="PNG")
-        found = subprocess.run(["tesseract", "stdin", "stdout", "-l", "eng", "--psm", "7"],
-                               input=buf.getvalue(), env=self.env, check=True, capture_output=True, timeout=6).stdout
-        return found.decode("utf-8").strip().casefold()
+        return self.recognize(buf.getvalue(), "7").strip().casefold()
 
     def find(self, labels, region="body"):
         return self.wait(lambda: find_one(self.see(region), labels),
@@ -296,8 +313,9 @@ class Desktop:
         self.wait(seen, f"visible {', '.join(present)}; absent {', '.join(absent) or '(none)'}")
 
 
-def scenario(surface, viewport, desktop, home):
+def scenario(surface, viewport, desktop, home, workflow=WORKSPACE):
     result = {"surface": surface, "viewport": viewport, "checks": [], "inputs": []}
+    focused_import = workflow == NSH_IMPORT
 
     def record(name, step):
         try:
@@ -350,8 +368,9 @@ def scenario(surface, viewport, desktop, home):
         desktop.visible(("Juniper",))
         result["profile_catalog_witness"] = "separate-frames-with-scroll"
 
-    # Navigation only: no settings row, system switch or update is activated.
-    record("settings-navigation-and-body", enter_settings)
+    if not focused_import:
+        # Navigation only: no settings row, system switch or update is activated.
+        record("settings-navigation-and-body", enter_settings)
 
     def enter_profiles():
         desktop.resize("standard")
@@ -369,69 +388,97 @@ def scenario(surface, viewport, desktop, home):
     if not entered:
         return result
 
-    # Finding a filter, restoring the list, and returning focus are distinct
-    # facts. In particular, a keyboard-only clear does not prove button focus.
-    before_filter = catalog_readback(home)
-    search_point = None
+    def filter_catalog():
+        # Finding a filter, restoring the list, and returning focus are distinct
+        # facts. In particular, a keyboard-only clear does not prove button focus.
+        before_filter = catalog_readback(home)
+        search_point = None
 
-    def filtering():
-        nonlocal search_point
-        label, search_point = desktop.find(("Search by profile name or type",
-                                            "Search profile name or path", "Search profiles"))
-        result["inputs"].append({"click": label, "xy": list(search_point)})
-        desktop.click(search_point)
-        desktop.text("redw")  # Partial prefix cannot be confused with the full rendered row.
-        result["inputs"].append({"type": "redw"})
-        desktop.visible(("Redwood",), ("Juniper",))
+        def filtering():
+            nonlocal search_point
+            label, search_point = desktop.find(("Search by profile name or type",
+                                                "Search profile name or path", "Search profiles"))
+            result["inputs"].append({"click": label, "xy": list(search_point)})
+            desktop.click(search_point)
+            desktop.text("redw")  # Partial prefix cannot be confused with the full rendered row.
+            result["inputs"].append({"type": "redw"})
+            desktop.visible(("Redwood",), ("Juniper",))
 
-    if record("profile-filter", filtering):
-        def unchanged():
-            if catalog_readback(home) != before_filter:
-                raise NotObserved("filtering changed the durable catalog")
+        if record("profile-filter", filtering):
+            def unchanged():
+                if catalog_readback(home) != before_filter:
+                    raise NotObserved("filtering changed the durable catalog")
 
-        def clear_with_button():
-            click(("Clear search",))
-            # On a compact frame do not scroll or focus anything before
-            # the following keyboard-only focus witness.
-            desktop.visible(PROFILE_NAMES if viewport == "standard" else ("Juniper",))
+            def clear_with_button():
+                click(("Clear search",))
+                # On a compact frame do not scroll or focus anything before
+                # the following keyboard-only focus witness.
+                desktop.visible(PROFILE_NAMES if viewport == "standard" else ("Juniper",))
 
-        if find_one(desktop.see(), ("Clear search",)) is not None:
-            def clear_and_focus():
-                # Do not re-click or Tab into the field after Clear. Typing
-                # must already reach it; then clear a second time to restore.
-                desktop.type_chars("redw")
-                result["inputs"].append({"type_without_refocus": "redw"})
-                desktop.visible(("Redwood",), ("Juniper",))
-                clear_with_button()
-                catalog_rows()
-                unchanged()
-            if record("profile-clear-button-readback", clear_with_button):
-                record("profile-clear-restores-keyboard-focus", clear_and_focus)
-        else:
-            def keyboard_clear():
-                desktop.click(search_point)
-                desktop.text("")
-                catalog_rows()
-                unchanged()
-            record("profile-keyboard-clear-readback", keyboard_clear)
-            result["checks"].append({"step": "profile-clear-restores-keyboard-focus",
-                                     "status": "not-observed", "detail": "no clear button was observed"})
+            if find_one(desktop.see(), ("Clear search",)) is not None:
+                def clear_and_focus():
+                    # Do not re-click or Tab into the field after Clear. Typing
+                    # must already reach it; then clear a second time to restore.
+                    desktop.type_chars("redw")
+                    result["inputs"].append({"type_without_refocus": "redw"})
+                    desktop.visible(("Redwood",), ("Juniper",))
+                    clear_with_button()
+                    catalog_rows()
+                    unchanged()
+                if record("profile-clear-button-readback", clear_with_button):
+                    record("profile-clear-restores-keyboard-focus", clear_and_focus)
+            else:
+                def keyboard_clear():
+                    desktop.click(search_point)
+                    desktop.text("")
+                    catalog_rows()
+                    unchanged()
+                record("profile-keyboard-clear-readback", keyboard_clear)
+                result["checks"].append({"step": "profile-clear-restores-keyboard-focus",
+                                         "status": "not-observed", "detail": "no clear button was observed"})
+
+    if not focused_import:
+        filter_catalog()
 
     def cancel():
         before = catalog_readback(home)
+        if focused_import:
+            if not before["selection"]:
+                raise NotObserved("no active selection record to verify during import cancellation")
+            if not all(f"{name}.yaml" in before["documents"] for name in PROFILE_NAMES):
+                raise NotObserved("expected durable fixture profile files are missing")
         marker = PLANS[surface]["modal_marker"]
         desktop.visible(("Juniper",), (marker,))
         click(PLANS[surface]["add"])
         if surface == "nsh":
-            desktop.visible((PLANS[surface]["modal_action"], marker), region="nsh-dialog")
-            # The whole modal OCR can miss text enclosed by native GTK
-            # borders. Read each field below its independent visible label.
-            def import_fields():
+            def dialog_open():
+                desktop.visible((PLANS[surface]["modal_action"], marker), region="nsh-dialog")
+            if not record("import-dialog-open", dialog_open):
+                raise NotObserved("the import dialog did not expose its channel and Cancel controls")
+
+            # Whole-modal OCR may miss text behind a native GTK input border.
+            # Locate the two distinct boxes from the real labels, not a table
+            # of click coordinates for the standard and compact windows.
+            fields = {}
+
+            def locate_fields():
                 name = desktop.field_box("Profile name")
                 url = desktop.field_box("Subscription URL")
+                if name[3] > url[1]:
+                    raise NotObserved("name and URL input readback regions overlap")
+                fields.update(name=name, url=url)
+
+            if record("import-field-labels", locate_fields):
+                name, url = fields["name"], fields["url"]
 
                 def contains(box, text):
                     desktop.wait(lambda: text in desktop.field_text(box), f"native field displays {text}")
+
+                def draft_is(box, text):
+                    # A substring could accept BirchMaple after Tab wrote to
+                    # both boxes. Ignore caret punctuation, not other letters.
+                    desktop.wait(lambda: normalize(desktop.field_text(box)) == text,
+                                 f"native field contains only the synthetic draft {text}")
 
                 record("import-name-hint-readable", lambda: contains(name, "myproxy"))
                 record("import-url-hint-readable", lambda: contains(url, "example.test"))
@@ -439,35 +486,27 @@ def scenario(surface, viewport, desktop, home):
                 def initial_focus():
                     desktop.type_chars("Cedar")
                     result["inputs"].append({"type_without_refocus": "Cedar"})
-                    contains(name, "cedar")
+                    draft_is(name, "cedar")
 
                 def click_and_tab():
                     point = name[0] + 55, (name[1] + name[3]) // 2
                     desktop.click(point)
                     result["inputs"].append({"click": "Profile name field", "xy": list(point)})
                     desktop.text("Birch")
-                    contains(name, "birch")
+                    draft_is(name, "birch")
                     desktop.input("key", "--clearmodifiers", "Tab")
                     result["inputs"].append({"key": "Tab", "type": "Maple"})
-                    desktop.type_chars("Maple")
-                    contains(url, "maple")
-                    contains(name, "birch")
+                    desktop.type_chars("Maple")  # Non-URL draft; the submit action is never used.
+                    draft_is(url, "maple")
+                    draft_is(name, "birch")
                     desktop.input("key", "--clearmodifiers", "shift+Tab")
                     result["inputs"].append({"key": "Shift+Tab", "type": "Willow"})
                     desktop.text("Willow")
-                    contains(name, "willow")
-                    contains(url, "maple")
+                    draft_is(name, "willow")
+                    draft_is(url, "maple")
 
                 record("import-initial-keyboard-focus", initial_focus)
                 record("import-click-tab-and-reverse-focus", click_and_tab)
-
-            # Lack of readable field labels is separate from opening and
-            # cancelling a functioning form on the older product.
-            try:
-                import_fields()
-            except NotObserved as error:
-                result["checks"].append({"step": "import-field-labels", "status": "not-observed",
-                                         "detail": str(error), "last_frame_sha256": desktop.last_frame_sha256})
             click((marker,), "nsh-dialog")
         else:
             desktop.visible((marker,))
@@ -476,7 +515,18 @@ def scenario(surface, viewport, desktop, home):
             result["inputs"].append({"key": "Escape"})
         desktop.visible(("Juniper",), (marker,))
         catalog_rows()
-        if before != catalog_readback(home):
+        after = catalog_readback(home)
+        if focused_import:
+            def fingerprint(state):
+                data = json.dumps(state, sort_keys=True, separators=(",", ":")).encode()
+                return hashlib.sha256(data).hexdigest()
+            result["import_cancel_readback"] = {
+                "before_sha256": fingerprint(before),
+                "after_sha256": fingerprint(after),
+                "fixture_profiles_checked": all(f"{name}.yaml" in before["documents"] for name in PROFILE_NAMES),
+                "active_selection_checked": before["selection"] is not None,
+            }
+        if before != after:
             raise NotObserved("durable catalog or active selection changed after cancel")
         result["cancel_checked_selection_record"] = before["selection"] is not None
 
@@ -484,21 +534,39 @@ def scenario(surface, viewport, desktop, home):
     return result
 
 
-def main(argv=None):
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha", required=True, help="the exact checkout commit")
     parser.add_argument("--checkout", type=Path, default=ROOT,
                         help="clean checkout of the candidate; defaults to this repository")
     parser.add_argument("--out", type=Path, required=True, help="new local receipt directory")
     parser.add_argument("--mihomo", type=Path, required=True, help="already staged pinned executable")
-    parser.add_argument("--surface", choices=(*SURFACE_PACKAGES, "both"), default="both")
+    parser.add_argument("--surface", choices=(*SURFACE_PACKAGES, "both"))
+    parser.add_argument("--scenario", choices=(WORKSPACE, NSH_IMPORT), default=WORKSPACE,
+                        help="workspace smoke, or the NSH-only import/cancel regression at both widths")
+    parser.add_argument("--observe-timeout", type=float, default=DEFAULT_OBSERVE_TIMEOUT,
+                        metavar="SECONDS", help="limit per render/readback wait and capture or OCR subprocess (default: %(default)s)")
     for surface in SURFACE_PACKAGES:
         selected = parser.add_mutually_exclusive_group()
         selected.add_argument(f"--{surface}-binary", type=Path)
         selected.add_argument(f"--{surface}-build", type=Path)
     args = parser.parse_args(argv)
+    if not 0 < args.observe_timeout <= 60:
+        parser.error("--observe-timeout must be greater than 0 and at most 60 seconds")
+    if args.scenario == NSH_IMPORT:
+        if args.surface not in (None, "nsh") or args.slint_binary or args.slint_build:
+            parser.error("--scenario nsh-import runs NSH only")
+        args.surface = "nsh"
+    else:
+        args.surface = args.surface or "both"
+    return args
+
+
+def main(argv=None):
+    args = parse_args(argv)
     if not sys.platform.startswith("linux"):
-        parser.error("requires Linux kernel seccomp and a loopback-only environment")
+        print("native Linux interaction smoke: requires Linux kernel seccomp and loopback", file=sys.stderr)
+        return 2
     args.out = args.out.resolve()
     root = args.checkout.resolve()
     kernel = args.mihomo.resolve()
@@ -543,8 +611,9 @@ def main(argv=None):
                                 surface, staged, work / trial, case, xenv, port, channel, seal,
                                 prepare=fixture,
                             ) as (process, window, env, _):
-                                desktop = Desktop(process, window, xenv)
-                                trials.append(scenario(surface, viewport, desktop, Path(env["MIHOMO_HOME"])))
+                                desktop = Desktop(process, window, xenv, args.observe_timeout)
+                                trials.append(scenario(surface, viewport, desktop, Path(env["MIHOMO_HOME"]),
+                                                       args.scenario))
                         except (OSError, ValueError, subprocess.SubprocessError) as error:
                             trials.append({"surface": surface, "viewport": viewport,
                                            "inputs": [], "checks": [{"step": "native-window",
@@ -559,6 +628,8 @@ def main(argv=None):
             payload = {
                 "kind": "native-linux-desktop-interaction-smoke",
                 "certifies_parity": False,
+                "scenario": args.scenario,
+                "observe_timeout_seconds": args.observe_timeout,
                 "sha": args.sha,
                 "tree": tree,
                 "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
