@@ -346,3 +346,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 这是 Linux 软件挂载和合成 owner 的回归，不增加 CI、真实内核或平台实测范围。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+## 续轮：NSH 高亮连接标题上实际显示的端点
+
+固定旧回放 `30a40e0b0b177dfd64b8375a7ed6f7123ff67b99`（树 `21b0e51a033102c01ffab55d163cc00d8661acdb`）只加合成回归。真实挂载连接页输入混合大小写与首尾空格的端点片段，观察到只剩目标行 1/3；原标题却没有着色的 UTF-16 跨度：实际 `[]`，期望 `6..27` 的原文 `est.fixture.test:8443`。旧运行 2/3（`2bf9d5bf-acaa-4fce-b7c3-ab708c94bc92`）；原完整端点和隐藏元数据匹配未额外显示的对照仍过。
+
+程序 `8fab8163ff47352f9ed5cf8860db35c56b35ebb2` 直接消费本次共享过滤模型缓存的端点片段；仅当整段与已绘制的端点前缀逐字一致时标原文本，同一段落、可访问名称和原标题不变。现有进程文字不加标，隐藏的匹配字段不增加到标题。暂停时原行以及原来的匹配跨度一起冻结；恢复/清除由当前读回和搜索决定。
+
+固定实测 `52f5723daa5417159ace67e728fa813cf4fcc694`（树 `e3c8b5c5ada01f540bdc101859ce420be5ec6ce4`，与该程序同树），新旧连接回放和 NSH 库内 **160/160**、0 skipped（`e9d76a90-b3b4-4bdf-81d7-a21c5b2ebeb6`）。实际 mounted 软件文本检查原片段（Unicode 前缀不移动）、对比度至少 4.5:1、可访问名称、隐藏规则只参与匹配、暂停到新读回后再恢复、清除和无匹配；合成 owner 观察零命令。不是 GTK 原生像素、Slint 高亮、真实流量或其他平台实测。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_endpoint_search --test pilot_connections --lib
