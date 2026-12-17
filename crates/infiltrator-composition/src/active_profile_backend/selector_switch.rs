@@ -123,11 +123,26 @@ impl ActiveProfileBackendSelector {
                 // stopped before the host constructed it. Release the
                 // never-started admission and compose the committed selection
                 // again under a fresh provider selection lease.
-                self.references
+                let released = self
+                    .references
                     .recover_candidate_after_terminal(snapshot.revision, CoreGeneration::new(0))
                     .await?;
-                self.select_recovery_target_unowned(target, prepared_document)
-                    .await
+                if released.selection != selection {
+                    return Err(recovery_required(
+                        "released owner reservation no longer matches its committed selection",
+                    ));
+                }
+                // Releasing BindingNew is not a new request to select B. An
+                // independent writer may already own a newer selection. Admit
+                // only the exact receipt; never CAS over that newer choice.
+                self.select_unowned_backend(
+                    &PreviousCoreOwner::Unowned,
+                    Some(RecoveryExpectation {
+                        selection: &released.selection,
+                        prepared_document,
+                    }),
+                )
+                .await
             }
         }
     }

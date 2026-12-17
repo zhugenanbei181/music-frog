@@ -5,6 +5,11 @@ use lurker_core_ports::engine_switch::{
 };
 use tokio::sync;
 
+struct CandidateReleasePause {
+    reached: sync::oneshot::Sender<ActiveProfileReferenceState>,
+    resume: sync::oneshot::Receiver<()>,
+}
+
 pub(crate) struct MemoryReferenceStore {
     pub(crate) state: Arc<sync::Mutex<ActiveProfileReferenceState>>,
     pub(crate) owner: Arc<Mutex<FakeOwnerAdmission>>,
@@ -13,6 +18,7 @@ pub(crate) struct MemoryReferenceStore {
     pub(crate) stale_next_begin: AtomicBool,
     pub(crate) fail_next_reservation: Arc<AtomicBool>,
     pub(crate) candidate_still_live: AtomicBool,
+    candidate_release_pause: Mutex<Option<CandidateReleasePause>>,
 }
 
 /// The fake journal keeps only the neutral stage: the persisted wire format is
@@ -52,6 +58,7 @@ impl MemoryReferenceStore {
             stale_next_begin: AtomicBool::new(false),
             fail_next_reservation: Arc::new(AtomicBool::new(false)),
             candidate_still_live: AtomicBool::new(false),
+            candidate_release_pause: Mutex::new(None),
         }
     }
 
@@ -70,6 +77,21 @@ impl MemoryReferenceStore {
 
     pub(crate) fn reject_next_reservation(&self) {
         self.fail_next_reservation.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn pause_after_candidate_release(
+        &self,
+    ) -> (
+        sync::oneshot::Receiver<ActiveProfileReferenceState>,
+        sync::oneshot::Sender<()>,
+    ) {
+        let (reached, selected) = sync::oneshot::channel();
+        let (resume, wait) = sync::oneshot::channel();
+        *self.candidate_release_pause.lock().unwrap() = Some(CandidateReleasePause {
+            reached,
+            resume: wait,
+        });
+        (selected, resume)
     }
 
     pub(crate) fn reject_candidate_terminal(&self) {
@@ -614,11 +636,19 @@ impl EngineSwitchJournal for MemoryReferenceStore {
         *self.transition.lock().expect("switch state") = None;
         *self.owner.lock().expect("owner state") = FakeOwnerAdmission::Unowned;
         self.record("candidate-terminal-cleared");
-        Ok(fake_snapshot(
-            &state,
-            &self.owner.lock().expect("owner state").clone(),
-            &None,
-        ))
+        let released = fake_snapshot(&state, &self.owner.lock().expect("owner state"), &None);
+        drop(state);
+        // The file journal's root lock is gone when the caller receives this
+        // snapshot. Expose that exact gap to an independent ordinary CAS.
+        let pause = self.candidate_release_pause.lock().unwrap().take();
+        if let Some(pause) = pause {
+            pause
+                .reached
+                .send(released.selection.clone())
+                .expect("release observed");
+            pause.resume.await.expect("writer returned");
+        }
+        Ok(released)
     }
 }
 

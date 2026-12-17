@@ -95,3 +95,6 @@ mod unowned_recovery;
 
 #[path = "active_profile_backend_tests/recovery_document.rs"]
 mod recovery_document;
+
+#[path = "active_profile_backend_tests/released_reservation.rs"]
+mod released_reservation;
