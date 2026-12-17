@@ -19,6 +19,7 @@ pub mod action;
 pub mod business;
 pub mod focus_ime;
 pub mod harness;
+pub(crate) mod sync_observation;
 pub mod workbenches;
 
 use lurker_core_contract::error::Failure;

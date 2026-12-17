@@ -11,7 +11,8 @@ use infiltrator_contract::sync::SyncStatus;
 use infiltrator_contract::sync_snapshot::{SnapshotItemSnapshot, SyncPageSnapshot};
 use infiltrator_slint::surface::harness::{SurfaceHarness, SurfaceOutcome};
 use infiltrator_slint::{AppWindow, LumenTheme, SlintAction};
-use lurker_core_contract::error::Failure;
+use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
 use lurker_core_contract::page::{PageData, PageStatus};
 use slint::platform::{Key, PointerEventButton, WindowEvent, update_timers_and_animations};
 use slint::{ComponentHandle, LogicalPosition, Model, PhysicalSize, Window};
@@ -158,6 +159,12 @@ fn owner(server: &str, revision: u64) -> SurfaceSnapshot {
         Failure::unsupported("isolated Sync navigation fixture"),
     );
     snapshot.revision = revision;
+    snapshot.core.identity = Some(CoreIdentity::new(
+        EngineId::mihomo(),
+        CoreInstanceId::new("slint-sync-test-core").unwrap(),
+        None,
+    ));
+    snapshot.core.generation = 3;
     snapshot.language_settings.preference = Some(LanguagePreference::English);
     snapshot.pages.sync = PageData::ready(SyncPageSnapshot {
         status: SyncStatus::Configured,
@@ -254,4 +261,83 @@ fn visible_body(app: &AppWindow) -> Vec<u32> {
         .flat_map(|y| &pixels[y * stride + x0..y * stride + x1])
         .map(|pixel| u32::from_ne_bytes([pixel.r, pixel.g, pixel.b, pixel.a]))
         .collect()
+}
+
+#[test]
+fn a_failed_slint_history_does_not_keep_an_actionable_cached_snapshot_row() {
+    let surface = mount(1180, owner("https://sync-fixture.invalid", 1));
+    let app = surface.window();
+    let window = app.window();
+    click(window, settings_target(app));
+    settle(&surface);
+    assert_eq!(app.get_page().as_str(), "Settings");
+    click(window, sync_settings_row(app));
+    settle(&surface);
+    assert_eq!(app.get_page().as_str(), "Sync");
+
+    let known_row = "sync-snapshot/fixture-snapshot";
+    let enabled_history_row = || {
+        surface
+            .workbench_item(known_row)
+            .is_some_and(|item| item.enabled && !item.action_id.is_empty())
+    };
+    assert!(
+        enabled_history_row(),
+        "the mounted app must show the Ready fixture before inducing failure"
+    );
+    let mut failed = owner("https://sync-fixture.invalid", 2);
+    assert!(failed.core.scope().is_some());
+    let history = failed.pages.sync.data.as_mut().unwrap();
+    assert!(
+        !history.snapshots.is_empty(),
+        "the prior rows stay in the fixture"
+    );
+    history.history_status = PageStatus::Failed {
+        failure: Failure::new(ErrorCode::Storage, "fixture local history refused", true),
+    };
+    surface.publish_snapshot(failed);
+    settle(&surface);
+    assert!(
+        surface
+            .workbench_item("sync-history")
+            .is_some_and(|item| { item.detail.contains("fixture local history refused") }),
+        "the mounted page must actually read the owner's failed history status"
+    );
+    assert!(
+        !enabled_history_row(),
+        "failed history still presents an enabled cached-row action"
+    );
+    assert!(
+        surface
+            .workbench_item("sync-now")
+            .is_some_and(|item| item.enabled),
+        "a history-only read failure must not disable a valid primary Sync page"
+    );
+
+    surface.publish_snapshot(owner("https://sync-fixture.invalid", 3));
+    settle(&surface);
+    assert!(
+        enabled_history_row(),
+        "a fresh applicable Ready observation restores the row"
+    );
+
+    let mut unobserved_page = owner("https://sync-fixture.invalid", 4);
+    unobserved_page.pages.sync.status = PageStatus::Failed {
+        failure: Failure::new(ErrorCode::Storage, "fixture Sync page refused", true),
+    };
+    surface.publish_snapshot(unobserved_page);
+    settle(&surface);
+    assert!(
+        surface
+            .workbench_item("sync-history")
+            .is_some_and(|item| { item.detail.contains("fixture Sync page refused") }),
+        "the retained history is not evidence that the main page is Ready"
+    );
+    assert!(!enabled_history_row());
+    assert!(
+        surface
+            .workbench_item("sync-now")
+            .is_some_and(|item| !item.enabled),
+        "without a usable main observation the control cannot advertise Sync now"
+    );
 }

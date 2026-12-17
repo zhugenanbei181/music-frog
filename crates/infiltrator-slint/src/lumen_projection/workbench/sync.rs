@@ -8,12 +8,15 @@ use crate::surface::action::workbench::{
     RESTORE_CANCEL, RESTORE_CONFIRM, SYNC_BACKUP, SYNC_CONFLICT_CANCEL, SYNC_EXPORT_BACKUP,
     SYNC_KEEP_LOCAL, SYNC_NOW, SYNC_RESTORE, SYNC_RESTORE_BACKUP, SYNC_TAKE_REMOTE,
 };
+use crate::surface::sync_observation::{ready_sync_history, ready_sync_page};
 use crate::surface::workbenches::Workbenches;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync::SyncStatus;
 use infiltrator_presentation::backup_restore_projection::project_backup_restore;
 use infiltrator_presentation::sync_projection;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 
 /// The synchronisation conflict and the backup page.
@@ -29,7 +32,8 @@ pub(super) fn page(
     String,
 ) {
     let mut items = Vec::new();
-    let page = snapshot.pages.sync.data.as_ref();
+    let page = ready_sync_page(snapshot);
+    let history = ready_sync_history(snapshot);
     items.push(header(
         "sync-conflict",
         &catalog.text("sync_conflict_resolver_title"),
@@ -80,27 +84,28 @@ pub(super) fn page(
                 ));
             }
         }
-        for item in &page.snapshots {
-            items.push(row_action(
-                &format!("sync-snapshot/{}", item.id),
-                &item.id,
-                &item.profile,
-                &item.timestamp,
-                &item.device,
-                SYNC_RESTORE,
-                &catalog.text("sync_restore_version_action"),
-            ));
-        }
-        items.push(text(
-            "sync-history",
-            &sync_projection::history_notice(&page.history_status, catalog),
+    }
+    for item in history.into_iter().flatten() {
+        items.push(row_action(
+            &format!("sync-snapshot/{}", item.id),
+            &item.id,
+            &item.profile,
+            &item.timestamp,
+            &item.device,
+            SYNC_RESTORE,
+            &catalog.text("sync_restore_version_action"),
         ));
     }
+    let status = page.map_or(&snapshot.pages.sync.status, |page| &page.history_status);
+    items.push(text(
+        "sync-history",
+        &visible_history_notice(status, history.is_some(), catalog),
+    ));
     items.push(button(
         "sync-now",
         &catalog.text("sync_now"),
         SYNC_NOW,
-        true,
+        page.is_some(),
     ));
     items.push(button(
         "sync-keep-local",
@@ -124,7 +129,7 @@ pub(super) fn page(
         "sync-backup",
         &catalog.text("common_create_backup"),
         SYNC_BACKUP,
-        true,
+        page.is_some(),
     ));
     // The restoration review belongs to the shared workbench, so the page
     // that opens it also shows how it is confirmed or dismissed.
@@ -185,6 +190,21 @@ pub(super) fn page(
         "backup-passphrase".to_owned(),
         String::new(),
     )
+}
+
+fn visible_history_notice(status: &PageStatus, observed: bool, catalog: &Lang<'_>) -> String {
+    let mut status = status.clone();
+    match &mut status {
+        PageStatus::Ready if !observed => status = PageStatus::Loading,
+        PageStatus::Failed { failure } | PageStatus::Unavailable { failure } => {
+            failure.message = redact_line(&failure.message, &[])
+                .chars()
+                .take(240)
+                .collect();
+        }
+        _ => {}
+    }
+    sync_projection::history_notice(&status, catalog)
 }
 
 /// Map the projected badge tone string to the workbench tone.

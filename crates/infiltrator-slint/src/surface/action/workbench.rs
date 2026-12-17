@@ -5,8 +5,12 @@
 //! typed refusal. No workbench rule is implemented twice.
 
 pub mod business;
+#[cfg(test)]
+#[path = "workbench/sync_target_tests.rs"]
+mod sync_target_tests;
 
 use crate::surface::action::ip_quality_refresh_action;
+use crate::surface::sync_observation::ready_sync_history;
 use crate::surface::workbenches::{PendingBusiness, Workbenches};
 use crate::{CommandIntent, SlintAction};
 use infiltrator_contract::aggregator::AggregationDraft;
@@ -743,9 +747,14 @@ fn sync_restore_target(
     snapshot_id: &str,
 ) -> Result<SnapshotRestoreTarget, Failure> {
     let snapshot = snapshot.ok_or_else(not_ready)?;
-    let page = snapshot.pages.sync.data.as_ref().ok_or_else(not_ready)?;
-    let entry = page
-        .snapshots
+    let history = ready_sync_history(snapshot).ok_or_else(|| {
+        Failure::new(
+            ErrorCode::NotReady,
+            "The current Core's synchronisation history is not ready",
+            true,
+        )
+    })?;
+    let entry = history
         .iter()
         .find(|entry| entry.id == snapshot_id)
         .ok_or_else(|| {

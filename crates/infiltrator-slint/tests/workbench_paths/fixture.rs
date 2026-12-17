@@ -30,7 +30,7 @@ use infiltrator_slint::SlintAction;
 use infiltrator_slint::surface::harness::SurfaceHarness;
 use infiltrator_slint::surface::harness::SurfaceOutcome;
 use lurker_core_contract::error::{ErrorCode, Failure};
-use lurker_core_contract::identity::EngineId;
+use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
 use lurker_core_contract::page::PageData;
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
@@ -310,7 +310,15 @@ pub fn script_export() -> ScriptExportSnapshot {
 
 /// Opens one workbench page on a surface that observes the fixture snapshot.
 pub fn workbench_surface(page: &str) -> SurfaceHarness {
-    let snapshot = workbench_snapshot();
+    let mut snapshot = workbench_snapshot();
+    if page == "Sync" {
+        snapshot.core.identity = Some(CoreIdentity::new(
+            EngineId::mihomo(),
+            CoreInstanceId::new("slint-workbench-sync-fixture").unwrap(),
+            None,
+        ));
+        snapshot.core.generation = 1;
+    }
     let surface = SurfaceHarness::new(Some(snapshot)).expect("headless surface");
     surface.open_page(page);
     surface
