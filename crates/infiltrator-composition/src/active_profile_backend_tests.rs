@@ -89,3 +89,6 @@ mod neutral_journal;
 
 #[path = "active_profile_backend_tests/abort_candidate.rs"]
 mod abort_candidate;
+
+#[path = "active_profile_backend_tests/unowned_recovery.rs"]
+mod unowned_recovery;

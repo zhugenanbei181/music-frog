@@ -8,6 +8,7 @@ use tokio::time::timeout;
 pub(crate) struct FakeProfileStore {
     engine_id: EngineId,
     document: ProfileDocument,
+    alternative: Option<ProfileDocument>,
     pub(crate) current_reads: AtomicUsize,
     pub(crate) workspace_reads: AtomicUsize,
     deleted: Option<Arc<AtomicBool>>,
@@ -18,10 +19,16 @@ impl FakeProfileStore {
         Self {
             engine_id: engine_id_value(engine_id),
             document: profile_document(document_engine, document_profile),
+            alternative: None,
             current_reads: AtomicUsize::new(0),
             workspace_reads: AtomicUsize::new(0),
             deleted: None,
         }
+    }
+
+    pub(crate) fn with_alternative_profile(mut self, profile: &str) -> Self {
+        self.alternative = Some(profile_document(self.engine_id.as_str(), profile));
+        self
     }
 
     pub(crate) fn with_deletion_flag(mut self, deleted: Arc<AtomicBool>) -> Self {
@@ -77,7 +84,7 @@ impl ProfileStore for FakeProfileStore {
         Err(unsupported_profiles())
     }
 
-    async fn load_workspace(&self, _profile: &ProfileId) -> Result<ProfileWorkspace, PortError> {
+    async fn load_workspace(&self, profile: &ProfileId) -> Result<ProfileWorkspace, PortError> {
         self.workspace_reads.fetch_add(1, Ordering::SeqCst);
         if matches!(&self.deleted, Some(deleted) if deleted.load(Ordering::SeqCst)) {
             return Err(PortError::Rejected(Failure::new(
@@ -87,7 +94,12 @@ impl ProfileStore for FakeProfileStore {
             )));
         }
         Ok(ProfileWorkspace {
-            document: self.document.clone(),
+            document: self
+                .alternative
+                .as_ref()
+                .filter(|document| &document.identity.profile_id == profile)
+                .unwrap_or(&self.document)
+                .clone(),
             sidecar_revision: ProfileSidecarRevision::Absent,
             write_protection: ProfileWriteProtection::Editable,
             sidecar_bytes: None,

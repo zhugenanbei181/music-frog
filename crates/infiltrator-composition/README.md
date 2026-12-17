@@ -13,3 +13,16 @@ sing-box 生产配置通过 `ConfigManager::with_profile_codec_and_store` 注入
 `concord` 使用独立的 `concord-yaml` v1 文档与官方发行资产；构造后端前先校验目标与 SHA-256，再以私有运行副本完成原生检查。运行中的文档不可变，换配置须重建 owner。编辑事务、规则提供方、Geo 更新、内置安装等未接入操作明确返回 Unsupported，不会被转发到 Mihomo。详见 [CLI 配置选择](../infiltrator-cli/README.md)。
 
 支持声明见 [45 项操作声明](../concord-driver/adapter-operation-declarations.json)，[目标证据锁](../../packaging/concord-evidence-assets.json) 将发行标签和控制器报告的版本分开。桌面能力和实际端口装配均校验同一份类型化证据，其他目标不能继承 Linux x86-64 的运行结果。
+
+## 0.80：离线改选不能劫持桌面恢复请求
+
+恢复请求选好配置 B 之后，另一条合法的离线选择可以在 provider 获得独占租约之前选中同内核配置 C。现在会在该租约内对比完整选择回执（内核、配置、修订）。如果 B@2 已变成 C@3，或经 C 又选回了 B@4，过期请求都返回可重试的 `NotReady`，保持新选择且不构造 provider；针对最新选择发出的新请求仍然有效。
+
+用例使用内存配置和计数型 fake provider，不启动内核、不访问系统代理、桌面或网络。下列两条分别运行该交错与所属选择器回归组：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-composition --no-default-features --lib -E 'test(/unowned_recovery::retry_does_not_dispatch_/)'
+cargo nextest run --locked --offline -p infiltrator-composition --no-default-features --lib -E 'test(/^active_profile_backend::tests::/)'
+```
+
+在只含修复前生产代码 `d6a777e2f2fff13559e2df979c059a387b0a0fa7` 和同一组测试的隔离树中，两例均失败：一次交付了 C@3，另一次交付了 B@4，各构造 1 个 fake provider。修复后两例均通过；选择器组 31/31（含这两例，非全包测试）。这是组合层证据，不代表测试了真实进程启动。

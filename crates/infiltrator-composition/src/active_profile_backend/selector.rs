@@ -33,9 +33,24 @@ impl ActiveProfileBackendSelector {
         &self,
         previous_owner: &PreviousCoreOwner,
     ) -> Result<SelectedActiveProfileBackend, PortError> {
+        self.select_backend_at_reference(previous_owner, None).await
+    }
+
+    async fn select_backend_at_reference(
+        &self,
+        previous_owner: &PreviousCoreOwner,
+        expected: Option<&ActiveProfileReferenceState>,
+    ) -> Result<SelectedActiveProfileBackend, PortError> {
         let _writer = self.selection_gate.lock().await;
         require_unowned_startup(previous_owner)?;
         let selection_lease = self.references.acquire_provider_selection_lease().await?;
+        // Recovery's read/CAS and provider admission take separate store locks.
+        // Check the whole receipt under the admitting lease, including ABA revisions.
+        if expected.is_some_and(|receipt| receipt != selection_lease.state()) {
+            return Err(recovery_required(
+                "active profile selection changed before unowned recovery could admit the provider",
+            ));
+        }
         let referenced = self
             .resolve_reference(selection_lease.state().clone())
             .await?;

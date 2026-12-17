@@ -155,7 +155,9 @@ impl ActiveProfileBackendSelector {
         target: ActiveProfileReferenceTarget,
     ) -> Result<SelectedActiveProfileBackend, PortError> {
         let current = self.references.read().await?;
-        if !reference_matches_target(&current, &target) {
+        let expected = if reference_matches_target(&current, &target) {
+            current
+        } else {
             let published = self
                 .references
                 .compare_and_set(
@@ -171,8 +173,10 @@ impl ActiveProfileBackendSelector {
                     true,
                 )));
             }
-        }
-        self.select_backend(&PreviousCoreOwner::Unowned).await
+            published
+        };
+        self.select_backend_at_reference(&PreviousCoreOwner::Unowned, Some(&expected))
+            .await
     }
 
     async fn resume_from_old_stopped(
