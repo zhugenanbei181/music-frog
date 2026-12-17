@@ -312,3 +312,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test editor_draft_navigation --test flows --test navigation_preview
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+
+### 补验：在 Editor 没离开时 Core 换代
+
+旧代码只加同一回放 `d7029816dba86b550734b79d31a59c5490cb74c8`。在 A 真实打字、Save 可操作；保持 Editor 不离开，读到 B 已选择同 ID、同 workspace 的明确回读后，旧程序仍呈现可操作的 Save（定向 0/1，`7e79dab6-099d-46cb-9f21-905786ff4e6b`）。没有点击旧 Save，不能把界面可按当作真实误写。
+
+在生产修复无改动的测试提交 `5605e86799614f97e2036a72352c6624df272175`，同一 mounted Editor 对 B 不再给旧草稿可操作的 Save，继续送普通字符不能写进旧草稿；fake owner 账本只有 A 的原 Load，没有 Save、脚本或任何外部动作。该例与重开/放弃的原例 **2/2**（`f1cff6c1-73b0-4312-8ab6-665844b94fbf`），软件挂载合成验证，不代替真实写入或其他平台。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test editor_draft_navigation
