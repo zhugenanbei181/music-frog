@@ -478,3 +478,13 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
     cargo build --locked --offline -p infiltrator-nsh --bin infiltrator-nsh --jobs 1
+
+## 续轮：NSH 系统代理不把不可用状态当成已关闭
+
+固定旧 `410bb43376966ad0d79a085dbb483e817b596a9b`（树 `e3a7e0f1f56971d41377c62339fb914517384388`）用真实 720×480 Settings 软件挂载、合成 owner。确认开启、关闭的两个正对照仍走旧按钮和相反意图；Settings 外层继续 Ready 时，专用观察变 Failed 或 Unsupported，旧界面都误报关闭。两个按钮仍可按，分别多提交一条假 `SetSystemProxy { enabled: true }`，未显示原因。定向 **0/1**（`4b1846ec-4705-4e54-8506-b045427b70da`），与真实 OS 系统代理没有交互。
+
+`705576eaa289d6ffe651a98655cb5367db1c6fe7` 只让该行使用共享的系统代理专用观察与文案。明确开启或关闭才保持可操作，继续走原作用域与 owner 读回；未知、失败、不支持不再回退到一个能按的假关闭。失败和不支持分开展示，适用的失败原因脱敏、限长。没有改通用设置刷新、代理端口或其余开关。
+
+固定 `d17e46bf0349ad853fcc49bdff53afac7a8df6c0`（树 `26fe5c986513647be0038e5092dbfa8ad7fa457b`，与程序同树），库内现有控制及挂载回放 **152/152**、0 skipped（`e8f7eca6-684c-4b08-b770-ee5870d25b25`）。合成 owner 只收已确认开关的两次请求。Failed、Unsupported 实挂无额外请求；没有切换真实 OS 设置、实际代理、VPN 或检查其他平台。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test settings_system_proxy_readback --test pilot_controls
