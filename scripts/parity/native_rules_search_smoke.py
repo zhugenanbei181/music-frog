@@ -2,8 +2,9 @@
 """Replay Rules search on test-only Linux GTK with a fixed, synthetic owner.
 
 Unlike the production-window smoke, this can observe loaded result rows without
-starting a Core. It proves rendered filtering, not source/controller behavior,
-match highlighting or parity. The fixture refuses every owner command.
+starting a Core. It proves rendered filtering, with an optional exact-substring
+pixel check, not source/controller behavior or parity. The fixture refuses every
+owner command.
 """
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from PIL import Image, ImageOps
 
 import capture_native_smoke as native
 import native_interaction_smoke as interaction
+import native_rules_highlight_pixels as pixels
 
 EXAMPLE = "native_rules_search_fixture"
 EXAMPLE_SOURCE = Path("crates/infiltrator-nsh/examples") / f"{EXAMPLE}.rs"
@@ -38,6 +40,11 @@ EXPECTED_CHECKS = {
     "query-shows-explicit-no-match",
     "actual-clear-restores-original-order",
     "synthetic-owner-read-and-zero-writes",
+}
+HIGHLIGHT_CHECKS = EXPECTED_CHECKS | {
+    "unfiltered-fragment-has-neutral-background",
+    "matching-fragment-has-confined-fill-and-legible-ink",
+    "clear-restores-exact-unmarked-fragment-pixels",
 }
 
 
@@ -67,14 +74,47 @@ def rule_column(size, field):
     return left, field[3] + 11, min(width - 20, left + 448), height - 8
 
 
-def read_rule_body(desktop, field):
-    with desktop.frame() as frame:
-        box = rule_column(frame.size, field)
-        image = ImageOps.invert(ImageOps.autocontrast(frame.crop(box).convert("L")))
-    scale = 3
+def ocr_crop(frame, box, scale):
+    image = ImageOps.invert(ImageOps.autocontrast(frame.crop(box).convert("L")))
     raw = io.BytesIO()
     image.resize((image.width * scale, image.height * scale), Image.Resampling.LANCZOS).save(raw, format="PNG")
-    return interaction.read_words(desktop.recognize(raw.getvalue(), "6", "tsv"), box[:2], scale)
+    return raw.getvalue()
+
+
+def rule_words(desktop, frame, field):
+    box = rule_column(frame.size, field)
+    scale = 3
+    return interaction.read_words(desktop.recognize(ocr_crop(frame, box, scale), "6", "tsv"), box[:2], scale)
+
+
+def read_rule_body(desktop, field):
+    with desktop.frame() as frame:
+        return rule_words(desktop, frame, field)
+
+
+def fragment_reference(desktop, frame, field):
+    target = interaction.normalize(pixels.EXPRESSION)
+    box = rule_column(frame.size, field)
+    lines = [(interaction.normalize(" ".join(word.text for word in line)), line)
+             for line in line_words(rule_words(desktop, frame, field), box[1])]
+    matches = [line for contents, line in lines if target in contents]
+    if len(matches) != 1:
+        raise pixels.Unproven("the unique original Rule was not readable in the unfiltered native body")
+    line = matches[0]
+    strip = (box[0], max(box[1], min(w.y for w in line) - 3),
+             min(box[2], max(w.x + w.w for w in line) + 4),
+             min(box[3], max(w.y + w.h for w in line) + 3))
+    scale = 4
+    makebox = desktop.recognize(ocr_crop(frame, strip, scale), "7", "makebox")
+    decoys = []
+    for marker in ROWS[:-1]:
+        matching = [line for contents, line in lines if marker in contents.split()]
+        if len(matching) != 1:
+            raise pixels.Unproven(f"could not locate independent baseline paint for {marker}")
+        bounds = matching[0]
+        decoys.append((min(w.x for w in bounds), min(w.y for w in bounds),
+                       max(w.x + w.w for w in bounds), max(w.y + w.h for w in bounds)))
+    return pixels.reference(frame, pixels.glyph_boxes(makebox, strip, scale), decoys)
 
 
 def audit_metrics(file):
@@ -92,11 +132,12 @@ def audit_metrics(file):
     return {"snapshot_reads": reads, "write_attempts_rejected": writes}
 
 
-def cell_passed(cell):
+def cell_passed(cell, check_highlight=False):
     checks = cell["checks"]
     host = cell.get("synthetic_owner_audit", {})
-    return (len(checks) == len(EXPECTED_CHECKS)
-            and {check["step"] for check in checks} == EXPECTED_CHECKS
+    expected = HIGHLIGHT_CHECKS if check_highlight else EXPECTED_CHECKS
+    return (len(checks) == len(expected)
+            and {check["step"] for check in checks} == expected
             and all(check["status"] == "observed" for check in checks)
             and host.get("snapshot_reads", 0) > 0 and host.get("write_attempts_rejected") == 0)
 
@@ -123,7 +164,7 @@ def scroll(desktop, geometry, direction):
     time.sleep(0.35)  # allow the actual viewport, not the old canvas, to settle
 
 
-def replay(viewport, desktop):
+def replay(viewport, desktop, check_highlight=False):
     result = {"viewport": viewport, "inputs": [], "checks": []}
     geometry = native.VIEWPORTS[viewport]
 
@@ -169,9 +210,23 @@ def replay(viewport, desktop):
         desktop.wait(lambda: interaction.normalize(desktop.field_text(box)) == interaction.normalize(value),
                      f"native Rules field contains only {value}")
 
-    def matched():
-        edit(MATCH)
-        return rows_are((ROWS[-1],))
+    def matched(reference=None):
+        edit(pixels.QUERY if check_highlight else MATCH)
+        if reference is None:
+            return rows_are((ROWS[-1],))
+        scroll(desktop, geometry, "bottom")
+        result["inputs"].append({"wheel": "bottom"})
+
+        def witness(frame):
+            # A highlighted substring can upset whole-line OCR. Register
+            # unchanged neighbouring words and check independent nonmatches.
+            pixels.narrowed(frame, reference, field["box"][3])
+            remaining = row_order(rule_words(desktop, frame, field["box"]), field["box"][3])
+            if any(marker in remaining for marker in ROWS[:-1]):
+                raise pixels.Unproven("a nonmatching Rules row remains visible")
+            return {"visible_rows": [ROWS[-1]], "witness": "original neighbour pixels and absent decoy paint"}
+
+        return observe_frame(witness, "original third Rule only with both nonmatching rows absent")
 
     def empty():
         # Re-focus the known input after browsing rows. This scenario tests
@@ -204,8 +259,57 @@ def replay(viewport, desktop):
                      "local search prompt returns after Clear")
         return rows_are(ROWS)
 
+    def observe_frame(action, description):
+        reason = None
+
+        def valid():
+            nonlocal reason
+            try:
+                with desktop.frame() as frame:
+                    return action(frame.convert("RGB"))
+            except pixels.Unproven as error:
+                reason = str(error)
+                return None
+
+        try:
+            return desktop.wait(valid, description)
+        except interaction.NotObserved as error:
+            raise interaction.NotObserved(f"{error}; {reason}" if reason else str(error)) from error
+
+    def with_highlight():
+        reference = None
+
+        def unfiltered():
+            nonlocal reference
+            reference = observe_frame(lambda frame: fragment_reference(desktop, frame, field["box"]),
+                                      "original glyph-identified fixture substring")
+            return {"matched_fragment": pixels.FRAGMENT, "target_box": reference.target,
+                    "background_rgb": reference.background}
+
+        record("unfiltered-fragment-has-neutral-background", unfiltered)
+        record("query-shows-explicit-no-match", empty)
+        narrowed = record("query-shows-only-original-third-rule", lambda: matched(reference))
+        phase = "matching-fragment-has-confined-fill-and-legible-ink"
+        result["highlight_probe_attempted"] = reference is not None and narrowed
+        if result["highlight_probe_attempted"]:
+            record(phase, lambda: observe_frame(lambda frame: pixels.highlighted(frame, reference, field["box"][3]),
+                                                "visible confined highlight on the original matching glyphs"))
+        else:
+            result["checks"].append({"step": phase, "status": "not-observed",
+                                     "detail": "could not establish the original and filtered rule markers"})
+        recovered = record("actual-clear-restores-original-order", restored)
+        reset = "clear-restores-exact-unmarked-fragment-pixels"
+        if reference is not None and recovered:
+            record(reset, lambda: observe_frame(lambda frame: pixels.restored(frame, reference, field["box"][3]),
+                                                "Clear restores the original matching fragment pixels"))
+        else:
+            result["checks"].append({"step": reset, "status": "not-observed",
+                                     "detail": "could not establish the original and restored rule markers"})
+
     if record("actual-rules-search-control", enter_rules) and record("three-rules-in-original-order", lambda: rows_are(ROWS)):
-        if record("query-shows-only-original-third-rule", matched) and record("query-shows-explicit-no-match", empty):
+        if check_highlight:
+            with_highlight()
+        elif record("query-shows-only-original-third-rule", matched) and record("query-shows-explicit-no-match", empty):
             record("actual-clear-restores-original-order", restored)
     return result
 
@@ -219,6 +323,8 @@ def main(argv=None):
     parser.add_argument("--mihomo", required=True, type=Path, help="repository-pinned asset, gated to -v only")
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--observe-timeout", type=float, default=12)
+    parser.add_argument("--check-highlight", action="store_true",
+                        help="also require confined native fill and contrasting glyphs on the exact matching fragment")
     args = parser.parse_args(argv)
     if not sys.platform.startswith("linux") or not 0 < args.observe_timeout <= 60:
         parser.error("requires Linux and an observation timeout greater than 0 and at most 60 seconds")
@@ -261,7 +367,7 @@ def main(argv=None):
                                                           case, xenv, port, channel, seal) as app:
                             process, window, app_env, _ = app
                             desktop = interaction.Desktop(process, window, xenv, args.observe_timeout)
-                            cell = replay(viewport, desktop)
+                            cell = replay(viewport, desktop, args.check_highlight)
                         # After child shutdown, no append can race this read.
                         host = audit_metrics(Path(app_env["MIHOMO_HOME"]) / AUDIT_NAME)
                         cell["synthetic_owner_audit"] = host
@@ -276,7 +382,7 @@ def main(argv=None):
                     or native.checked_sha(args.sha, env, root) != tree
                     or not native.product_tree_clean(env, root)):
                 raise ValueError("fixture source or executable changed during verification")
-        passed = len(cells) == len(native.VIEWPORTS) and all(cell_passed(cell) for cell in cells)
+        passed = len(cells) == len(native.VIEWPORTS) and all(cell_passed(cell, args.check_highlight) for cell in cells)
         result = {
             "kind": "test-only-native-synthetic-rules-search",
             "real_linux_gtk_and_xtest": True,
@@ -295,9 +401,19 @@ def main(argv=None):
             "observations": cells,
             "success": passed,
         }
-        receipt = out / "native-rules-search.json"
+        if args.check_highlight:
+            result["kind"] = "test-only-native-synthetic-rules-highlight"
+            result["scope"] += "; glyph-local fill/ink and exact unmarked pixel restoration"
+            result["highlight_requested"] = True
+            result["highlight_tested"] = len(cells) == len(native.VIEWPORTS) and all(
+                cell.get("highlight_probe_attempted", False) for cell in cells)
+            result["highlight_observed"] = passed
+            result["tool_sha256"][Path(pixels.__file__).name] = digest(Path(pixels.__file__))
+            receipt = out / "native-rules-highlight.json"
+        else:
+            receipt = out / "native-rules-search.json"
         receipt.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        print(f"{len(cells)} test-only native GTK cells: {receipt} (no highlight or product-owner certification)")
+        print(f"{len(cells)} test-only native GTK cells: {receipt} (not product-owner or parity certification)")
         return 0 if passed else 1
     except (KeyError, OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"native Rules fixture refused: {error}", file=sys.stderr)

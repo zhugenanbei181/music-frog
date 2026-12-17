@@ -111,6 +111,12 @@ xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、
 `native-rules-search.json` 只记录 `test-only-native-synthetic-rules-search`，包含实际读取次数和被拒写次数（通过必须为零）；不保存截图。
 它不是正常产品 owner、真实运行规则、匹配高亮或多端认证的证据，也不替代 Headless 行为回归。不能用正式产品 binary 作为该夹具。
 
+要额外验证原生匹配高亮，在同一命令加 `--check-highlight` 并指定新输出目录；仍用原 example。
+在无查询的第三行识别原句与 `fixture` 的实际字符位置；真键入混合大小写查询后，按同一行左右未命中的字重新定位，
+核对底色只覆盖匹配片段、原字形上的实际墨色与底色对比至少 4.5:1。真实 **Clear** 后需恢复三行与匹配片段原来的像素。
+局部位置、颜色、字形读回无法成立时单列 `not-observed` 并非零退出，不把全行像素差、OCR 超时或已过滤结果作为高亮证明。
+独立输出 `native-rules-highlight.json`；不覆盖普通搜索回执，不保存原图、不证明 Unicode/多处匹配的像素（其范围另有无头回归）。
+
 ## 本目录的组成
 
 | 文件 | 职责 |
