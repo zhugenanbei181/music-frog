@@ -44,6 +44,8 @@ use mihomo_version::manager::VersionManager;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+mod concord_doctor;
+
 struct RuntimeControllerContext {
     scope_source: Arc<dyn CoreScopeSource>,
     client: MihomoClient,
@@ -184,6 +186,14 @@ impl Runtime {
 
     pub fn doctor_application(&self) -> DoctorApplication {
         DoctorApplication::new(Arc::new(MihomoDoctor::with_home(self.home.clone())))
+    }
+
+    pub fn doctor_diagnostics_application(&self) -> DoctorApplication {
+        DoctorApplication::new(Arc::new(
+            MihomoDoctor::with_home(self.home.clone()).with_selected_binary_probe(
+                concord_doctor::ConcordBinaryProbe(self.concord_binary()),
+            ),
+        ))
     }
 
     pub fn sync_application(&self) -> anyhow::Result<SyncApplication> {

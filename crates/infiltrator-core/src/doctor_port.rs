@@ -1,7 +1,9 @@
 //! Adapter from the concrete doctor implementation to the application port.
 
 use crate::bootstrap::ensure_bootstrap_at;
-use crate::doctor::{DoctorEnv, explain_check, fix_with, list_checks, run_with};
+use crate::doctor::{
+    DoctorEnv, SelectedBinaryProbe, explain_check, fix_with, list_checks, run_with_selected_binary,
+};
 use crate::error::CoreError;
 use crate::{bootstrap, doctor};
 use infiltrator_contract::doctor::{
@@ -16,19 +18,28 @@ use std::path::PathBuf;
 
 pub struct MihomoDoctor {
     environment: DoctorEnv,
+    selected_binary_probe: Option<Box<dyn SelectedBinaryProbe>>,
 }
 
 impl MihomoDoctor {
     pub fn detect() -> Result<Self, CoreError> {
         Ok(Self {
             environment: DoctorEnv::detect()?,
+            selected_binary_probe: None,
         })
     }
 
     pub fn with_home(home: PathBuf) -> Self {
         Self {
             environment: DoctorEnv::with_home(home),
+            selected_binary_probe: None,
         }
+    }
+
+    /// Bind a host-provided read-only binary check for one optional engine.
+    pub fn with_selected_binary_probe(mut self, probe: impl SelectedBinaryProbe + 'static) -> Self {
+        self.selected_binary_probe = Some(Box::new(probe));
+        self
     }
 }
 
@@ -36,7 +47,12 @@ impl MihomoDoctor {
 impl DoctorPort for MihomoDoctor {
     async fn run(&self, filter: Option<String>) -> Result<DoctorReport, PortError> {
         Ok(convert_report(
-            run_with(&self.environment, filter.as_deref()).await,
+            run_with_selected_binary(
+                &self.environment,
+                filter.as_deref(),
+                self.selected_binary_probe.as_deref(),
+            )
+            .await,
         ))
     }
 

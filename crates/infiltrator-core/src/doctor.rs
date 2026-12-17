@@ -34,7 +34,9 @@ use mihomo_config::manager::ConfigManager;
 use mihomo_config::manager::paths::{engine_config_dir, resolve_configs_dir_in};
 use mihomo_version::manager::VersionManager;
 use serde::{Deserialize, Serialize};
+use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::fs;
 
@@ -57,6 +59,23 @@ pub struct DoctorCheckResult {
     pub summary: String,
     pub detail: Option<String>,
     pub hint: Option<String>,
+}
+
+/// Read-only binary availability facts. The Doctor owns the check ID and
+/// category; a host-supplied probe only supplies this one check's outcome.
+pub struct BinaryAvailability {
+    pub status: DoctorStatus,
+    pub summary: String,
+    pub detail: Option<String>,
+    pub hint: Option<String>,
+}
+
+/// Read-only asset check for an optional engine. Invoked only when the
+/// persisted active profile belongs to this engine and the filter includes
+/// the existing binary availability check.
+pub trait SelectedBinaryProbe: Send + Sync {
+    fn engine_id(&self) -> EngineId;
+    fn observe(&self) -> Pin<Box<dyn Future<Output = BinaryAvailability> + Send + '_>>;
 }
 
 /// A full doctor run. Timestamps are unix seconds.
@@ -378,6 +397,14 @@ pub async fn run(filter: Option<&str>) -> DoctorReport {
 
 /// Run the default checks against an explicit environment.
 pub async fn run_with(env: &DoctorEnv, filter: Option<&str>) -> DoctorReport {
+    run_with_selected_binary(env, filter, None).await
+}
+
+pub(crate) async fn run_with_selected_binary(
+    env: &DoctorEnv,
+    filter: Option<&str>,
+    selected_binary: Option<&dyn SelectedBinaryProbe>,
+) -> DoctorReport {
     let started_at = unix_now();
     let filter = CheckFilter::parse(filter);
     let mut checks = Vec::new();
@@ -385,7 +412,29 @@ pub async fn run_with(env: &DoctorEnv, filter: Option<&str>) -> DoctorReport {
         .iter()
         .filter(|meta| filter.matches(meta.id, meta.category))
     {
-        checks.push(run_check(env, meta.id).await);
+        if meta.id == "version.binary_available"
+            && let Some(probe) = selected_binary
+            && let Ok(ActiveProfileObservation::SelectedForAnotherEngine { engine_id }) =
+                env.active_profile_observation().await
+            && engine_id == probe.engine_id()
+        {
+            let BinaryAvailability {
+                status,
+                summary,
+                detail,
+                hint,
+            } = probe.observe().await;
+            checks.push(DoctorCheckResult {
+                id: meta.id.to_owned(),
+                category: meta.category.to_owned(),
+                status,
+                summary,
+                detail,
+                hint,
+            });
+        } else {
+            checks.push(run_check(env, meta.id).await);
+        }
     }
     DoctorReport {
         started_at,
