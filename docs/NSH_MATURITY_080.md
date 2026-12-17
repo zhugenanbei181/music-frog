@@ -626,3 +626,21 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 Both receipts used Linux software and synthetic owners only. No WebDAV session, real credential, real workspace write, target platform, desktop input, or CI was involved.
+
+### Slint Add URL completion belongs to the submitted draft
+
+A mounted Linux software replay began the first synthetic import through the production callback and worker, then used Back and opened a new Add URL sheet. After the first owner command returned success and its profile appeared in the real rendered catalog, old source `a5412f44cb061441cca122e29ddaaf245196e3bd` (tree `15c236ea74fd7bc919bab098d8cad89506160ad8`) closed the new sheet and cleared both unsent fields. The old result was **1/2**, run `ce88b219-d446-4daf-b66c-44350275fd39`; the preceding safe-rejection scenario still passed. The modal was opened with actual pointer dispatch to the software AppWindow; test inputs were seeded and the registered Back/Add callbacks invoked, not entered by physical keyboard.
+
+The sheet no longer treats an increase in catalog size as success. It closes only after the current submitted ticket receives success and a Ready catalog from the same Core scope shows that submission's exact normalized profile identity. The unchanged first leg now keeps the new unsent draft after the earlier success. The positive leg checks that even its own successful command does not close the draft until its own row is published. Returning from the sheet does not cancel a command already admitted by its previous owner, and file/QR close behavior is unchanged. The existing sheet-local redacted failure path remains covered.
+
+Exact successful source `054b004dd43f75f6f66f5113626ed93a7d5e45ad` (tree `a8c5bcffd8bc8fa934f5161fb2b2705633e6ce10`), **46/46**, 0 skipped, nextest `3a590bcc-4279-4e71-aad0-89b569c5615e`. Before publishing, GNU x86_64 offline Cargo graph comparison against the actual staged source `8c91d3c59f85cbe42a7873431d137e1e0bda481b` (tree `36f627acdae4069f4d1ec2773cc0a8097caf801f`, program tree) found an identical selected graph (1,347 entries, 9 local crate directories with byte-identical files, unchanged root Cargo manifests and lock; normalized graph SHA-256 `794abd9770e382a0828737f39b4d6c1ce69e1c0dc56bf1b2bdca750166b8eca4`). The unrelated application, NSH-test and Android-script commits do not enter this no-default-features replay. An additional rebase build at `c06f8581f6d169a10275ef2e0d9d320bd5a35e35` was killed by SIGKILL during compilation; it did not run tests and is not counted.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-slint --no-default-features \
+  --build-jobs 1 --config 'profile.test.package.infiltrator-slint.codegen-units=512' \
+  --test add_url_import_notice --test age_credential_tests \
+  --test profile_scenario_tests --test rules_and_settings_tests \
+  --test subscription_settings_sheet
+```
+
+Only synthetic owners and inert URL values in the isolated Linux software session were used. This is not an actual subscription fetch, native input evidence, default desktop host build, device or CI result.
