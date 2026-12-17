@@ -290,3 +290,14 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 [同一次完整的原生回执](evidence/nsh-navigation-native-080.json)，SHA-256 `b805c0a04244cf8bdd96923e61ef79b59d1ef3bbfa705369235c122b848bd5ea`。固定同一 NSH `App` 的只读 GTK Rules 测试夹具：`0f3c386029eef8532d35407450b47f8351e4658e` / 树 `148daa553df18e4fc040ca0b79edc113e2f3a830`；锁定默认特性离线构建，ELF SHA-256 `7f1934befed27a705b70cf8d158cef28e23f3c9c4e4a93965b55bb90b5e2b9d2`、BuildID `dce422f474a7ed1f11e438c33dece286ddf9550e`。驱动 `04738c7880b0571bab8df43f8a1b6300f3fe3c27` 每个依赖摘要在回执内，与已合并的 Slint 通用脚本一起再跑。合并工具全套 Python **164/164**。
 
 实际认证私有 Xvfb/GTK/XTEST 的 1180×780、720×480 各 **7/7**：冷 Ctrl+K、直接键入且只留对应结果、Tab+Return 打开真实 Logs 正文、Alt+Left 回到 Overview 和原焦点；指针再进实际 Rules，原输入内 `will` 经 Ctrl+K 后不抢焦点，直接续成 `willow`，滚动后的规则行证实只留下原 Willow。独立合成 owner 账本各读 38/26 次、写入尝试均 0。实际窗口几何不同于此前 Headless 旧回执的请求值；不把任何前轮局部观察拼成本轮。未启动真实内核、访问外部规则/账户、开 VPN 或物理系统输入法，不是完整的跨端验收。复跑见 [parity README](../scripts/parity/README.md#nsh-原生窗口中的本地页面导航)。
+
+## 累积回归：删除入口的不可用状态、NSH 全包与 Slint 定向
+
+首次全 NSH 桌面软件回放 `d92e8f9b6bd…` 为 251/252（`bd54f8cb-7228-4884-b386-955162ff94ba`）：原目录回放提供 Ready 列表但没有 CoreScope，不再能打开删除确认。应用正确拒绝无作用域，但按钮仍可点且无反应。旧代码只换同一合成回放后，有效 scoped 的真实打开→取消零写，缺 scope 的可按状态是唯一失败（`4258a9f2-540c-4713-8151-13df987211b6`）。
+
+程序 `d24b6a3e80d58d8b145f54be65f56677dc71ada1` 在打开入口使用当前 Ready 与渲染作用域来显示禁用，保留确认时的旧 owner/目标校验、删除权限及并发闸。两条定向实际操作都过（`8b8c0cf4-b062-4e58-8efd-32708ac11387`，2/2，4 未选）：有权威作用域仍可打开后取消，不提交；没有作用域时按钮可见、禁用、实际按不进，不提交。固定实测 `ed4134fa5464fb515709d579b9de0eed3c9a83cf`（`crates/` 与程序提交逐字节一致）全 NSH **253/253**、0 skipped（`5f9667e3-c33f-476d-8eef-56171b487cd3`）。没有删除真实文件。
+
+独立 Slint 软件测试固定 `f9e55708cb029ab15fc1190d733a50f7e287a498`，配置、共享搜索、连接和日志、Sync 与窗口键盘六组 **47/47**、0 skipped（`e49ad520-0517-4cad-86fd-e99b160c9158`）。两组本地隔离、离线和合成 owner 结果不是 GitHub CI、真机、真实内核或全平台验收。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+    cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test page_search_business_tests --test connections_and_logs_tests --test sync_navigation_tests --test window_key_palette --test profile_catalog_action_tests --test profile_scenario_tests
