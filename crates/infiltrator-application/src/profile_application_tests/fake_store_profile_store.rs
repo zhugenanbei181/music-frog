@@ -444,6 +444,10 @@ impl ProfileStore for FakeStore {
     }
 
     async fn clear_backup(&self, profile: &str) -> Result<(), PortError> {
+        self.restorable_backups
+            .lock()
+            .expect("backup lock")
+            .retain(|name| name != profile);
         self.cleared_backups
             .lock()
             .expect("backup lock")
@@ -452,9 +456,13 @@ impl ProfileStore for FakeStore {
     }
 
     async fn restore_inactive_profile_backup(&self, profile: &str) -> Result<bool, PortError> {
-        let mut restorable = self.restorable_backups.lock().expect("backup lock");
-        if let Some(index) = restorable.iter().position(|name| name == profile) {
-            restorable.remove(index);
+        let available = self
+            .restorable_backups
+            .lock()
+            .expect("backup lock")
+            .iter()
+            .any(|name| name == profile);
+        if available {
             self.restored_backups
                 .lock()
                 .expect("backup lock")

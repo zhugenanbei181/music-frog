@@ -19,7 +19,6 @@ use lurker_core_contract::profile_document_identity::{ProfileFormatId, ProfileSc
 use lurker_core_contract::profile_protection::ProfileWriteProtection;
 use lurker_core_ports::error::PortError;
 use std::collections::HashMap;
-use std::mem;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -371,10 +370,10 @@ impl ProfileStore for NamespaceStore {
             .profiles
             .get_mut(&self.key(&profile))
             .ok_or_else(|| PortError::NotFound(profile.as_str().to_owned()))?;
-        match mem::replace(&mut stored.backup, BackupState::Absent) {
+        match &stored.backup {
             BackupState::Absent => Ok(false),
             BackupState::Present(bytes) => {
-                stored.document = bytes;
+                stored.document.clone_from(bytes);
                 Ok(true)
             }
         }
@@ -508,7 +507,10 @@ async fn same_profile_id_keeps_documents_options_active_metadata_credentials_and
         mihomo.load("alternate").await.unwrap(),
         "# old mihomo alternate\n"
     );
-    assert!(matches!(mihomo.backup("alternate"), BackupState::Absent));
+    assert!(matches!(
+        mihomo.backup("alternate"),
+        BackupState::Present(bytes) if bytes == b"# old mihomo alternate\n"
+    ));
     assert!(matches!(
         mihomo.backup("main"),
         BackupState::Present(bytes) if bytes == b"# old mihomo\r\nmode: direct\r\n"

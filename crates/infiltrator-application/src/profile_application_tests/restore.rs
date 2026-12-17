@@ -4,7 +4,7 @@
 use super::*;
 
 #[tokio::test]
-async fn restore_backup_reports_availability_and_is_one_shot() {
+async fn restore_reports_a_retained_backup_until_it_is_explicitly_cleared() {
     let store = Arc::new(FakeStore::with_profile("main", "proxies: []\n", false));
     store
         .restorable_backups
@@ -23,13 +23,23 @@ async fn restore_backup_reports_availability_and_is_one_shot() {
             .expect("restore"),
         "an existing backup restores"
     );
+    let listed = application.list_profiles().await.expect("list");
+    assert!(listed[0].has_backup, "restoring preserves the backup bytes");
+    assert_eq!(
+        &*store.restored_backups.lock().unwrap(),
+        &["main".to_owned()]
+    );
+    store.clear_backup("main").await.expect("explicitly clear");
     assert!(
         !application
             .restore_inactive_profile_backup("main")
             .await
             .expect("restore"),
-        "a consumed backup is not restored twice"
+        "an explicitly cleared backup is absent"
     );
     let listed = application.list_profiles().await.expect("list");
-    assert!(!listed[0].has_backup, "restore clears the projected flag");
+    assert!(
+        !listed[0].has_backup,
+        "explicit clear removes the projected flag"
+    );
 }
