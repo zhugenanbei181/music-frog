@@ -7,10 +7,12 @@ use super::restore::Restore;
 use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
 use crate::nav;
 use crate::route::Route;
-use crate::store;
+use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
+use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
+use std::sync::Weak;
 
 pub(super) fn profile_row(
     row: ReadSignal<Row>,
@@ -93,26 +95,7 @@ pub(super) fn profile_row(
                     }
                 })),
         );
-    let edit_opener = element_ref();
-    let edit = button()
-        .element_ref(&edit_opener)
-        .on_press(move || {
-            let intent = CommandIntent::LoadProfileDocument {
-                profile: Some(id()),
-            };
-            spawn(async move {
-                if store::dispatch(intent).await.is_ok()
-                    && nav::open_routes().last() == Some(&Route::Profiles)
-                {
-                    nav::push_from(Route::Editor, edit_opener);
-                }
-            });
-        })
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr("edit")).text_color(move || theme().foreground));
+    let edit = edit_button(row);
     let line = view()
         .flex_row()
         .flex_wrap()
@@ -193,4 +176,81 @@ fn move_button(profile_id: String, up: bool) -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(glyph).text_color(move || theme().foreground))
+}
+
+/// A retained catalog row can present another Core's profile with the same
+/// ID. The Back focus anchor is the *opening control*, not that catalog ID.
+#[derive(Clone)]
+struct EditOrigin {
+    host: Weak<dyn NshHost>,
+    scope: Option<CoreScope>,
+    profile: String,
+}
+
+impl PartialEq for EditOrigin {
+    fn eq(&self, other: &Self) -> bool {
+        self.host.ptr_eq(&other.host) && self.scope == other.scope && self.profile == other.profile
+    }
+}
+
+impl EditOrigin {
+    fn rendered(row: &Row) -> Option<Self> {
+        let (host, scope) = store::observed_host_scope()?;
+        (row.scope == scope).then(|| Self {
+            host,
+            scope,
+            profile: row.profile_id.clone(),
+        })
+    }
+
+    fn is_current(&self) -> bool {
+        store::observed_host_scope()
+            .is_some_and(|(host, scope)| self.host.ptr_eq(&host) && self.scope == scope)
+            && store::read(|snapshot| {
+                snapshot
+                    .and_then(super::catalog::observed)
+                    .is_some_and(|catalog| {
+                        catalog
+                            .profiles
+                            .iter()
+                            .any(|profile| profile.id == self.profile)
+                    })
+            })
+    }
+}
+
+fn edit_button(row: ReadSignal<Row>) -> impl IntoElement {
+    let origin = computed(move || row.with(EditOrigin::rendered));
+    dynamic(move || {
+        // Only the host/scope/profile triple replaces this node. A renamed
+        // or refreshed row on the same owner keeps its keyboard return path.
+        let captured = origin.get();
+        let opener = element_ref();
+        button()
+            .element_ref(&opener)
+            .disabled(captured.is_none())
+            .on_press(move || {
+                let Some(from) = captured.as_ref().filter(|from| from.is_current()).cloned() else {
+                    return;
+                };
+                // dispatch captures the rendered owner before this task can yield.
+                let load = store::dispatch(CommandIntent::LoadProfileDocument {
+                    profile: Some(from.profile.clone()),
+                });
+                spawn(async move {
+                    if load.await.is_ok()
+                        && opener.node().is_some()
+                        && from.is_current()
+                        && nav::open_routes().last() == Some(&Route::Profiles)
+                    {
+                        nav::push_from(Route::Editor, opener);
+                    }
+                });
+            })
+            .px_3()
+            .py_2()
+            .rounded(move || theme().radius)
+            .bg(move || theme().sidebar_accent)
+            .child(text(move || store::tr("edit")).text_color(move || theme().foreground))
+    })
 }

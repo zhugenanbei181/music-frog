@@ -62,6 +62,7 @@ struct ReadOnlyOwner {
     source: Mutex<SurfaceSnapshot>,
     editor: ProfileEditorSnapshot,
     ledger: Mutex<Vec<(Option<CoreScope>, CommandIntent)>>,
+    last_catalog: Mutex<Option<(CoreScope, Vec<String>)>>,
 }
 
 fn load() -> CommandIntent {
@@ -135,6 +136,14 @@ impl ReadOnlyOwner {
 impl NshHost for ReadOnlyOwner {
     async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
         let mut source = self.source.lock().unwrap().clone();
+        *self.last_catalog.lock().unwrap() = source.core.scope().zip(
+            source
+                .pages
+                .profiles
+                .data
+                .as_ref()
+                .map(|page| page.profiles.iter().map(|p| p.id.clone()).collect()),
+        );
         let ledger = self.ledger.lock().unwrap();
         source.revision += ledger.len() as u64;
         if ledger.iter().any(|(_, intent)| *intent == load()) {
@@ -237,6 +246,7 @@ fn fixture() -> ReadOnlyOwner {
         source: Mutex::new(source),
         editor,
         ledger: Mutex::new(Vec::new()),
+        last_catalog: Mutex::new(None),
     }
 }
 

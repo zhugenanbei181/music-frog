@@ -112,3 +112,120 @@ fn profiles_editor_back_restores_the_filtered_rows_edit_focus() {
         "the return did not request focus on Cedar's original Edit button: {focus_targets:?}"
     );
 }
+
+#[derive(Clone, Copy)]
+enum OriginChange {
+    NewCore,
+    RemovedRow,
+}
+
+#[test]
+fn profiles_editor_back_does_not_lend_focus_to_a_same_id_replacement_core() {
+    changed_origin(OriginChange::NewCore);
+}
+
+#[test]
+fn profiles_editor_back_with_a_removed_row_falls_back_without_loading_anything() {
+    changed_origin(OriginChange::RemovedRow);
+}
+
+fn changed_origin(change: OriginChange) {
+    let owner = Arc::new(fixture());
+    let first = owner.scope();
+    queue_host(owner.clone());
+    let mut config = EngineConfig::new(Root::of::<App>());
+    config.environment.os = Os::Linux;
+    config.environment.idiom = Idiom::Desktop;
+    config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for(WORKSPACE).unwrap();
+    app.set_viewport(Size {
+        width: px(1180.0),
+        height: px(900.0),
+    })
+    .unwrap();
+    app.wait_for(PROFILE_NAV).unwrap();
+    app.press(PROFILE_NAV).unwrap();
+    app.wait_for(SEARCH).unwrap();
+    // "fixture" is in both owners' labels. The search must not hide the
+    // replacement and accidentally turn the same-id case into a removal.
+    app.type_text(SEARCH, "fixture").unwrap();
+    app.wait_for(PROFILE_ROW).unwrap();
+    let old_opener = app.screen().press_target(EDIT).unwrap().unwrap();
+    app.press(EDIT).unwrap();
+    let (yaml, _) = mounted_document(&mut app);
+    owner.assert_loads(from_ref(&first));
+    let expected = match change {
+        OriginChange::NewCore => (owner.advance_core_owner(), vec![super::PROFILE.to_owned()]),
+        OriginChange::RemovedRow => {
+            let mut published = owner.source.lock().unwrap();
+            published
+                .pages
+                .profiles
+                .data
+                .as_mut()
+                .unwrap()
+                .profiles
+                .clear();
+            published.revision += 1;
+            (first.clone(), Vec::new())
+        }
+    };
+    app.wait_until(
+        "the fake has published the changed catalog while Editor is still mounted",
+        WAIT,
+        |s| {
+            owner.last_catalog.lock().unwrap().as_ref() == Some(&expected)
+                && s.matches(&yaml).unwrap()
+        },
+    )
+    .unwrap();
+    let since = app.screen().commands().len();
+    app.press_key("Alt+Left").unwrap();
+    app.wait_for(CATALOG).unwrap();
+    app.wait_for_gone(&yaml, WAIT).unwrap();
+    match change {
+        OriginChange::NewCore => {
+            app.wait_until(
+                "the replacement row is in the filtered catalog",
+                WAIT,
+                |screen| {
+                    screen
+                        .accessibility(Some(PROFILE_ROW))
+                        .unwrap()
+                        .is_some_and(|r| r.name.contains(super::REPLACEMENT))
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                app.screen().input_field_text(SEARCH).unwrap(),
+                Some("fixture")
+            );
+        }
+        OriginChange::RemovedRow => {
+            app.wait_for_gone(PROFILE_ROW, WAIT).unwrap();
+        }
+    }
+    let focused: Vec<_> = app.screen().commands()[since..]
+        .iter()
+        .filter_map(|(id, command)| matches!(command, Command::Focus).then_some(*id))
+        .collect();
+    app.press_key("Enter").unwrap();
+    app.wait(std::time::Duration::from_millis(650)).unwrap();
+    owner.assert_loads(from_ref(&first));
+    assert!(
+        app.screen().matches(CATALOG).unwrap(),
+        "Enter alone left the catalog"
+    );
+    assert!(
+        !focused.contains(&old_opener),
+        "Back focused a retired opener: {focused:?}"
+    );
+    assert!(!focused.is_empty(), "Back left no requested focus target");
+    if matches!(change, OriginChange::NewCore) {
+        // This owner remains accessible by an intentional new gesture.
+        app.press(EDIT).unwrap();
+        let _ = mounted_document(&mut app);
+        owner.assert_loads(&[first, expected.0]);
+    }
+}
