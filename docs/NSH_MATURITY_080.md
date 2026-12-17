@@ -268,3 +268,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 [同一次完整实测回执](evidence/slint-palette-native-080.json)（SHA-256 `0da1d332e6606fa38a169c25d0d379f57b8014e86e96556870573c968d317551`）。固定产品 `4c44e56099b7386bf70f1dcc1e09794c22788233` / 树 `8996eebe05feb0d92d6cac2c68aaa3aabb3d20d5`；用默认桌面特性离线锁定构建，ELF SHA-256 `2a89d547b464aabe104a93e843a48eb69b9595acd9a5fcb0f61a49ea11f963f4`、BuildID `1b5192b890a05afff831057b2cb0a2f495cbfd49`。驱动 `935e2dd7a6756e76b0467a2662d6a46c45708917` 的 `native_interaction_smoke.py` SHA-256 `746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358`；合并后 parity 工具单测 **155/155**。本回放用明示 ELF，驱动没有装载 Cargo 依赖归档清单；产物和源树关系由独立的固定树构建与 ELF 摘要核对。
 
 实际 X11/XTEST 1180×780、720×480 各 **7/7**：在无预览的 Lumen 标记处验证闲置，实际 Ctrl+K 打开独立面板，立刻键入 `cedar`；再真点 Rules，键入 `maple`，Ctrl+K 保持原页原字，不重聚焦续打至 `maplefir`；两尺寸私有合成配置和当前选择摘要未改变。按实际窗口宽度、Rules 重新绘制与专项输入裁区判断，早前漏识别的同一原生帧未被记为产品失败或拼进本回执。只在认证私有 Xvfb、回环和 seccomp 下，未按 Confirm/Refresh、启动内核、使用真实账号或站外服务；不代替实际 owner 命令审计、其他系统、真 IME 或界面等价认证。复跑见 [parity README](../scripts/parity/README.md#单跑-slint-命令面板快捷键)。
+
+## 续轮：NSH 确认断开全部连接，窄窗重试仍能点击
+
+同一桌面挂载夹具直接核对实际根框，固定旧 `01c34b7ab9eb7014f5fbb59c70906fc0f4b6cef5`，Nextest `712f9c97-e8cb-4608-90f9-e75db09b2b28`：2/7，其中四条在 1180×780/720×480 的实际控件首次点击就投递 CloseAll；真实 390×844 逻辑桌面里，长合成拒绝让 Retry 宽为 1463pt、溢出 390pt 的正文。早期未量窗口的旧夹具主根/子弹窗尺寸不一致，不能计作真实 1180px 的产品回归。
+
+修复程序 `6c1ac54bcbd18784af1cdc2723a30488d921cfd9`：点击 Close all 先打开不提交的确认；真实 Cancel、Escape、默认 Enter 均不提交，只有明确确认发一次带原 CoreScope 的请求，暂停或换 owner 退役旧确认；失败可重新确认，受理后等待当前 owner 活动行确实变化。独立的单条 Retry 受实际内容宽度约束，真实 390×844 桌面仍可点击并走原有重试。固定树 `9f74fb96ce01ae443bd077d1c03230975e2edac4` 的原有关闭/暂停与新确认整组 **7/7**，0 skipped（`9b769cc5-99ce-4250-92c7-0773049077d9`）。上述尺寸来自 mounted Headless 布局根断言，不是截图/请求值；全用合成 owner，未断开真实连接、开 VPN 或比较其他平台。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test pilot_connections
