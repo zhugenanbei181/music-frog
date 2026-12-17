@@ -117,6 +117,9 @@ export component AppWindow inherits MaterialWindow {
         }
 
         in-out property <string> page: "Home"; in-out property <string> page-origin: "Settings";
+        in property <string> settings-sync-route;
+        private property <bool> returning-to-sync-opener: false;
+        private property <length> sync-opener-scroll: 0 * LumenUiScale.unit;
         in-out property <RuntimeStatus> runtime-status: RuntimeStatus.stopped; in-out property <string> runtime-detail: @tr("尚未启动内核");
         in-out property <string> active-profile: @tr("未选择配置"); in-out property <bool> has-current-profile: false; in property <string> current-profile-id;
         in-out property <RouteMode> route-mode: RouteMode.rule; in-out property <NetworkMode> network-mode: NetworkMode.system-proxy;
@@ -207,7 +210,18 @@ export component AppWindow inherits MaterialWindow {
         // the window size or the zoom moved. Nothing in the tree decides it.
         callback page-chrome-band-changed();
 
-        changed page => { if root.page != "Proxy" && root.selected-group != "" { root.selected-group = ""; } app-body.scroll-to-top(); root.mobile-dock-band-state-changed(); root.page-chrome-band-changed(); root.update-color-scheme(); }
+        changed page => {
+            if root.page != "Proxy" && root.selected-group != "" { root.selected-group = ""; }
+            if root.page == "Settings" && root.returning-to-sync-opener {
+                app-body.scroll-to-y(root.sync-opener-scroll);
+            } else {
+                root.returning-to-sync-opener = false;
+                app-body.scroll-to-top();
+            }
+            root.mobile-dock-band-state-changed();
+            root.page-chrome-band-changed();
+            root.update-color-scheme();
+        }
         changed selected-group => { root.proxy-active-node-position = 0 * LumenUiScale.unit; root.proxy-current-node-available = false; root.update-color-scheme(); root.select-proxy-group(root.selected-group); }
         changed proxy-nodes => { root.proxy-active-node-position = 0 * LumenUiScale.unit; }
         changed profile-add-open => { root.update-color-scheme(); profile-add-type-menu.close(); if root.profile-add-open { profile-overlays.show-add(); } else { profile-overlays.close-add(); } }
@@ -256,6 +270,10 @@ export component AppWindow inherits MaterialWindow {
         // The rail and dock send the projected Slint route, never the
         // shared ID used to mark the active destination.
         function open-route(route: string) {
+            root.returning-to-sync-opener = false;
+            if root.page == "Settings" && route == root.settings-sync-route {
+                root.sync-opener-scroll = -root.last-page-scroll-y;
+            }
             if route == "Connections" || route == "Logs" || route == "Rules" || route == "Traffic" {
                 root.page-origin = "Settings";
             }
@@ -286,6 +304,12 @@ export component AppWindow inherits MaterialWindow {
         else if root.page == "ConnectionDetail" { if root.predictive-back-enabled { root.commit-back-preview(); } root.page = "Connections"; root.navigate("Connections"); }
         else if root.page == "LicenseDetail" { if root.predictive-back-enabled { root.commit-back-preview(); } root.page = "Licenses"; root.navigate("Licenses"); }
         else if root.page == "Licenses" { if root.predictive-back-enabled { root.commit-back-preview(); } root.page = "About"; root.navigate("About"); }
+        else if root.settings-sync-route != "" && root.page == root.settings-sync-route {
+            if root.predictive-back-enabled { root.commit-back-preview(); }
+            root.returning-to-sync-opener = true;
+            root.page = "Settings";
+            root.navigate("Settings");
+        }
         else if root.page == "Network" || root.page == "AppSettings" || root.page == "Overrides" || root.page == "Providers" || root.page == "Meta" || root.page == "Connections" || root.page == "Logs" || root.page == "Rules" || root.page == "Traffic" { if root.predictive-back-enabled { root.commit-back-preview(); } root.page = root.page-origin; root.navigate(root.page-origin); }
         else if root.page == "Home" || root.page == "Proxy" || root.page == "Config" || root.page == "Settings" { }
         else { if root.predictive-back-enabled { root.commit-back-preview(); } root.page = "Settings"; root.navigate("Settings"); }
@@ -303,6 +327,7 @@ export component AppWindow inherits MaterialWindow {
         app-body := AppBody {
         x: root.safe-area-insets.left; y: root.safe-area-insets.top + root.desktop-title-bar-band; width: max(0 * LumenUiScale.unit, root.width - root.safe-area-insets.left - root.safe-area-insets.right); height: max(0 * LumenUiScale.unit, root.height - root.safe-area-insets.top - root.safe-area-insets.bottom - root.desktop-title-bar-band);
         page: root.page; page-origin: root.page-origin; compact-layout: root.compact-layout; navigation-form: root.navigation-form; primary-page: root.primary-page; android-platform: root.android-platform; application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds;
+        settings-sync-route: root.settings-sync-route; returning-to-sync-opener: root.returning-to-sync-opener;
         toggle-sidebar-expansion => { root.toggle-sidebar-expansion(); }
         mobile-dock-band-state: root.mobile-dock-band-state;
         layout-debug-tools-enabled: root.layout-debug-tools-enabled; predictive-back-enabled: root.predictive-back-enabled; predictive-back-supported: root.predictive-back-supported; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right;

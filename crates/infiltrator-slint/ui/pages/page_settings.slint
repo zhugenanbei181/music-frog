@@ -10,8 +10,11 @@ import {
 import { AppPreferenceGroup, AppPreferenceRow } from "../components/preferences.slint";
 import { SectionCard, SectionHeading } from "../components/cards.slint";
 import { NetworkMode, RouteMode, RuntimeStatus, ThemeMode } from "../components/domain_enums.slint";
+import { NavigationActivation } from "../components/navigation_activation.slint";
 
 export component PageSettings inherits VerticalLayout {
+    in property <string> sync-route;
+    in property <bool> restore-sync-focus;
     in property <bool> android-platform;
     in property <bool> predictive-back-enabled;
     in property <bool> layout-debug-tools-enabled;
@@ -32,6 +35,9 @@ export component PageSettings inherits VerticalLayout {
     spacing: 0 * LumenUiScale.unit;
     alignment: start;
 
+    init => { if root.restore-sync-focus { sync-entry.focus(); } }
+    changed restore-sync-focus => { if root.restore-sync-focus { sync-entry.focus(); } }
+
     SectionHeading { text: @tr("资源"); }
     SectionCard {
         heading: ""; detail: ""; content-spacing: 0 * LumenUiScale.unit; vertical-padding: root.list-card-vertical-padding; border-width: 0 * LumenUiScale.unit;
@@ -45,7 +51,33 @@ export component PageSettings inherits VerticalLayout {
         SettingRow { show-divider: true; label: @tr("网络"); detail: @tr("代理模式、核心与平台接管"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/network.svg"); destination: "Network"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Network"); } }
         SettingRow { show-divider: true; label: @tr("覆写"); detail: @tr("YAML 与规则覆写"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/list-checks.svg"); destination: "Overrides"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Overrides"); } }
         SettingRow { show-divider: true; label: @tr("进阶配置"); detail: @tr("DNS、编辑器、过滤与聚合"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/code-2.svg"); destination: "Dns"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Dns"); } }
-        SettingRow { show-divider: true; label: @tr("诊断与同步"); detail: @tr("生命周期、备份与恢复"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/copy.svg"); destination: "Doctor"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Doctor"); } }
+        Rectangle {
+            min-height: sync-copy.min-height;
+            preferred-height: sync-copy.preferred-height;
+            background: sync-entry.has-hover && LumenTheme.hover-allowed ? LumenTheme.zinc-3 : transparent;
+            border-radius: LumenTheme.radius-control;
+            border-width: sync-entry.has-focus ? 2 * LumenUiScale.unit : 0 * LumenUiScale.unit;
+            border-color: LumenTheme.accent-active;
+
+            // Keep the same Settings row design. Only NavigationActivation
+            // handles its pointer, keyboard and assistive action.
+            sync-copy := SettingRow {
+                width: parent.width;
+                show-divider: true;
+                label: @tr("数据同步");
+                detail: @tr("冲突解决与备份恢复");
+                icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/copy.svg");
+                destination: root.sync-route;
+            }
+            sync-entry := NavigationActivation {
+                width: parent.width;
+                height: parent.height;
+                enabled: root.sync-route != "";
+                label: sync-copy.label;
+                activated => { root.navigate(root.sync-route); }
+            }
+        }
+        SettingRow { show-divider: true; label: @tr("诊断"); detail: @tr("诊断检查与生命周期恢复"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/activity.svg"); destination: "Doctor"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("Doctor"); } }
         SettingRow { label: @tr("应用路由"); detail: @tr("按应用分流的策略编辑"); icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/target.svg"); destination: "AppRouting"; clicked => { if root.android-platform && root.predictive-back-enabled { root.cache-back-preview(); } root.navigate("AppRouting"); } }
     }
     SectionHeading { text: @tr("其他"); }

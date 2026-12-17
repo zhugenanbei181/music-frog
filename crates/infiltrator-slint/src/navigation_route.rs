@@ -16,6 +16,7 @@ pub(crate) fn page_for_target(target: NavigationTarget) -> Option<&'static str> 
         NavigationTarget::Shared(ShellPage::Connections) => Some("Connections"),
         NavigationTarget::Shared(ShellPage::Logs) => Some("Logs"),
         NavigationTarget::Shared(ShellPage::Rules) => Some("Rules"),
+        NavigationTarget::Shared(ShellPage::Sync) => Some("Sync"),
         NavigationTarget::SurfaceLocal(SURFACE_LOCAL_TRAFFIC) => Some("Traffic"),
         _ => None,
     }

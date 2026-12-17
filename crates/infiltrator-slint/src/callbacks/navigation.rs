@@ -1,6 +1,10 @@
 //! Slint navigation callbacks routed to the shared product owner.
 
 use super::super::*;
+use crate::navigation_route::page_for_target;
+use crate::surface::workbenches::Workbenches;
+use infiltrator_contract::command_catalogue::ShellPage;
+use infiltrator_contract::shell_navigation::NavigationTarget;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
@@ -9,21 +13,35 @@ pub(super) fn register(
     window: &AppWindow,
     requests: Sender<WorkerRequest>,
     latest: Arc<Mutex<Option<SurfaceSnapshot>>>,
+    workbenches: Arc<Workbenches>,
 ) {
     let weak = window.as_weak();
+    let sync_page = page_for_target(NavigationTarget::Shared(ShellPage::Sync));
+    window.set_settings_sync_route(sync_page.unwrap_or_default().into());
     // Navigation and appearance previews belong to this shared component.
     let weak_for_navigation = weak.clone();
     let latest_for_navigation = Arc::clone(&latest);
     window.on_navigate(move |page| {
-        let warning = latest_for_navigation
+        let (warning, sync_snapshot) = latest_for_navigation
             .lock()
             .ok()
             .and_then(|snapshot| {
                 snapshot.as_ref().map(|snapshot| {
-                    lumen_projection::snapshot_window_warning(snapshot, page.as_str())
+                    (
+                        lumen_projection::snapshot_window_warning(snapshot, page.as_str()),
+                        (sync_page == Some(page.as_str())).then(|| snapshot.clone()),
+                    )
                 })
             })
             .unwrap_or_default();
+        // A route change is local. Paint the retained Sync model in this
+        // frame rather than waiting for another host poll or running Sync.
+        if let Some(snapshot) = sync_snapshot.as_ref()
+            && let Some(window) = weak_for_navigation.upgrade()
+            && window.get_page() == page
+        {
+            lumen_projection::project_workbench(&window, snapshot, &workbenches);
+        }
         let _ = weak_for_navigation
             .clone()
             .upgrade_in_event_loop(move |window| {

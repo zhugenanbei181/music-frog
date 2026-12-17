@@ -12,6 +12,7 @@ import {
         TrafficBar, HomeTrafficPoint, LicenseRow, WorkbenchItem, NavigationSlot, DashboardFacts
 } from "./models.slint";
 import { DesktopSideBar } from "./sidebar.slint";
+import { NavigationActivation } from "./navigation_activation.slint";
 import { NavigationForm } from "./viewport_tier.slint";
 import { ViewportLadder } from "./viewport-ladder.slint";
 import { PagesRouter } from "../pages/pages_router.slint";
@@ -24,6 +25,9 @@ export component AppBody inherits Rectangle {
             width: page-scroll.visible-width, height: page-scroll.visible-height,
         };
         in property <string> page;
+        in property <string> settings-sync-route;
+        in property <bool> returning-to-sync-opener;
+        private property <bool> at-sync-route: root.settings-sync-route != "" && root.settings-sync-route == root.page;
         in property <[NavigationSlot]> navigation-items;
         in property <string> active-destination;
         in property <string> page-origin;
@@ -463,12 +467,32 @@ export component AppBody inherits Rectangle {
                     padding-right: LumenTheme.space-4;
                     spacing: LumenTheme.space-2;
                     cross-axis-alignment: center;
-                    IconButton {
+                    if !root.at-sync-route: IconButton {
                         width: 44 * LumenUiScale.unit;
                         height: 44 * LumenUiScale.unit;
                         icon: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/chevron-left.svg");
                         tooltip: @tr("返回上一页");
                         clicked => { root.go-back(); }
+                    }
+                    if root.at-sync-route: Rectangle {
+                        width: 44 * LumenUiScale.unit;
+                        height: 44 * LumenUiScale.unit;
+                        border-radius: self.width / 2;
+                        border-width: sync-back.has-focus ? 2 * LumenUiScale.unit : 0 * LumenUiScale.unit;
+                        border-color: LumenTheme.accent-active;
+                        background: sync-back.has-hover && LumenTheme.hover-allowed ? LumenTheme.zinc-3 : transparent;
+                        Image {
+                            width: 24 * LumenUiScale.unit; height: 24 * LumenUiScale.unit;
+                            x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2;
+                            source: @image-url("../../../infiltrator-shared/assets/ui/iced/svg/chevron-left.svg");
+                            colorize: LumenTheme.text-primary;
+                        }
+                        sync-back := NavigationActivation {
+                            width: parent.width; height: parent.height;
+                            label: @tr("返回上一页");
+                            init => { sync-back.focus(); }
+                            activated => { root.go-back(); }
+                        }
                     }
                     Text {
                         text: PageTitles.title(root.page, root.content-preview-profile, root.license-detail-name);
@@ -515,6 +539,7 @@ export component AppBody inherits Rectangle {
 
                         PagesRouter {
                             page: root.page; android-platform: root.android-platform; compact-layout: root.compact-layout;
+                            settings-sync-route: root.settings-sync-route; returning-to-sync-opener: root.returning-to-sync-opener;
                             application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds;
                             layout-debug-tools-enabled: root.layout-debug-tools-enabled; predictive-back-enabled: root.predictive-back-enabled;
                             runtime-status: root.runtime-status; active-profile: root.active-profile; has-current-profile: root.has-current-profile; current-profile-id: root.current-profile-id;

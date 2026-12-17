@@ -19,6 +19,8 @@ import { ConnectionSort, LogLevel, NetworkMode, RouteMode, RuntimeStatus, ThemeM
 
 export component PagesRouter inherits VerticalLayout {
         in property <string> page;
+        in property <string> settings-sync-route;
+        in property <bool> returning-to-sync-opener;
         in property <bool> android-platform;
         in property <bool> compact-layout;
         in property <bool> application-dark-mode;
@@ -312,6 +314,7 @@ export component PagesRouter inherits VerticalLayout {
 
         PagesMain {
         page: root.page; android-platform: root.android-platform; compact-layout: root.compact-layout;
+        settings-sync-route: root.settings-sync-route; returning-to-sync-opener: root.returning-to-sync-opener;
         application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds;
         layout-debug-tools-enabled: root.layout-debug-tools-enabled;
         predictive-back-enabled: root.predictive-back-enabled; product-version: root.product-version; runtime-status: root.runtime-status;

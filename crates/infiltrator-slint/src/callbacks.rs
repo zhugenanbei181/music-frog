@@ -21,7 +21,12 @@ pub(super) fn register_callbacks(
     workbenches: Arc<Workbenches>,
 ) {
     page_chrome::register(window);
-    navigation::register(window, requests.clone(), Arc::clone(&latest));
+    navigation::register(
+        window,
+        requests.clone(),
+        Arc::clone(&latest),
+        Arc::clone(&workbenches),
+    );
     profiles::register(window, requests.clone(), Arc::clone(&latest));
     runtime::register(window, requests.clone(), Arc::clone(&latest));
     outbound::register(window, requests.clone(), Arc::clone(&latest));

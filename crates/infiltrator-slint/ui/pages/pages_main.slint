@@ -10,6 +10,8 @@ import { NetworkMode, RouteMode, RuntimeStatus } from "../components/domain_enum
 
 export component PagesMain inherits VerticalLayout {
         in property <string> page;
+        in property <string> settings-sync-route;
+        in property <bool> returning-to-sync-opener;
         in property <bool> android-platform;
         in property <bool> compact-layout;
         in property <bool> application-dark-mode;
@@ -204,6 +206,7 @@ export component PagesMain inherits VerticalLayout {
 
         if root.page == "Settings": PageSettings {
         android-platform: root.android-platform;
+        sync-route: root.settings-sync-route; restore-sync-focus: root.returning-to-sync-opener;
         predictive-back-enabled: root.predictive-back-enabled;
         layout-debug-tools-enabled: root.layout-debug-tools-enabled;
         layout-debug-bounds <=> root.layout-debug-bounds;
