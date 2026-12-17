@@ -23,6 +23,7 @@ use infiltrator_presentation::connection_grouping::{grouping_label_key, sort_lab
 use infiltrator_presentation::connection_page_model::{
     CONNECTION_SORT_OPTIONS, ConnectionsPageModel,
 };
+use infiltrator_presentation::connection_search::ConnectionSearchRow;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
@@ -30,6 +31,7 @@ use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
+use std::ops::Range;
 use std::sync::Arc;
 
 use crate::store;
@@ -40,6 +42,8 @@ mod bulk_close;
 mod close;
 #[path = "connections_details.rs"]
 mod details;
+#[path = "connections_highlight.rs"]
+mod highlight;
 use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
 use details::DetailKey;
@@ -297,6 +301,7 @@ enum Row {
         target: Option<CloseTarget>,
         detail_key: Arc<DetailKey>,
         label: String,
+        endpoint_marks: Vec<Range<usize>>,
         detail: String,
         expanded: bool,
         detail_lines: Vec<String>,
@@ -345,6 +350,7 @@ fn connection_row(
         target,
         detail_key,
         label,
+        endpoint_marks,
         detail,
         expanded,
         detail_lines,
@@ -383,11 +389,7 @@ fn connection_row(
                         view()
                             .flex_col()
                             .gap_1()
-                            .child(
-                                text(label)
-                                    .test_id(&label_id)
-                                    .text_color(move || theme().foreground),
-                            )
+                            .child(highlight::headline(label, endpoint_marks).test_id(&label_id))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
                     ),
             )
@@ -629,14 +631,17 @@ fn connection_data(
     connection: &ConnectionSnapshot,
     selected: Option<&DetailKey>,
     scope: Option<&CoreScope>,
+    search: Option<&ConnectionSearchRow>,
 ) -> Row {
+    let endpoint = visible_endpoint(connection);
     let detail_key = DetailKey::rendered(scope, connection);
     let expanded = selected.is_some_and(|selected| selected.matches(&detail_key));
     Row::Connection {
         connection_id: connection.id.clone(),
         target: scope.and_then(|scope| CloseTarget::rendered(scope, connection)),
         detail_key: Arc::new(detail_key),
-        label: row_label(connection),
+        label: row_label(endpoint, &connection.process),
+        endpoint_marks: highlight::endpoint_ranges(endpoint, search),
         detail: row_detail(connection),
         expanded,
         detail_lines: if expanded {
@@ -690,9 +695,18 @@ fn rows_for(
         let mut ordered: Vec<ConnectionSnapshot> =
             model.visible_rows().into_iter().cloned().collect();
         model.sort_rows(&mut ordered);
+        let to_row = |connection: &ConnectionSnapshot| {
+            connection_data(
+                &lang,
+                connection,
+                selected,
+                scope.as_ref(),
+                model.search_row(&connection.id),
+            )
+        };
         if mode.is_flat() {
             for connection in &ordered {
-                rows.push(connection_data(&lang, connection, selected, scope.as_ref()));
+                rows.push(to_row(connection));
             }
         } else {
             for group in model.rows() {
@@ -705,7 +719,7 @@ fn rows_for(
                     .iter()
                     .filter(|connection| group_key(connection, mode) == group.key)
                 {
-                    rows.push(connection_data(&lang, connection, selected, scope.as_ref()));
+                    rows.push(to_row(connection));
                 }
             }
         }
@@ -797,16 +811,21 @@ fn join_endpoint(ip: &str, port: &str) -> String {
     }
 }
 
-fn row_label(connection: &ConnectionSnapshot) -> String {
-    let endpoint = if !connection.host.trim().is_empty() {
-        connection.host.trim()
-    } else {
+fn visible_endpoint(connection: &ConnectionSnapshot) -> &str {
+    let host = connection.host.trim();
+    if host.is_empty() {
         connection.destination_host.trim()
-    };
-    if connection.process.trim().is_empty() {
+    } else {
+        host
+    }
+}
+
+fn row_label(endpoint: &str, process: &str) -> String {
+    let process = process.trim();
+    if process.is_empty() {
         endpoint.to_owned()
     } else {
-        format!("{endpoint} · {}", connection.process.trim())
+        format!("{endpoint} · {process}")
     }
 }
 

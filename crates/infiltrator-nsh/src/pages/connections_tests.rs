@@ -421,6 +421,7 @@ fn sample_row(id: &str) -> Row {
         target: None,
         detail_key: Arc::new(DetailKey::rendered(None, &connection(id, id, ""))),
         label: id.to_owned(),
+        endpoint_marks: Vec::new(),
         detail: String::new(),
         expanded: false,
         detail_lines: Vec::new(),
