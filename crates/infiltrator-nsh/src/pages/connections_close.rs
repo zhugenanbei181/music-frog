@@ -63,7 +63,7 @@ impl CloseTarget {
     }
 }
 
-fn can_close(snapshot: &SurfaceSnapshot) -> bool {
+pub(super) fn can_close(snapshot: &SurfaceSnapshot) -> bool {
     matches!(
         snapshot.core.lifecycle,
         CoreLifecycle::Ready | CoreLifecycle::Running
@@ -74,7 +74,7 @@ fn can_close(snapshot: &SurfaceSnapshot) -> bool {
         ) == Some(CapabilityAccess::Supported)
 }
 
-fn observed_rows(snapshot: &SurfaceSnapshot) -> Option<&[ConnectionSnapshot]> {
+pub(super) fn observed_rows(snapshot: &SurfaceSnapshot) -> Option<&[ConnectionSnapshot]> {
     let page = &snapshot.pages.connections;
     if !matches!(page.status, PageStatus::Ready | PageStatus::Empty) {
         return None;
@@ -82,28 +82,28 @@ fn observed_rows(snapshot: &SurfaceSnapshot) -> Option<&[ConnectionSnapshot]> {
     Some(page.data.as_ref()?.connections.as_slice())
 }
 
-fn same_activation(left: &CoreScope, right: &CoreScope) -> bool {
+pub(super) fn same_activation(left: &CoreScope, right: &CoreScope) -> bool {
     left.identity.same_instance(&right.identity)
         && left.generation == right.generation
         && left.session_token == right.session_token
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-enum Phase {
+pub(super) enum Phase {
     Sending,
     AwaitingReadback,
     Failed(Failure),
 }
 
 impl Phase {
-    fn blocks(&self) -> bool {
+    pub(super) fn blocks(&self) -> bool {
         match self {
             Self::Sending | Self::AwaitingReadback => true,
             Self::Failed(failure) => !failure.retryable,
         }
     }
 
-    fn message(&self) -> String {
+    pub(super) fn message(&self) -> String {
         match self {
             Self::Sending => store::tr("runtime_action_sending"),
             Self::AwaitingReadback => store::tr("runtime_action_accepted"),
@@ -290,12 +290,17 @@ impl CloseActions {
                 let allowed = move || scoped && self.available.get();
                 let clicked = target.clone();
                 let feedback_id = format!("connections-close-feedback-{row_id}");
+                // Long feedback must not turn Retry into a control under the scrollbar.
                 view()
                     .flex_col()
+                    .items_start()
+                    .min_w(px(0.))
+                    .max_w(relative(1.0))
                     .gap_1()
                     .child(
                         button()
                             .test_id(&format!("connections-disconnect-{row_id}"))
+                            .max_w(relative(1.0))
                             .disabled(move || !allowed() || state.with(|state| state.0))
                             .on_press(move || {
                                 if let Some(target) = clicked.clone() {
@@ -322,6 +327,8 @@ impl CloseActions {
                             move || {
                                 text(move || state.with(|state| state.1.as_ref().map_or_else(String::new, Phase::message)))
                                     .test_id(&feedback_id)
+                                    .min_w(px(0.))
+                                    .max_w(relative(1.0))
                                     .text_color(move || {
                                         if state.with(|state| matches!(&state.1, Some(Phase::Failed(_)))) {
                                             theme().destructive

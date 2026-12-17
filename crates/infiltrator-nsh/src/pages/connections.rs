@@ -33,8 +33,11 @@ use nsh_core::{element::NavPage, prelude::*};
 
 use crate::store;
 
+#[path = "connections_bulk_close.rs"]
+mod bulk_close;
 #[path = "connections_close.rs"]
 mod close;
+use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
 
 pub(crate) fn connections() -> NavPage {
@@ -46,6 +49,7 @@ pub(crate) fn connections() -> NavPage {
     let phase = signal(FeedPhase::Live);
     let paused = computed(move || phase.with(FeedPhase::is_paused));
     let close = CloseActions::new(phase, paused);
+    let close_all = CloseAll::new(phase, paused);
     let rows = computed(move || {
         phase.with(|current| {
             let live = match current {
@@ -102,28 +106,7 @@ pub(crate) fn connections() -> NavPage {
                             .flex_wrap()
                             .items_center()
                             .gap_2()
-                            .child(
-                                when(
-                                    move || has_data.get() && !paused.get(),
-                                    move || {
-                                        button()
-                                            .test_id("connections-close-all")
-                                            .on_press(move || {
-                                                if !phase.with_untracked(FeedPhase::is_paused) {
-                                                    dispatch_intent(close_all_intent());
-                                                }
-                                            })
-                                            .px_3()
-                                            .py_1()
-                                            .rounded(move || theme().radius)
-                                            .child(
-                                                text(store::tr("connections_close_all_action"))
-                                                    .text_color(move || theme().foreground),
-                                            )
-                                    },
-                                )
-                                .otherwise(view),
-                            )
+                            .child(close_all.control())
                             .child(
                                 when(
                                     move || paused.get() || has_data.get(),
@@ -174,6 +157,7 @@ pub(crate) fn connections() -> NavPage {
                                 .otherwise(view),
                             ),
                     )
+                    .child(close_all.feedback())
                     .child(
                         text(move || match phase.get() {
                             FeedPhase::Paused { summary, .. } => summary,
@@ -296,6 +280,7 @@ pub(crate) fn connections() -> NavPage {
                     )),
             ),
         )
+        .child(close_all.dialog())
 }
 
 /// One rendered line: a live connection with its own snapshot id for
