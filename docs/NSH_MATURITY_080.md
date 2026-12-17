@@ -556,7 +556,7 @@ Add URL now uses its own typed worker reply, scoped to the current opening of th
 Exact verification: `220c9a0803d19a8e2d26fa752b00e4445c497d5c` (tree `135c7ee2c39494fed2a227d059664f3ecea725db`; this change's program commit has the same tree), Linux offline **45/45**, 0 skipped, nextest `2fb722ec-a34f-4e29-9249-d8c8f8912539`. Rerun from that tree in an isolated no-egress Linux session:
 
 ```sh
-cargo nextest run --locked --offline -p infiltrator-slint --jobs 1 \
+cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 \
   --config 'profile.test.package.infiltrator-slint.codegen-units=512' \
   --test add_url_import_notice --test age_credential_tests \
   --test profile_scenario_tests --test rules_and_settings_tests \
@@ -565,7 +565,24 @@ cargo nextest run --locked --offline -p infiltrator-slint --jobs 1 \
 
 Additional whole-crate offline receipts, each at its own named prior SHA:
 
-- **NSH 307/307**, zero skipped, `0c112464-7d84-4bc1-9240-637159ce8d6a`, `c205bb3cfaf940f5e90d75f0f270152e767d894a` / `934b0d2d6714db1e76dd3083a39da7499490ad2c` (the same program tree as published `971613cdde10022353d88dc749608cbaa135f88b`). Re-run `cargo nextest run --locked --offline -p infiltrator-nsh --jobs 1` in the same private Linux conditions.
-- **Shared application 733/733**, zero skipped, `6cb0466b-91c5-45b1-9632-b60f2d427a44`, `b27b591375742b809bd426a9455aa88dd97112b1` / `10749728e36ed0e73e313662a64ab0a42856c148`. Re-run `cargo nextest run --locked --offline -p infiltrator-application --jobs 1`. This precedes the Slint-only patch.
+- **NSH 307/307**, zero skipped, `0c112464-7d84-4bc1-9240-637159ce8d6a`, `c205bb3cfaf940f5e90d75f0f270152e767d894a` / `934b0d2d6714db1e76dd3083a39da7499490ad2c` (the same program tree as published `971613cdde10022353d88dc749608cbaa135f88b`). Re-run `cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1` in the same private Linux conditions.
+- **Shared application 733/733**, zero skipped, `6cb0466b-91c5-45b1-9632-b60f2d427a44`, `b27b591375742b809bd426a9455aa88dd97112b1` / `10749728e36ed0e73e313662a64ab0a42856c148`. Re-run `cargo nextest run --locked --offline -p infiltrator-application --no-default-features --build-jobs 1`. This precedes the Slint-only patch.
 
 These are local Linux and synthetic-owner results, not a new native-input screenshot, independent CI run, live-data check, release, or other-platform acceptance.
+
+### NSH proxy Favorite keeps its Linux keyboard target through owner reordering
+
+At 720×480, a mounted software replay focused Birch's Favorite. Its first Enter issued exactly a typed `Pinned` at preference revision 11, the fixture held the reply long enough to prove no speculative reorder, and the owner then published Birch ahead of Alder. On `22d07a5884a688bfd9f79e1d534a07afcaf77966` (tree `25b83129b804f223f671d4730eecf0c59c9539d5`), the Favorite pressable was replaced (445 → 505) and the second Enter without pointer or Tab did not issue `Unpinned`. That exact unchanged mounted fixture was **1/2**, nextest `eb22577a-1474-4518-893a-b8380fa3ee6a`; the same-ID replacement and filter-removal negative replay already passed.
+
+Linux now keeps Favorite on the same keyed member without grabbing focus. A held press uses the inventory fence, observed preference revision and actual pinned value from press-down. A changed rendered membership, scope, inventory, preference revision, or pinned bit defeats the old gesture; release does not substitute a new revision or toggle a different value. The mounted fixture now observes the second Enter issue one `Unpinned` at revision 12. The release-specific stale revision/value/member scenarios are logic tests, not a native held-key experiment. Select, Details, Probe, and the non-Linux control behavior are unchanged.
+
+Exact source `e6345e28739773ecb7d9da2f0293e3dfe7c790df` (tree `46a44082d192056053845eaf2e7f8d608936434f`; the published program commit has the same tree), **163/163**, 0 skipped, nextest `5dd54ed4-f429-4118-b10f-69439bf50d81`:
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --lib --test proxies_favorite_keyboard \
+  --test proxies_keyboard_readback --test proxies_scope --test proxies_grid \
+  --test proxies_order --test proxies_group_search --test proxies_layout_intent
+```
+
+Use an isolated Linux session with a fresh home and XDG roots and no non-loopback route. The software fixture accepts only its in-memory preference command; no selection or probe action, live traffic, actual Core, real preference data, native GTK replay, independent CI, or other-platform behavior is attested by this test.
