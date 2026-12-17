@@ -1,14 +1,14 @@
-//! A row's .bak is consumable. Keep one attempt per profile even when search
-//! unmounts that row. Only a live inactive row can authorise a write, and only
-//! its owner can report that the backup is no longer available.
+//! A retaining file store writes the restored document without deleting its .bak.
+//! Bind a typed outcome and a fresh catalog observation to one reviewed attempt.
 
 use super::{Row, RowAction, operation_failure};
 use crate::store::{self, NshHost};
-use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
+use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
-use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::page::{PageStatus, SurfaceOrigin};
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::interpolate;
@@ -31,7 +31,8 @@ struct Target {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Observation {
     Available,
-    Consumed,
+    Revised,
+    NoBackup,
     Unobserved,
     Retired,
 }
@@ -66,50 +67,99 @@ impl Target {
     }
 
     fn observation(&self) -> Observation {
-        if !store::observed_host_scope().is_some_and(|(host, scope)| {
-            Weak::ptr_eq(&host, &self.host) && scope.as_ref() == Some(&self.scope)
-        }) {
+        if !self.current() {
             return Observation::Retired;
         }
-        store::read(|snapshot| {
-            let Some(snapshot) = snapshot else {
-                return Observation::Unobserved;
-            };
-            if snapshot.core.failure.is_some()
-                || snapshot.pages.profiles.status != PageStatus::Ready
-                || snapshot.pages.profiles.data.is_none()
-            {
-                return Observation::Unobserved;
-            }
-            let Some(p) = ready_row(snapshot, &self.id) else {
-                return Observation::Retired;
-            };
-            if p.name != self.name || p.url != self.source || p.is_active {
-                return Observation::Retired;
-            }
-            if !p.has_backup {
-                // A legitimate restore can advance the document revision. No
-                // backup fingerprint exists: report loss of availability, not
-                // verification that particular bytes were installed.
-                return Observation::Consumed;
-            }
-            if self
-                .workspace
-                .as_ref()
-                .is_some_and(|old| p.filter_source.as_ref().ok() != Some(old))
-            {
-                return Observation::Retired;
-            }
-            Observation::Available
+        store::read(|snapshot| snapshot.map_or(Observation::Unobserved, |s| self.classify(s)))
+    }
+
+    fn current(&self) -> bool {
+        store::observed_host_scope().is_some_and(|(host, scope)| {
+            Weak::ptr_eq(&host, &self.host) && scope.as_ref() == Some(&self.scope)
         })
     }
+
+    fn classify(&self, snapshot: &SurfaceSnapshot) -> Observation {
+        if snapshot.surface != crate::SURFACE
+            || snapshot.origin != SurfaceOrigin::Live
+            || snapshot.core.scope().as_ref() != Some(&self.scope)
+        {
+            return Observation::Retired;
+        }
+        if snapshot.core.failure.is_some()
+            || snapshot.pages.profiles.status != PageStatus::Ready
+            || snapshot.pages.profiles.data.is_none()
+        {
+            return Observation::Unobserved;
+        }
+        let Some(p) = ready_row(snapshot, &self.id) else {
+            return Observation::Retired;
+        };
+        if p.name != self.name || p.url != self.source || p.is_active {
+            return Observation::Retired;
+        }
+        // Restoring may legitimately advance the document/sidecar revision.
+        // A different source is not the reviewed profile workspace, though.
+        if let Some(before) = &self.workspace {
+            let Ok(after) = &p.filter_source else {
+                return Observation::Unobserved;
+            };
+            if after.document.profile_id != before.document.profile_id
+                || after.document.engine_id != before.document.engine_id
+                || after.document.source != before.document.source
+            {
+                return Observation::Retired;
+            }
+            if p.has_backup && after != before {
+                return Observation::Revised;
+            }
+        }
+        if p.has_backup {
+            Observation::Available
+        } else {
+            Observation::NoBackup
+        }
+    }
+
+    // A failed poll leaves the old Ready snapshot cached. Read the actual
+    // captured host again after its typed receipt; a cache hit is not proof.
+    async fn fresh_catalog(&self) -> bool {
+        if !self.current() {
+            return false;
+        }
+        let Some(host) = self.host.upgrade() else {
+            return false;
+        };
+        let Ok(fresh) = host.read_snapshot().await else {
+            return false;
+        };
+        self.current()
+            && matches!(
+                self.classify(&fresh),
+                Observation::Available | Observation::Revised | Observation::NoBackup
+            )
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResultKind {
+    Restored,
+    NoBackup,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Receipt {
+    request: RequestId,
+    result: ResultKind,
 }
 
 #[derive(Clone, PartialEq, Eq)]
 enum Phase {
     Review,
     Sending,
-    AwaitingCatalog,
+    Reading(Receipt),
+    NeedsRead(Receipt),
+    Settled(ResultKind),
     Refused(Failure),
     Unconfirmed,
 }
@@ -118,11 +168,14 @@ impl Phase {
     fn may_submit(&self) -> bool {
         matches!(self, Self::Review) || matches!(self, Self::Refused(f) if f.retryable)
     }
-    fn pending(&self) -> bool {
+    fn unresolved(&self) -> bool {
         matches!(
             self,
-            Self::Sending | Self::AwaitingCatalog | Self::Unconfirmed
+            Self::Sending | Self::Reading(_) | Self::NeedsRead(_) | Self::Unconfirmed
         )
+    }
+    fn can_close(&self) -> bool {
+        !matches!(self, Self::Sending | Self::Reading(_))
     }
 }
 
@@ -165,11 +218,15 @@ impl Restore {
                     .filter_map(|(id, review)| {
                         let selected =
                             matches!(&shown, RowAction::RestoreBackup(open) if open == id);
-                        let stale = match review.target.observation() {
-                            Observation::Retired | Observation::Consumed => true,
-                            Observation::Unobserved => !review.phase.pending(),
-                            Observation::Available => !selected && !review.phase.pending(),
-                        };
+                        let fact = review.target.observation();
+                        let stale = fact == Observation::Retired
+                            || match review.phase {
+                                Phase::Review | Phase::Refused(_) => {
+                                    !selected || fact != Observation::Available
+                                }
+                                Phase::Settled(_) => !selected,
+                                _ => false,
+                            };
                         stale.then(|| id.clone())
                     })
                     .collect::<Vec<_>>()
@@ -203,9 +260,12 @@ impl Restore {
                         };
                         let id = target.id.clone();
                         let existing = self.reviews.with_untracked(|items| {
-                            items
-                                .get(&id)
-                                .is_some_and(|r| r.target.observation() == Observation::Available)
+                            items.get(&id).is_some_and(|r| {
+                                r.target.observation() != Observation::Retired
+                                    && (r.phase.unresolved()
+                                        || !matches!(r.phase, Phase::Settled(_))
+                                            && r.target.observation() == Observation::Available)
+                            })
                         });
                         self.selection.set(RowAction::RestoreBackup(id.clone()));
                         if !existing {
@@ -252,54 +312,120 @@ impl Restore {
         else {
             return;
         };
-        let command = store::dispatch_local_receipt(
-            review.target.scope.clone(),
-            CommandIntent::RestoreSubscriptionBackup {
-                profile_id: id.to_owned(),
-            },
-        );
-        self.reviews.update(|items| {
-            if let Some(r) = items.get_mut(id) {
-                r.phase = Phase::Sending;
-            }
-        });
+        let intent = CommandIntent::RestoreSubscriptionBackupWithReceipt {
+            profile_id: id.to_owned(),
+        };
+        let command = store::dispatch_local_receipt(review.target.scope.clone(), intent.clone());
+        self.update(id, ticket, Phase::Sending);
         let id = id.to_owned();
         self.owner.run(|| {
             spawn(async move {
                 let result = command.await;
-                // A different opening (even with the same profile id or repeated
-                // request id) cannot inherit this delayed terminal or error.
-                let Some(reviews) = self.reviews.try_get() else {
+                let Some(active) = self.review(&id, ticket).filter(|r| {
+                    r.phase == Phase::Sending && r.target.observation() != Observation::Retired
+                }) else {
                     return;
                 };
-                let Some(r) = reviews
-                    .get(&id)
-                    .filter(|r| r.ticket == ticket && matches!(r.phase, Phase::Sending))
-                else {
-                    return;
-                };
-                if matches!(
-                    r.target.observation(),
-                    Observation::Retired | Observation::Consumed
-                ) {
-                    return;
-                }
                 let phase = match result {
-                    Ok(CommandResult::Completed { .. } | CommandResult::Accepted { .. }) => {
-                        Phase::AwaitingCatalog
+                    Ok(CommandResult::Produced { request_id, output })
+                        if output.validate_for(&intent).is_ok() =>
+                    {
+                        match *output {
+                            CommandOutput::SubscriptionBackupRestore {
+                                profile_id,
+                                scope,
+                                outcome,
+                            } if profile_id == id
+                                && scope.as_ref() == Some(&active.target.scope) =>
+                            {
+                                let result = match outcome {
+                                    SubscriptionBackupRestoreOutcome::Restored => {
+                                        ResultKind::Restored
+                                    }
+                                    SubscriptionBackupRestoreOutcome::NoBackup => {
+                                        ResultKind::NoBackup
+                                    }
+                                };
+                                self.read_receipt(
+                                    id,
+                                    ticket,
+                                    Receipt {
+                                        request: request_id,
+                                        result,
+                                    },
+                                );
+                                return;
+                            }
+                            _ => Phase::Unconfirmed,
+                        }
                     }
                     Ok(CommandResult::Rejected { failure, .. })
                     | Err(PortError::Rejected(failure)) => Phase::Refused(failure),
-                    Ok(CommandResult::Produced { .. }) | Err(_) => Phase::Unconfirmed,
+                    // Old/generic acknowledgments cannot reveal whether the
+                    // lower store returned true or false. Never retry a lost reply.
+                    Ok(_) | Err(_) => Phase::Unconfirmed,
                 };
-                self.reviews.update(|items| {
-                    if let Some(r) = items.get_mut(&id) {
-                        r.phase = phase;
-                    }
-                });
+                self.update(&id, ticket, phase);
                 let _ = store::refresh().await;
             })
         });
+    }
+
+    fn review(self, id: &str, ticket: u64) -> Option<Review> {
+        self.reviews
+            .try_get()?
+            .remove(id)
+            .filter(|r| r.ticket == ticket)
+    }
+
+    fn update(self, id: &str, ticket: u64, phase: Phase) {
+        self.reviews.update(|items| {
+            if let Some(r) = items.get_mut(id).filter(|r| r.ticket == ticket) {
+                r.phase = phase;
+            }
+        });
+    }
+
+    fn read_receipt(self, id: String, ticket: u64, receipt: Receipt) {
+        let Some(review) = self.review(&id, ticket) else {
+            return;
+        };
+        self.update(&id, ticket, Phase::Reading(receipt));
+        self.owner.run(|| {
+            spawn(async move {
+                let observed = review.target.fresh_catalog().await;
+                if !self.review(&id, ticket).is_some_and(|r| {
+                    r.phase == Phase::Reading(receipt)
+                        && r.target.observation() != Observation::Retired
+                }) {
+                    return;
+                }
+                self.update(
+                    &id,
+                    ticket,
+                    if observed {
+                        Phase::Settled(receipt.result)
+                    } else {
+                        Phase::NeedsRead(receipt)
+                    },
+                );
+                let _ = store::refresh().await;
+            })
+        });
+    }
+
+    fn recheck(self, id: &str, ticket: u64) {
+        if let Some(review) = self.shown(id, ticket) {
+            match review.phase {
+                Phase::NeedsRead(receipt) => self.read_receipt(id.to_owned(), ticket, receipt),
+                Phase::Unconfirmed => self.owner.run(|| {
+                    spawn(async {
+                        let _ = store::refresh().await;
+                    });
+                }),
+                _ => {}
+            }
+        }
     }
 
     pub(super) fn panel(self, id: String) -> impl IntoElement {
@@ -327,17 +453,21 @@ impl Restore {
     fn form(self, id: String, ticket: u64) -> impl IntoElement {
         let label = id.clone();
         let state = id.clone();
-        let submit = id.clone();
+        let offered = id.clone();
+        let submit_id = id.clone();
         let can_submit = id.clone();
-        let can_cancel = id.clone();
-        let cancel = id.clone();
-        let recheck = id.clone();
+        let close_label = id.clone();
+        let can_close = id.clone();
+        let close_action = id.clone();
+        let can_read = id.clone();
+        let read_id = id.clone();
         view()
             .flex_col()
             .gap_2()
             .child(
                 text(move || {
                     self.shown(&label, ticket)
+                        .filter(|r| !matches!(r.phase, Phase::Settled(_)))
                         .map(|r| {
                             interpolate(
                                 &store::tr("profiles_backup_review"),
@@ -354,7 +484,14 @@ impl Restore {
                         .map(|r| match r.phase {
                             Phase::Review => String::new(),
                             Phase::Sending => store::tr("profiles_backup_sending"),
-                            Phase::AwaitingCatalog => store::tr("profiles_backup_awaiting"),
+                            Phase::Reading(_) => store::tr("profiles_backup_awaiting"),
+                            Phase::NeedsRead(_) => store::tr("profiles_backup_read_failed"),
+                            Phase::Settled(ResultKind::Restored) => {
+                                store::tr("profiles_backup_restored")
+                            }
+                            Phase::Settled(ResultKind::NoBackup) => {
+                                store::tr("profiles_backup_missing_at_attempt")
+                            }
                             Phase::Refused(f) => interpolate(
                                 &store::tr("profiles_backup_refused"),
                                 &[("reason", &operation_failure(&f))],
@@ -370,45 +507,73 @@ impl Restore {
                     .flex_row()
                     .flex_wrap()
                     .gap_2()
-                    .child(control(
-                        format!("profiles-restore-confirm-{id}"),
-                        "editor_restore_confirm",
-                        move || {
-                            self.shown(&can_submit, ticket).is_none_or(|r| {
-                                !r.phase.may_submit()
-                                    || r.target.observation() != Observation::Available
-                            })
-                        },
-                        move || self.submit(&submit, ticket),
-                    ))
-                    .child(control(
-                        format!("profiles-restore-cancel-{id}"),
-                        "btn_cancel",
-                        move || {
-                            self.shown(&can_cancel, ticket)
-                                .is_none_or(|r| r.phase.pending())
-                        },
-                        move || {
-                            if self
-                                .shown(&cancel, ticket)
-                                .is_some_and(|r| !r.phase.pending())
-                            {
-                                self.selection.set(RowAction::Closed);
-                            }
-                        },
-                    ))
                     .child(
                         when(
                             move || {
-                                self.shown(&recheck, ticket).is_some_and(|r| {
-                                    matches!(r.phase, Phase::AwaitingCatalog | Phase::Unconfirmed)
+                                self.shown(&offered, ticket)
+                                    .is_some_and(|r| !matches!(r.phase, Phase::Settled(_)))
+                            },
+                            move || {
+                                let submit = submit_id.clone();
+                                let checks = can_submit.clone();
+                                control(
+                                    format!("profiles-restore-confirm-{submit}"),
+                                    "editor_restore_confirm",
+                                    move || {
+                                        self.shown(&checks, ticket).is_none_or(|r| {
+                                            !r.phase.may_submit()
+                                                || r.target.observation() != Observation::Available
+                                        })
+                                    },
+                                    move || self.submit(&submit, ticket),
+                                )
+                            },
+                        )
+                        .otherwise(view),
+                    )
+                    .child(
+                        button()
+                            .test_id(&format!("profiles-restore-close-{id}"))
+                            .disabled(move || {
+                                self.shown(&can_close, ticket)
+                                    .is_none_or(|r| !r.phase.can_close())
+                            })
+                            .on_press(move || {
+                                if self
+                                    .shown(&close_action, ticket)
+                                    .is_some_and(|r| r.phase.can_close())
+                                {
+                                    self.selection.set(RowAction::Closed);
+                                }
+                            })
+                            .px_3()
+                            .py_2()
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().sidebar_accent)
+                            .child(
+                                text(move || {
+                                    self.shown(&close_label, ticket)
+                                        .map_or_else(String::new, |r| {
+                                            store::tr(match r.phase {
+                                                Phase::Review | Phase::Refused(_) => "btn_cancel",
+                                                _ => "profiles_backup_close",
+                                            })
+                                        })
+                                })
+                                .text_color(|| theme().foreground),
+                            ),
+                    )
+                    .child(
+                        when(
+                            move || {
+                                self.shown(&can_read, ticket).is_some_and(|r| {
+                                    matches!(r.phase, Phase::NeedsRead(_) | Phase::Unconfirmed)
                                 })
                             },
                             move || {
-                                super::action("profiles_refresh_read_again", || {
-                                    spawn(async {
-                                        let _ = store::refresh().await;
-                                    });
+                                let id = read_id.clone();
+                                super::action("profiles_refresh_read_again", move || {
+                                    self.recheck(&id, ticket)
                                 })
                             },
                         )

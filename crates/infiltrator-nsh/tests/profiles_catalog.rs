@@ -40,44 +40,23 @@ const SWITCH: &str = "profiles-switch-status";
 
 static BOOT: Mutex<()> = Mutex::new(());
 
-struct Request {
-    scope: CoreScope,
-    intent: CommandIntent,
-    reply: oneshot::Sender<Result<CommandResult, PortError>>,
-}
-
-impl Request {
-    fn completed(self) {
-        self.reply
-            .send(Ok(CommandResult::Completed {
-                request_id: RequestId(1),
-            }))
-            .unwrap();
-    }
-
-    fn refuse(self) {
-        self.reply
-            .send(Ok(CommandResult::Rejected {
-                request_id: RequestId(1),
-                failure: Failure::new(
-                    ErrorCode::Configuration,
-                    "The owner rejected this workspace",
-                    true,
-                ),
-            }))
-            .unwrap();
-    }
-}
+#[path = "profiles_catalog/request.rs"]
+mod request;
+use request::Request;
 
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     calls: Sender<Request>,
     destructive_attempts: AtomicUsize,
+    refuse_reads: std::sync::atomic::AtomicBool,
 }
 
 #[async_trait::async_trait]
 impl NshHost for Owner {
     async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
+        if self.refuse_reads.load(Ordering::SeqCst) {
+            return Err(PortError::Io("synthetic catalog read unavailable".into()));
+        }
         Ok(self.snapshot.lock().unwrap().clone())
     }
 
@@ -112,7 +91,9 @@ impl Owner {
     fn note_destructive_attempt(&self, intent: &CommandIntent) {
         if matches!(
             intent,
-            CommandIntent::DeleteProfile { .. } | CommandIntent::RestoreSubscriptionBackup { .. }
+            CommandIntent::DeleteProfile { .. }
+                | CommandIntent::RestoreSubscriptionBackup { .. }
+                | CommandIntent::RestoreSubscriptionBackupWithReceipt { .. }
         ) {
             self.destructive_attempts.fetch_add(1, Ordering::SeqCst);
         }
@@ -206,6 +187,7 @@ fn start(
         snapshot: Mutex::new(snapshot),
         calls,
         destructive_attempts: AtomicUsize::new(0),
+        refuse_reads: std::sync::atomic::AtomicBool::new(false),
     });
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());
