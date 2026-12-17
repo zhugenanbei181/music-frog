@@ -221,3 +221,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 旧版只增回放 `a2de9317`：Nextest `f8a6f8f1-0528-4299-9284-0222d9bb924e` 2 过、1 按上述真实旧行为失败。新版 `4a33ae335854a706650f48dbaece19c979a115f4` 的 Slint 源/测试与最终代码一致，正式 Nextest `bde38fcb-c4ed-4b77-a2c1-9a803082bc03` **5/5**，0 跳过，含键盘回归。入口 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --test sync_navigation_tests --test window_key_palette --build-jobs 1`。
 
 这里只验证合成 Failed+残留行时的控件和新目标资格，未触实际 Restore、Prune、Sync 或 WebDAV。不改变已独立建立的恢复审阅及其后端再验证，不把旧可点击行描述成真实磁盘误恢复。
+
+## 续轮：NSH 桌面可按键打开本地页面预览
+
+旧树 `4c44e56` 只加入同一组回归（冻结 `30a2c641f11871487131f49dac32857b7de7309c`）；真实 mounted App 在冷窗口收到 Ctrl+K 后未挂载页面预览，而原 Rules 普通输入和合成预编辑保护通过（Nextest `7746a76f-1f9a-44b8-8494-4bdbaf88b880`，1/2）。
+
+程序 `c8f7398e444c592cb8051e9bf413738c42d0f7a1` 加入桌面 “Search pages” 入口；默认主修饰键+K 在不编辑时打开。预览只从共享目录展示当前语言的类型化页面项，可以输入、筛选、退出及恢复原触发按钮，不列未授权类别、不能执行命令或操作 owner。固定已测 `272bea291364437ecc9ea0187c47633e9cdb11f5`（与程序提交仅另一批测试夹具的三个等价导入不同）；合成 owner 和 Linux Headless 挂载下 1180×780、720×480 冷键、筛选/空态、Escape、Search 回焦、Rules 输入与合成 preedit 及既有 Back 回归 **9/9**，0 skipped（`58040d11-ef9b-48ab-8569-9d82552906f2`）。回放观察到零 owner 命令。没有把结果点击跳转、物理输入法、GTK 实窗或移动端计入此轮。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace --test rules_search
