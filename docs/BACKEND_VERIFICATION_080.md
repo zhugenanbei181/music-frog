@@ -50,7 +50,7 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 | Linux GNU x86_64 | 可复跑相同资产的回环、受控读回、CLI 导入及实际 ELF 检查；不把调试包当发行兼容证据 |
 | Linux aarch64 | 需要真实 Rust target、对应 C/GTK sysroot、Zig 与 cargo-zigbuild 或等价可复跑方案；当前无已验证目标产物 |
 | Windows / macOS | 没有目标机、目标工具链及运行证据；保留平台缺口，不以 Linux 代验 |
-| Android | JVM、编译与包属于不同证据层；还需允许安装和复位的 ARM64 测试设备或专用模拟器，才能单独验证系统授权、撤回、TUN、网络切换、后台恢复与实际流量。锁定 Concord 版本没有移动原生资产，不提供 Android Concord 隧道 |
+| Android | JVM、编译与包属于不同证据层；还需允许安装和复位的 ARM64 测试设备或专用模拟器，才能单独验证系统授权、撤回、TUN、网络切换、后台恢复与实际流量。锁定的 Concord v0.1.0+3 发行版没有预编译 Android 资产；同一上游标签提供 [C ABI cdylib 源清单](https://raw.githubusercontent.com/concord-net/concord/v0.1.0%2B3/bins/android/Cargo.toml) 和 [用 NDK 构建 libconcord.so 的嵌入说明](https://raw.githubusercontent.com/concord-net/concord/v0.1.0%2B3/docs/usage.md)，可供单独评估。MusicFrog 0.80 未集成、不打包也不支持 Android Concord 隧道，未作设备验证 |
 | iOS | 纯宿主可验证 Rust/C ABI 的失败语义：无原生 owner 时，旧符号仍保留，启动、停止返回 §-1§，运行状态返回 §0§，不读写/关闭调用方描述符。接入前需真正的 Xcode 宿主及 Packet Tunnel 扩展、允许的签名能力、锁定移动内核、由扩展管理的数据通路与装有相应描述文件的真机；当前不支持产品 VPN |
 
 ## 历史界面边界（2026-12-16 非图形冻结点）
@@ -140,4 +140,21 @@ python3 -B -m unittest discover -s scripts/packaging_tests -p test_linux_build_r
 python3 -B -m unittest discover -s scripts/packaging_tests -v
 python3 -B -m unittest discover -s scripts/quality/tests -p test_linux_packaging.py -v
 python3 -B scripts/quality/verify-packaging.py
+```
+
+## 续轮：CLI 诊断检查当前选中的 Concord 资产
+
+在旧 `61bb00f443af8563c9a467210681491496ff3d43`（树 `61a6f184616f6d5c3e60717fe0f2ee8914a2f07e`）的合成临时目录，同一个真实 CLI 先通过 Mihomo 对照，再经 `profile current` 确认活动引用是 `concord/office`。锁定 Concord 文件并不存在；旧 `doctor run --only version.binary_available --json` 却继续从合成 Mihomo 路径给出 Pass 和退出 0。活动引用前后字节不变。在只允许测试与 CLI ELF 的隔离回放中实际 **0/1**，nextest `8ef12e5a-54c6-4289-974d-d6985c5ae21b`。
+
+当 CLI `doctor run` 的原过滤条件包含这条检查，且已观察到当前选择的是 Concord 时，现用已有 Concord 资产验证器检查目标平台、本地常规文件和锁定 SHA-256，Unix 另查执行权限位。缺失、错摘要或检查失败以原检查 ID、分类和 JSON 结构返回 Fail，CLI 退出 1。它不会启动 `--version`、`-t`、控制器或内核；通过也只表示当地资产通过检查，不代表进程就绪。Mihomo 对照、未选择 Concord 和其他检查保留原行为，未写活动引用。
+
+固定 `274caf5e3c42d3f7b10fc3c8619a6ad894716a68`（树 `f525f35ff11fbc6e184f286c86ad4cb423adc617`，与发布程序同树）：实际隔离 CLI 的 Mihomo/Concord 切换见证 **1/1**，nextest `7fef7c51-c617-4c5c-ad6c-a27dcdf50de5`；独立合成错摘要单测 **1/1**，`5a412801-5c9b-4294-826a-5038444a2304`（84 项未选，不是全量 CLI）。旧、新切换见证只做了 Rust import 资格名整理，断言与回放相同。CLI 回放使用净空临时家目录、仅核准的测试与 CLI ELF、禁止执行临时输入及创建网络套接字；错摘要单测仅检查自己创建的惰性字节。未使用真正 Concord 资产、用户配置、网络或系统代理，也不算移动平台、运行或 CI 通过。
+
+在无外联、隔离的 Linux 验证环境可复跑：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-cli --no-default-features \
+  --build-jobs 1 --test doctor_active_engine
+cargo nextest run --locked --offline -p infiltrator-cli --no-default-features \
+  --build-jobs 1 --bin infiltrator -E 'test(wrong_concord_digest_is_a_failing_diagnostic)'
 ```
