@@ -34,6 +34,9 @@ pub trait NshHost: Send + Sync {
 
     /// Desktop compares this rendered scope with the live session binding.
     /// Mobile bridges that already fence their requests may use submit.
+    /// Return an actual owner result intact, including a refusal and its ID.
+    /// After submission, a missing result is not an owner refusal: the
+    /// command may already have changed the document or its history.
     async fn submit_rendered(
         &self,
         _scope: Option<CoreScope>,
@@ -382,6 +385,9 @@ fn retired_host() -> PortError {
         false,
     ))
 }
+
+mod host_reply;
+pub use host_reply::{received_owner_result, unconfirmed_owner_result};
 
 mod local;
 pub(crate) use local::{dispatch_local, dispatch_local_receipt};

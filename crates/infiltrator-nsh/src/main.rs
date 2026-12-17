@@ -23,7 +23,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 #[cfg(feature = "desktop-backend")]
 use infiltrator_desktop::product::{DesktopProductSession, DesktopProductSessionHandle};
 #[cfg(feature = "desktop-backend")]
-use infiltrator_nsh::store::{NshHost, queue_host};
+use infiltrator_nsh::store::{NshHost, queue_host, received_owner_result, unconfirmed_owner_result};
 #[cfg(feature = "desktop-backend")]
 use lurker_core_contract::error::{ErrorCode, Failure};
 #[cfg(feature = "desktop-backend")]
@@ -87,23 +87,13 @@ impl NshHost for DesktopNshHost {
             let binding = session
                 .binding()
                 .map_err(|error| unavailable(error.to_string()))?;
-            let (request_id, receiver) = binding
+            let (_, receiver) = binding
                 .application
                 .dispatch_scoped_tracked(CoreCommandRequest { scope, intent });
-            let outcome = receiver.recv().map_err(|_| {
-                PortError::Rejected(Failure::new(
-                    ErrorCode::Internal,
-                    format!("Core command {request_id:?} ended without a result"),
-                    true,
-                ))
-            })?;
-            match outcome.result {
-                CommandResult::Rejected { failure, .. } => Err(PortError::Rejected(failure)),
-                result => Ok(result),
-            }
+            received_owner_result(receiver.recv())
         })
         .await
-        .map_err(|error| unavailable(error.to_string()))?
+        .map_err(|_| unconfirmed_owner_result())?
     }
 }
 

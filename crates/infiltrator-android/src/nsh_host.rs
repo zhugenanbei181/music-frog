@@ -5,7 +5,7 @@ use crate::owner_command::{decode_owner_result, encode_application_command};
 use crate::owner_snapshot;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_nsh::store::{NshHost, queue_host};
+use infiltrator_nsh::store::{NshHost, queue_host, received_owner_result};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_ports::error::PortError;
@@ -43,13 +43,7 @@ impl NshHost for AndroidNshHost {
         })?;
         let payload = encode_application_command(&scope, intent).map_err(PortError::Rejected)?;
         let reply = crate::android_execute_product_command_json(payload).await;
-        match decode_owner_result(&reply)
-            .map_err(PortError::Rejected)?
-            .result
-        {
-            CommandResult::Rejected { failure, .. } => Err(PortError::Rejected(failure)),
-            result => Ok(result),
-        }
+        received_owner_result(decode_owner_result(&reply))
     }
 }
 
