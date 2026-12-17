@@ -23,9 +23,10 @@ impl HistorySource {
     fn contains(self, snapshot: &SurfaceSnapshot, target: &SnapshotRestoreTarget) -> bool {
         match self {
             Self::Editor => {
-                selected_profile(snapshot) == Some(target.profile.as_str())
-                    && ready(&snapshot.pages.profiles)
-                        .and_then(|page| page.snapshot_history.as_ref())
+                ready(&snapshot.pages.profiles).is_some()
+                    && snapshot
+                        .profile_editor
+                        .verified_snapshot_history()
                         .is_some_and(|history| {
                             history.profile == target.profile
                                 && history
@@ -69,10 +70,9 @@ impl HistorySource {
 fn selected_profile(snapshot: &SurfaceSnapshot) -> Option<&str> {
     snapshot
         .profile_editor
-        .document
-        .as_ref()
-        .map(|document| document.workspace_identity.document.profile_id.as_str())
-        .or(snapshot.profile_editor.read.profile.as_deref())
+        .read
+        .verified_workspace()
+        .map(|workspace| workspace.document.profile_id.as_str())
 }
 
 #[derive(Clone)]

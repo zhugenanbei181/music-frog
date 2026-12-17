@@ -283,6 +283,7 @@ impl ProfileApplication {
                     document,
                     options,
                     read: owner.read_snapshot(),
+                    snapshot_history: None,
                 },
                 owner.epoch,
                 owner.sequence,
@@ -323,6 +324,7 @@ impl ProfileApplication {
                 document,
                 options,
                 read: owner.read_snapshot(),
+                snapshot_history: None,
             };
         }
         snapshot

@@ -230,6 +230,7 @@ fn fixture() -> ReadOnlyOwner {
             ..Default::default()
         },
         options: None,
+        snapshot_history: None,
     };
     ReadOnlyOwner {
         save_reply: SaveReply::NoSave,

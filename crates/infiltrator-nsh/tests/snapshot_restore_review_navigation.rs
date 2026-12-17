@@ -211,6 +211,7 @@ fn snapshot() -> SurfaceSnapshot {
             ..Default::default()
         },
         options: None,
+        snapshot_history: Some(history()),
     };
     state
 }

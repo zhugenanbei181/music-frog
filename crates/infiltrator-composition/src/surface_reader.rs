@@ -523,10 +523,11 @@ impl SurfaceReader for ProductSurfaceReader {
             Some(settings) => Some(settings.load_hydrated().await),
             None => None,
         };
-        let profile_editor = match &self.profiles {
+        let mut profile_editor = match &self.profiles {
             Some(profiles) => profiles.verified_editor_snapshot().await,
             None => Default::default(),
         };
+        profile_editor.snapshot_history = self.read_editor_snapshot_history(&profile_editor.read);
         let apply_transaction = profile_result
             .as_ref()
             .and_then(|result| result.as_ref().ok())

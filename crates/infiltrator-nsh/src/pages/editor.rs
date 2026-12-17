@@ -136,14 +136,11 @@ fn history_for(
     snapshot: Option<&SurfaceSnapshot>,
     selected: Option<&str>,
 ) -> Option<SnapshotHistorySnapshot> {
-    let history = snapshot?
-        .pages
-        .profiles
-        .data
-        .as_ref()?
-        .snapshot_history
-        .as_ref()?;
-    (Some(history.profile.as_str()) == selected).then(|| history.clone())
+    snapshot?
+        .profile_editor
+        .verified_snapshot_history()
+        .filter(|history| Some(history.profile.as_str()) == selected)
+        .cloned()
 }
 
 fn history_panel(editor: Memo<ProfileEditorSnapshot>, review: ReviewPanel) -> impl IntoElement {
@@ -630,8 +627,12 @@ mod tests {
             .as_mut()
             .unwrap()
             .snapshot_history = Some(SnapshotHistorySnapshot::empty(&selected));
+        assert!(history_for(Some(&snapshot), Some(&selected)).is_none());
+        snapshot.profile_editor.snapshot_history = Some(SnapshotHistorySnapshot::empty(&selected));
         assert!(history_for(Some(&snapshot), Some("id-Beta")).is_none());
         assert!(history_for(Some(&snapshot), None).is_none());
         assert!(history_for(Some(&snapshot), Some(&selected)).is_some());
+        snapshot.profile_editor.read.verified_workspace_identity = None;
+        assert!(history_for(Some(&snapshot), Some(&selected)).is_none());
     }
 }

@@ -69,13 +69,8 @@ impl NshHost for FakeHost {
                     profile: Some(id),
                     keep: SNAPSHOT_DEFAULT_KEEP,
                 } if id == "id-Alpha" => {
-                    snapshot
-                        .pages
-                        .profiles
-                        .data
-                        .as_mut()
-                        .unwrap()
-                        .snapshot_history = Some(SnapshotHistorySnapshot::empty(id));
+                    snapshot.profile_editor.snapshot_history =
+                        Some(SnapshotHistorySnapshot::empty(id));
                 }
                 CommandIntent::PreviewProfileAggregation { draft } => {
                     snapshot.pages.profiles.data.as_mut().unwrap().aggregation =
