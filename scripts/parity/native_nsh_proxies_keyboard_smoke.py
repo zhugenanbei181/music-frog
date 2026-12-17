@@ -101,36 +101,63 @@ def dark_body_ocr(frame, box, scale):
     return raw.getvalue()
 
 
+def member_anchors(words, name, ymin):
+    """Do not confuse a member control with the group Selected statement."""
+    for chunk in interaction.matching_spans(words, name):
+        first = chunk[0]
+        if first.y < ymin:
+            continue
+        preceding = [word.text for word in words if word.line == first.line and word.x < first.x]
+        if "selected" not in interaction.normalize(" ".join(preceding)).split():
+            yield first
+
+
 def visible_member_rows(words, ymin):
-    """Exact names on different lines, not the group's Selected statement."""
     rows = {}
     for name in NAMES:
-        candidates = []
-        for chunk in interaction.matching_spans(words, name):
-            first = chunk[0]
-            if first.y < ymin:
-                continue
-            preceding = [word.text for word in words
-                         if word.line == first.line and word.x < first.x]
-            if "selected" not in interaction.normalize(" ".join(preceding)).split():
-                candidates.append(first.center[1])
+        candidates = list(member_anchors(words, name, ymin))
         if len(candidates) != 1:
             return None
-        rows[name] = candidates[0]
-    if len(set(rows.values())) != len(NAMES):
+        rows[name] = candidates[0].center[1]
+    return rows if len(set(rows.values())) == len(NAMES) else None
+
+
+def detail_readback(words, expanded):
+    """Read Birch's own button and first fact; its neighbor can be above the fold."""
+    anchors = list(member_anchors(words, NAMES[1], 48))
+    if len(anchors) != 1:
         return None
-    return rows
-
-
-def detail_observed(words, rows, expanded):
-    if rows is None:
-        return False
-    target = "Collapse" if expanded else "Expand"
-    y = rows["Birch fixture"]
-    button = [chunk for chunk in interaction.matching_spans(words, target)
-              if abs(chunk[0].center[1] - y) <= 10]
-    protocol = list(interaction.matching_spans(words, "Protocol"))
-    return len(button) == 1 and bool(protocol) == expanded
+    member = anchors[0]
+    y = member.center[1]
+    def spans(label):
+        return [chunk[0] for chunk in interaction.matching_spans(words, label)]
+    def same_row(label):
+        return [word for word in spans(label)
+                if word.x > member.x + member.w and abs(word.center[1] - y) <= 10]
+    shown, opposite = ("Collapse", "Expand") if expanded else ("Expand", "Collapse")
+    buttons = same_row(shown)
+    if len(buttons) != 1 or same_row(opposite):
+        return None
+    # An unrelated Protocol elsewhere in the body is not evidence. The first
+    # fact in this fixed dark fixture is directly below and left-aligned with
+    # its member, before any next member's line; the value is Not observed.
+    next_rows = [w.center[1] for w in member_anchors(words, NAMES[0], 48) if w.center[1] > y]
+    until = min(next_rows, default=float("inf")) - 5
+    labels = [word for word in spans("Protocol") if 12 < word.center[1] - y <= 62
+              and word.center[1] < until and abs(word.x - member.x) <= 18]
+    fact = {"member": NAMES[1], "member_y": y, "disclosure": shown,
+            "disclosure_y": buttons[0].center[1]}
+    if not expanded:
+        return fact if not labels else None
+    if len(labels) != 1:
+        return None
+    protocol = labels[0]
+    values = [word for word in spans("Not observed") if 6 < word.center[1] - protocol.center[1] <= 34
+              and word.center[1] < until and abs(word.x - protocol.x) <= 12]
+    if len(values) != 1:
+        return None
+    return {**fact, "first_fact": "Protocol", "first_fact_y": protocol.center[1],
+            "first_value": "Not observed", "first_value_y": values[0].center[1]}
 
 
 def replay(viewport, desktop, audit_path):
@@ -263,7 +290,16 @@ def replay(viewport, desktop, audit_path):
 
     def details(expanded):
         key(*(("Tab", "Return") if expanded else ("Return",)))
-        return pose(3, NAMES[0], lambda words, rows: detail_observed(words, rows, expanded))
+        def observe():
+            audit = read_audit(audit_path)
+            if audit["rejected_intents"]:
+                raise ValueError("the private host refused a non-scenario command")
+            if not phase_observed(audit, 3):
+                return None
+            facts = detail_readback(body_words(), expanded)
+            return {**facts, "owner_phase": 3} if facts else None
+        label = "Collapse with the adjacent first fact and value" if expanded else "Expand without that fact"
+        return desktop.wait(observe, f"the same Birch disclosure reads {label}")
 
     for step, fn in (
         ("keyboard-opens-real-proxies-with-ready-order", initial),
