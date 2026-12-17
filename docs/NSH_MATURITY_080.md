@@ -229,3 +229,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 程序 `c8f7398e444c592cb8051e9bf413738c42d0f7a1` 加入桌面 “Search pages” 入口；默认主修饰键+K 在不编辑时打开。预览只从共享目录展示当前语言的类型化页面项，可以输入、筛选、退出及恢复原触发按钮，不列未授权类别、不能执行命令或操作 owner。固定已测 `272bea291364437ecc9ea0187c47633e9cdb11f5`（与程序提交仅另一批测试夹具的三个等价导入不同）；合成 owner 和 Linux Headless 挂载下 1180×780、720×480 冷键、筛选/空态、Escape、Search 回焦、Rules 输入与合成 preedit 及既有 Back 回归 **9/9**，0 skipped（`58040d11-ef9b-48ab-8569-9d82552906f2`）。回放观察到零 owner 命令。没有把结果点击跳转、物理输入法、GTK 实窗或移动端计入此轮。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace --test rules_search
+
+## 续轮：NSH 配置行内重命名只接受当前 owner
+
+固定旧程序 `4c44e56` 加纯合成回放 `c0da714f0451953184b161f7955fd691ccb70cab`；实际使用两个同名条目，进入真实行内 Rename，再点 Save。三条均复现（Nextest `ef372ddd-8727-49e2-b3c8-48fb63fc0641`，0/3）：同 ID 换 Core 后 A 的旧草稿进入 B 的提交队列；首次终态未返回时第二击再排一条；owner 还发布旧名称时，单凭 Completed 即关闭了表单。
+
+修复 `dc0d4a228ad834126afbd4594ca61d37e0137895` 把草稿和提交锁在选中条目的 ID、渲染时的 CoreScope、已观察原名；快速重复保存不再多发，拒绝保留草稿并可重试，只有匹配 owner 的 Ready 新名读回才能结束。切换后迟来的旧响应不改新草稿。固定测试树 `2a4b308bfe07440ad505a0d05686121958e1daaf` 上配置列表/订阅三组 **18/18**，0 skipped（`615a57f7-8960-4d21-915b-e050eef7690e`）；只使用 mounted NSH 和合成 owner，没有真实配置、账号、订阅请求或原生窗口。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test profiles_catalog --test profile_subscription_settings --test profile_subscription_refresh
