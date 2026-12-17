@@ -661,3 +661,19 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 The inputs and owner were synthetic; this is a mounted software keyboard replay, not native Gtk input, a real profile write, another platform, or independent CI.
+
+### NSH Proxies search pairs the surface colors and keeps the field identifiable
+
+On the old Linux GTK fixture source `60057108742c91297ea17692cb211679ce81a076`, both isolated sizes reached the actual Proxies page and showed its search control. A real XTEST input in the 720×480 window visibly put the synthetic word in that field, but the dark input text measured at most **1.353:1** against its background and the empty prompt **1.207:1**. The raw typed frame SHA-256 was `8989bee0adf10aca59e8dcaf06faf7722e4995a2312fd49e40c52c9465d8659c`; the same-frame crop/measurement receipt SHA-256 was `9b4bde735d87311e418b1d3de19999b19b2bf57b51f52768154a03361dcab471`. The old native run did not reach Select, Favorite or Details; OCR stopping was not a keyboard failure. Independently the old mounted search had no resolved card background, **0/1** in the selected case (one other did not run), `a3a3ee1f145aa2f6a400e6a0d65d4dec1e752f03` / `a2dccf345f21dd5c0ea1d36c4c36accdd88dc07b`, nextest `6e9471e8-dbfb-46da-bded-5ce0e5474173`.
+
+The search field now pairs the card and card-foreground tokens for background, prompt and entered text, includes a two-pixel keyboard focus ring, and uses its existing localized prompt as the accessible name. There is no new label row or change to query, selection, sorting or owner scope. The same software mount verifies the paired background, named control, narrowing to Birch, clear-and-recover, and zero owner commands in dark 720×480 and light 1180×780. It does not substitute a color token for a post-fix native pixel measurement.
+
+Exact source `16339bbee6098b2c0de1c291f713e9d2435020db` (tree `99d520e82b0ebc6ae7d29d851c8fdb1f14fb4b31`; same program tree as published), **159/159**, zero skipped, nextest `26df8248-c3c1-4248-a813-91940a1474f4`.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --lib --test proxies_group_search --test proxies_favorite_keyboard \
+  --test proxies_keyboard_readback --test proxies_grid --test proxies_order --test proxies_scope
+```
+
+Only the old native fixture's input and its measured low contrast, and the exact new software regressions, are recorded here. No new native contrast ratio, real nodes, Core, traffic, other platform or CI result is claimed.
