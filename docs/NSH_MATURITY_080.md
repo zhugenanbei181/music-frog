@@ -163,3 +163,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定未修源码只加鼠标测试时，双向切换都带正确修订且不提前换形态，重复点却实际发出第二笔（Nextest `9fcef69d-7be8-438d-a5ef-f22b69c411f2`：1 过、1 红）。这是独立于旧 Python 判式的问题：旧判式要求内联表达式，但生产已改用更严格的 Ready/CoreScope helper。新判式验证该 helper 与 revision 接线，并保留对绕过及缺 Ready、scope、revision 的负突变。
 
 固定 NSH 复验 `b32460385cb17463bd2ee9ee7d5be6c3fa2d2fd3`（与最终 NSH 树一致；其后合入的仅 Slint Sync 和记录），Nextest `94a0edb3-d157-4032-8dd3-da7db65eb254` **12/12**，0 跳过。可在本页命令加 `--test proxies_layout_intent --test proxies_grid --test pilot_sync --test rules_search`。最终合拢的 parity Python **140/140**，旧的五个 GridFormOwnership 静态红均消失；不算原生像素或跨平台验证。真实 App 回放仅使用合成 owner，未切换真实代理。
+
+## 续轮：Slint 实际配置卡片的订阅设置不显示原地址
+
+源码 [`efc4e42c4dfd553305e9bbbe71696ac28746c74c`](https://github.com/zhugenanbei181/music-frog/commit/efc4e42c4dfd553305e9bbbe71696ac28746c74c)，改的是 Profiles 卡片 → 订阅设置的真实 sheet，不是备用页面。原链接不进入输入框；合法来源只显示安全的主机摘要，替换框默认空且遮罩。纯改名只发 `RenameProfile`，不携带地址；显式替换在提交时保留 owner 最新更新周期，不附带刷新。取消销毁草稿；旧 owner、失败读取和不匹配的行在 UI/worker 层拦截，旧回执不会关闭新面板。
+
+旧源码只加真实软件窗口回放（`a3b1fc69`，Nextest `a256e9d0-0cb7-4070-adec-14edc5bd27d6`）0/5：已有地址预填、取消后仍有旧草稿、纯改名未用不带 URL 的命令、同 ID 换 owner 和失败读回后仍路由写请求。写请求只送到合成 sink，没有实存或联网。
+
+新固定源码 Nextest `9dbb9f7a-bab4-422b-91f7-81ba745533d0` **27/27**，0 跳过，其中 8 条真实卡片/worker 测试均通过。用 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test subscription_settings_sheet --test age_credential_tests --test profile_catalog_action_tests --test sync_navigation_tests`。真软件窗同长度不同字符呈现同一组遮罩像素；不是实际远端订阅、原生窗口或系统 IME 认证。组合操作原契约不保证原子提交，不由此推断取消会撤销已经提交的写入。
