@@ -48,6 +48,29 @@ impl InventoryFence {
     }
 }
 
+/// Keep the inventory rendered at press-down even when the member's
+/// keyboard target survives a fresh inventory. A release never rearms it.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct SelectionHold(Option<InventoryFence>);
+
+impl SelectionHold {
+    pub(super) fn begin(rendered: Option<InventoryFence>) -> Self {
+        Self(rendered)
+    }
+
+    pub(super) fn invalidate(&mut self, rendered: Option<&InventoryFence>) -> bool {
+        if self.0.is_some() && self.0.as_ref() != rendered {
+            self.0 = None;
+            return true;
+        }
+        false
+    }
+
+    pub(super) fn release(self, rendered: Option<&InventoryFence>) -> Option<InventoryFence> {
+        self.0.filter(|pressed| Some(pressed) == rendered)
+    }
+}
+
 pub(super) fn observed_inventory(snapshot: &SurfaceSnapshot) -> Option<&OutboundInventorySnapshot> {
     let page = &snapshot.outbound_inventory;
     let scope = snapshot.core.scope()?;

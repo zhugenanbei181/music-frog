@@ -3,6 +3,7 @@
 //! press keeps the activation and revision of the rendered row; a newer
 //! owner reusing the same proxy IDs never receives a queued old press.
 
+use super::fence::SelectionHold;
 use super::{
     InventoryFence, OpenDetail, Row, dispatch_inventory_intent, favorite_intent,
     group_expansion_intent, group_move_intent, node_probe_intent, selection_intent, toggled_detail,
@@ -12,6 +13,7 @@ use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, pro
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 use nsh_base::{button, theme};
+use nsh_core::platform::Os;
 use nsh_core::prelude::*;
 
 /// Keep the keyed rows mounted while the grid changes tracks. The window
@@ -48,6 +50,15 @@ pub(super) fn row_list(
         move || rows.get(),
         |row: &Row| row.key(),
         move |row, _depth| {
+            if let Row::Member {
+                collection_id,
+                outbound_id,
+                ..
+            } = row.get_untracked()
+            {
+                return member_entry(row, collection_id, outbound_id, expanded_detail)
+                    .into_element();
+            }
             dynamic(move || match row.get() {
                 Row::Group {
                     collection_id,
@@ -99,57 +110,182 @@ pub(super) fn row_list(
                     .py_1()
                     .child(text(label).text_color(move || theme().foreground))
                     .child(text(detail).text_color(move || theme().muted_foreground)),
-                Row::Member {
-                    collection_id,
-                    outbound_id,
-                    label,
-                    selected,
-                    selectable,
-                    favorite,
-                    probeable,
-                    detail_expanded,
-                    preferences_available,
-                    fence,
-                } => view()
-                    .test_id(&format!(
-                        "proxies-member-{}-{}",
-                        collection_id.value(),
-                        outbound_id.value()
-                    ))
-                    .min_w(px(0.))
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(member_row(MemberRowProps {
-                        collection_id,
-                        outbound_id: outbound_id.clone(),
-                        label,
-                        selected,
-                        selectable,
-                        fence: fence.clone(),
-                    }))
-                    .child(favorite_button(
-                        outbound_id.clone(),
-                        favorite,
-                        preferences_available,
-                        fence.clone(),
-                    ))
-                    .child(detail_toggle_button(
-                        outbound_id.clone(),
-                        detail_expanded,
-                        expanded_detail,
-                        fence.clone(),
-                    ))
-                    .child(
-                        when(
-                            move || probeable,
-                            move || probe_button(outbound_id.clone(), fence.clone()),
-                        )
-                        .otherwise(view),
-                    ),
+                Row::Member { .. } => unreachable!("a key cannot change row kind"),
             })
         },
     ))
+}
+
+fn member_entry(
+    row: ReadSignal<Row>,
+    collection_id: OutboundId,
+    outbound_id: OutboundId,
+    expanded_detail: Signal<OpenDetail>,
+) -> impl IntoElement {
+    // GTK gives keyboard, pointer and accessible activation a press-down.
+    // Keep the previous immutable targets on backends whose direct
+    // activation can be Press-only, rather than guessing a missing stamp.
+    let select = if os() == Os::Linux {
+        focusable_select(row, collection_id.clone(), outbound_id.clone()).into_element()
+    } else {
+        dynamic(move || {
+            let Row::Member {
+                collection_id,
+                outbound_id,
+                label,
+                selected,
+                selectable,
+                fence,
+                ..
+            } = row.get()
+            else {
+                unreachable!("a key cannot change row kind");
+            };
+            member_row(MemberRowProps {
+                collection_id,
+                outbound_id,
+                label,
+                selected,
+                selectable,
+                fence,
+            })
+        })
+    };
+    view()
+        .test_id(&format!(
+            "proxies-member-{}-{}",
+            collection_id.value(),
+            outbound_id.value()
+        ))
+        .min_w(px(0.))
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(select)
+        .child(dynamic(move || {
+            let Row::Member {
+                outbound_id,
+                favorite,
+                probeable,
+                detail_expanded,
+                preferences_available,
+                fence,
+                ..
+            } = row.get()
+            else {
+                unreachable!("a key cannot change row kind");
+            };
+            [
+                favorite_button(
+                    outbound_id.clone(),
+                    favorite,
+                    preferences_available,
+                    fence.clone(),
+                )
+                .into_element(),
+                detail_toggle_button(
+                    outbound_id.clone(),
+                    detail_expanded,
+                    expanded_detail,
+                    fence.clone(),
+                )
+                .into_element(),
+                when(
+                    move || probeable,
+                    move || probe_button(outbound_id.clone(), fence.clone()),
+                )
+                .otherwise(view)
+                .into_element(),
+            ]
+        }))
+}
+
+/// Only the selection button needs to survive the owner's fresh readback.
+/// Its bindings change without remounting the keyboard stop.
+fn focusable_select(
+    row: ReadSignal<Row>,
+    collection_id: OutboundId,
+    outbound_id: OutboundId,
+) -> impl IntoElement {
+    let mounted = store::observed_host_scope();
+    let rendered = computed(move || {
+        let (owner, Some(scope)) = mounted.as_ref()? else {
+            return None;
+        };
+        let (current_host, Some(current_scope)) = store::observed_host_scope()? else {
+            return None;
+        };
+        if !owner.ptr_eq(&current_host) || scope != &current_scope {
+            return None;
+        }
+        row.with(|row| match row {
+            Row::Member {
+                fence,
+                selectable: true,
+                ..
+            } if fence.scope() == scope => Some(fence.clone()),
+            _ => None,
+        })
+    });
+    let held = signal(SelectionHold::default());
+    effect(move || {
+        let current = rendered.get();
+        let mut old = held.get_untracked();
+        if old.invalidate(current.as_ref()) {
+            held.set(old);
+        }
+    });
+    let selected = move || row.with(|item| matches!(item, Row::Member { selected: true, .. }));
+    button()
+        .test_id(&format!(
+            "proxies-select-{}-{}",
+            collection_id.value(),
+            outbound_id.value()
+        ))
+        .selected(selected)
+        .disabled(move || rendered.with(Option::is_none))
+        .max_w(relative(1.0))
+        .on_press_down(move || held.set(SelectionHold::begin(rendered.get_untracked())))
+        .on_press(move || {
+            let began = held.get_untracked();
+            held.set(SelectionHold::default());
+            let Some(fence) = began.release(rendered.get_untracked().as_ref()) else {
+                return;
+            };
+            dispatch_inventory_intent(&fence, |snapshot| {
+                selection_intent(snapshot, &fence, &collection_id, &outbound_id)
+            });
+        })
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(move || {
+            if selected() {
+                theme().primary
+            } else {
+                theme().sidebar_accent
+            }
+        })
+        .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
+        .child(
+            text(move || {
+                row.with(|row| match row {
+                    Row::Member { label, .. } => label.clone(),
+                    _ => unreachable!("a key cannot change row kind"),
+                })
+            })
+            .min_w(px(0.))
+            .truncate()
+            .text_color(move || {
+                if selected() {
+                    theme().primary_foreground
+                } else if rendered.with(Option::is_none) {
+                    theme().muted_foreground
+                } else {
+                    theme().foreground
+                }
+            }),
+        )
 }
 
 struct MemberRowProps {

@@ -219,9 +219,12 @@ impl Row {
             Self::Member {
                 collection_id,
                 outbound_id,
-                detail_expanded,
+                fence,
                 ..
-            } => format!("member:{collection_id:?}:{outbound_id:?}:{detail_expanded}"),
+            } => format!(
+                "member:{collection_id:?}:{outbound_id:?}:{:?}",
+                fence.scope()
+            ),
             Self::Detail {
                 outbound_id, label, ..
             } => format!("detail:{outbound_id:?}:{label}"),

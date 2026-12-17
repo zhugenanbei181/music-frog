@@ -1,5 +1,6 @@
 //! Regressions for retained member events across observations and owners.
 
+use super::fence::SelectionHold;
 use super::*;
 
 #[test]
@@ -90,4 +91,41 @@ fn stopped_and_revised_proxy_observations_are_read_only_for_old_presses() {
     assert!(selection_intent(&snapshot, &fence, &group, &node).is_none());
     assert!(node_probe_intent(&snapshot, &fence, &node).is_none());
     assert!(probe_all_intent(&snapshot, &fence).is_none());
+}
+
+#[test]
+fn holding_select_does_not_rearm_on_a_fresh_or_returning_member_observation() {
+    let snapshot = fixture_snapshot();
+    let inventory = observed_inventory(&snapshot).unwrap();
+    let first = InventoryFence::rendered(inventory);
+    let replacement = OutboundInventorySnapshot::new(
+        inventory.scope().clone(),
+        SnapshotRevision::new(inventory.revision().value() + 1),
+        inventory.inventory().clone(),
+    )
+    .unwrap();
+    let next = InventoryFence::rendered(&replacement);
+    // The retained GTK button uses this same latch between its real
+    // PressDown and Press. New presentation does not replace the stamp.
+    assert_eq!(
+        SelectionHold::begin(Some(first.clone())).release(Some(&next)),
+        None
+    );
+    let mut interrupted = SelectionHold::begin(Some(first.clone()));
+    assert!(interrupted.invalidate(None));
+    assert_eq!(interrupted.release(Some(&first)), None);
+    let mut next_snapshot = snapshot;
+    next_snapshot.outbound_inventory = PageData::ready(replacement);
+    let fresh = SelectionHold::begin(Some(next.clone()))
+        .release(Some(&next))
+        .expect("a fresh explicit press can use the new rendered revision");
+    assert!(
+        selection_intent(
+            &next_snapshot,
+            &fresh,
+            &outbound("group-auto"),
+            &outbound("node-b")
+        )
+        .is_some()
+    );
 }
