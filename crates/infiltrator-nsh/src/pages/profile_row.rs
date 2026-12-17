@@ -1,16 +1,14 @@
 //! Retained catalog rows rebind actions to the live owner facts. Editing
 //! a row, deleting it, and restoring its backup are exclusive operations.
 use super::activation::Activation;
+use super::delete::Delete;
 use super::rename::Rename;
-use super::{
-    Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, refresh, settings,
-};
+use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
 use crate::nav;
 use crate::route::Route;
 use crate::store;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::subscription_filter_form::FilterObservation;
-use lurker_ui_presentation::copy::interpolate;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -18,6 +16,7 @@ pub(super) fn profile_row(
     row: ReadSignal<Row>,
     selection: Signal<RowAction>,
     rename: Rename,
+    delete: Delete,
     activation: Activation,
     refresh: refresh::Refresh,
 ) -> impl IntoElement {
@@ -131,7 +130,8 @@ pub(super) fn profile_row(
             .otherwise(view),
         )
         .child(action("delete", move || {
-            selection.set(RowAction::Delete(id()))
+            let rendered = row.get();
+            delete.open(&rendered);
         }))
         .child(
             when(
@@ -212,31 +212,7 @@ pub(super) fn profile_row(
             )
             .otherwise(view),
         )
-        .child(
-            when(
-                move || selection.get() == RowAction::Delete(id()),
-                move || {
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(
-                            text(move || {
-                                interpolate(
-                                    &store::tr("modal_confirm_del_profile_desc"),
-                                    &[("name", &row.get().profile_name)],
-                                )
-                            })
-                            .text_color(move || theme().destructive),
-                        )
-                        .child(action("profiles_delete_action", move || {
-                            submit_row(selection, delete_intent(&id()))
-                        }))
-                        .child(close())
-                },
-            )
-            .otherwise(view),
-        )
+        .child(delete.panel(id()))
         .child(
             when(
                 move || selection.get() == RowAction::RestoreBackup(id()) && row.get().has_backup,

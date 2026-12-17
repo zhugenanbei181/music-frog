@@ -15,6 +15,8 @@ mod activation;
 mod aggregation;
 #[path = "profile_catalog.rs"]
 mod catalog;
+#[path = "profile_delete.rs"]
+mod delete;
 #[path = "profile_filter.rs"]
 pub(super) mod filter;
 #[path = "profile_import.rs"]
@@ -50,6 +52,7 @@ pub(crate) fn profiles() -> NavPage {
     let aggregating = signal(false);
     let query = signal(String::new());
     let rename = rename::Rename::new(selection);
+    let delete = delete::Delete::new(selection);
     let importing = signal(false);
     let activation = activation::Activation::new();
     let refresh = refresh::Refresh::new();
@@ -117,7 +120,7 @@ pub(crate) fn profiles() -> NavPage {
                         move || rows.get(),
                         |row: &Row| row.key(),
                         move |row, _depth| {
-                            row::profile_row(row, selection, rename, activation, refresh)
+                            row::profile_row(row, selection, rename, delete, activation, refresh)
                         },
                     )),
             ),

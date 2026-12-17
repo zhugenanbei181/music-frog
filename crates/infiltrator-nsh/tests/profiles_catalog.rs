@@ -19,6 +19,7 @@ use nsh_core::platform::ColorScheme;
 use nsh_core::prelude::{Size, px};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -71,6 +72,7 @@ impl Request {
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     calls: Sender<Request>,
+    delete_attempts: AtomicUsize,
 }
 
 #[async_trait::async_trait]
@@ -79,7 +81,8 @@ impl NshHost for Owner {
         Ok(self.snapshot.lock().unwrap().clone())
     }
 
-    async fn submit(&self, _: CommandIntent) -> Result<CommandResult, PortError> {
+    async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError> {
+        self.note_delete_attempt(&intent);
         panic!("catalog writes must carry their rendered scope")
     }
 
@@ -88,6 +91,8 @@ impl NshHost for Owner {
         scope: Option<CoreScope>,
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
+        // Count even a stale or missing scope before the fake fences it.
+        self.note_delete_attempt(&intent);
         assert_eq!(scope, self.snapshot.lock().unwrap().core.scope());
         let (reply, result) = oneshot::channel();
         self.calls
@@ -104,6 +109,16 @@ impl NshHost for Owner {
 }
 
 impl Owner {
+    fn note_delete_attempt(&self, intent: &CommandIntent) {
+        if matches!(intent, CommandIntent::DeleteProfile { .. }) {
+            self.delete_attempts.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+
+    fn delete_attempts(&self) -> usize {
+        self.delete_attempts.load(Ordering::SeqCst)
+    }
+
     fn publish_active(&self, id: &str, generation: u64, instance: &str) {
         let mut snapshot = self.snapshot.lock().unwrap();
         snapshot.core.generation = generation;
@@ -187,6 +202,7 @@ fn start(
     let owner = Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         calls,
+        delete_attempts: AtomicUsize::new(0),
     });
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());
@@ -590,5 +606,187 @@ fn inline_rename_a_late_terminal_cannot_close_the_replacement_owners_new_form() 
         Some("Replacement South"),
         "a late result from A must not close or overwrite B's form"
     );
+    assert!(calls.try_recv().is_err());
+}
+
+const DELETE_SOUTH: &str = "text:删除 >> nth=1";
+const CONFIRM_DELETE: &str = "text:删除配置";
+const CANCEL_DELETE: &str = "text:取消";
+
+fn open_delete_south(app: &mut Headless) {
+    app.set_viewport(Size {
+        width: px(1100.0),
+        height: px(900.0),
+    })
+    .unwrap();
+    app.wait_for(NORTH).unwrap();
+    app.wait_for(SOUTH).unwrap();
+    app.press(DELETE_SOUTH).unwrap();
+    app.wait_for("text:配置“Twin Workspace”将被永久删除。")
+        .unwrap();
+    app.wait_for(CONFIRM_DELETE).unwrap();
+}
+
+fn assert_south_delete(request: &Request) {
+    assert_eq!(
+        request.intent,
+        CommandIntent::DeleteProfile {
+            profile_id: SECOND.into()
+        },
+        "the second displayed name is identical but has its own ID"
+    );
+}
+
+#[test]
+fn catalog_delete_a_replacement_owner_cannot_reuse_a_prior_confirmation() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    open_delete_south(&mut app);
+    assert!(calls.try_recv().is_err(), "opening a review is read-only");
+    assert_eq!(owner.delete_attempts(), 0);
+
+    owner_names(&owner, "Replacement South", Some("replacement-delete-core"));
+    panel(&mut app, SUMMARY, "当前选用：Replacement Current Profile");
+    let relabelled = app
+        .screen()
+        .matches("text:配置“Replacement South”将被永久删除。")
+        .unwrap();
+    if app.screen().press_target(CONFIRM_DELETE).unwrap().is_some() {
+        app.press(CONFIRM_DELETE).unwrap();
+    }
+    app.wait(Duration::from_millis(100)).unwrap();
+    if let Ok(request) = calls.recv_timeout(Duration::from_millis(160)) {
+        assert_south_delete(&request);
+        assert_eq!(request.scope.identity, identity("replacement-delete-core"));
+        panic!(
+            "the prior confirmation submitted to the replacement fake owner (relabelled={relabelled})"
+        );
+    }
+    assert_eq!(
+        owner.delete_attempts(),
+        0,
+        "a retired review must not even attempt submission"
+    );
+    assert!(
+        !relabelled,
+        "a review cannot adopt the replacement row's name"
+    );
+    app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
+}
+
+#[test]
+fn catalog_delete_a_pending_confirmation_can_submit_only_once() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    open_delete_south(&mut app);
+    app.press(CONFIRM_DELETE).unwrap();
+    let sent = calls.recv_timeout(WAIT).unwrap();
+    assert_south_delete(&sent);
+    assert_eq!(sent.scope.identity, identity("profiles-catalog-owner"));
+    assert_eq!(owner.delete_attempts(), 1);
+
+    if app.screen().press_target(CONFIRM_DELETE).unwrap().is_some() {
+        app.press(CONFIRM_DELETE).unwrap();
+    }
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert!(
+        calls.recv_timeout(Duration::from_millis(160)).is_err(),
+        "a repeat confirm submitted again before the first receipt"
+    );
+    assert_eq!(
+        owner.delete_attempts(),
+        1,
+        "a second gesture must not attempt submission"
+    );
+    // This owner has no file backend; it only settles a recorded intent.
+    sent.completed();
+}
+
+#[test]
+fn catalog_delete_cancel_sends_no_command_and_keeps_the_current_profile() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    open_delete_south(&mut app);
+    app.press(CANCEL_DELETE).unwrap();
+    app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
+    panel(&mut app, SUMMARY, "当前选用：Twin Workspace");
+    assert!(app.screen().selected(NORTH).unwrap());
+    assert!(app.screen().matches(SOUTH).unwrap());
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert!(calls.recv_timeout(Duration::from_millis(160)).is_err());
+    assert_eq!(owner.delete_attempts(), 0);
+}
+
+#[test]
+fn catalog_delete_rejection_keeps_the_review_and_retry_targets_the_same_scope() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    open_delete_south(&mut app);
+    app.press(CONFIRM_DELETE).unwrap();
+    let original = calls.recv_timeout(WAIT).unwrap();
+    assert_south_delete(&original);
+    let scope = original.scope.clone();
+    original.refuse();
+    panel(
+        &mut app,
+        "profiles-delete-feedback-opaque-south",
+        "无法删除配置：The owner rejected this workspace",
+    );
+    app.wait_for("text:配置“Twin Workspace”将被永久删除。")
+        .unwrap();
+    app.press(CONFIRM_DELETE).unwrap();
+    let retry = calls.recv_timeout(WAIT).unwrap();
+    assert_south_delete(&retry);
+    assert_eq!(retry.scope, scope);
+    assert_eq!(owner.delete_attempts(), 2);
+    retry.completed();
+    panel(
+        &mut app,
+        "profiles-delete-feedback-opaque-south",
+        "删除已提交，等待配置列表确认。",
+    );
+    assert!(
+        !app.screen()
+            .enabled("id:profiles-delete-confirm-opaque-south")
+            .unwrap()
+    );
+
+    // Publish only a synthetic readback. There is no filesystem or command
+    // application in this fake.
+    {
+        let mut readback = owner.snapshot.lock().unwrap();
+        readback
+            .pages
+            .profiles
+            .data
+            .as_mut()
+            .unwrap()
+            .profiles
+            .retain(|profile| profile.id != SECOND);
+        readback.revision += 1;
+    }
+    app.wait_for_gone(SOUTH, WAIT).unwrap();
+    app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
+    assert!(app.screen().selected(NORTH).unwrap());
+    assert!(calls.try_recv().is_err());
+}
+
+#[test]
+fn catalog_delete_a_renamed_row_needs_a_new_confirmation_even_on_the_same_core() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    open_delete_south(&mut app);
+    owner_names(&owner, "Current Name from Owner", None);
+    app.wait_until("the owner's current name is visible", WAIT, |screen| {
+        screen
+            .texts()
+            .iter()
+            .any(|text| text.starts_with("Current Name from Owner · "))
+    })
+    .unwrap();
+    app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
+    assert!(calls.try_recv().is_err());
+
+    app.press(DELETE_SOUTH).unwrap();
+    app.wait_for("text:配置“Current Name from Owner”将被永久删除。")
+        .unwrap();
+    assert_eq!(owner.delete_attempts(), 0);
+    app.press(CANCEL_DELETE).unwrap();
+    app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();
     assert!(calls.try_recv().is_err());
 }
