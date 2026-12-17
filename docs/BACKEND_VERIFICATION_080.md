@@ -126,3 +126,18 @@ python3 -B -m unittest discover -s scripts/quality/tests -p test_verify_android_
 python3 -B scripts/android-toolchain.py self-test
 bash -n scripts/android-slint-build.sh
 ```
+
+## 续轮：Linux 本地构建清单记录可以重跑的正确产品
+
+旧 `2982e7e4d3ddcbaf4956643cec5753d26b6ca864` 的外层 `packaging/linux/build-linux.sh` 首次构建会给低层脚本传入正确产品，但自己写的两条 `artifacts[].command` 丢了产品，且直接拼接未引用的路径。从实际生成清单取原命令，在清空环境走真实低层入口：无空格的两个 NSH 对照正确，两个 Slint 命令却都选择 NSH；有空格时两产品的四条命令都在 ELF 门前切断了参数。给旧无空格命令补上正确产品，低层入口立即恢复正确。这不是低层默认二进制的新问题，也不涉及发行目录工作流。去除私有路径后的对照日志 SHA-256 `0c60d6edda9938d1fe61451adbffb7585b056ca96f76c1988253d3a6d9e9ff36`。
+
+现在生成的命令明确带实际 `APP_PRODUCT`、Debian 的架构实参和 AppImage 的 `APPIMAGE_ARCH`，用按 argv 引用的原始二进制和输出路径。命令仍是清单中的一个字符串，可以从仓库根目录重跑；低层封包、ABI 门、发行生成器及所有工作流不改。
+
+固定 `3326b666fd052000aa78bf8aa22fbed6222c0bc5`（树 `a6ecc98b4477e9f7c094d037a717ada28e99b212`，与发布的程序树相同）复跑：NSH/Slint × Deb/AppImage × 有无空格，清空环境后二进制、输出和产品均正确，实际到达 ELF 检查且在 staging 前刻意停止，**8/8**。ARM64 只验证清单记录 Debian `arm64`、AppImage `aarch64`，未实际运行该目标的工具。定向 **2/2**（含 8 条重放），全部打包 **41/41**，Linux 质量 **12/12**，模板 **15/15**，Bash 语法通过。完整复验日志 SHA-256 `12d2539b9285c011a2740a6336d2ae2e820356635c5be47cdbde259f839eaa94`；内核拒绝 socket 和 socketpair。未生成、安装、签名或运行真实产品包，不是 GLIBC 发行兼容证据或 Actions 结果。
+
+```sh
+python3 -B -m unittest discover -s scripts/packaging_tests -p test_linux_build_replay.py -v
+python3 -B -m unittest discover -s scripts/packaging_tests -v
+python3 -B -m unittest discover -s scripts/quality/tests -p test_linux_packaging.py -v
+python3 -B scripts/quality/verify-packaging.py
+```
