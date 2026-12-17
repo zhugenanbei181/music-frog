@@ -136,6 +136,42 @@ class LinuxCandidatePreflight(unittest.TestCase):
                         )
                         self.assertFalse(output.exists())
 
+    def test_both_release_builders_default_to_the_selected_product_binary(self):
+        cwd = self.root / "default-product"
+        release = cwd / "target" / "release"
+        release.mkdir(parents=True)
+        products = ("nsh", "slint")
+        for product in products:
+            shutil.copy2(self.at_floor, release / f"infiltrator-{product}")
+
+        # Run each builder's actual ELF preflight, but deny staging so
+        # neither builder can fetch assets or run a packaging tool.
+        builders = (LINUX / "deb/build-deb.sh", LINUX / "appimage/build-appimage.sh")
+        blocked_tmp = cwd / "absent-stage-parent" / "tmp"
+        for product in products:
+            for builder in builders:
+                with self.subTest(product=product, builder=builder.name):
+                    result = subprocess.run(
+                        ["bash", str(builder)],
+                        cwd=cwd,
+                        env={
+                            **os.environ,
+                            "APP_PRODUCT": product,
+                            "APPIMAGE_ARCH": HOST_ARCH,
+                            "TMPDIR": str(blocked_tmp),
+                            "PYTHONDONTWRITEBYTECODE": "1",
+                        },
+                        capture_output=True,
+                        text=True,
+                        check=False,
+                        timeout=15,
+                    )
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(
+                        f"] target/release/infiltrator-{product} :: elf.binary ::", result.stdout
+                    )
+                    self.assertIn("mktemp:", result.stderr)
+
 
 class LinuxVerifierEntryPoint(unittest.TestCase):
     def test_a_verdict_requires_an_artifact_or_candidate(self):

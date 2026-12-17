@@ -18,7 +18,6 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-BIN_PATH="${1:-target/release/infiltrator-nsh}"
 APP_PRODUCT="${APP_PRODUCT:-nsh}"
 identity_value() {
     python3 "$REPO_ROOT/scripts/product_identity.py" --get "desktop.$APP_PRODUCT.$1"
@@ -28,6 +27,7 @@ ARCH="${3:-amd64}"
 OUTPUT_DIR="${4:-dist}"
 
 APP_BIN="$(identity_value binary_name)"
+BIN_PATH="${1:-target/release/${APP_BIN}}"
 APP_PKG="$(identity_value linux_package_id)"
 APP_DISPLAY_NAME="$(identity_value display_name)"
 APP_DESKTOP="$(identity_value linux_desktop_file)"
