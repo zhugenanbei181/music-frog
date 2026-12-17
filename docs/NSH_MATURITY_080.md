@@ -391,3 +391,10 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定实测 `2423880f7373506f24afcfb8e0c265a35510001a`（树 `1ff75592056e1c1135c9004fcbdbd487aabef60d`，与程序同树），含原回放、迟到回执和既有设置导航 **8/8**、0 skipped（`2ce174ca-c231-46f6-ae71-f79f0876d342`）。只验证软件挂载合成端口，不扩大或认证既有 transport 未确认、真实控制端地址、其他平台和 VPN。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test controller_endpoint_recovery --test controller_endpoint_receipt --test pilot_workspace
+## 续轮：NSH 连接端点匹配的 GTK 两宽像素复验
+
+[原始回执](evidence/nsh-connections-native-080.json) SHA-256 `99144f3ed4ac53b595ea456810d18311a504c77c35e8823b5be32e4a98c15c1e`。当时用公开产品 `4fac707c7692eb41d0630c465bd4996992c25a9d` 加一个合成只读示例，固定本地 `017ec336ff3f0e5719a5e1572875a4f925ab09f9` / 树 `7bf4d8c3836e5f388c506fab85edb43e544c37fc`。默认桌面特性、离线锁定 ELF SHA-256 `aacadf64ccbbdadb2e787294eda5de666788de4a5469aa52912fb49e0d6da750`，BuildID `3625d2da1b4570640740ad9174b8101dff381ff4`，驱动 `0c22364d613b049331edcf8fab98867a3fb7f3db6b15deca64cfcfeb2cfd11de`，六个原有工具亦绑定在回执。早前同 ELF 的 OCR 没稳定读出一个错项，只是采集器不充分，不能拼入本回执或称产品红。
+
+同一正式 GTK/XTEST 回放实际 **1180×780 7/7、720×480 7/7**：三个原行独立，录入后真只留一个，错主机/端口从正文消失；原端点的准确片段有蓝底黑墨（**6.306:1**），两侧未命中字形原像素不变，只命中隐藏规则时不外显/不画标，Clear 恢复三行和原色。合成 owner 读 59/46 次、写入 0/0。6.306:1 只指连接标题标记，不是搜索框的字，输入可读性另验；不验证真实流量、断开、系统输入法或 Slint/全平台等价。
+
+`5acaafc151187e05cf910ea198d6743f597970ce` 收录同一工具/夹具与未改原始回执，配方已独立由公开基线重建同一个源码树并核驱动摘要，新增工具 Python **7/7**。复跑见 [步骤](../scripts/parity/README.md#nsh-连接搜索高亮原生-gtk-测试夹具)。重建的提交/ELF 可有不同摘要，不能冒充原二进制；只启动认证私有、仅回环及 seccomp 封锁的合成 GTK 例，锁定 Mihomo 只允许版本查询。
