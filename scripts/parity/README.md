@@ -98,6 +98,19 @@ xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、
 也可以传 `--nsh-binary "$NSH_BINARY"`（只记录二进制摘要）。两轮均须观察到名称/URL、正反向键盘焦点与无写入的取消；
 回执中的 `import_cancel_readback` 保存取消前后摘要，不保存截图、活动选择内容或配置文本。它不验证提交、订阅下载或多端认证。
 
+### 规则搜索：原生 GTK 测试夹具
+
+常规产品窗口若未运行内核，不能用空的规则页证明实际筛选。以下仅编译开发测试 example：它以固定英文合成 owner 给真实 NSH `App` 发布三条已加载规则，
+不打开实际产品会话、不跑内核，拒绝并记录所有 owner 写入尝试。测试驱动仍使用上面的私有认证 Xvfb、只回环、seccomp 与 `mihomo -v` 门。
+在 1180×780 和 720×480 实际观察原三行、真实键入后只剩原第三行、无匹配提示、以及点 **Clear** 后恢复原顺序。
+
+    cargo build --locked --offline -p infiltrator-nsh --example native_rules_search_fixture
+    FIXTURE="${CARGO_TARGET_DIR:-target}/debug/examples/native_rules_search_fixture"
+    python3 -B scripts/parity/native_rules_search_smoke.py --sha "$(git rev-parse HEAD)" --checkout . --fixture-binary "$FIXTURE" --fixture-sha256 "$(sha256sum "$FIXTURE" | cut -d' ' -f1)" --mihomo "$VERIFIED_MIHOMO" --out target/native-rules-search
+
+`native-rules-search.json` 只记录 `test-only-native-synthetic-rules-search`，包含实际读取次数和被拒写次数（通过必须为零）；不保存截图。
+它不是正常产品 owner、真实运行规则、匹配高亮或多端认证的证据，也不替代 Headless 行为回归。不能用正式产品 binary 作为该夹具。
+
 ## 本目录的组成
 
 | 文件 | 职责 |
