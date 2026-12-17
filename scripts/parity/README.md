@@ -258,3 +258,18 @@ python3 -B scripts/parity/probe_nsh_proxies_search_paint.py \
 两个窗口各核对未聚焦的占位文字、Tab/Shift+Tab 走出的焦点轮廓，以及实际输入后仅余匹配合成行。保留对比度、裁区、原帧哈希和合成 owner 的读写账本。达不到阈值、定位不确定或有命令进入账本，都不算通过。这仅验证 Linux GTK 暗色搜索与这条本地查找，未使用真实 Core、流量、VPN、系统输入法或其它平台；不证明后续选择、收藏或详情动作。[固定原生收据](../../docs/evidence/nsh-proxies-search-paint-080.json)记录已观察的双尺寸和哈希。
 
 如需另验选择、收藏和详情，用同一份合成 example、原封锁、同样的 `--sha`、`--checkout`、ELF 和锁定资产参数，改调用 `scripts/parity/native_nsh_proxies_keyboard_smoke.py`，并用独立新输出目录。它只允许三条预声明的合成动作，结果须逐步观察，不将只见菜单、命令已发或键盘输入视作当前操作完成。[1180×780 标准收据](../../docs/evidence/nsh-proxies-keyboard-native-standard-080.json)和[720×480 紧凑部分收据](../../docs/evidence/nsh-proxies-keyboard-native-compact-080.json)是分别运行：标准观察 8/8，紧凑只观察 6/8，详情未算通过。两份均不录入正式认证。
+
+**代理详情首行与键盘焦点（0.80）**。历史紧凑 6/8 未观察到打开后的第一条事实，故旧工具没有按第二次 Enter，不能据此认定关闭失败。改前的额外诊断在唯一一次 Page Down 后看到了该行的 Protocol 和值，再按 Enter 也能关闭；这不算自动展示通过。[同一正式判据的旧红](../../docs/evidence/nsh-proxies-disclosure-compact-before-080.json)与[双尺寸正式回执](../../docs/evidence/nsh-proxies-disclosure-native-080.json)都不加这个滚动步骤。
+
+复跑使用本节原有的干净 fixture 构建、私有认证 Xvfb、仅回环网络及 `-v` 内核门。新建输出目录，逐项读回：
+
+```sh
+python3 -B scripts/parity/native_nsh_proxies_keyboard_smoke.py --viewport both \
+  --sha "$(git rev-parse HEAD)" --checkout "$PWD" --fixture-binary "$fixture" \
+  --fixture-sha256 "$(sha256sum "$fixture" | cut -d' ' -f1)" \
+  --mihomo "$VERIFIED_MIHOMO" --observe-timeout 10 --out "$PRIVATE_NEW_KEY_RECEIPT"
+cargo nextest run --locked --offline --build-jobs 1 --test-threads 1 \
+  -p infiltrator-nsh --lib -E 'test(disclosure_tests::)'
+```
+
+真窗源快照 `8279303ee416fc691a56e79d453641643823ef3c`/tree `9c19031366591da3e772bb2e3cce94ac8c0e651e`：720×480 和 1180×780 均为 8/8。紧凑窗 Birch、Protocol、真实值 “Not observed” 的纵坐标是 404/443/467；标准窗是 463/502/526。两窗都没补滚动、点击或 Tab，第二次 Enter 即收起；每窗恰有三笔合成选择/收藏写入。固定 ELF SHA-256 `f1d022c45750395ba9811e502eaed12747cb0a8646b33aa9ae125d3492cae736`，公开 `cd30f435` 的 5 份相关 Rust 源与测试、示例、检测器、原始 JSON 共 8 个 Git blob 与实测副本一致。这不是对公开累计整树或其它平台的实测声明。库测试 run `028c5a0d-6fee-4ae2-ad3d-c6dddf158af8`：目标 2/2，147 项未运行。覆盖同成员跨两组的精确归属、12 项事实、一次性滚动，以及再次关闭；不是双组真窗认证。
