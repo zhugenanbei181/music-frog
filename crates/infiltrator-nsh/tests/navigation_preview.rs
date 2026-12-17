@@ -16,13 +16,16 @@ use lurker_core_ports::error::PortError;
 use nsh_core::geometry::Size;
 use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::px;
+use nsh_core::{ROOT_ID, ViewKind};
 use nsh_engine::{EngineConfig, Root};
-use nsh_testing::Headless;
+use nsh_testing::{Headless, LayoutNode};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(3);
+type Viewport = (f32, f32);
+const VIEWPORTS: [Viewport; 2] = [(1180.0, 780.0), (720.0, 480.0)];
 const OPEN: &str = "id:shell-navigation-search";
 const PREVIEW: &str = "id:shell-navigation-preview";
 const QUERY: &str = "id:shell-navigation-query";
@@ -76,17 +79,72 @@ fn mount(width: f32, height: f32) -> (Headless, Arc<Owner>) {
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
     let mut app = Headless::start(config).unwrap();
-    app.set_viewport(Size {
-        width: px(width),
-        height: px(height),
-    })
-    .unwrap();
     app.wait_for("id:shell-workspace").unwrap();
     app.wait_until("synthetic owner was read", WAIT, |_| {
         owner.reads.load(Ordering::SeqCst) > 0
     })
     .unwrap();
+    // Only resize once the desktop window owns the rendered workspace;
+    // the first open can otherwise replace the hidden host's viewport.
+    assert!(app.window_state("main").unwrap().unwrap().visible);
+    app.set_viewport(Size {
+        width: px(width),
+        height: px(height),
+    })
+    .unwrap();
+    app.wait_until(
+        "the owner window reaches the requested layout",
+        WAIT,
+        |screen| workspace_window(&screen.layout_nodes()).map(size_of) == Some((width, height)),
+    )
+    .unwrap();
     (app, owner)
+}
+
+fn window_above<'a>(nodes: &'a [LayoutNode], node: &'a LayoutNode) -> Option<&'a LayoutNode> {
+    let mut root = node;
+    while root.parent != ROOT_ID {
+        root = nodes.iter().find(|parent| parent.id == root.parent)?;
+    }
+    (root.id != node.id && !root.hidden).then_some(root)
+}
+
+fn workspace_window(nodes: &[LayoutNode]) -> Option<&LayoutNode> {
+    let workspace = nodes
+        .iter()
+        .find(|node| node.test_id.as_deref() == Some("shell-workspace") && !node.hidden)?;
+    window_above(nodes, workspace)
+}
+
+fn size_of(node: &LayoutNode) -> Viewport {
+    (node.bounds.size.width.0, node.bounds.size.height.0)
+}
+
+fn measured_layout(app: &Headless, requested: Viewport) -> (Viewport, Viewport, Viewport) {
+    let nodes = app.screen().layout_nodes();
+    let window = workspace_window(&nodes).expect("a rendered window outside shell-workspace");
+    let modal = nodes
+        .iter()
+        .find(|node| {
+            node.test_id.as_deref() == Some("shell-navigation-preview")
+                && node.kind == ViewKind::Modal
+                && !node.hidden
+        })
+        .expect("the mounted navigation preview's outer modal frame");
+    assert_eq!(
+        window_above(&nodes, modal).map(|node| node.id),
+        Some(window.id),
+        "the preview and workspace must belong to the same mounted window"
+    );
+    (requested, size_of(window), size_of(modal))
+}
+
+fn assert_viewports(measured: &[(Viewport, Viewport, Viewport)]) {
+    assert_eq!(
+        measured,
+        &VIEWPORTS.map(|size| (size, size, size)),
+        "actual layout points for (requested, outer owner window, outer preview modal)"
+    );
 }
 
 fn shown(app: &Headless, selector: &str) -> bool {
@@ -113,7 +171,8 @@ fn search_button_background(app: &Headless) -> Option<u32> {
 
 #[test]
 fn cold_window_opens_local_navigation_preview_at_both_widths() {
-    for (width, height) in [(1180.0, 780.0), (720.0, 480.0)] {
+    let mut measured = Vec::new();
+    for (width, height) in VIEWPORTS {
         let (mut app, owner) = mount(width, height);
         for key in ["k", "Ctrl+Shift+k", "Ctrl+Alt+k"] {
             app.press_key(key).unwrap();
@@ -128,6 +187,7 @@ fn cold_window_opens_local_navigation_preview_at_both_widths() {
             "Ctrl+K opened no mounted navigation preview at {width}×{height}"
         );
         app.wait_for(QUERY).unwrap();
+        measured.push(measured_layout(&app, (width, height)));
         app.wait_for(PROFILES).unwrap();
         app.wait_for(RULES).unwrap();
 
@@ -169,6 +229,7 @@ fn cold_window_opens_local_navigation_preview_at_both_widths() {
 
         assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
     }
+    assert_viewports(&measured);
 }
 
 #[test]
@@ -200,7 +261,8 @@ fn the_window_shortcut_does_not_steal_rules_text_or_synthetic_preedit() {
 
 #[test]
 fn navigation_results_open_real_pages_by_keyboard_and_pointer_without_owner_writes() {
-    for (width, height) in [(1180.0, 780.0), (720.0, 480.0)] {
+    let mut measured = Vec::new();
+    for (width, height) in VIEWPORTS {
         let (mut app, owner) = mount(width, height);
         app.press("id:shell-side-rules").unwrap();
         app.wait_for(RULES_SEARCH).unwrap();
@@ -209,6 +271,7 @@ fn navigation_results_open_real_pages_by_keyboard_and_pointer_without_owner_writ
         // A deliberate click can open Search even when a draft is focused.
         app.press(OPEN).unwrap();
         app.wait_for(QUERY).unwrap();
+        measured.push(measured_layout(&app, (width, height)));
         app.type_text(QUERY, "Restart Core Service").unwrap();
         app.wait_for(EMPTY).unwrap();
         app.press_key("Ctrl+a").unwrap();
@@ -244,4 +307,5 @@ fn navigation_results_open_real_pages_by_keyboard_and_pointer_without_owner_writ
         app.wait_for_gone(PREVIEW, WAIT).unwrap();
         assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
     }
+    assert_viewports(&measured);
 }
