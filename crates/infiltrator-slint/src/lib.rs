@@ -446,6 +446,7 @@ fn run_with_host_prepared_impl(
     // The owner's terminal is projected with the owner's last snapshot, so
     // the panel that waits for the terminal shows the answer at once.
     let latest_for_terminal = Arc::clone(&latest_snapshot);
+    let url_import_completion = Arc::new(profile_url_import::Completion::default());
     let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
@@ -464,6 +465,7 @@ fn run_with_host_prepared_impl(
                 // workbench state; the outer loop keeps its own.
                 let workbenches = Arc::clone(&workbenches);
                 let latest_for_terminal = Arc::clone(&latest_for_terminal);
+                let url_import_completion = Arc::clone(&url_import_completion);
                 if let WorkerEvent::Snapshot(Ok(ref snapshot), _) = event {
                     if let Some(tray) = tray.as_ref() {
                         let color_mode = snapshot
@@ -485,6 +487,7 @@ fn run_with_host_prepared_impl(
                         let language = lumen_projection::snapshot_language(&snapshot);
                         select_translation(&window, &language);
                         lumen_projection::project_snapshot(&window, &snapshot, autostart);
+                        url_import_completion.observe(&window, &snapshot);
                         window.invoke_profile_settings_observation_changed(true);
                         lumen_projection::project_workbench(&window, &snapshot, &workbenches);
                         mobile_dock_driver::project(&window);
@@ -527,7 +530,9 @@ fn run_with_host_prepared_impl(
                             }
                         }
                     }
-                    WorkerEvent::ProfileUrlImport(reply) => reply.project(&window),
+                    WorkerEvent::ProfileUrlImport(reply) => {
+                        reply.project(&window, &url_import_completion)
+                    }
                     WorkerEvent::ProfileSettings(reply) => {
                         let snapshot = clone_latest(&latest_for_terminal);
                         reply.project(&window, snapshot.as_ref());

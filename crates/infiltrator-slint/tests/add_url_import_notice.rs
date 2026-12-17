@@ -27,12 +27,15 @@ use std::env::{current_exe, var_os};
 use std::mem::take;
 use std::process::Command;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
 const TEST: &str = "add_url_rejections_stay_in_the_sheet_and_show_only_safe_diagnostics";
+const LATE_SUCCESS_TEST: &str = "dismissed_import_success_does_not_close_a_new_draft";
+const NEXT_NAME: &str = "Another synthetic subscription";
+const NEXT_URL: &str = "https://subscription.fixture.invalid/profiles/second";
 const CHILD: &str = "MUSICFROG_TEST_ADD_URL_NOTICE_CHILD";
 const NAME: &str = "Synthetic new subscription";
 const MARKER: &str = "inert-fixture-marker-5e4";
@@ -44,6 +47,8 @@ const WAIT: Duration = Duration::from_secs(6);
 
 #[derive(Default)]
 struct Owner {
+    late_success: bool,
+    publish_next: AtomicBool,
     attempts: AtomicUsize,
     finished: AtomicUsize,
     release_late: (Mutex<bool>, Condvar),
@@ -70,15 +75,34 @@ impl SlintProductHost for Owner {
         snapshot.core.generation = 3;
         snapshot.core.revision = 11 + self.finished.load(Ordering::SeqCst) as u64;
         snapshot.language_settings.preference = Some(LanguagePreference::English);
+        let finished = self.finished.load(Ordering::SeqCst);
+        let mut rows = vec![serde_json::json!({
+            "id": EXISTING,
+            "name": catalog_name(finished),
+            "url": "",
+            "updated_at": "",
+            "is_active": true,
+            "write_protection": "editable"
+        })];
+        if self.late_success {
+            let available = if self.publish_next.load(Ordering::SeqCst) {
+                finished
+            } else {
+                finished.min(1)
+            };
+            for id in [NAME, NEXT_NAME].into_iter().take(available) {
+                rows.push(serde_json::json!({
+                    "id": id,
+                    "name": id,
+                    "url": "",
+                    "updated_at": "",
+                    "is_active": false,
+                    "write_protection": "editable"
+                }));
+            }
+        }
         let profiles: ProfilesPageSnapshot = serde_json::from_value(serde_json::json!({
-            "profiles": [{
-                "id": EXISTING,
-                "name": catalog_name(self.finished.load(Ordering::SeqCst)),
-                "url": "",
-                "updated_at": "",
-                "is_active": true,
-                "write_protection": "editable"
-            }],
+            "profiles": rows,
             "auto_update_interval_hours": 24,
             "updating": false
         }))
@@ -103,14 +127,24 @@ impl SlintProductHost for Owner {
                 channel: SubscriptionImportChannel::Url,
                 source,
                 network_policy: ProfileImportNetworkPolicy::Direct,
-            }) if profile_id == NAME && source == URL => {
+            }) if (profile_id == NAME && source == URL)
+                || (self.late_success && profile_id == NEXT_NAME && source == NEXT_URL) =>
+            {
                 let ordinal = self.attempts.fetch_add(1, Ordering::SeqCst) + 1;
-                if ordinal == 2 {
+                if (self.late_success && ordinal == 1) || (!self.late_success && ordinal == 2) {
                     let (release, wake) = &self.release_late;
                     let (released, _) = wake
                         .wait_timeout_while(release.lock().unwrap(), WAIT, |allowed| !*allowed)
                         .unwrap();
-                    assert!(*released, "test never released the deferred refusal");
+                    assert!(*released, "test never released the deferred result");
+                }
+                if self.late_success {
+                    assert!(matches!(
+                        (ordinal, profile_id.as_str()),
+                        (1, NAME) | (2, NEXT_NAME)
+                    ));
+                    self.finished.store(ordinal, Ordering::SeqCst);
+                    return Ok(());
                 }
                 let opaque = "adapter detail containing inert-fixture-marker-5e4";
                 let failure = if ordinal == 1 {
@@ -178,7 +212,11 @@ impl Platform for SoftwarePlatform {
         let app = self.app.get().unwrap().upgrade().unwrap();
         app.window()
             .dispatch_event(WindowEvent::WindowActiveChanged(true));
-        self.replay(&app);
+        if self.owner.late_success {
+            self.replay_late_success(&app);
+        } else {
+            self.replay(&app);
+        }
         Ok(())
     }
 }
@@ -247,6 +285,73 @@ impl SoftwarePlatform {
             app.get_profile_url(),
             app.get_profile_age_key(),
         );
+    }
+
+    fn replay_late_success(&self, app: &AppWindow) {
+        self.catalog(app, 0);
+        self.prepare_request(app);
+        self.until(app, "earlier import entered the worker", || {
+            self.owner.attempts.load(Ordering::SeqCst) == 1
+        });
+        app.invoke_go_back();
+        self.until(app, "Back dismissed the earlier sheet", || {
+            !app.get_profile_add_open() && app.get_profile_name().is_empty()
+        });
+
+        self.open_url_sheet(app);
+        app.set_profile_name(NEXT_NAME.into());
+        app.set_profile_url(NEXT_URL.into());
+        assert_eq!(self.owner.finished.load(Ordering::SeqCst), 0);
+        {
+            let (release, wake) = &self.owner.release_late;
+            *release.lock().unwrap() = true;
+            wake.notify_one();
+        }
+        self.until(app, "catalog displays the earlier imported profile", || {
+            app.get_profiles().iter().any(|row| row.id == NAME)
+        });
+        assert_eq!(self.owner.attempts.load(Ordering::SeqCst), 1);
+        assert!(
+            app.get_profile_add_open()
+                && app.get_profile_name() == NEXT_NAME
+                && app.get_profile_url() == NEXT_URL,
+            "the earlier successful import erased the new unsent sheet: open={}, name_retained={}, source_retained={}",
+            app.get_profile_add_open(),
+            app.get_profile_name() == NEXT_NAME,
+            app.get_profile_url() == NEXT_URL,
+        );
+        app.invoke_add_url_profile(
+            app.get_profile_name(),
+            app.get_profile_url(),
+            app.get_profile_age_key(),
+        );
+        self.until(
+            app,
+            "new owner receipt arrived without its catalog publication",
+            || {
+                app.get_profiles()
+                    .iter()
+                    .any(|row| row.id == EXISTING && row.name == catalog_name(2))
+            },
+        );
+        assert_eq!(self.owner.attempts.load(Ordering::SeqCst), 2);
+        assert!(
+            app.get_profile_add_open()
+                && app.get_profile_name() == NEXT_NAME
+                && app.get_profile_url() == NEXT_URL
+                && !app.get_profiles().iter().any(|row| row.id == NEXT_NAME),
+            "a typed successful command is not its own catalog publication",
+        );
+        self.owner.publish_next.store(true, Ordering::SeqCst);
+        self.until(
+            app,
+            "the new import's own readback closes its own sheet",
+            || {
+                !app.get_profile_add_open()
+                    && app.get_profiles().iter().any(|row| row.id == NEXT_NAME)
+            },
+        );
+        assert_eq!(self.owner.attempts.load(Ordering::SeqCst), 2);
     }
 
     fn replay(&self, app: &AppWindow) {
@@ -331,11 +436,20 @@ fn click(app: &AppWindow, x: f32, y: f32) {
 
 #[test]
 fn add_url_rejections_stay_in_the_sheet_and_show_only_safe_diagnostics() {
+    run_software_replay(TEST, false);
+}
+
+#[test]
+fn dismissed_import_success_does_not_close_a_new_draft() {
+    run_software_replay(LATE_SUCCESS_TEST, true);
+}
+
+fn run_software_replay(test: &str, late_success: bool) {
     if var_os(CHILD).is_none() {
         // Set the platform override only in this subprocess; never mutate
         // the parallel test runner's environment or access its desktop.
         let child = Command::new(current_exe().unwrap())
-            .args(["--exact", TEST, "--nocapture"])
+            .args(["--exact", test, "--nocapture"])
             .env(CHILD, "1")
             .env("SLINT_BACKEND", "software")
             .output()
@@ -349,7 +463,10 @@ fn add_url_rejections_stay_in_the_sheet_and_show_only_safe_diagnostics() {
         assert!(String::from_utf8_lossy(&child.stdout).contains("1 passed"));
         return;
     }
-    let owner = Arc::new(Owner::default());
+    let owner = Arc::new(Owner {
+        late_success,
+        ..Owner::default()
+    });
     let app = Rc::new(OnceCell::new());
     set_platform(Box::new(SoftwarePlatform {
         app: Rc::clone(&app),

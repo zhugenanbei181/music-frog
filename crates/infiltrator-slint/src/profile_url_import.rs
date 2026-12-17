@@ -3,9 +3,12 @@
 use crate::surface::report_failure;
 use crate::{AppWindow, SlintAction, SlintProductHost, SurfaceSnapshot, WorkerRequest};
 use infiltrator_contract::profile_age_credential::AgePrivateKey;
+use infiltrator_domain::profiles::sanitize_profile_name;
 use infiltrator_shared::i18n_interpolator::localize;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::failure_projection::{FailureLocalizationProjection, project_failure};
 use slint::ComponentHandle;
 use std::cell::Cell;
@@ -34,33 +37,99 @@ impl Request {
         snapshot: Option<&SurfaceSnapshot>,
     ) -> Reply {
         let ticket = self.ticket;
+        let catalog_target = snapshot.and_then(|observed| {
+            Some(CatalogTarget {
+                scope: observed.core.scope()?,
+                profile: sanitize_profile_name(&self.name).ok()?,
+            })
+        });
         let result = host
             .execute_typed(snapshot, self.into_action())
-            .map(|_| ())
+            .map(|_| catalog_target)
             .map_err(|failure| project_failure(&failure));
         Reply { ticket, result }
     }
 }
 
+struct CatalogTarget {
+    scope: CoreScope,
+    profile: String,
+}
+
+struct AwaitingPublication {
+    ticket: i32,
+    target: CatalogTarget,
+}
+
+/// One window's successful URL submission, still awaiting actual catalog
+/// publication. A bare row count cannot identify the request that added it.
+#[derive(Default)]
+pub(crate) struct Completion {
+    awaiting: Mutex<Option<AwaitingPublication>>,
+}
+
+impl Completion {
+    pub(crate) fn observe(&self, window: &AppWindow, snapshot: &SurfaceSnapshot) {
+        let Ok(mut awaiting) = self.awaiting.lock() else {
+            return;
+        };
+        let Some(pending) = awaiting.as_ref() else {
+            return;
+        };
+        if !current_ticket(window, pending.ticket) {
+            awaiting.take();
+            return;
+        }
+        let Some(scope) = snapshot.core.scope() else {
+            return;
+        };
+        if scope != pending.target.scope {
+            awaiting.take();
+            return;
+        }
+        let observation = &snapshot.pages.profiles;
+        if observation.status != PageStatus::Ready
+            || !observation.data.as_ref().is_some_and(|page| {
+                page.profiles
+                    .iter()
+                    .any(|profile| profile.id == pending.target.profile)
+            })
+        {
+            return;
+        }
+        let ticket = pending.ticket;
+        awaiting.take();
+        drop(awaiting);
+        window.invoke_finish_profile_url_import(ticket);
+    }
+}
+
 pub(crate) struct Reply {
     ticket: i32,
-    result: Result<(), FailureLocalizationProjection>,
+    result: Result<Option<CatalogTarget>, FailureLocalizationProjection>,
 }
 
 impl Reply {
-    pub(crate) fn project(self, window: &AppWindow) {
-        if !url_sheet_is_open(window) || window.get_profile_add_url_ticket() != self.ticket {
+    pub(crate) fn project(self, window: &AppWindow, completion: &Completion) {
+        if !current_ticket(window, self.ticket) {
             return;
         }
-
-        // A command receipt is not a new catalog. The existing owner
-        // observation closes the sheet when an added profile is visible.
-        let message = match self.result {
-            Ok(()) => String::new(),
-            Err(failure) => diagnostic(window, failure),
+        let (target, message) = match self.result {
+            Ok(target) => (target, String::new()),
+            Err(failure) => (None, diagnostic(window, failure)),
         };
+        if let Ok(mut awaiting) = completion.awaiting.lock() {
+            *awaiting = target.map(|target| AwaitingPublication {
+                ticket: self.ticket,
+                target,
+            });
+        }
         window.set_profile_add_url_notice(message.into());
     }
+}
+
+fn current_ticket(window: &AppWindow, ticket: i32) -> bool {
+    url_sheet_is_open(window) && window.get_profile_add_url_ticket() == ticket
 }
 
 fn url_sheet_is_open(window: &AppWindow) -> bool {

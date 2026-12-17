@@ -102,7 +102,7 @@ export component AppWindow inherits MaterialWindow {
         in-out property <int> page-scale-draft: 100; in-out property <bool> page-scale-dialog-open: false; in-out property <bool> page-scale-committing: false;
         in-out property <length> app-language-anchor-x: 0 * LumenUiScale.unit; in-out property <length> app-language-anchor-y: 0 * LumenUiScale.unit; in-out property <length> app-theme-anchor-x: 0 * LumenUiScale.unit;
         in-out property <length> app-theme-anchor-y: 0 * LumenUiScale.unit; in-out property <length> last-page-scroll-y: 0 * LumenUiScale.unit; in-out property <bool> profile-add-open: false;
-        in-out property <int> profile-add-kind-index: 0; in-out property <int> profile-count-at-open: 0;
+        in-out property <int> profile-add-kind-index: 0;
 
         // The real on-screen geometry of the sheet the surface opened. The parity
         // capture path publishes these bounds with its activation marker, so a
@@ -274,7 +274,6 @@ export component AppWindow inherits MaterialWindow {
         changed theme-color-dialog-open => { if root.theme-color-dialog-open { settings-overlays.show-theme-color(); } else { settings-overlays.close-theme-color-sheet(); } }
         changed page-scale-dialog-open => { if root.page-scale-dialog-open { settings-overlays.show-page-scale(); } else { settings-overlays.close-page-scale-sheet(); if root.page-scale-committing { root.page-scale-committing = false; } else { LumenUiScale.unit = 1px * (root.page-scale-percent / 100.0); } } }
         changed page-scale-draft => { LumenUiScale.unit = 1px * (root.page-scale-draft / 100.0); }
-        changed profiles => { if root.profile-add-open && root.profiles.length > root.profile-count-at-open { root.close-profile-add(); } }
         changed overview-order-open => { if root.overview-order-open { overview-order-overlay.show-order(); } else { overview-order-overlay.close-order(); } }
 
         function update-color-scheme() { LumenTheme.dark-mode = root.application-dark-mode; MaterialPalette.schemes = LumenTheme.material-schemes; MaterialPalette.application-dark-mode = root.application-dark-mode; StdPalette.color-scheme = root.application-dark-mode ? ColorScheme.dark : ColorScheme.light; root.color-scheme-changed(root.application-dark-mode); }
@@ -288,10 +287,16 @@ export component AppWindow inherits MaterialWindow {
         function locate-current-node() { app-body.locate-current-node(root.proxy-active-node-position, root.proxy-current-node-available); }
         public function scroll-page-to(pos: length) { app-body.scroll-to-y(pos); }
         function retire-profile-url-notice() { root.profile-add-url-ticket = 0; root.profile-add-url-notice = ""; }
-        public function open-profile-add() { root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.retire-profile-url-notice(); root.profile-add-kind-index = 0; profile-add-type-menu.close(); root.profile-count-at-open = root.profiles.length; root.profile-add-open = true; }
+        public function open-profile-add() { root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.retire-profile-url-notice(); root.profile-add-kind-index = 0; profile-add-type-menu.close(); root.profile-add-open = true; }
         // Opens the Overview card order sheet. The sheet lists the cards in the
         // order the shared owner published, so opening it dispatches no command.
         public function open-overview-order() { root.overview-order-open = true; }
+        // Only the worker's accepted ticket with its observed catalog row can finish the URL sheet.
+        public function finish-profile-url-import(ticket: int) {
+            if root.profile-add-open && root.profile-add-kind-index == 0 && root.profile-add-url-ticket == ticket {
+                root.close-profile-add();
+            }
+        }
         function close-profile-add() { root.retire-profile-url-notice(); root.profile-add-open = false; profile-add-type-menu.close(); root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; if root.profile-add-kind-index != 0 { root.notice = ""; } }
 
         // The rail and dock send the projected Slint route, never the
