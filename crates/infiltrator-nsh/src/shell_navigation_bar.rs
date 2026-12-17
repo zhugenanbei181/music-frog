@@ -11,7 +11,11 @@ use std::str::from_utf8;
 use crate::components::sidebar::observation_links;
 use crate::{nav, store};
 
-pub(super) fn bar(form: Memo<SidebarForm>, workspace: ElementRef) -> impl IntoElement {
+pub(super) fn bar(
+    form: Memo<SidebarForm>,
+    workspace: ElementRef,
+    preview: Signal<bool>,
+) -> impl IntoElement {
     let compact = move || !form.get().has_column();
     let open = signal(false);
     let menu_trigger = element_ref();
@@ -25,7 +29,7 @@ pub(super) fn bar(form: Memo<SidebarForm>, workspace: ElementRef) -> impl IntoEl
     });
 
     when(
-        move || compact() || can_go_back(),
+        move || compact() || can_go_back() || is_desktop(),
         move || {
             view()
                 .flex_col()
@@ -60,7 +64,8 @@ pub(super) fn bar(form: Memo<SidebarForm>, workspace: ElementRef) -> impl IntoEl
                                     )
                             })
                             .otherwise(view),
-                        ),
+                        )
+                        .child(when(is_desktop, move || search_button(preview)).otherwise(view)),
                 )
                 .child(
                     when(
@@ -72,6 +77,23 @@ pub(super) fn bar(form: Memo<SidebarForm>, workspace: ElementRef) -> impl IntoEl
         },
     )
     .otherwise(view)
+}
+
+fn search_button(preview: Signal<bool>) -> impl IntoElement {
+    button()
+        .test_id("shell-navigation-search")
+        .on_press(move || preview.set(true))
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().card)
+                .ring(px(2.0))
+                .ring_color(|| theme().foreground)
+        })
+        .child(text(|| store::tr("nav_preview_search")).text_color(|| theme().foreground))
 }
 
 fn back_button(workspace: ElementRef) -> impl IntoElement {

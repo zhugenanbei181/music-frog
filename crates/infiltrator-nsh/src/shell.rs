@@ -15,6 +15,8 @@ use crate::{nav, pages, store};
 
 #[path = "shell_navigation_bar.rs"]
 mod navigation_bar;
+#[path = "shell_navigation_preview.rs"]
+mod navigation_preview;
 
 pub(crate) fn shell() -> impl IntoElement {
     let palette = computed(|| store::read(|s| s.map(|s| s.theme_readback.clone())));
@@ -30,6 +32,8 @@ pub(crate) fn shell() -> impl IntoElement {
     });
     let form = computed(navigation_form);
     let workspace = element_ref();
+    let preview = signal(false);
+    navigation_preview::bind_shortcut(preview);
     if !cfg!(any(target_os = "android", target_os = "ios")) {
         on_key("alt+left", move |_| nav::go_back(workspace));
     }
@@ -50,7 +54,7 @@ pub(crate) fn shell() -> impl IntoElement {
                         .element_ref(&workspace)
                         .label(|| store::tr(nav::current().page_label_key()))
                         .test_id("shell-workspace")
-                        .child(navigation_bar::bar(form, workspace))
+                        .child(navigation_bar::bar(form, workspace, preview))
                         .child(nav_stack().flex_1().child(overview()).child(each(
                             nav::screens,
                             |screen: &nav::Screen| screen.id,
@@ -64,6 +68,13 @@ pub(crate) fn shell() -> impl IntoElement {
                 ),
         )
         .child(when(move || !form.get().has_column(), dock).otherwise(view))
+        .child(
+            when(
+                move || preview.get(),
+                move || navigation_preview::preview(preview),
+            )
+            .otherwise(view),
+        )
 }
 
 fn notice() -> impl IntoElement {

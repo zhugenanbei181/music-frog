@@ -3,6 +3,9 @@ use std::borrow::Cow;
 
 pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
     match key {
+        "nav_preview_search" => "Search pages".into(),
+        "nav_preview_title" => "Navigation preview".into(),
+        "nav_preview_empty" => "No matching pages".into(),
         "rules_provider_refresh_review" => "Refresh these rule sets from the active core: {providers}?".into(),
         "rules_provider_refresh_stale" => "The provider inventory changed. Cancel and review the current selection.".into(),
         "rules_provider_refresh_completed" => "The core completed the rule-set refresh.".into(),

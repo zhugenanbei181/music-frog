@@ -3,6 +3,9 @@ use std::borrow::Cow;
 
 pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
     match key {
+        "nav_preview_search" => "搜索页面".into(),
+        "nav_preview_title" => "页面导航预览".into(),
+        "nav_preview_empty" => "没有匹配的页面".into(),
         "rules_provider_refresh_review" => "从当前内核刷新以下规则集：{providers}？".into(),
         "rules_provider_refresh_stale" => "规则集清单已变化。请取消并核对当前选择。".into(),
         "rules_provider_refresh_completed" => "内核已完成规则集刷新。".into(),
