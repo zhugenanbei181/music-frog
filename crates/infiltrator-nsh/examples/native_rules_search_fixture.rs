@@ -181,12 +181,18 @@ mod linux {
 }
 
 #[cfg(all(target_os = "linux", feature = "desktop-backend"))]
-fn main() -> impl std::process::Termination {
+use std::process::Termination;
+
+#[cfg(all(target_os = "linux", feature = "desktop-backend"))]
+fn main() -> impl Termination {
     linux::main()
 }
 
 #[cfg(not(all(target_os = "linux", feature = "desktop-backend")))]
-fn main() -> std::process::ExitCode {
+use std::process::ExitCode;
+
+#[cfg(not(all(target_os = "linux", feature = "desktop-backend")))]
+fn main() -> ExitCode {
     eprintln!("the native Rules fixture requires Linux with the desktop-backend feature");
-    std::process::ExitCode::from(2)
+    ExitCode::from(2)
 }
