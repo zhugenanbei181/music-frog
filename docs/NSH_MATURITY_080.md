@@ -694,3 +694,13 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 This exercises the page's history predicate and row projection with synthetic snapshots, under a private HOME/XDG and a no-socket policy. It does not exercise an actual window, a history clear or receipt, Slint, Android, a physical device, or VPN traffic.
+
+### NSH 清空流量历史的两次确认不能跨越可见的来源更换
+
+界面把第一击的审阅绑定在观察到的宿主和完整 CoreScope。若同一 generation 换了 session token，或已明确发布过空历史后才留下新的记录，必须重新确认。普通同源计量更新不应无端撤销确认。这里保护已观察到的变化，不声称可以探知两个快照之间不可见的“清空再积累”，也不证明异步重复提交或 Slint 已处理。
+
+挂载旧回放 `e1ae3cb454d93f07431ab12bda933f97fa045e3c`（Nextest `e7031927-5fa2-4caf-bd41-ee5ac3a17461`）1/3：两种来源变化后，合成 owner 实际收到旧确认派发的清空命令；普通采样的正对照成立。相同三例对修复源 `37f4c04f84176316b42d62d6b6919a1d8c2d3935`（tree `a8c218e553146d91059b6991eacbc7e7293612a4`）**3/3，零跳过**（Nextest `03e634ec-4654-469d-a5e7-8718ce0860f3`）。实际测试 ELF SHA-256 从 `88d4f1d0311a01062ebccd08ec57ce20971cec510871d0731f75de212dc6f2d2` 变为 `8105baa326083e7ae4f8f1745eea37ba0e6520f665e427bf860c16d907fb6a7c`。只用合成宿主和内存历史，未读取或清除用户流量。
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --test traffic_clear_scope
+```

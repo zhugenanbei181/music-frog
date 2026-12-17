@@ -10,9 +10,11 @@ use infiltrator_contract::traffic_history::TrafficBarSnapshot;
 use infiltrator_presentation::traffic_readout::project_traffic_readout;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::identity::CoreScope;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
+use std::sync::Weak;
 
 use crate::store;
 
@@ -22,8 +24,16 @@ pub(crate) fn traffic() -> NavPage {
         let locale = store::locale();
         store::read(|s| rows_for(&locale, s))
     });
-    let has_history = computed(move || store::read(|s| s.is_some_and(history_has_data)));
-    let clear_requested = signal(false);
+    let can_review_clear = computed(|| clear_source().is_some());
+    let clear_requested = signal(None::<ClearReview>);
+    effect(move || {
+        let observed = clear_source();
+        if clear_requested.with_untracked(|staged| staged.is_some() && staged != &observed) {
+            // The review belongs to the old source, even if the button
+            // temporarily disappeared before the next owner publication.
+            clear_requested.set(None);
+        }
+    });
     nav_page()
         .title(heading.clone())
         .header(
@@ -41,7 +51,7 @@ pub(crate) fn traffic() -> NavPage {
                 )
                 .child(
                     when(
-                        move || has_history.get(),
+                        move || can_review_clear.get(),
                         move || clear_button(clear_requested),
                     )
                     .otherwise(view),
@@ -218,7 +228,25 @@ fn waveform() -> impl IntoElement {
     .otherwise(view)
 }
 
-fn clear_button(confirmation: Signal<bool>) -> impl IntoElement {
+#[derive(Clone)]
+struct ClearReview {
+    host: Weak<dyn store::NshHost>,
+    scope: CoreScope,
+}
+
+impl PartialEq for ClearReview {
+    fn eq(&self, other: &Self) -> bool {
+        self.host.ptr_eq(&other.host) && self.scope == other.scope
+    }
+}
+
+fn clear_source() -> Option<ClearReview> {
+    let (host, scope) = store::observed_host_scope()?;
+    let scope = scope?;
+    store::read(|s| s.is_some_and(history_has_data)).then_some(ClearReview { host, scope })
+}
+
+fn clear_button(confirmation: Signal<Option<ClearReview>>) -> impl IntoElement {
     view()
         .flex_row()
         .flex_wrap()
@@ -229,20 +257,25 @@ fn clear_button(confirmation: Signal<bool>) -> impl IntoElement {
                 .py_1()
                 .rounded(move || theme().radius)
                 .on_press(move || {
-                    if !confirmation.get() {
-                        confirmation.set(true);
+                    let current = clear_source();
+                    let Some(review) = confirmation.get_untracked() else {
+                        confirmation.set(current);
                         return;
-                    }
-                    confirmation.set(false);
-                    if store::read(|s| s.is_some_and(history_has_data)) {
+                    };
+                    // Capture the validated host/activation on this press,
+                    // before the spawned task or reactive update can rebind.
+                    let command = (current.as_ref() == Some(&review))
+                        .then(|| store::dispatch(clear_intent()));
+                    confirmation.set(None);
+                    if let Some(command) = command {
                         spawn(async move {
-                            let _ = store::dispatch(clear_intent()).await;
+                            let _ = command.await;
                         });
                     }
                 })
                 .child(
                     text(move || {
-                        store::tr(if confirmation.get() {
+                        store::tr(if confirmation.with(Option::is_some) {
                             "common_confirm"
                         } else {
                             "traffic_clear_history_btn"
@@ -253,10 +286,10 @@ fn clear_button(confirmation: Signal<bool>) -> impl IntoElement {
         )
         .child(
             when(
-                move || confirmation.get(),
+                move || confirmation.with(Option::is_some),
                 move || {
                     button()
-                        .on_press(move || confirmation.set(false))
+                        .on_press(move || confirmation.set(None))
                         .px_2()
                         .py_1()
                         .child(
