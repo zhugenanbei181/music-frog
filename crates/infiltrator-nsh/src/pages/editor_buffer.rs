@@ -2,18 +2,22 @@
 //! outlive individual tabs. A verified, unsent YAML draft can also outlive
 //! navigation, in this app's memory only.
 use super::super::profiles::action;
-use crate::store;
+use crate::store::{self, OutputFailure};
+use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::{
     ProfileEditStatusFact, ProfileEditorSnapshot, ProfileReadStatus,
 };
+use infiltrator_domain::profile_source::hash_document_bytes;
 use infiltrator_presentation::{
     profile_edit_session::{
-        ProfileEditObservation, ProfileEditPending, ProfileEditReadTarget, ProfileEditSession,
+        ProfileEditFinish, ProfileEditObservation, ProfileEditPending, ProfileEditReadTarget,
+        ProfileEditSession,
     },
     profile_edit_status_projection,
     profile_editor_projection::{protection_action, protection_banner, title},
 };
 use infiltrator_shared::locales::Lang;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
 use nsh_base::{button, theme};
@@ -117,6 +121,34 @@ enum DraftAuthor {
     Clean,
     Unscoped,
     Scoped(draft_cache::Key),
+}
+
+struct RejectedDraftOrigin {
+    key: draft_cache::Key,
+    revision: u64,
+    baseline_hash: String,
+}
+
+impl RejectedDraftOrigin {
+    fn matches(&self, editor: &ProfileEditorSnapshot) -> bool {
+        let target = ProfileEditReadTarget::Document;
+        current(editor, target)
+            && source(editor, target).is_some_and(|(identity, content)| {
+                *identity == self.key.workspace
+                    && hash_document_bytes(content) == self.baseline_hash
+            })
+    }
+}
+
+fn is_definite_rejection(failure: &Failure) -> bool {
+    // The document owner rejects these permissions and validation errors
+    // without admitting the write. Core-apply/recovery state is not proof.
+    !failure.retryable
+        && failure.reason.is_none()
+        && matches!(
+            failure.code,
+            ErrorCode::Permission | ErrorCode::Configuration
+        )
 }
 
 #[derive(Clone, Copy)]
@@ -257,6 +289,35 @@ impl Buffer {
         })
     }
 
+    fn capture_rejected_draft_origin(self, intent: &CommandIntent) -> Option<RejectedDraftOrigin> {
+        let CommandIntent::SaveProfileDocument {
+            workspace_identity,
+            content: draft,
+            ..
+        } = intent
+        else {
+            return None;
+        };
+        let (host, scope, (revision, baseline_hash)) = store::editor_draft_origin(|snapshot| {
+            let editor = &snapshot.profile_editor;
+            let (identity, baseline) = source(editor, self.target)?;
+            (current(editor, self.target)
+                && identity == workspace_identity
+                && baseline != draft.as_str())
+            .then(|| (snapshot.revision, hash_document_bytes(baseline)))
+        })?;
+        let key = draft_cache::Key {
+            host,
+            scope,
+            workspace: workspace_identity.clone(),
+        };
+        self.draft_belongs_to(&key).then_some(RejectedDraftOrigin {
+            key,
+            revision,
+            baseline_hash,
+        })
+    }
+
     fn save(self) {
         if !self.writable() {
             return;
@@ -274,23 +335,55 @@ impl Buffer {
         // Capture host/scope at the guarded press, before scheduling can
         // hand execution to a different Core with the same workspace.
         let submission = pending.map(|pending| {
-            let command = store::dispatch_output(pending.intent.clone());
-            (pending, command)
+            let origin = self.capture_rejected_draft_origin(&pending.intent);
+            let command = store::dispatch_output_terminal(pending.intent.clone());
+            (pending, command, origin)
         });
         self.session.set(session);
-        if let Some((pending, command)) = submission {
-            // The user has submitted this edit. Do not restore it as an
-            // unsent draft while the separate write operation settles.
+        if let Some((pending, command, origin)) = submission {
+            // A submitted edit is not unsent. Only a verified refusal of
+            // this exact operation is allowed to put it back in the cache.
             self.forget_unsent();
             self.owner.run(|| {
                 spawn(async move {
-                    let result = command.await;
-                    if self.session.try_get().is_some() {
-                        self.session.update(|session| {
-                            session.finish(pending.operation, &pending.intent, result);
-                        });
-                        self.unlocked.set(None);
+                    let terminal = command.await;
+                    let confirmed = if let Some(origin) = origin
+                        && matches!(&terminal, Err(OutputFailure::Rejected(failure))
+                            if is_definite_rejection(failure))
+                        && store::confirm_editor_draft_readback(
+                            &origin.key.host,
+                            &origin.key.scope,
+                            origin.revision,
+                            |snapshot| origin.matches(&snapshot.profile_editor),
+                        )
+                        .await
+                    {
+                        Some(origin.key)
+                    } else {
+                        None
+                    };
+
+                    let Some(mut session) = self.session.try_get() else {
+                        return;
+                    };
+                    let result = terminal.map_err(OutputFailure::into_failure);
+                    if session.finish(pending.operation, &pending.intent, result)
+                        != ProfileEditFinish::Applied
+                    {
+                        return;
                     }
+                    self.unlocked.set(None);
+                    if let Some(key) = confirmed
+                        && let CommandIntent::SaveProfileDocument { content, .. } = &pending.intent
+                        && self.draft.try_get().as_ref() == Some(content)
+                        && session.dirty(content)
+                        && self.draft_belongs_to(&key)
+                        && self.draft_key(session.source()).as_ref() == Some(&key)
+                    {
+                        self.retained
+                            .set(draft_cache::retain(&key, content).then_some(key));
+                    }
+                    self.session.set(session);
                 })
             });
         }

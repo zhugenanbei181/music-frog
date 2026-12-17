@@ -14,7 +14,7 @@ use infiltrator_contract::surface_snapshot::{
 };
 use infiltrator_nsh::store::{NshHost, queue_host};
 use infiltrator_nsh::{App, SURFACE};
-use lurker_core_contract::error::Failure;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreScope, EngineId};
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::page::PageData;
@@ -23,7 +23,7 @@ use lurker_core_contract::profile_document_identity::{
     ProfileDocumentSourceKind, ProfileFormatId, ProfileId, ProfileSchemaVersion,
     ProfileSidecarRevision, ProfileSourceId, ProfileWorkspaceIdentity,
 };
-use lurker_core_contract::profile_protection::ProfileWriteProtection;
+use lurker_core_contract::profile_protection::{ProfileWriteAuthorization, ProfileWriteProtection};
 use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
 use nsh_core::ViewKind;
@@ -50,7 +50,15 @@ const ORIGINAL: &str = "mixed-port: 7890";
 const EDITED: &str = "mixed-port: 7890 # keep this draft";
 const FENCED: &str = "mixed-port: 7890 # only the first Core session may see this";
 
+#[derive(Clone, Copy)]
+enum SaveReply {
+    NoSave,
+    ExplicitRefusal,
+    AcknowledgedOnly,
+}
+
 struct ReadOnlyOwner {
+    save_reply: SaveReply,
     source: Mutex<SurfaceSnapshot>,
     editor: ProfileEditorSnapshot,
     ledger: Mutex<Vec<(Option<CoreScope>, CommandIntent)>>,
@@ -100,16 +108,25 @@ impl ReadOnlyOwner {
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         let allowed = intent == load();
+        let document_write = matches!(intent, CommandIntent::SaveProfileDocument { .. });
         let mut ledger = self.ledger.lock().unwrap();
         ledger.push((scope, intent));
-        if allowed {
-            Ok(CommandResult::Completed {
-                request_id: RequestId::new(ledger.len() as u64),
-            })
-        } else {
-            Err(PortError::PermissionDenied(
+        let request_id = RequestId::new(ledger.len() as u64);
+        match (allowed, document_write, self.save_reply) {
+            (true, _, _) | (false, true, SaveReply::AcknowledgedOnly) => {
+                Ok(CommandResult::Completed { request_id })
+            }
+            (false, true, SaveReply::ExplicitRefusal) => Ok(CommandResult::Rejected {
+                request_id,
+                failure: Failure::new(
+                    ErrorCode::Permission,
+                    "synthetic owner refused before writing",
+                    false,
+                ),
+            }),
+            _ => Err(PortError::PermissionDenied(
                 "only the synthetic document read is permitted".into(),
-            ))
+            )),
         }
     }
 }
@@ -215,6 +232,7 @@ fn fixture() -> ReadOnlyOwner {
         options: None,
     };
     ReadOnlyOwner {
+        save_reply: SaveReply::NoSave,
         source: Mutex::new(source),
         editor,
         ledger: Mutex::new(Vec::new()),
@@ -430,3 +448,122 @@ fn an_open_yaml_draft_is_not_saveable_by_a_replacement_core() {
     }
     owner.assert_loads(from_ref(&first));
 }
+
+fn check_save_terminal_then_reopen(reply: SaveReply, replace_scope: bool, expected: &str) {
+    let mut fixture = fixture();
+    fixture.save_reply = reply;
+    let owner = Arc::new(fixture);
+    let first = owner.scope();
+    let observed = owner
+        .editor
+        .read
+        .verified_workspace_identity
+        .clone()
+        .unwrap();
+    queue_host(owner.clone());
+    let mut config = EngineConfig::new(Root::of::<App>());
+    config.environment.os = Os::Linux;
+    config.environment.idiom = Idiom::Desktop;
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("id:shell-workspace").unwrap();
+    assert!(app.window_state("main").unwrap().unwrap().visible);
+    app.set_viewport(Size {
+        width: px(1180.0),
+        height: px(900.0),
+    })
+    .unwrap();
+    app.wait_for(PROFILE_NAV).unwrap();
+    app.press(PROFILE_NAV).unwrap();
+    press_edit(&mut app);
+    let (yaml, plain) = mounted_document(&mut app);
+    assert_eq!(plain, ORIGINAL);
+    edit_document(&mut app, &yaml, EDITED);
+    let save = "text:Save";
+    app.wait_for(save).unwrap();
+    assert!(app.screen().press_target(save).unwrap().is_some());
+    app.press(save).unwrap();
+
+    app.wait_until(
+        "the mounted editor received its save terminal",
+        WAIT,
+        |screen| {
+            screen.layout_nodes().into_iter().any(|node| {
+                !node.hidden
+                    && node
+                        .text
+                        .is_some_and(|view| view.text.text.starts_with("Save failed:"))
+            })
+        },
+    )
+    .unwrap();
+    assert_eq!(app.screen().input_text(&yaml).unwrap(), Some(EDITED));
+    let staged = CommandIntent::SaveProfileDocument {
+        workspace_identity: observed,
+        content: EDITED.into(),
+        authorization: ProfileWriteAuthorization::RequireUnlock,
+    };
+    assert_eq!(
+        *owner.ledger.lock().unwrap(),
+        [
+            (Some(first.clone()), load()),
+            (Some(first.clone()), staged.clone())
+        ]
+    );
+
+    back_to_catalog(&mut app, &yaml);
+    let next = if replace_scope {
+        let replacement = owner.advance_core_owner();
+        app.wait_until(
+            "the replacement owner arrived in the catalog",
+            WAIT,
+            |screen| {
+                screen
+                    .accessibility(Some(PROFILE_ROW))
+                    .unwrap()
+                    .is_some_and(|row| row.name.contains(REPLACEMENT))
+            },
+        )
+        .unwrap();
+        replacement
+    } else {
+        first.clone()
+    };
+    press_edit(&mut app);
+    let (_, readback) = mounted_document(&mut app);
+    assert_eq!(
+        *owner.ledger.lock().unwrap(),
+        [
+            (Some(first.clone()), load()),
+            (Some(first), staged),
+            (Some(next), load()),
+        ],
+        "reopening must only read the fake owner's original document"
+    );
+    assert_eq!(
+        readback, expected,
+        "same Ready workspace lost its local draft after a definitive no-write terminal, or an unverified draft was revived"
+    );
+    if expected == EDITED {
+        app.wait_for(UNSAVED).unwrap();
+    } else {
+        assert!(!app.screen().matches(UNSAVED).unwrap());
+    }
+}
+
+#[test]
+fn a_definitely_refused_save_keeps_the_draft_when_the_same_ready_workspace_is_reopened() {
+    check_save_terminal_then_reopen(SaveReply::ExplicitRefusal, false, EDITED);
+}
+
+#[test]
+fn an_acknowledgement_without_a_write_receipt_does_not_revive_the_draft() {
+    check_save_terminal_then_reopen(SaveReply::AcknowledgedOnly, false, ORIGINAL);
+}
+
+#[test]
+fn a_refused_save_does_not_restore_its_draft_to_a_new_core_scope() {
+    check_save_terminal_then_reopen(SaveReply::ExplicitRefusal, true, ORIGINAL);
+}
+
+#[path = "editor_draft_navigation/refusal_readback.rs"]
+mod refusal_readback;

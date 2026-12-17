@@ -429,21 +429,111 @@ fn validated_output(
 pub(crate) fn dispatch_output(
     intent: CommandIntent,
 ) -> impl Future<Output = Result<CommandOutput, Failure>> {
+    let command = dispatch_output_terminal(intent);
+    async move { command.await.map_err(OutputFailure::into_failure) }
+}
+
+/// A rejected write differs from a missing, mismatched or unavailable receipt.
+pub(crate) enum OutputFailure {
+    Rejected(Failure),
+    Unconfirmed(Failure),
+}
+
+impl OutputFailure {
+    pub(crate) fn into_failure(self) -> Failure {
+        match self {
+            Self::Rejected(failure) | Self::Unconfirmed(failure) => failure,
+        }
+    }
+}
+
+pub(crate) fn dispatch_output_terminal(
+    intent: CommandIntent,
+) -> impl Future<Output = Result<CommandOutput, OutputFailure>> {
     // Capture the same host fence as dispatch(), before the task can yield.
     let command = dispatch(intent.clone());
     async move {
         let checked = match command.await {
             Ok(result) => validated_output(result, &intent),
-            Err(PortError::Rejected(failure)) => return Err(failure),
-            Err(error) => return Err(Failure::new(ErrorCode::NotReady, safe_reason(&error), true)),
+            Err(PortError::Rejected(failure)) => return Err(OutputFailure::Rejected(failure)),
+            Err(error) => {
+                return Err(OutputFailure::Unconfirmed(Failure::new(
+                    ErrorCode::NotReady,
+                    safe_reason(&error),
+                    true,
+                )));
+            }
         };
         if let Err(failure) = &checked {
             notice().set(Notice::Command(safe_reason(&PortError::Rejected(
                 failure.clone(),
             ))));
         }
-        checked
+        checked.map_err(OutputFailure::Unconfirmed)
     }
+}
+
+/// A rejected editor write needs a fresh read of the same owner's verified
+/// workspace, not the cached Ready snapshot left behind by a failed refresh.
+/// This check does not publish a second snapshot, post a notice or dispatch.
+pub(crate) async fn confirm_editor_draft_readback(
+    host: &Weak<dyn NshHost>,
+    scope: &CoreScope,
+    staged_revision: u64,
+    same_workspace: impl Fn(&SurfaceSnapshot) -> bool,
+) -> bool {
+    let Some(host) = host.upgrade().filter(current_host) else {
+        return false;
+    };
+    let matches = |snapshot: &SurfaceSnapshot| {
+        snapshot.surface == NshHostState::SURFACE
+            && snapshot.core.scope().as_ref() == Some(scope)
+            && snapshot.core.failure.is_none()
+            && same_workspace(snapshot)
+    };
+    let live_revision = || {
+        state().with_untracked(|state| {
+            if !state
+                .host
+                .as_ref()
+                .is_some_and(|live| Arc::ptr_eq(&host, live))
+            {
+                return None;
+            }
+            let snapshot = state.snapshot.as_ref()?;
+            matches(snapshot).then_some(snapshot.revision)
+        })
+    };
+
+    // Desktop produces a mirror every 700 ms and NSH observes it on its
+    // own 500 ms poll. Await a real publication, not just a fixed delay.
+    // The wait only inspects the local signal; it issues no owner reads.
+    use nsh_core::time::now;
+    let deadline = now() + Duration::from_millis(1500);
+    loop {
+        let Some(revision) = live_revision().filter(|revision| *revision >= staged_revision) else {
+            return false;
+        };
+        if revision > staged_revision {
+            break;
+        }
+        let at = now();
+        if at >= deadline {
+            return false;
+        }
+        timer_until((at + Duration::from_millis(100)).min(deadline)).await;
+    }
+
+    let ticket = global::<ReadTicket>();
+    let read = ticket.with_untracked(|t| t.0.clone());
+    let Ok(fresh) = host.read_snapshot().await else {
+        return false;
+    };
+    current_host(&host)
+        && ticket.with_untracked(|t| Arc::ptr_eq(&t.0, &read))
+        && fresh.revision > staged_revision
+        && matches(&fresh)
+        && live_revision().is_some_and(|revision| fresh.revision >= revision)
 }
 
 fn no_host() -> PortError {
