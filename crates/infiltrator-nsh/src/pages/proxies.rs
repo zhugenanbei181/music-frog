@@ -53,6 +53,9 @@ use fence::{
 };
 use order::GroupOrder;
 
+#[path = "proxies_layout.rs"]
+mod layout;
+
 #[path = "proxies_list.rs"]
 mod list;
 
@@ -159,7 +162,7 @@ pub(crate) fn proxies() -> NavPage {
                     )
                     .child(sort_switcher(current_sort))
                     .child(health_toggle(current_health))
-                    .child(layout_toggle(current_layout))
+                    .child(layout::toggle(current_layout))
                     .child(hidden_toggle(current_show_hidden))
                     .child(
                         text(move || {
@@ -384,35 +387,6 @@ fn hidden_groups_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
         snapshot,
         OutboundUiPreferenceIntent::SetShowHiddenGroups(!preferences.show_hidden_groups),
     )
-}
-
-/// The layout toggle; selected exactly while the published layout
-/// is the grid, and its word names the rendered view.
-fn layout_toggle(current_layout: Memo<Option<OutboundLayout>>) -> impl IntoElement {
-    button()
-        .selected(move || current_layout.get() == Some(OutboundLayout::Grid))
-        .disabled(move || current_layout.get().is_none())
-        .on_press(move || {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot.as_ref().and_then(layout_intent) else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || {
-                if current_layout.get() == Some(OutboundLayout::Grid) {
-                    store::tr("proxies_grid_view")
-                } else {
-                    store::tr("proxies_compact_view")
-                }
-            })
-            .text_color(move || theme().foreground),
-        )
 }
 
 /// The show-hidden-groups toggle; selected exactly while the
