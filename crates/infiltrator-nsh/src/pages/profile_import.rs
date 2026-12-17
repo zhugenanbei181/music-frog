@@ -1,10 +1,11 @@
 //! The import dialog owns its draft and review, never the owner's catalog.
-use super::{action, import_intent, operation_failure};
+use super::{action, import_intent};
 use crate::store;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
-use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
+use lurker_ui_presentation::copy::interpolate;
+use lurker_ui_presentation::failure_projection::{FailureLocalizationProjection, project_failure};
 use nsh_base::{button, dialog, input, theme};
 use nsh_core::{Color, prelude::*};
 
@@ -12,7 +13,7 @@ use nsh_core::{Color, prelude::*};
 enum Phase {
     Draft,
     Pending,
-    Refused(Failure),
+    Refused(FailureLocalizationProjection),
     Unconfirmed,
 }
 
@@ -59,7 +60,7 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
             return;
         };
         phase.set(Phase::Pending);
-        let command = store::dispatch(intent);
+        let command = store::dispatch_profile_import(intent);
         owner.run(|| {
             spawn(async move {
                 let result = command.await;
@@ -77,7 +78,7 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                             return;
                         }
                         Ok(_) => Phase::Unconfirmed,
-                        Err(error) => Phase::Refused(error.into()),
+                        Err(error) => Phase::Refused(project_failure(&error.into())),
                     }
                 });
             })
@@ -192,7 +193,7 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                                             return store::tr("profiles_import_owner_changed");
                                         }
                                         phase.with(|state| match state {
-                                            Phase::Refused(failure) => operation_failure(failure),
+                                            Phase::Refused(failure) => refusal_text(*failure),
                                             Phase::Unconfirmed => {
                                                 store::tr("profiles_import_terminal_unknown")
                                             }
@@ -290,6 +291,20 @@ fn field(
                 .px_3()
                 .py_2(),
         )
+}
+
+fn refusal_text(failure: FailureLocalizationProjection) -> String {
+    // Import diagnostics can contain complete sources from the request
+    // adapter. Only the typed category and optional YAML position are safe.
+    let label = store::tr(failure.key.shared_key());
+    if let (Some(line), Some(column)) = (failure.line, failure.column) {
+        interpolate(
+            &label,
+            &[("line", &line.to_string()), ("column", &column.to_string())],
+        )
+    } else {
+        label
+    }
 }
 
 fn channel_label(choice: SubscriptionImportChannel) -> &'static str {

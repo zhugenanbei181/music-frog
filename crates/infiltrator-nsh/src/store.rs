@@ -176,6 +176,10 @@ pub fn tr(key: &str) -> String {
 /// Without a host this is a typed `Unsupported`, so a caller can show it
 /// instead of spinning forever.
 pub async fn refresh() -> Result<(), PortError> {
+    refresh_snapshot(NoticeDestination::Shell).await
+}
+
+async fn refresh_snapshot(notices: NoticeDestination) -> Result<(), PortError> {
     let Some(host) = state().with_untracked(|s| s.host()) else {
         return Err(no_host());
     };
@@ -191,13 +195,17 @@ pub async fn refresh() -> Result<(), PortError> {
     match result {
         Ok(snapshot) => {
             publish_snapshot(snapshot);
-            if matches!(notice().get_untracked(), Notice::Read(_)) {
+            if notices == NoticeDestination::Shell
+                && matches!(notice().get_untracked(), Notice::Read(_))
+            {
                 clear_notice();
             }
             Ok(())
         }
         Err(error) => {
-            if !matches!(notice().get_untracked(), Notice::Command(_)) {
+            if notices == NoticeDestination::Shell
+                && !matches!(notice().get_untracked(), Notice::Command(_))
+            {
                 notice().set(Notice::Read(safe_reason(&error)));
             }
             Err(error)
@@ -210,6 +218,12 @@ struct ReadTicket(Arc<()>);
 
 fn current_host(host: &Arc<dyn NshHost>) -> bool {
     state().with_untracked(|s| s.host.as_ref().is_some_and(|h| Arc::ptr_eq(host, h)))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum NoticeDestination {
+    Shell,
+    Local,
 }
 
 #[derive(Clone, Default)]
@@ -281,6 +295,21 @@ pub(crate) fn run_once(busy: Signal<bool>, intent: CommandIntent) {
 /// Normalize host refusals before any view reducer sees a "success".
 /// A failed follow-up read does not turn a completed write into a retry.
 pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandResult, PortError>> {
+    dispatch_with_notices(intent, NoticeDestination::Shell)
+}
+
+/// Import failures can include private URLs or file paths. Keep the usual
+/// rendered scope and readback, but leave all shell notices untouched.
+pub(crate) fn dispatch_profile_import(
+    intent: CommandIntent,
+) -> impl Future<Output = Result<CommandResult, PortError>> {
+    dispatch_with_notices(intent, NoticeDestination::Local)
+}
+
+fn dispatch_with_notices(
+    intent: CommandIntent,
+    notices: NoticeDestination,
+) -> impl Future<Output = Result<CommandResult, PortError>> {
     let (host, scope) = state().with_untracked(|s| {
         (
             s.host(),
@@ -292,19 +321,23 @@ pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandRes
     async move {
         let Some(host) = host else {
             let error = no_host();
-            notice().set(Notice::Command(safe_reason(&error)));
+            if notices == NoticeDestination::Shell {
+                notice().set(Notice::Command(safe_reason(&error)));
+            }
             return Err(error);
         };
         let result = submit(&host, scope, intent).await;
         if !current_host(&host) {
             return Err(retired_host());
         }
-        if let Err(error) = &result {
-            notice().set(Notice::Command(safe_reason(error)));
-        } else {
-            clear_notice();
+        if notices == NoticeDestination::Shell {
+            if let Err(error) = &result {
+                notice().set(Notice::Command(safe_reason(error)));
+            } else {
+                clear_notice();
+            }
         }
-        let _ = refresh().await;
+        let _ = refresh_snapshot(notices).await;
         if !current_host(&host) {
             return Err(retired_host());
         }
@@ -421,6 +454,8 @@ fn no_host() -> PortError {
 mod tests {
     use super::*;
     use infiltrator_contract::command::{CommandIntent, RequestId};
+    use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
+    use infiltrator_contract::subscription_import::SubscriptionImportChannel;
     use infiltrator_contract::surface::HostKind;
     use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
     use nsh_core::element::Runtime;
@@ -431,6 +466,7 @@ mod tests {
 
     struct FakeHost {
         submitted: Mutex<Vec<CommandIntent>>,
+        rendered_scopes: Mutex<Vec<Option<CoreScope>>>,
         snapshot_surface: Mutex<SurfaceKind>,
     }
 
@@ -438,6 +474,7 @@ mod tests {
         fn default() -> Self {
             Self {
                 submitted: Mutex::new(Vec::new()),
+                rendered_scopes: Mutex::new(Vec::new()),
                 snapshot_surface: Mutex::new(SurfaceKind::NshDesktop),
             }
         }
@@ -460,6 +497,42 @@ mod tests {
                 request_id: RequestId(1),
             })
         }
+
+        async fn submit_rendered(
+            &self,
+            scope: Option<CoreScope>,
+            intent: CommandIntent,
+        ) -> Result<CommandResult, PortError> {
+            self.rendered_scopes.lock().unwrap().push(scope);
+            self.submit(intent).await
+        }
+    }
+
+    #[test]
+    fn profile_import_preserves_optional_scope_readback_and_an_unrelated_notice() {
+        let runtime = Runtime::default();
+        let _entered = runtime.enter();
+        let host = Arc::new(FakeHost::default());
+        install_host(host.clone());
+        let intent = CommandIntent::ImportSubscription {
+            profile_id: "synthetic".into(),
+            channel: SubscriptionImportChannel::Clipboard,
+            source: String::new(),
+            network_policy: ProfileImportNetworkPolicy::Direct,
+        };
+        let command = dispatch_profile_import(intent.clone());
+        let unrelated = "An unrelated command's notice";
+        notice().set(Notice::Command(unrelated.into()));
+
+        let runtime = Builder::new_current_thread().enable_all().build().unwrap();
+        assert!(matches!(
+            runtime.block_on(command),
+            Ok(CommandResult::Completed { .. })
+        ));
+        assert_eq!(*host.rendered_scopes.lock().unwrap(), [None]);
+        assert_eq!(*host.submitted.lock().unwrap(), [intent]);
+        assert!(snapshot().is_some(), "the import still refreshes its owner");
+        assert_eq!(notice_line().as_deref(), Some(unrelated));
     }
 
     #[test]

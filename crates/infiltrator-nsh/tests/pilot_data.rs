@@ -35,6 +35,10 @@ const CONFIRM: &str = "id:profile-import-confirm";
 const GOOD_URL: &str = "https://profiles.example.test/new.yaml";
 const OLD_OWNER_URL: &str = "https://profiles.example.test/old-owner.yaml";
 const BAD_URL: &str = "https://profiles.example.test/unsupported.txt";
+const ECHO_URL: &str =
+    "https://profiles.example.test/synthetic-only-path-grove?opaque=synthetic-only-query-dune";
+const FIXTURE_PATH_MARKER: &str = "synthetic-only-path-grove";
+const FIXTURE_QUERY_MARKER: &str = "synthetic-only-query-dune";
 const IMPORT_REFUSAL: &str = "The imported document is not a supported config";
 const REFRESH_REFUSAL: &str = "Subscription provider did not respond";
 const AGGREGATE_OPEN: &str = "多订阅配置聚合器";
@@ -108,6 +112,31 @@ impl NshHost for ProfileOwner {
                     // post-command read observe a different generation.
                     state.generation_offset += 1;
                     None
+                }
+                ECHO_URL => {
+                    let attempts = state
+                        .submitted
+                        .iter()
+                        .filter(|intent| {
+                            matches!(intent, CommandIntent::ImportSubscription { source, .. } if source == ECHO_URL)
+                        })
+                        .count();
+                    if attempts == 1 {
+                        // Match the shape of the real request adapter's
+                        // error, but never construct a client or send a request.
+                        Some(Failure::new(
+                            ErrorCode::Network,
+                            format!("error sending request for url ({source})"),
+                            true,
+                        ))
+                    } else {
+                        state.profiles.profiles.push(profile(
+                            &profile_id,
+                            "Imported after a manual retry",
+                            ECHO_URL,
+                        ));
+                        None
+                    }
                 }
                 BAD_URL => Some(Failure::new(
                     ErrorCode::Configuration,
@@ -365,7 +394,7 @@ fn profiles_import_modal_error_keeps_the_draft_and_the_owner_catalog() {
     let (_boot, mut app, owner) = start(false);
     type_import(&mut app, "Invalid document", BAD_URL);
     app.press(CONFIRM).unwrap();
-    assert_panel_text(&mut app, "profile-import-error", IMPORT_REFUSAL);
+    assert_panel_text(&mut app, "profile-import-error", "配置无效");
 
     assert_field(&app, NAME, "Invalid document");
     assert_field(&app, SOURCE, BAD_URL);
@@ -564,4 +593,83 @@ fn profiles_aggregator_preview_save_refusal_keeps_the_catalog_unchanged() {
         [CommandIntent::PreviewProfileAggregation { draft },
         CommandIntent::CreateAggregatedProfile { draft: saved }] if draft == saved
     ));
+}
+
+fn has_echoed_source(text: &str) -> bool {
+    text.contains(FIXTURE_PATH_MARKER) || text.contains(FIXTURE_QUERY_MARKER)
+}
+
+#[test]
+fn profiles_import_diagnostics_do_not_repeat_the_source_in_the_error_panel() {
+    let (_boot, mut app, owner) = start(false);
+    type_import(&mut app, "Private source draft", ECHO_URL);
+    app.press(CONFIRM).unwrap();
+    app.wait_for("id:profile-import-error").unwrap();
+    assert_field(&app, NAME, "Private source draft");
+    assert_field(&app, SOURCE, ECHO_URL);
+    assert_eq!(
+        owner.submitted(),
+        [import_request("Private source draft", ECHO_URL)]
+    );
+    assert_eq!(owner.catalog_len(), 1);
+
+    let nodes = app.screen().layout_nodes();
+    let visible_error = nodes
+        .iter()
+        .find(|node| node.test_id.as_deref() == Some("profile-import-error") && !node.hidden)
+        .and_then(|node| node.text.as_ref())
+        .expect("the mounted form must explain the refusal")
+        .text
+        .visible_text();
+    assert!(!visible_error.trim().is_empty());
+    assert!(
+        !has_echoed_source(visible_error.as_ref()),
+        "the refusal repeated private source details outside the intentional input"
+    );
+}
+
+#[test]
+fn profiles_import_diagnostics_do_not_leave_the_source_in_the_shell_after_cancel() {
+    let (_boot, mut app, owner) = start(false);
+    type_import(&mut app, "Cancelled source draft", ECHO_URL);
+    app.press(CONFIRM).unwrap();
+    app.wait_for("id:profile-import-error").unwrap();
+
+    app.press("id:profile-import-modal >> 取消").unwrap();
+    app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
+    app.wait_for(ORIGIN_CARD).unwrap();
+    assert_eq!(
+        owner.submitted(),
+        [import_request("Cancelled source draft", ECHO_URL)]
+    );
+    assert_eq!(owner.catalog_len(), 1);
+    assert!(
+        app.screen()
+            .texts()
+            .iter()
+            .all(|text| !has_echoed_source(text)),
+        "the shell kept private import details after the form was cancelled"
+    );
+}
+
+#[test]
+fn profiles_import_diagnostics_keep_the_exact_input_for_one_explicit_retry() {
+    let (_boot, mut app, owner) = start(false);
+    type_import(&mut app, "Explicit retry draft", ECHO_URL);
+    app.press(CONFIRM).unwrap();
+    app.wait_for("id:profile-import-error").unwrap();
+    assert_field(&app, NAME, "Explicit retry draft");
+    assert_field(&app, SOURCE, ECHO_URL);
+    assert_eq!(
+        owner.submitted(),
+        [import_request("Explicit retry draft", ECHO_URL)]
+    );
+
+    app.press(CONFIRM).unwrap();
+    app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
+    app.wait_for("Imported after a manual retry · 订阅")
+        .unwrap();
+    let request = import_request("Explicit retry draft", ECHO_URL);
+    assert_eq!(owner.submitted(), [request.clone(), request]);
+    assert_eq!(owner.catalog_len(), 2);
 }
