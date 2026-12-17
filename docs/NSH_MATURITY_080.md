@@ -147,3 +147,11 @@ cbb 仅加同组测试：旧版真实预填完整地址，并且同 ID 换 owner
 源码 [`34aae2c65ba6f36759bd3977a33606830ded038f`](https://github.com/zhugenanbei181/music-frog/commit/34aae2c65ba6f36759bd3977a33606830ded038f)。历史刷新按钮靠近历史状态。一笔本地 `LoadSnapshotHistory` 未终结时，重复鼠标/键盘动作不会重提；只在本次 scope 与活动配置中接收结果。可重试拒绝在原处呈现，不再只有短暂提示；等待当前 owner 发来有效历史，不用旧 payload 或回执拼成新行。没有更改、恢复或修剪真实快照。
 
 仅给 cbb 之后的固定基线 `24d14ab` 加测试，实际第二次点到按钮又发出第二笔同请求；另一个场景原版本虽然有全局提示，却没有就地反馈/恢复入口。旧 Nextest `02573729-a2c3-461a-90d1-ebe91feab00b` 两条真红。运行本页同一命令加 `--test pilot_sync --test rules_search`：固定候选 Nextest `66710b49-1fbf-4d48-8880-aaa5c69b4d1b` **6/6**，0 跳过，包含规则原索引与空态/清除回归。合成 owner 写入通道，无 WebDAV、磁盘归档或独立 CI。
+
+## 续轮：Slint Settings 分出真正的同步入口
+
+源码 [`41d860a8de6cc489ca66b1aacedfcad2cce6bdfb`](https://github.com/zhugenanbei181/music-frog/commit/41d860a8de6cc489ca66b1aacedfcad2cce6bdfb)。原 Settings 合并行实点进 Doctor，不等于 Sync；现在诊断独立保留，同步行走 typed 路由，不会触发同步。打开即显示已读 owner 正文；Return 用已聚焦的返回控件回设置，再按 Return 可从恢复焦点的同一行重进。
+
+旧版仅加回归 `3fb6046`，Nextest `a112252b-f243-4373-9164-d58c022c69ab`，旧导航红、Shell 预览回归过。修复用实际 Slint AppWindow 软件事件在 **1180×780 / 720×780** 点击和按键、检查正文像素与 owner 更新，Settings 导航/重返零 owner 命令。实际复验源码 `a5546c38ebcabbbd951ea3863e9476fb373daf59`，与上面的 Slint 树逐字节相同；差异仅 NSH 本地历史及其测试和记载。Nextest `35ff937d-b1bf-4c8d-a6a5-f5697d442710` **2/2**，0 跳过，入口 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --test sync_navigation_tests --build-jobs 1`。
+
+Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通用 Confirm 在合成 owner 里仍只是原有的 `UpdateSetting(command_palette)`，不是跳转或同步。此次不主张 GTK 原生、720×480 的同步页滚动、真实 WebDAV、备份恢复或全产品等价已验。
