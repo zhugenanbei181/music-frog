@@ -1,0 +1,260 @@
+{
+  "kind": "native-linux-desktop-interaction-smoke",
+  "certifies_parity": false,
+  "scenario": "slint-palette-shortcut",
+  "observe_timeout_seconds": 12.0,
+  "sha": "4c44e56099b7386bf70f1dcc1e09794c22788233",
+  "tree": "8996eebe05feb0d92d6cac2c68aaa3aabb3d20d5",
+  "utc": "2026-12-17T06:41:12+00:00",
+  "scope": "Native Slint Ctrl+K preview and Rules search focus; only local fixture drafts, no Confirm, Refresh, or Core start",
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "viewport_sizes": {
+    "standard": [
+      1180,
+      780
+    ],
+    "compact": [
+      720,
+      480
+    ]
+  },
+  "fixture_sha256": {
+    "settings": "d1f9f6557eaeffd318d61875a012f5d3dfb748e6bfd0f690bc36115b1a4b58e8",
+    "profile": "666e31339ade6789d0e7d05b5e6e019a42016cce3a68efe0cb5c57d1c530a7f7"
+  },
+  "tool_sha256": {
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524"
+  },
+  "products": {
+    "slint": {
+      "build_id": null,
+      "binary_sha256": "2a89d547b464aabe104a93e843a48eb69b9595acd9a5fcb0f61a49ea11f963f4",
+      "source_binding": "unverified-existing-binary"
+    }
+  },
+  "observations": [
+    {
+      "surface": "slint",
+      "viewport": "standard",
+      "checks": [
+        {
+          "step": "idle-title-bar-without-preview",
+          "status": "observed",
+          "inert_chrome_click": true,
+          "idle_heading": "Overview",
+          "fixture_profile_painted": true,
+          "last_frame_sha256": "7144c0737fcf4e6ed36b355f10a7b039e56d7a2de35fe02673221017ba6f4e41"
+        },
+        {
+          "step": "ctrl-k-opens-real-preview",
+          "status": "observed",
+          "input_strip": [
+            266,
+            94,
+            457,
+            120
+          ],
+          "last_frame_sha256": "1cde8f48b3f618cbb832dc179d4f2ce78398229380481245e7e934ca4f7b2e5c"
+        },
+        {
+          "step": "preview-accepts-typing-without-refocus",
+          "status": "observed",
+          "visible_draft": "cedar",
+          "last_frame_sha256": "6d19a28b86602a023221ee7337edf1015aa81b211aa4eec37152d0ad78587720"
+        },
+        {
+          "step": "rules-search-has-keyboard-focus",
+          "status": "observed",
+          "visible_draft": "maple",
+          "input_strip": [
+            310,
+            178,
+            470,
+            197
+          ],
+          "last_frame_sha256": "3e8e0884b5ad2cc6fd7d08390fc2bb2405d10468596c7cdeae3638f8d1fafef3"
+        },
+        {
+          "step": "rules-ctrl-k-preserves-page-and-query",
+          "status": "observed",
+          "visible_draft": "maple",
+          "last_frame_sha256": "3e8e0884b5ad2cc6fd7d08390fc2bb2405d10468596c7cdeae3638f8d1fafef3"
+        },
+        {
+          "step": "rules-search-keeps-focus-for-subsequent-typing",
+          "status": "observed",
+          "visible_draft": "maplefir",
+          "last_frame_sha256": "dbf12eb3e23aaf1a711eac657aab5bf48be6104903421e245771df156d7323dd"
+        },
+        {
+          "step": "shortcut-preview-leaves-fixture-catalog-unchanged",
+          "status": "observed",
+          "last_frame_sha256": "dbf12eb3e23aaf1a711eac657aab5bf48be6104903421e245771df156d7323dd"
+        }
+      ],
+      "inputs": [
+        {
+          "click": "Lumen",
+          "xy": [
+            36,
+            15
+          ]
+        },
+        {
+          "key": "Ctrl+K",
+          "source": "idle title bar"
+        },
+        {
+          "type_without_refocus": "cedar",
+          "target": "palette"
+        },
+        {
+          "click": "Rules",
+          "xy": [
+            54,
+            407
+          ]
+        },
+        {
+          "click": "Search rules",
+          "xy": [
+            374,
+            187
+          ]
+        },
+        {
+          "type": "maple",
+          "target": "rules search"
+        },
+        {
+          "key": "Ctrl+K",
+          "source": "focused Rules search"
+        },
+        {
+          "type_without_refocus": "fir",
+          "target": "rules search"
+        }
+      ],
+      "shortcut_catalog_readback": {
+        "before_sha256": "6807f4c580a54719bcb27f80cc20996d66b4f92d326d9bf667d30b3925a98963",
+        "after_sha256": "6807f4c580a54719bcb27f80cc20996d66b4f92d326d9bf667d30b3925a98963",
+        "active_selection_present": true
+      }
+    },
+    {
+      "surface": "slint",
+      "viewport": "compact",
+      "checks": [
+        {
+          "step": "idle-title-bar-without-preview",
+          "status": "observed",
+          "inert_chrome_click": true,
+          "idle_heading": "Dashboard",
+          "fixture_profile_painted": true,
+          "last_frame_sha256": "587c2dfb8ba3457cddbe6bc1c9f87fa7139a35bc308dc9ab7c64632118085a40"
+        },
+        {
+          "step": "ctrl-k-opens-real-preview",
+          "status": "observed",
+          "input_strip": [
+            90,
+            90,
+            250,
+            112
+          ],
+          "last_frame_sha256": "675f5f6836bc7718173161e14b3b8bf566b844f8ee4424bc350f91139a36e3aa"
+        },
+        {
+          "step": "preview-accepts-typing-without-refocus",
+          "status": "observed",
+          "visible_draft": "cedar",
+          "last_frame_sha256": "21d764e5a2945d897a4cf15d7a2811fe1016c9781deab7fe04ac2e8374ae1fc9"
+        },
+        {
+          "step": "rules-search-has-keyboard-focus",
+          "status": "observed",
+          "visible_draft": "maple",
+          "input_strip": [
+            130,
+            166,
+            290,
+            185
+          ],
+          "last_frame_sha256": "b02670f6510bf45f85651dae5a6102507e40b187eb158155f4cd5010455857a3"
+        },
+        {
+          "step": "rules-ctrl-k-preserves-page-and-query",
+          "status": "observed",
+          "visible_draft": "maple",
+          "last_frame_sha256": "9543792818db7088eebe1a39099e036af2427e4a2a3bc447684c4c93deef469a"
+        },
+        {
+          "step": "rules-search-keeps-focus-for-subsequent-typing",
+          "status": "observed",
+          "visible_draft": "maplefir",
+          "last_frame_sha256": "e5976e3caf28f252397d29137ec8b6799d3d1a43a2080934c02c249f36c6b539"
+        },
+        {
+          "step": "shortcut-preview-leaves-fixture-catalog-unchanged",
+          "status": "observed",
+          "last_frame_sha256": "e5976e3caf28f252397d29137ec8b6799d3d1a43a2080934c02c249f36c6b539"
+        }
+      ],
+      "inputs": [
+        {
+          "click": "Lumen",
+          "xy": [
+            37,
+            15
+          ]
+        },
+        {
+          "key": "Ctrl+K",
+          "source": "idle title bar"
+        },
+        {
+          "type_without_refocus": "cedar",
+          "target": "palette"
+        },
+        {
+          "click": "Rules",
+          "xy": [
+            54,
+            407
+          ]
+        },
+        {
+          "click": "Search rules",
+          "xy": [
+            194,
+            175
+          ]
+        },
+        {
+          "type": "maple",
+          "target": "rules search"
+        },
+        {
+          "key": "Ctrl+K",
+          "source": "focused Rules search"
+        },
+        {
+          "type_without_refocus": "fir",
+          "target": "rules search"
+        }
+      ],
+      "shortcut_catalog_readback": {
+        "before_sha256": "7c0b3fc4c201b09392daa9f79b276d85c0924d0712e59018f2cbe62aac8940ce",
+        "after_sha256": "7c0b3fc4c201b09392daa9f79b276d85c0924d0712e59018f2cbe62aac8940ce",
+        "active_selection_present": true
+      }
+    }
+  ],
+  "success": true
+}

@@ -262,3 +262,9 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 修复 `4f640c262576e57a9a2e32298fbeeebd9f48fc8a` 保持确认文案为原条目，在可观察条目 ID、名称、作用域和已见工作区身份失效时退役；一次确认只发送一次，拒绝可重新确认，只用 owner 名册的权威读回结束。固定实测 `982bf6f394efdc0f990d93d5b14778d61e642a01` 与程序仅独立连接搜索批次不同，配置/订阅三组 **23/23**（`33797b75-799d-4f1c-b87c-2670c285b300`），取消/旧确认的假 owner 计数在校验前也为零，拒绝重试才增加一次。这只验证合成端口，不改共享删除权限，不对真实账户、文件或其他平台称通过。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test profiles_catalog --test profile_subscription_settings --test profile_subscription_refresh
+
+## 续轮：Linux Slint 原生窗口实际复验快捷键与输入焦点
+
+[同一次完整实测回执](evidence/slint-palette-native-080.json)（SHA-256 `0da1d332e6606fa38a169c25d0d379f57b8014e86e96556870573c968d317551`）。固定产品 `4c44e56099b7386bf70f1dcc1e09794c22788233` / 树 `8996eebe05feb0d92d6cac2c68aaa3aabb3d20d5`；用默认桌面特性离线锁定构建，ELF SHA-256 `2a89d547b464aabe104a93e843a48eb69b9595acd9a5fcb0f61a49ea11f963f4`、BuildID `1b5192b890a05afff831057b2cb0a2f495cbfd49`。驱动 `935e2dd7a6756e76b0467a2662d6a46c45708917` 的 `native_interaction_smoke.py` SHA-256 `746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358`；合并后 parity 工具单测 **155/155**。本回放用明示 ELF，驱动没有装载 Cargo 依赖归档清单；产物和源树关系由独立的固定树构建与 ELF 摘要核对。
+
+实际 X11/XTEST 1180×780、720×480 各 **7/7**：在无预览的 Lumen 标记处验证闲置，实际 Ctrl+K 打开独立面板，立刻键入 `cedar`；再真点 Rules，键入 `maple`，Ctrl+K 保持原页原字，不重聚焦续打至 `maplefir`；两尺寸私有合成配置和当前选择摘要未改变。按实际窗口宽度、Rules 重新绘制与专项输入裁区判断，早前漏识别的同一原生帧未被记为产品失败或拼进本回执。只在认证私有 Xvfb、回环和 seccomp 下，未按 Confirm/Refresh、启动内核、使用真实账号或站外服务；不代替实际 owner 命令审计、其他系统、真 IME 或界面等价认证。复跑见 [parity README](../scripts/parity/README.md#单跑-slint-命令面板快捷键)。
