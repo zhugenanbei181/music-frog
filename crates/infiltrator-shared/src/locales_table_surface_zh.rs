@@ -3,6 +3,7 @@ use std::borrow::Cow;
 
 pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
     match key {
+        "editor_draft_retention_unavailable" => "离开编辑器后，这份草稿不会保留。".into(),
         "nav_preview_search" => "搜索页面".into(),
         "nav_preview_title" => "页面导航".into(),
         "nav_preview_empty" => "没有匹配的页面".into(),

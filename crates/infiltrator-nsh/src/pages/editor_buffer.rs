@@ -1,5 +1,6 @@
 //! A native YAML buffer and the shared save reducer. Page-level signals
-//! outlive individual tabs; only an explicit discard loses an edited draft.
+//! outlive individual tabs. A verified, unsent YAML draft can also outlive
+//! navigation, in this app's memory only.
 use super::super::profiles::action;
 use crate::store;
 use infiltrator_contract::profile_editor_read::{
@@ -17,6 +18,9 @@ use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
+
+#[path = "editor_draft_cache.rs"]
+mod draft_cache;
 
 fn source(
     editor: &ProfileEditorSnapshot,
@@ -107,6 +111,14 @@ pub(super) fn begin(
     }
 }
 
+#[derive(Clone, Default, PartialEq, Eq)]
+enum DraftAuthor {
+    #[default]
+    Clean,
+    Unscoped,
+    Scoped(draft_cache::Key),
+}
+
 #[derive(Clone, Copy)]
 pub(super) struct Buffer {
     owner: Owner,
@@ -115,6 +127,8 @@ pub(super) struct Buffer {
     draft: Signal<String>,
     session: Signal<ProfileEditSession>,
     unlocked: Signal<Option<ProfileWorkspaceIdentity>>,
+    retained: Signal<Option<draft_cache::Key>>,
+    author: Signal<DraftAuthor>,
 }
 
 impl Buffer {
@@ -126,6 +140,8 @@ impl Buffer {
             draft: signal(String::new()),
             session: signal(ProfileEditSession::default()),
             unlocked: signal(None),
+            retained: signal(None),
+            author: signal(DraftAuthor::Clean),
         };
         effect(move || {
             let snapshot = editor.get();
@@ -138,6 +154,17 @@ impl Buffer {
                 }
             }
             session.observe_read_status(&snapshot.read, target);
+            // Load a draft only after a matching Ready observation has
+            // established the baseline, never by a displayed name or ID.
+            if session.can_edit()
+                && !session.dirty(&buffer.draft.get_untracked())
+                && let Some(key) = buffer.draft_key(session.source())
+                && let Some(text) = draft_cache::restore(&key)
+            {
+                buffer.author.set(DraftAuthor::Scoped(key.clone()));
+                buffer.draft.set(text);
+                buffer.retained.set(Some(key));
+            }
             if !current(&snapshot, target)
                 || buffer.unlocked.get_untracked().as_ref() != session.source()
             {
@@ -148,6 +175,67 @@ impl Buffer {
         buffer
     }
 
+    fn draft_key(self, source: Option<&ProfileWorkspaceIdentity>) -> Option<draft_cache::Key> {
+        if self.target != ProfileEditReadTarget::Document {
+            return None;
+        }
+        let source = source?;
+        let (host, scope, workspace) = store::editor_draft_origin(|snapshot| {
+            let editor = &snapshot.profile_editor;
+            (current(editor, self.target)
+                && editor.read.verified_workspace_identity.as_ref() == Some(source))
+            .then(|| source.clone())
+        })?;
+        Some(draft_cache::Key {
+            host,
+            scope,
+            workspace,
+        })
+    }
+
+    fn edit(self, text: String) {
+        if self.target == ProfileEditReadTarget::Document {
+            let (was_dirty, dirty, key) = self.session.with(|session| {
+                (
+                    session.dirty(&self.draft.get_untracked()),
+                    session.dirty(&text),
+                    self.draft_key(session.source()),
+                )
+            });
+            if dirty {
+                if !was_dirty {
+                    self.author.set(
+                        key.clone()
+                            .map_or(DraftAuthor::Unscoped, DraftAuthor::Scoped),
+                    );
+                }
+                // A refresh can leave the same document identity but replace
+                // the Core. Never adopt any part of another activation's
+                // dirty buffer into the new activation's cache.
+                let owned = key.filter(|key| self.draft_belongs_to(key));
+                self.retained
+                    .set(owned.filter(|key| draft_cache::retain(key, &text)));
+            } else {
+                self.forget_unsent();
+                self.author.set(DraftAuthor::Clean);
+            }
+        }
+        self.draft.set(text);
+    }
+
+    fn draft_belongs_to(self, key: &draft_cache::Key) -> bool {
+        self.author.with(
+            |author| matches!(author, DraftAuthor::Scoped(origin) if origin.same_document(key)),
+        )
+    }
+
+    fn forget_unsent(self) {
+        if let Some(key) = self.retained.get_untracked() {
+            draft_cache::forget(&key);
+        }
+        self.retained.set(None);
+    }
+
     pub(super) fn busy(self) -> bool {
         self.session
             .with(|s| s.dirty(&self.draft.get()) || (s.source().is_some() && !s.can_edit()))
@@ -156,12 +244,23 @@ impl Buffer {
     fn writable(self) -> bool {
         self.editor.with(|snapshot| {
             self.session.with(|session| {
-                writable(snapshot, self.target, session, self.unlocked.get().as_ref())
+                let same_author = !session.dirty(&self.draft.get())
+                    || self.author.with(|author| match author {
+                        DraftAuthor::Clean | DraftAuthor::Unscoped => true,
+                        DraftAuthor::Scoped(origin) => self
+                            .draft_key(session.source())
+                            .is_some_and(|key| origin.same_document(&key)),
+                    });
+                same_author
+                    && writable(snapshot, self.target, session, self.unlocked.get().as_ref())
             })
         })
     }
 
     fn save(self) {
+        if !self.writable() {
+            return;
+        }
         let mut session = self.session.get();
         let pending = self.editor.with(|snapshot| {
             begin(
@@ -172,11 +271,20 @@ impl Buffer {
                 self.unlocked.get().as_ref(),
             )
         });
+        // Capture host/scope at the guarded press, before scheduling can
+        // hand execution to a different Core with the same workspace.
+        let submission = pending.map(|pending| {
+            let command = store::dispatch_output(pending.intent.clone());
+            (pending, command)
+        });
         self.session.set(session);
-        if let Some(pending) = pending {
+        if let Some((pending, command)) = submission {
+            // The user has submitted this edit. Do not restore it as an
+            // unsent draft while the separate write operation settles.
+            self.forget_unsent();
             self.owner.run(|| {
                 spawn(async move {
-                    let result = store::dispatch_output(pending.intent.clone()).await;
+                    let result = command.await;
                     if self.session.try_get().is_some() {
                         self.session.update(|session| {
                             session.finish(pending.operation, &pending.intent, result);
@@ -191,6 +299,8 @@ impl Buffer {
     fn discard(self) {
         let mut session = self.session.get();
         if let Some(content) = session.discard() {
+            self.forget_unsent();
+            self.author.set(DraftAuthor::Clean);
             self.draft.set(content);
             self.editor
                 .with(|snapshot| session.observe_read_status(&snapshot.read, self.target));
@@ -214,7 +324,20 @@ impl Buffer {
             }
             other => other,
         };
-        profile_edit_status_projection::status(&fact, &Lang(&store::locale()))
+        let status = profile_edit_status_projection::status(&fact, &Lang(&store::locale()));
+        if self.target == ProfileEditReadTarget::Document
+            && self.retained.with(Option::is_none)
+            && self
+                .session
+                .with(|s| s.can_edit() && s.dirty(&self.draft.get()))
+        {
+            format!(
+                "{status} · {}",
+                store::tr("editor_draft_retention_unavailable")
+            )
+        } else {
+            status
+        }
     }
 
     fn protection(self) -> impl IntoElement {
@@ -316,7 +439,7 @@ impl Buffer {
                         .read_only(move || !self.writable())
                         .on_change(move |edited: &SharedString| {
                             if self.writable() {
-                                self.draft.set(edited.to_string());
+                                self.edit(edited.to_string());
                             }
                         })
                         .language("yaml")

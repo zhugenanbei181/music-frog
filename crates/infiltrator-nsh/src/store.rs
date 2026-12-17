@@ -17,7 +17,7 @@ use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::redact::redact_line;
 use lurker_core_ports::error::PortError;
 use nsh_core::prelude::*;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 /// The host half of the surface: what the desktop composition injects.
@@ -140,6 +140,17 @@ pub fn snapshot() -> Option<SurfaceSnapshot> {
 /// Project a small field without cloning the entire logs and metrics tree.
 pub(crate) fn read<T>(project: impl FnOnce(Option<&SurfaceSnapshot>) -> T) -> T {
     state().with(|s| project(s.snapshot.as_ref()))
+}
+
+/// Project the current editor fact and its host/scope as one observation.
+pub(crate) fn editor_draft_origin<T>(
+    project: impl FnOnce(&SurfaceSnapshot) -> Option<T>,
+) -> Option<(Weak<dyn NshHost>, CoreScope, T)> {
+    state().with(|state| {
+        let host = Arc::downgrade(state.host.as_ref()?);
+        let snapshot = state.snapshot.as_ref()?;
+        Some((host, snapshot.core.scope()?, project(snapshot)?))
+    })
 }
 
 /// The snapshot's language preference, or the product default

@@ -3,6 +3,7 @@ use std::borrow::Cow;
 
 pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
     match key {
+        "editor_draft_retention_unavailable" => "This draft won't be kept after you leave the editor.".into(),
         "nav_preview_search" => "Search pages".into(),
         "nav_preview_title" => "Page navigation".into(),
         "nav_preview_empty" => "No matching pages".into(),
