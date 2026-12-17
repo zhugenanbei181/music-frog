@@ -355,3 +355,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定实测 `52f5723daa5417159ace67e728fa813cf4fcc694`（树 `e3c8b5c5ada01f540bdc101859ce420be5ec6ce4`，与该程序同树），新旧连接回放和 NSH 库内 **160/160**、0 skipped（`e9d76a90-b3b4-4bdf-81d7-a21c5b2ebeb6`）。实际 mounted 软件文本检查原片段（Unicode 前缀不移动）、对比度至少 4.5:1、可访问名称、隐藏规则只参与匹配、暂停到新读回后再恢复、清除和无匹配；合成 owner 观察零命令。不是 GTK 原生像素、Slint 高亮、真实流量或其他平台实测。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_endpoint_search --test pilot_connections --lib
+## 续轮：一次读取失败不清掉同源的 NSH DNS 草稿
+
+固定旧回放 `a873adbca5eaafd9ea4e7cce4bc640845abd193d`（树 `01359c185616d4987ae8e4f069a5d7a7dc7801bd`）以实际 Settings → DNS 控件输入合成保留地址 `198.51.100.53`，不按 Apply；在同 Core 和配置下发布 Failed，再点只读 Retry 读回相同的配置。旧实现留下的是已提交的 `192.0.2.53`，不是草稿，定向 **0/1**（`4b41bdd4-ac5e-45ac-9cc3-15a01d622aca`，另两条未选）。
+
+修复 `4f47b2518e64e332c2ff5735a8cb41a77654f146` 保留同一页面进程内尚未提交的草稿，非 Ready 仍撤掉编辑和写按钮。失败前后都必须是同一完整 CoreScope 与有 Ready 证明的配置；若观察到更换会退役旧稿，换回旧身份也不会复活。仅恢复到已确认的同源，真正变化的已提交字段仍按原逐字段读回处理。用于写入的原 `expected_profile` 独立保留（含 Hosts Empty 仍带配置 ID），这不等于使用 Empty 证明能恢复草稿；合法 Ready 的原可选 profile 编辑边界不扩大。不落盘，不增加跨页或重启恢复。
+
+固定实测 `c34e429e7848bae4f087a3258e435b844b978d94`（树 `b3b6cf11e768c567b78882fc212f17e39a8f7a37`，与程序同树），含同源恢复、换 session、换 profile、失败中 A→B→A、未证 profile、旧 Empty/Ready 和 Hosts Empty 写围栏。新草稿场景均零合成 owner 写入；已有合法 Ready 场景仍检验假 owner 指令。含已落地连接端点标记与详情的全 NSH **271/271**、0 skipped（`291cee2b-688f-4dd1-b6d3-1b78066faca0`）。这不是实际 DNS 请求/应用、真实内核、CI 或跨平台验收。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
