@@ -254,3 +254,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_endpoint_search
     cargo nextest run --locked --offline -p infiltrator-application --no-default-features --lib -E 'test(connection_search_presentation_tests)'
+
+## 续轮：NSH 删除配置确认不跟着新条目改变
+
+旧程序 `0f3c386` 加合成 UI 回放 `263f4f701c9d9a093cf4aa2aaa2053ad48c751f6`：取消零命令。另两例在实际按原确认控件时复现，换 Core、同 ID 后说明被改写并投递给替代假 owner；首个确认终态未回时，重复按又投递一次（`d10e1e1d-59e1-4f3c-a0ba-1dd81b320b96`，1/3）。没有删除实际文件，不用此结果断言运行时可越过 active profile 或持久状态守卫。
+
+修复 `4f640c262576e57a9a2e32298fbeeebd9f48fc8a` 保持确认文案为原条目，在可观察条目 ID、名称、作用域和已见工作区身份失效时退役；一次确认只发送一次，拒绝可重新确认，只用 owner 名册的权威读回结束。固定实测 `982bf6f394efdc0f990d93d5b14778d61e642a01` 与程序仅独立连接搜索批次不同，配置/订阅三组 **23/23**（`33797b75-799d-4f1c-b87c-2670c285b300`），取消/旧确认的假 owner 计数在校验前也为零，拒绝重试才增加一次。这只验证合成端口，不改共享删除权限，不对真实账户、文件或其他平台称通过。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test profiles_catalog --test profile_subscription_settings --test profile_subscription_refresh
