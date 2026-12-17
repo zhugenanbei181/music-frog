@@ -16,8 +16,8 @@ use crate::surface::focus_ime::SlintKeyboardDispatcher;
 use crate::surface::workbenches::Workbenches;
 use crate::widget_vocabulary;
 use crate::{
-    AppWindow, ObservationRow, PageChromeBand, PageFilterBand, SlintAction, SurfaceSnapshot,
-    WorkbenchItem, WorkerRequest, page_chrome_driver,
+    AppWindow, ObservationRow, PageChromeBand, PageFilterBand, SlintAction, SlintProductHost,
+    SurfaceSnapshot, WorkbenchItem, WorkerRequest, page_chrome_driver,
 };
 use infiltrator_contract::ProductVersion;
 use infiltrator_contract::cadence::RenderCadence;
@@ -134,6 +134,8 @@ impl SurfaceHarness {
             *latest = Some(snapshot.clone());
         }
         lumen_projection::project_snapshot(&self.window, &snapshot, None);
+        self.window
+            .invoke_profile_settings_observation_changed(true);
         lumen_projection::project_workbench(&self.window, &snapshot, &self.workbenches);
     }
 
@@ -202,6 +204,35 @@ impl SurfaceHarness {
     /// that activates a scenario drives the same reducers the product drives.
     pub fn workbenches(&self) -> &Workbenches {
         &self.workbenches
+    }
+
+    /// Drives rendered controls with real platform events and records only
+    /// the actions routed through the product's registered callbacks.
+    pub fn drive_window(&self, gesture: impl FnOnce(&AppWindow)) -> SurfaceOutcome {
+        self.drive(|| gesture(&self.window))
+    }
+
+    /// Routes already-queued settings gestures through the production
+    /// worker reducer, using an isolated host's independent current snapshot.
+    pub fn route_profile_settings(
+        &self,
+        host: &dyn SlintProductHost,
+    ) -> Result<usize, &'static str> {
+        self.drain_events();
+        let mut routed = 0;
+        while let Ok(request) = self.requests.try_recv() {
+            match request {
+                WorkerRequest::ProfileSettings(request) => {
+                    let reply = request.route(host);
+                    let snapshot = self.latest.lock().ok().and_then(|state| state.clone());
+                    reply.project(&self.window, snapshot.as_ref());
+                    routed += 1;
+                }
+                WorkerRequest::Read => self.reads.set(self.reads.get() + 1),
+                WorkerRequest::Action(_) => return Err("unexpected non-settings action"),
+            }
+        }
+        Ok(routed)
     }
 
     /// Drives the real `navigate` callback.
@@ -848,7 +879,11 @@ impl SurfaceHarness {
             match request {
                 WorkerRequest::Action(action) => actions.push(action),
                 WorkerRequest::Read => self.reads.set(self.reads.get() + 1),
-                WorkerRequest::ReadAgeCredential { .. } => {}
+                WorkerRequest::ProfileSettings(request) => {
+                    if let Some(action) = request.into_recorded_action() {
+                        actions.push(action);
+                    }
+                }
             }
         }
         actions

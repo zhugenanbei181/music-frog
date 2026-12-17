@@ -15,6 +15,10 @@ export component ProfileOverlays inherits Rectangle {
     in property <string> pending-delete-name;
     in property <string> profile-settings-id;
     in property <string> profile-settings-kind;
+    in property <string> profile-settings-location;
+    in property <string> profile-settings-replace-label;
+    in property <string> profile-settings-message;
+    in property <bool> profile-settings-saving;
     in property <bool> profile-settings-age-configured;
     in property <[ProfileOverrideChoice]> profile-settings-overrides;
 
@@ -148,6 +152,10 @@ export component ProfileOverlays inherits Rectangle {
         layout-debug-bounds: root.layout-debug-bounds;
         profile-settings-id: root.profile-settings-id;
         profile-settings-kind: root.profile-settings-kind;
+        profile-settings-location: root.profile-settings-location;
+        profile-settings-replace-label: root.profile-settings-replace-label;
+        profile-settings-message: root.profile-settings-message;
+        profile-settings-saving: root.profile-settings-saving;
         profile-settings-age-configured: root.profile-settings-age-configured;
         profile-settings-overrides: root.profile-settings-overrides;
         profile-settings-type-index <=> root.profile-settings-type-index;

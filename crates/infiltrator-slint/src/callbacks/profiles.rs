@@ -9,6 +9,7 @@ pub(super) fn register(
     requests: Sender<WorkerRequest>,
     latest: Arc<Mutex<Option<SurfaceSnapshot>>>,
 ) {
+    profile_settings::register(window, requests.clone(), Arc::clone(&latest));
     let weak = window.as_weak();
     let tx = requests.clone();
     let latest_for_import = Arc::clone(&latest);
@@ -194,28 +195,6 @@ pub(super) fn register(
         );
     });
 
-    let latest_for_settings = Arc::clone(&latest);
-    let weak_for_settings = weak.clone();
-    let tx_for_settings = requests.clone();
-    window.on_open_profile_settings(move |profile_id| {
-        open_profile_settings(
-            &weak_for_settings,
-            &latest_for_settings,
-            profile_id.to_string(),
-            &tx_for_settings,
-        );
-    });
-
-    let tx_for_clear_key = requests.clone();
-    let weak_for_clear_key = weak.clone();
-    let latest_for_clear_key = Arc::clone(&latest);
-    window.on_clear_profile_age_key(move |profile_id| {
-        let profile_id = profile_id.to_string();
-        let action = require_snapshot(&latest_for_clear_key)
-            .map(|_| SlintAction::ClearProfileAgeCredential { profile_id });
-        queue_action(&tx_for_clear_key, &weak_for_clear_key, action);
-    });
-
     let tx = requests.clone();
     let weak_for_preview = weak.clone();
     window.on_show_profile_preview(move |profile_id| {
@@ -235,79 +214,6 @@ pub(super) fn register(
                 profile: Some(profile_id),
             },
         );
-    });
-
-    let tx = requests.clone();
-    let latest_for_save = Arc::clone(&latest);
-    let weak_for_save = weak.clone();
-    window.on_save_profile_settings(move |profile_id, name, url, age_key| {
-        let profile_id = profile_id.to_string();
-        let name = name.to_string();
-        let url = url.to_string();
-        let private_key = if !age_key.is_empty() {
-            match AgePrivateKey::new(age_key.to_string()) {
-                Ok(key) => Some(key),
-                Err(error) => {
-                    show_failure(
-                        &weak_for_save,
-                        Failure::new(ErrorCode::InvalidInput, error.to_string(), false),
-                    );
-                    return;
-                }
-            }
-        } else {
-            None
-        };
-        let action = require_snapshot(&latest_for_save).and_then(|snapshot| {
-            let profile = snapshot
-                .pages
-                .profiles
-                .data
-                .as_ref()
-                .and_then(|page| {
-                    page.profiles
-                        .iter()
-                        .find(|profile| profile.id == profile_id)
-                })
-                .ok_or_else(|| {
-                    Failure::new(ErrorCode::NotReady, "Profile was not observed", true)
-                })?;
-            let name_update = if profile.name != name {
-                Some(name)
-            } else {
-                None
-            };
-            if profile.write_protection != ProfileWriteProtection::RemoteSubscription
-                && (url.trim() != profile.url.trim() && !url.trim().is_empty()
-                    || private_key.is_some())
-            {
-                return Err(Failure::unsupported(
-                    "Local profile metadata editing is not part of the shared profile contract yet",
-                ));
-            }
-            Ok(SlintAction::SaveProfileSettings {
-                profile_id,
-                name: name_update,
-                url: if url.trim().is_empty() {
-                    profile.url.clone()
-                } else {
-                    url
-                },
-                private_key,
-            })
-        });
-        let weak = weak_for_save.clone();
-        let _ = weak.clone().upgrade_in_event_loop(|window| {
-            window.set_profile_settings_saving(true);
-        });
-        queue_action(&tx, &weak_for_save, action);
-    });
-
-    let weak_for_cancel_settings = weak.clone();
-    window.on_cancel_profile_settings(move || {
-        let _ = weak_for_cancel_settings
-            .clone()
-            .upgrade_in_event_loop(|window| window.set_profile_settings_id("".into()));
     });
 
     let tx_for_qr = requests.clone();

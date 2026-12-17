@@ -27,6 +27,7 @@ pub mod mascot_driver;
 mod mobile_dock_driver;
 mod navigation_route;
 mod page_chrome_driver;
+mod profile_settings;
 pub mod shell_receipt_host;
 pub mod surface;
 pub mod theme_util;
@@ -38,13 +39,10 @@ use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::named_override::NamedOverrideId;
 use infiltrator_contract::profile_age_credential::{
-    AgePrivateKey, ProfileAgeCredentialMutation, ProfileAgeCredentialObservation,
-    ProfileAgeCredentialOwnerReadback, ProfileAgeCredentialOwnerRequest,
-    ProfileAgeCredentialReadOutcome, ProfileAgeCredentialState, ProfileAgeCredentialTarget,
+    AgePrivateKey, ProfileAgeCredentialMutation, ProfileAgeCredentialOwnerReadback,
+    ProfileAgeCredentialOwnerRequest, ProfileAgeCredentialReadOutcome, ProfileAgeCredentialTarget,
 };
-use infiltrator_contract::subscription_import::{
-    SubscriptionImportChannel, SubscriptionScheduleDraft,
-};
+use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::system_proxy::SystemProxyStatus;
@@ -53,11 +51,10 @@ use infiltrator_contract::tray_status::{
     TrayEvent, TrayEventContext, TrayIntent, TraySupport, resolve_tray_event_in,
 };
 use infiltrator_presentation::tray_projection::{build_tray_spec, tray_context_from_snapshot};
-use infiltrator_shared::locales::{Lang, Localizer, resolve_language_code};
+use infiltrator_shared::locales::resolve_language_code;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::profile_document_identity::ProfileId;
-use lurker_core_contract::profile_protection::ProfileWriteProtection;
 use slint::Model;
 use std::env;
 use std::fs;
@@ -298,16 +295,13 @@ pub trait SlintProductHost: Send + Sync + 'static {
 pub(crate) enum WorkerRequest {
     Read,
     Action(SlintAction),
-    ReadAgeCredential { profile_id: String },
+    ProfileSettings(profile_settings::Request),
 }
 
 pub(crate) enum WorkerEvent {
     Snapshot(Result<SurfaceSnapshot, Failure>, Option<bool>),
     ActionFinished(Result<CommandOutput, Failure>),
-    AgeCredentialRead {
-        profile_id: String,
-        result: Result<ProfileAgeCredentialObservation, Failure>,
-    },
+    ProfileSettings(profile_settings::Reply),
 }
 
 /// Launch the same Slint component on a native host supplied by the product
@@ -488,10 +482,12 @@ fn run_with_host_prepared_impl(
                         let language = lumen_projection::snapshot_language(&snapshot);
                         select_translation(&window, &language);
                         lumen_projection::project_snapshot(&window, &snapshot, autostart);
+                        window.invoke_profile_settings_observation_changed(true);
                         lumen_projection::project_workbench(&window, &snapshot, &workbenches);
                         mobile_dock_driver::project(&window);
                     }
                     WorkerEvent::Snapshot(Err(failure), _) => {
+                        window.invoke_profile_settings_observation_changed(false);
                         window.set_owner_notice(
                             lumen_projection::humanize_notice(&failure.message).into(),
                         );
@@ -515,14 +511,9 @@ fn run_with_host_prepared_impl(
                         match result {
                             Ok(_) => {
                                 // The next owner snapshot is the only source of readback.
-                                let close_profile_settings = window.get_profile_settings_saving();
                                 let close_user_agent = window.get_user_agent_saving();
                                 clear_pending_ui(&window);
                                 window.set_user_agent_error("".into());
-                                window.set_profile_settings_age_key("".into());
-                                if close_profile_settings {
-                                    window.set_profile_settings_id("".into());
-                                }
                                 if close_user_agent {
                                     window.set_user_agent_dialog_open(false);
                                 }
@@ -533,19 +524,9 @@ fn run_with_host_prepared_impl(
                             }
                         }
                     }
-                    WorkerEvent::AgeCredentialRead { profile_id, result } => {
-                        if window.get_profile_settings_id().as_str() == profile_id {
-                            match result {
-                                Ok(observation) => {
-                                    window.set_profile_settings_age_configured(
-                                        observation.state == ProfileAgeCredentialState::Configured,
-                                    );
-                                }
-                                Err(failure) => {
-                                    window.set_notice(failure.message.into());
-                                }
-                            }
-                        }
+                    WorkerEvent::ProfileSettings(reply) => {
+                        let snapshot = clone_latest(&latest_for_terminal);
+                        reply.project(&window, snapshot.as_ref());
                     }
                 });
             }
@@ -685,32 +666,8 @@ fn spawn_host_worker(
                     WorkerRequest::Action(action) => {
                         WorkerEvent::ActionFinished(host.execute_typed(latest.as_ref(), action))
                     }
-                    WorkerRequest::ReadAgeCredential { profile_id } => {
-                        let snapshot = latest_snapshot.lock().ok().and_then(|guard| guard.clone());
-                        let result = match snapshot.as_ref().and_then(|s| s.core.scope()) {
-                            Some(scope) => {
-                                match ProfileId::new(profile_id.clone()) {
-                                    Ok(pid) => {
-                                        host.execute_age_credential_request(ProfileAgeCredentialOwnerRequest::Read {
-                                            scope,
-                                            profile_id: pid,
-                                        })
-                                        .and_then(|readback| match readback {
-                                            ProfileAgeCredentialOwnerReadback::Read(outcome) => match outcome {
-                                                ProfileAgeCredentialReadOutcome::Observed { current, .. } => Ok(current),
-                                                ProfileAgeCredentialReadOutcome::StaleSelection { .. } => {
-                                                    Err(Failure::new(ErrorCode::NotReady, "Age credential read selection was stale", true))
-                                                }
-                                            },
-                                            _ => Err(Failure::new(ErrorCode::Internal, "Unexpected Age credential readback", true)),
-                                        })
-                                    }
-                                    Err(error) => Err(Failure::new(ErrorCode::InvalidInput, error.to_string(), false)),
-                                }
-                            }
-                            None => Err(Failure::new(ErrorCode::NotReady, "No active Core scope for Age credential reading", true)),
-                        };
-                        WorkerEvent::AgeCredentialRead { profile_id, result }
+                    WorkerRequest::ProfileSettings(request) => {
+                        WorkerEvent::ProfileSettings(request.route(host.as_ref()))
                     }
                 };
                 if matches!(&event, WorkerEvent::Snapshot(_, _)) {
@@ -764,7 +721,6 @@ fn clear_pending_ui(window: &AppWindow) {
     window.set_user_agent_saving(false);
     window.set_user_agent_result_revision(window.get_user_agent_save_revision());
     window.set_theme_color_saving(false);
-    window.set_profile_settings_saving(false);
     window.set_proxy_testing_group("".into());
     window.set_proxy_testing_node("".into());
     window.set_rule_pending_index("".into());
@@ -780,7 +736,6 @@ fn clear_pending_ui(window: &AppWindow) {
 pub(crate) fn project_action_failure(window: &AppWindow, failure: &Failure) {
     let user_agent_save_failed = window.get_user_agent_saving();
     clear_pending_ui(window);
-    window.set_profile_settings_age_key("".into());
     if user_agent_save_failed {
         window.set_user_agent_error(failure.message.clone().into());
     }
@@ -809,81 +764,6 @@ fn require_snapshot(
             true,
         )
     })
-}
-
-fn open_profile_settings(
-    weak: &slint::Weak<AppWindow>,
-    latest: &Arc<Mutex<Option<SurfaceSnapshot>>>,
-    id: String,
-    requests: &Sender<WorkerRequest>,
-) {
-    let Some(snapshot) = clone_latest(latest) else {
-        show_unsupported(
-            weak,
-            "Wait for the shared profile snapshot before editing a profile",
-        );
-        return;
-    };
-    let Some(profile) = snapshot
-        .pages
-        .profiles
-        .data
-        .as_ref()
-        .and_then(|page| page.profiles.iter().find(|profile| profile.id == id))
-    else {
-        show_unsupported(
-            weak,
-            "The selected profile is not present in the latest shared snapshot",
-        );
-        return;
-    };
-    let pid = id.clone();
-    let id_shared = id.into();
-    let name = profile.name.clone().into();
-    let url = profile.url.clone().into();
-    let location = if profile.url.is_empty() {
-        profile.name.clone()
-    } else {
-        safe_profile_source_location(
-            &profile.url,
-            &lumen_projection::snapshot_language(&snapshot),
-        )
-    }
-    .into();
-    let kind = if profile.write_protection.is_protected() {
-        "remote_subscription"
-    } else {
-        "local_yaml"
-    };
-    let kind = kind.into();
-    let _ = weak.clone().upgrade_in_event_loop(move |window| {
-        window.set_profile_settings_id(id_shared);
-        window.set_profile_settings_name(name);
-        window.set_profile_settings_url(url);
-        window.set_profile_settings_location(location);
-        window.set_profile_settings_kind(kind);
-        // The shared profile snapshot intentionally never returns subscription
-        // credentials such as the Age private key.
-        window.set_profile_settings_age_key("".into());
-        window.set_profile_settings_age_configured(false);
-    });
-    let _ = requests.send(WorkerRequest::ReadAgeCredential { profile_id: pid });
-}
-
-fn safe_profile_source_location(raw_url: &str, language: &str) -> String {
-    let Some((scheme, authority_and_path)) = raw_url.split_once("://") else {
-        return Lang(language).tr("已配置订阅来源").into_owned();
-    };
-    let authority = authority_and_path
-        .split(|character| matches!(character, '/' | '?' | '#'))
-        .next()
-        .unwrap_or_default();
-    let host = authority.rsplit('@').next().unwrap_or_default();
-    if host.is_empty() {
-        Lang(language).tr("已配置订阅来源").into_owned()
-    } else {
-        format!("{scheme}://{host}/…")
-    }
 }
 
 #[cfg(feature = "desktop-host")]

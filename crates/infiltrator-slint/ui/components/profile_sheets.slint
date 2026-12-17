@@ -278,12 +278,51 @@ export component ProfileDeleteSheet inherits ModalBottomSheet {
     }
 }
 
+// A replacement subscription may itself be a credential. Unlike the
+// general input widget, this field never offers a reveal toggle or prefill.
+component SubscriptionReplacementInput inherits Rectangle {
+    in property <string> label;
+    in property <bool> saving;
+    in-out property <string> text;
+    height: 44 * LumenUiScale.unit;
+    border-radius: 22 * LumenUiScale.unit;
+    background: LumenTheme.surface-muted;
+    border-width: 1 * LumenUiScale.unit;
+    border-color: input.has-focus ? LumenTheme.accent : LumenTheme.border;
+    input := TextInput {
+        x: 18 * LumenUiScale.unit;
+        width: parent.width - 36 * LumenUiScale.unit;
+        height: parent.height;
+        text <=> root.text;
+        input-type: InputType.password;
+        read-only: root.saving;
+        color: LumenTheme.text-primary;
+        font-size: DesignType.body-size;
+        vertical-alignment: center;
+        accessible-label: root.label;
+    }
+    if root.text == "": Text {
+        x: 18 * LumenUiScale.unit;
+        width: parent.width - 36 * LumenUiScale.unit;
+        height: parent.height;
+        text: root.label;
+        color: LumenTheme.text-secondary;
+        font-size: DesignType.body-size;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
 export component ProfileSettingsSheet inherits ModalBottomSheet {
     in property <length> profile-dialog-content-width;
     in property <length> sheet-height;
     in property <bool> layout-debug-bounds;
     in property <string> profile-settings-id;
     in property <string> profile-settings-kind;
+    in property <string> profile-settings-location;
+    in property <string> profile-settings-replace-label;
+    in property <string> profile-settings-message;
+    in property <bool> profile-settings-saving;
     in property <bool> profile-settings-age-configured;
     in property <[ProfileOverrideChoice]> profile-settings-overrides;
     in-out property <int> profile-settings-type-index;
@@ -321,7 +360,7 @@ export component ProfileSettingsSheet inherits ModalBottomSheet {
                 width: parent.width;
                 title: @tr("订阅设置");
                 close => { root.dismiss(); }
-                confirm => { root.save(); }
+                confirm => { if !root.profile-settings-saving { root.save(); } }
             }
             Rectangle {
                 width: parent.width; height: 50 * LumenUiScale.unit; border-radius: 25 * LumenUiScale.unit; background: LumenTheme.surface-muted;
@@ -348,7 +387,18 @@ export component ProfileSettingsSheet inherits ModalBottomSheet {
                     if root.profile-settings-type-index == 0: VerticalLayout {
                         width: parent.width; spacing: LumenTheme.space-2;
                         LightRoundedInput { width: parent.width; label: @tr("配置名称"); text <=> root.profile-settings-name; }
-                        if root.profile-settings-kind == "remote_subscription": LightRoundedInput { width: parent.width; label: @tr("订阅链接"); text <=> root.profile-settings-url; }
+                        if root.profile-settings-kind == "remote_subscription": SubscriptionReplacementInput {
+                            width: parent.width;
+                            label: root.profile-settings-replace-label;
+                            saving: root.profile-settings-saving;
+                            text <=> root.profile-settings-url;
+                        }
+                        if root.profile-settings-kind == "remote_subscription": Text {
+                            text: root.profile-settings-location;
+                            color: LumenTheme.text-secondary;
+                            font-size: DesignType.caption-size;
+                            wrap: word-wrap;
+                        }
                         if root.profile-settings-kind == "remote_subscription": HorizontalLayout {
                             width: parent.width;
                             spacing: LumenTheme.space-2;
@@ -360,10 +410,17 @@ export component ProfileSettingsSheet inherits ModalBottomSheet {
                             }
                             if root.profile-settings-age-configured: PillButton {
                                 label: @tr("清除");
+                                enabled: !root.profile-settings-saving;
                                 clicked => { root.clear-age-key(); }
                             }
                         }
                         if root.profile-settings-kind != "remote_subscription": Text { text: @tr("本地来源配置保持只读；名称可在此修改。"); color: LumenTheme.text-secondary; font-size: DesignType.mono-size; wrap: word-wrap; }
+                        if root.profile-settings-message != "": Text {
+                            text: root.profile-settings-message;
+                            color: LumenTheme.error;
+                            font-size: DesignType.body-size;
+                            wrap: word-wrap;
+                        }
                     }
                     if root.profile-settings-type-index == 1: VerticalLayout {
                         width: parent.width; spacing: LumenTheme.space-2;

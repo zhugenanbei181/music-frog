@@ -40,15 +40,15 @@ pub fn execute_slint_age_action(
             url,
             private_key,
         } => {
-            let profile = snapshot
-                .pages
-                .profiles
-                .data
-                .as_ref()
-                .and_then(|page| page.profiles.iter().find(|p| p.id == profile_id))
-                .ok_or_else(|| {
-                    Failure::new(ErrorCode::NotReady, "Profile was not observed", true)
-                })?;
+            let profile = profile_settings::save_profile(snapshot, &profile_id)?;
+            let source = profile_settings::source_change(profile, &url)?;
+            if !profile.write_protection.is_protected()
+                && (source.is_some() || private_key.is_some())
+            {
+                return Err(Failure::unsupported(
+                    "This profile has no editable subscription source",
+                ));
+            }
             if let Some(key) = private_key {
                 mutate_age_credential(
                     host,
@@ -68,20 +68,8 @@ pub fn execute_slint_age_action(
                     )?;
                 }
             }
-            if !url.is_empty() && url != profile.url {
-                let draft = SubscriptionScheduleDraft {
-                    url,
-                    auto_update_enabled: false,
-                    update_interval_hours: String::new(),
-                    cron_expression: None,
-                };
-                host.execute(
-                    Some(snapshot),
-                    SlintAction::Command(CommandIntent::UpdateSubscriptionSchedule {
-                        profile_id: profile_id.clone(),
-                        draft,
-                    }),
-                )?;
+            if let Some(change) = source {
+                host.execute(Some(snapshot), SlintAction::Command(change))?;
             }
             Ok(())
         }

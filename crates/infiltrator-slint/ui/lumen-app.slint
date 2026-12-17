@@ -180,6 +180,10 @@ export component AppWindow inherits MaterialWindow {
         in-out property <string> pending-profile-export-name: ""; in-out property <string> profile-settings-id: ""; in-out property <string> profile-settings-name: ""; in-out property <string> profile-settings-url: "";
         in-out property <string> profile-settings-location: ""; in-out property <string> profile-settings-kind: ""; in-out property <string> profile-settings-age-key: "";
         in-out property <bool> profile-settings-age-configured: false; in-out property <bool> profile-settings-saving: false; in-out property <int> profile-settings-type-index: 0;
+        in-out property <int> profile-settings-ticket: 0;
+        in-out property <string> profile-settings-replace-label: "";
+        in-out property <string> profile-settings-message: "";
+        callback profile-settings-observation-changed(bool);
         in-out property <length> profile-settings-type-anchor-x: 0 * LumenUiScale.unit; in-out property <length> profile-settings-type-anchor-y: 0 * LumenUiScale.unit; in-out property <length> profile-add-type-anchor-x: 0 * LumenUiScale.unit; in-out property <length> profile-add-type-anchor-y: 0 * LumenUiScale.unit;
         in-out property <[ProfileOverrideChoice]> profile-settings-overrides: []; in-out property <string> user-agent: ""; in-out property <string> user-agent-draft: ""; in-out property <string> user-agent-error: "";
         in-out property <bool> user-agent-dialog-open: false; in-out property <bool> user-agent-saving: false; in-out property <int> user-agent-save-revision: 0; in-out property <int> user-agent-result-revision: 0;
@@ -436,6 +440,10 @@ export component AppWindow inherits MaterialWindow {
         width: root.width; height: root.height; safe-bottom: root.safe-area-insets.bottom; profile-dialog-content-width: root.profile-dialog-content-width; profile-sheet-content-width: root.profile-sheet-content-width; profile-sheet-content-height: root.profile-sheet-content-height; profile-settings-sheet-height: root.profile-settings-sheet-height;
         application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds; profile-add-kind-index: root.profile-add-kind-index; notice: root.notice; pending-delete-name: root.pending-delete-name; profile-settings-id: root.profile-settings-id;
         profile-settings-kind: root.profile-settings-kind; profile-settings-age-configured: root.profile-settings-age-configured; profile-settings-overrides: root.profile-settings-overrides;
+        profile-settings-location: root.profile-settings-location;
+        profile-settings-replace-label: root.profile-settings-replace-label;
+        profile-settings-message: root.profile-settings-message;
+        profile-settings-saving: root.profile-settings-saving;
         profile-name <=> root.profile-name; profile-url <=> root.profile-url; profile-age-key <=> root.profile-age-key;
         profile-settings-type-index <=> root.profile-settings-type-index;
         profile-settings-name <=> root.profile-settings-name; profile-settings-url <=> root.profile-settings-url; profile-settings-age-key <=> root.profile-settings-age-key;
