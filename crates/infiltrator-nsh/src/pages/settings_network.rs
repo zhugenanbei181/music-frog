@@ -65,11 +65,12 @@ fn write(seed: &ControllerSeed, raw: &str, managed: bool) -> Option<CommandInten
 }
 
 pub(super) fn controller() -> impl IntoElement {
+    let page = Owner::current();
     let seed = computed(|| store::read(controller_seed));
     let port = signal(String::new());
     let managed = signal(false);
     let busy = signal(false);
-    let verified = signal(None::<(CoreScope, u64)>);
+    let verified = signal(None::<ControllerSeed>);
     effect(move || {
         port.set(seed.with(|s| s.as_ref().map(|s| s.port.to_string()).unwrap_or_default()));
         managed.set(false);
@@ -190,26 +191,42 @@ pub(super) fn controller() -> impl IntoElement {
                                 .bg(|| theme().primary)
                                 .disabled(move || busy.get() || command.with(Option::is_none))
                                 .on_press(move || {
-                                    if busy.get() || seed.get() != store::read(controller_seed) {
+                                    let Some(reviewed) = seed.get() else {
+                                        return;
+                                    };
+                                    if busy.get()
+                                        || store::read(controller_seed).as_ref() != Some(&reviewed)
+                                    {
                                         return;
                                     }
-                                    let (Some(command), Some(seed)) = (command.get(), seed.get())
+                                    let Some(intent) = write(&reviewed, &port.get(), managed.get())
                                     else {
                                         return;
                                     };
+                                    // Capture the host and rendered scope on the press.
+                                    let command = store::dispatch_output(intent);
                                     busy.set(true);
                                     verified.set(None);
-                                    spawn(async move {
-                                        if let Ok(CommandOutput::ControllerEndpointApplied(
-                                            receipt,
-                                        )) = store::dispatch_output(command).await
-                                        {
-                                            verified.set(Some((
-                                                seed.scope,
-                                                receipt.observation.revision,
-                                            )));
-                                        }
-                                        busy.set(false);
+                                    // The Ready controls may go away without ending the Settings page.
+                                    page.run(|| {
+                                        spawn(async move {
+                                            if store::read(controller_seed).as_ref()
+                                                == Some(&reviewed)
+                                                && let Ok(CommandOutput::ControllerEndpointApplied(
+                                                    receipt,
+                                                )) = command.await
+                                                && store::read(|s| s?.core.scope()).as_ref()
+                                                    == Some(&reviewed.scope)
+                                                && let Some(port) = receipt.observation.port()
+                                            {
+                                                verified.set(Some(ControllerSeed {
+                                                    scope: reviewed.scope,
+                                                    revision: receipt.observation.revision,
+                                                    port,
+                                                }));
+                                            }
+                                            busy.set(false);
+                                        });
                                     });
                                 })
                                 .child(
@@ -221,12 +238,8 @@ pub(super) fn controller() -> impl IntoElement {
                             when(
                                 move || {
                                     verified.with(|v| {
-                                        v.as_ref().is_some_and(|(scope, revision)| {
-                                            seed.with(|s| {
-                                                s.as_ref().is_some_and(|s| {
-                                                    s.scope == *scope && s.revision == *revision
-                                                })
-                                            })
+                                        v.as_ref().is_some_and(|readback| {
+                                            seed.with(|s| s.as_ref() == Some(readback))
                                         })
                                     })
                                 },
