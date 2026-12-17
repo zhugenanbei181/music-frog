@@ -273,3 +273,22 @@ cargo nextest run --locked --offline --build-jobs 1 --test-threads 1 \
 ```
 
 真窗源快照 `8279303ee416fc691a56e79d453641643823ef3c`/tree `9c19031366591da3e772bb2e3cce94ac8c0e651e`：720×480 和 1180×780 均为 8/8。紧凑窗 Birch、Protocol、真实值 “Not observed” 的纵坐标是 404/443/467；标准窗是 463/502/526。两窗都没补滚动、点击或 Tab，第二次 Enter 即收起；每窗恰有三笔合成选择/收藏写入。固定 ELF SHA-256 `f1d022c45750395ba9811e502eaed12747cb0a8646b33aa9ae125d3492cae736`，公开 `cd30f435` 的 5 份相关 Rust 源与测试、示例、检测器、原始 JSON 共 8 个 Git blob 与实测副本一致。这不是对公开累计整树或其它平台的实测声明。库测试 run `028c5a0d-6fee-4ae2-ad3d-c6dddf158af8`：目标 2/2，147 项未运行。覆盖同成员跨两组的精确归属、12 项事实、一次性滚动，以及再次关闭；不是双组真窗认证。
+
+### 复跑紧凑窗的过滤与键盘焦点恢复
+
+这是已归档的窄场景，不替换常规键盘矩阵。在已密封的 Linux 验证机上，继续使用上节的合成 fixture、锁定的 Mihomo（只用于 `-v`）、私有认证 Xvfb、仅回环且禁止外部连接的环境。创建全新私有工具目录，取出测量时的公开工具基线，应用很小的覆盖补丁，而非拿以后可能变化的脚本充作原测量：
+
+```sh
+tools_root="$(mktemp -d)"
+git archive cd30f43599938eb0e07d5afe6655c5cff30fdcac scripts/parity | tar -x -C "$tools_root"
+tools="$tools_root/scripts/parity"
+cp "$tools/native_nsh_proxies_keyboard_smoke.py" "$tools/filter_focus_smoke.py"
+patch_file="$PWD/scripts/parity/receipt-patches/nsh-proxies-filter-restore-080.diff"
+(cd "$tools" && patch --batch -p1 < "$patch_file" &&
+  echo 'b580cfce8eda8df0f9bf9cd77e92dc511a215eacde3aa12687d7cfd64a46041f  filter_focus_smoke.py' | sha256sum -c)
+python3 -B "$tools/filter_focus_smoke.py" --sha "$(git rev-parse HEAD)" --checkout "$PWD" \
+  --fixture-binary "$fixture" --fixture-sha256 "$(sha256sum "$fixture" | cut -d' ' -f1)" \
+  --mihomo "$VERIFIED_MIHOMO" --viewport compact --observe-timeout 10 --out "$PRIVATE_NEW_FILTER_RECEIPT"
+```
+
+[原始 720×480 回执](../../docs/evidence/nsh-proxies-filter-restore-compact-080.json)的 12/12 都有实际 GTK/XTEST 读回：输入框中两次分别输入 `fixturex`、`fixturez`，看到空状态后退格恢复 `fixture` 和两行结果。经历过滤的键盘操作未增加三条既定合成命令之外的 owner 写入。固定 fixture 源 `8279303e`，ELF SHA-256 `f1d022c45750395ba9811e502eaed12747cb0a8646b33aa9ae125d3492cae736`；无真实节点、用户资料或其它平台认证。相邻挂载键盘用例 `proxies_keyboard_readback` 另计 6/6。

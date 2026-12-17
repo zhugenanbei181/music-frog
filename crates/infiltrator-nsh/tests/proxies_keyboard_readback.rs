@@ -389,3 +389,54 @@ fn mounted_proxy_detail_focus_does_not_transfer_when_the_open_members_scope_or_r
 
 #[path = "proxies_keyboard_readback/shared_member.rs"]
 mod shared_member;
+
+#[test]
+fn filtering_out_and_restoring_a_disclosure_does_not_steal_search_typing_or_submit() {
+    let (mut app, owner, _) = mounted();
+    focus_local_disclosure(&mut app);
+    open_focused_details(&mut app);
+    // Return to the search field entirely with the keyboard. We prove which
+    // control owns focus by reading the actual text after a printable key,
+    // not by selecting the input with a test helper.
+    app.press_key("shift+tab").unwrap();
+    app.press_key("shift+tab").unwrap();
+    for suffix in ["x", "z"] {
+        app.press_key(suffix).unwrap();
+        assert_eq!(
+            app.screen().input_text(SEARCH).unwrap(),
+            Some(format!("birch{suffix}").as_str())
+        );
+        app.wait_for_gone(BIRCH, WAIT).unwrap();
+        app.wait_for("text:No matching nodes").unwrap();
+        assert!(!app.screen().shows("Protocol"));
+        app.press_key("backspace").unwrap();
+        assert_eq!(app.screen().input_text(SEARCH).unwrap(), Some("birch"));
+        app.wait_for(BIRCH).unwrap();
+        app.wait_until(
+            "a restored disclosure reports one coherent state",
+            WAIT,
+            |screen| {
+                let expanded = screen.matches(COLLAPSE) == Ok(true);
+                let closed = screen.matches(EXPAND) == Ok(true);
+                expanded != closed && expanded == screen.shows("Protocol")
+            },
+        )
+        .unwrap();
+    }
+    // Only deliberate Tab traversal may activate the restored row.
+    let was_open = details_are_open(app.screen());
+    app.press_key("Tab").unwrap();
+    app.press_key("Tab").unwrap();
+    app.press_key("Enter").unwrap();
+    app.wait_until(
+        "fresh keyboard traversal toggles the restored disclosure",
+        WAIT,
+        |screen| {
+            screen.matches(COLLAPSE) == Ok(!was_open)
+                && screen.matches(EXPAND) == Ok(was_open)
+                && screen.shows("Protocol") != was_open
+        },
+    )
+    .unwrap();
+    assert!(owner.selected.lock().unwrap().is_empty());
+}

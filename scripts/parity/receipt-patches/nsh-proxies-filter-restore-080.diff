@@ -1,0 +1,59 @@
+--- a/filter_focus_smoke.py
++++ b/filter_focus_smoke.py
+@@ -41,0 +42,2 @@
++    "reverse-tab-search-filters-members-out", "backspace-restores-both-rendered-members",
++    "second-printable-key-still-goes-to-search", "second-backspace-restores-members-again",
+@@ -303,0 +306,48 @@
++    def filter_readback(literal, restored):
++        def observe():
++            audit = read_audit(audit_path)
++            if audit["rejected_intents"]:
++                raise ValueError("unexpected owner command")
++            if not phase_observed(audit, 3):
++                return None
++            words = body_words()
++            body_hash = desktop.last_frame_sha256
++            sort = list(interaction.matching_spans(words, "Default"))
++            if len(sort)!=1 or not 100 < sort[0][0].y < 230:
++                return None
++            base = sort[0][0].y
++            left, _, right, _ = field["box"]
++            box = None
++            for delta in (48,44,52):
++                candidate = (left-2,base-delta,right,base-delta+24)
++                if navigation.read_query(desktop, candidate, literal):
++                    box = candidate
++                    break
++            if box is None:
++                return None
++            if restored:
++                rows = visible_member_rows(words, box[3] + 5)
++                if not rows or rows[NAMES[0]] >= rows[NAMES[1]]:
++                    return None
++            else:
++                rows = {}
++                if (not list(interaction.matching_spans(words, "No matching nodes"))
++                        or any(list(member_anchors(words, label, 48)) for label in NAMES)):
++                    return None
++            return {"actual_query": literal, "field_box": box, "body_frame_sha256":body_hash, "field_frame_sha256":desktop.last_frame_sha256,
++                    "visible_rows": rows,"no_matching_nodes":not restored,"owner_phase":3}
++        return desktop.wait(observe, "real filter field and matching synthetic rows "+literal)
++
++    def lose_and_return():
++        key(*(("shift+Tab",)*15), "End")
++        type_text("x")
++        return filter_readback("fixturex", False)
++
++    def restore():
++        key("BackSpace")
++        return filter_readback("fixture", True)
++
++    def still_typing():
++        type_text("z")
++        return filter_readback("fixturez", False)
++
+@@ -311,0 +362,4 @@
++        ("reverse-tab-search-filters-members-out", lose_and_return),
++        ("backspace-restores-both-rendered-members", restore),
++        ("second-printable-key-still-goes-to-search", still_typing),
++        ("second-backspace-restores-members-again", restore),
