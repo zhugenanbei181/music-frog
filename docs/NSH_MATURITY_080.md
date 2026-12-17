@@ -320,3 +320,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 在生产修复无改动的测试提交 `5605e86799614f97e2036a72352c6624df272175`，同一 mounted Editor 对 B 不再给旧草稿可操作的 Save，继续送普通字符不能写进旧草稿；fake owner 账本只有 A 的原 Load，没有 Save、脚本或任何外部动作。该例与重开/放弃的原例 **2/2**（`f1cff6c1-73b0-4312-8ab6-665844b94fbf`），软件挂载合成验证，不代替真实写入或其他平台。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test editor_draft_navigation
+
+## 续轮：NSH DNS 未观测时不把默认值当作可写设置
+
+同真实 Settings → DNS 入口、按已量的模拟桌面根 1180×780，固定旧回放 `306f357ae8ef16d3226a63b18fa7fdcfd233b47c` 喂正常的 Empty/未报告合成观察。旧 Fake-IP 可见可按，合成 owner 确实接到 `ApplyDnsSettings{enhanced_mode: FakeIp, expected_profile: None}`（定向 0/1，`a1e79fd1-c47a-4f84-9974-9f4775a738fb`）。只由假 owner 记录并拒绝，不是系统设置被修改。
+
+程序 `78cbda8d6274318237bb44fe48a6d42d9a9ab6cb` 只在观测 Ready 时展示和允许配置操作；非 Ready 明示缺失/失败而不展示默认关闭为事实，变更手势在作用域中重新校验，合法的 Ready 仍保留原可选 profile 语义。状态读失败退役已渲染写入口，用户 Retry 只重读后可恢复；独立 Query/Hosts 等诊断入口保持，不声称所有 DNS 来源/授权、曾禁用平台或缓存动作都已认证。固定 `fca7072e7749a703d06a93184a2856fd6412fc7c` 与此程序仅无关 Editor 测试/证明文档不同，实际设置/控制 **7/7**（`5d8d4263-479a-44b6-b374-6526e3d7cc8e`）、NSH 库内 **144/144**（`9f7cd864-1100-43a9-a840-c2b302ad2b74`），均 0 skipped。无真实配置、查询、缓存操作或流量。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test dns_settings_observation --test pilot_controls
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib
