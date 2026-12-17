@@ -213,3 +213,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 旧版在 1180×780 和 720×480 都 **8/9**：已正确找到匹配字样，但仍是原来底色，唯一未过为片段着色。修后两尺寸 **9/9**：只在匹配字范围出现填色，邻字同位不变，实际字墨对填色 **6.306:1**，Clear 后原像素与原顺序恢复。两端所有回放均零写入尝试。这与之前只验证匹配、空态和清除的原生收据分开。
 
 工具定向 **25/25**。[正反收据](evidence/nsh-maturity-080.json) 的 `nsh_rule_highlight_gtk_synthetic` 含两套像素指标。仍为测试专用 owner，没有运行 Core、外部规则或 VPN，不代表 Slint/其它平台或整个产品视觉等价。
+
+## 续轮：Slint 历史读失败后不留下旧恢复入口
+
+源码 [`e02cf65d9d152632473fbf61a94cf1d5dba46d74`](https://github.com/zhugenanbei181/music-frog/commit/e02cf65d9d152632473fbf61a94cf1d5dba46d74)。实际 Settings → Sync 在合成 owner 发布 Failed 且仍附旧历史时，旧版虽然显示失败，还留着可操作的旧行。现在列表和发起恢复审阅时的目标解析共用当前 owner 的 Ready 条件；恢复到同 scope 的 Ready 后，正常行重新出现。仅历史失败不锁主页面已 Ready 的 Sync；主读回失败则不能从这批旧事实发起 Sync/备份。
+
+旧版只增回放 `a2de9317`：Nextest `f8a6f8f1-0528-4299-9284-0222d9bb924e` 2 过、1 按上述真实旧行为失败。新版 `4a33ae335854a706650f48dbaece19c979a115f4` 的 Slint 源/测试与最终代码一致，正式 Nextest `bde38fcb-c4ed-4b77-a2c1-9a803082bc03` **5/5**，0 跳过，含键盘回归。入口 `cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --test sync_navigation_tests --test window_key_palette --build-jobs 1`。
+
+这里只验证合成 Failed+残留行时的控件和新目标资格，未触实际 Restore、Prune、Sync 或 WebDAV。不改变已独立建立的恢复审阅及其后端再验证，不把旧可点击行描述成真实磁盘误恢复。
