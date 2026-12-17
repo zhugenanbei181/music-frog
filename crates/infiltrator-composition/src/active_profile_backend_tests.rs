@@ -98,3 +98,6 @@ mod recovery_document;
 
 #[path = "active_profile_backend_tests/released_reservation.rs"]
 mod released_reservation;
+
+#[path = "active_profile_backend_tests/released_reservation_files.rs"]
+mod released_reservation_files;
