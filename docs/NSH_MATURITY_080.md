@@ -181,3 +181,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 1180×780 和 720×480 真实 GTK/XTEST 各 **6/6**。原三条 Juniper、Redwood、Willow 顺次可见，实际键入 `No-ReSoLvE` 仅保留原第三条，`stonewall` 明确无匹配且三条都不在；实际 Clear 恢复原顺序。两窗分别读合成 owner 39/28 次，两窗均零写入尝试。未运行真实内核、外部规则或 VPN。本批只验证匹配、空态和清除恢复，不验证高亮或两产品视觉等价。矩阵里的完整高亮项仍单独待证。
 
 [官方复跑入口](../scripts/parity/README.md) · [两窗收据](evidence/nsh-maturity-080.json)（`nsh_loaded_rules_synthetic_gtk`）。全套 Python parity **144/144**；守卫未新增自动触发工作流。
+
+## 续轮：NSH Sync 只读区分本地加密归档状态
+
+源码 [`557545296736b9c76792ed9f558a5bdc090263b8`](https://github.com/zhugenanbei181/music-frog/commit/557545296736b9c76792ed9f558a5bdc090263b8)。归档 owner 明确发布已观察或未接入；旧 wire 无此状态时视为不可用。只有当前 Core 作用域匹配且明确来自本地成功导出的回执才显示已确认，不能拿 WebDAV 的 Ready 或默认 Idle 代替观察，换代也不补签旧回执。页面不展示原始路径、错误或历史文件数，不提供导出、恢复或密码入口。既有归档内容、加密和恢复范围未改。
+
+旧版只加两条真实 Settings→Sync 测试，均实际进入原页面并确认零命令，但没有这项只读状态。合成 NSH 回放固定 `fc6dfdf670ee32b953794521e68bf68e1d09decd` / Nextest `c6c2b07b-256a-4238-85f1-a1eb1d2ad8bf` **10/10**，0 跳过（`--test sync_backup_observation --test pilot_sync`）。
+
+共享层用 `0b36f50ecbcb769240343f629d53a7b39713cbe7` 定向验证旧 wire 缺状态和 NoArchiveIo 下本地成功回执的精确作用域，各 **1/1**（Nextest `7da3cdd7-8bd1-4960-8f80-e33a059cc88c`、`8bd0f31a-1965-4c23-803a-7f05252c421d`；其它测试有意过滤）。实测范围与最终代码、契约内容一致。没有读真实配置、创建归档、联系远端或验证恢复。
