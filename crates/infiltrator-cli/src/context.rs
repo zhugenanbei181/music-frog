@@ -188,12 +188,15 @@ impl Runtime {
         DoctorApplication::new(Arc::new(MihomoDoctor::with_home(self.home.clone())))
     }
 
-    pub fn doctor_diagnostics_application(&self) -> DoctorApplication {
-        DoctorApplication::new(Arc::new(
-            MihomoDoctor::with_home(self.home.clone()).with_selected_binary_probe(
-                concord_doctor::ConcordBinaryProbe(self.concord_binary()),
-            ),
-        ))
+    /// Inspect an uninitialized or damaged installation without first loading
+    /// or migrating its settings or initializing its profile namespace.
+    pub fn read_only_doctor_application() -> anyhow::Result<DoctorApplication> {
+        let home = get_home_dir()?;
+        let binary = ConcordBinary::new(home.clone());
+        Ok(DoctorApplication::new(Arc::new(
+            MihomoDoctor::with_home(home)
+                .with_selected_binary_probe(concord_doctor::ConcordBinaryProbe(binary)),
+        )))
     }
 
     pub fn sync_application(&self) -> anyhow::Result<SyncApplication> {

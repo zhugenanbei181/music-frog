@@ -7,11 +7,11 @@ use infiltrator_application::doctor_application::DoctorApplication;
 use infiltrator_contract::doctor::{DoctorCheckMeta, DoctorFixReport, DoctorReport, DoctorStatus};
 
 pub(crate) async fn handle(action: DoctorAction) -> anyhow::Result<i32> {
-    let runtime = Runtime::detect().await?;
-    let application = if matches!(&action, DoctorAction::Run { .. }) {
-        runtime.doctor_diagnostics_application()
-    } else {
-        runtime.doctor_application()
+    let application = match &action {
+        DoctorAction::Run { .. } | DoctorAction::List { .. } | DoctorAction::Explain { .. } => {
+            Runtime::read_only_doctor_application()?
+        }
+        DoctorAction::Fix { .. } => Runtime::detect().await?.doctor_application(),
     };
     match action {
         DoctorAction::Run { only, json } => {

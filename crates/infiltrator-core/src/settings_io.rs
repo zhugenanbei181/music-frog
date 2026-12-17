@@ -319,7 +319,9 @@ fn migrate_runtime_settings_json(value: &mut serde_json::Value) -> Result<bool, 
     }
 }
 
-fn decode_settings_json(mut value: serde_json::Value) -> Result<(AppSettings, bool), CoreError> {
+pub(crate) fn decode_settings_json(
+    mut value: serde_json::Value,
+) -> Result<(AppSettings, bool), CoreError> {
     let migrated = migrate_runtime_settings_json(&mut value)?;
     let settings = serde_json::from_value(value)
         .map_err(|error| CoreError::invalid(format!("invalid typed settings document: {error}")))?;

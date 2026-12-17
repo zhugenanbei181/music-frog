@@ -3,7 +3,6 @@
 
 use super::pidfile::{PidFileState, ProcessState, read_pid_state, service_running};
 use super::{ActiveProfileObservation, DoctorCheckResult, DoctorEnv, DoctorStatus};
-use crate::settings_io::parse_settings_toml;
 use mihomo_driver::api::client::MihomoClient;
 use mihomo_driver::error::MihomoError;
 use mihomo_version::manager::DefaultBinaryObservation;
@@ -19,42 +18,30 @@ const FIX_CURRENT_YAML: &str =
 const FIX_STALE_PID: &str = "Run doctor fix --only service.stale_pid to remove the stale pid file.";
 
 pub(super) async fn check_settings_parse(env: &DoctorEnv) -> DoctorCheckResult {
-    let path = env.settings_file();
-    if !path.exists() {
-        return pass(
+    match env.observe_settings().await {
+        Ok(None) => pass(
             "config.settings_parse",
             "config",
             "Settings file not found; defaults apply",
-            Some(path.display().to_string()),
+            Some(env.settings_file().display().to_string()),
             None,
-        );
-    }
-    let content = match fs::read_to_string(path).await {
-        Ok(content) => content,
-        Err(err) => {
-            return fail(
-                "config.settings_parse",
-                "config",
-                format!("Failed to read settings file '{}': {err}", path.display()),
-                None,
-                None,
-            );
-        }
-    };
-    match parse_settings_toml(&content) {
-        Ok(_) => pass(
+        ),
+        Ok(Some((path, _))) => pass(
             "config.settings_parse",
             "config",
             "Settings file parses and validates through the current typed schema",
             Some(path.display().to_string()),
             None,
         ),
-        Err(err) => fail(
+        Err(error) => fail(
             "config.settings_parse",
             "config",
-            format!("Invalid settings TOML in '{}': {err}", path.display()),
+            error.message().to_owned(),
             None,
-            Some("Fix the TOML syntax in the settings file or remove the broken fields.".into()),
+            error
+                .io_kind()
+                .is_none()
+                .then(|| "Check the syntax and fields in the reported settings file.".into()),
         ),
     }
 }

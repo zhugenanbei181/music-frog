@@ -13,9 +13,8 @@
 //! tests and embedded hosts never touch global state.
 
 use crate::error::CoreError;
-use crate::settings_io::{load_settings, parse_settings_toml};
+use crate::settings_io::load_settings;
 use crate::version_port::MihomoVersionPort;
-use infiltrator_domain::settings::AppSettings;
 use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_ports::active_profile_reference_store::ActiveProfileReferenceStore;
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceState;
@@ -28,6 +27,7 @@ mod checks;
 mod doctor_test;
 mod fixes;
 mod pidfile;
+mod settings;
 
 use infiltrator_platform::paths::get_home_dir;
 use mihomo_config::manager::ConfigManager;
@@ -38,7 +38,6 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tokio::fs;
 
 /// Outcome of a single check.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -133,10 +132,10 @@ pub const CHECKS: &[DoctorCheckMeta] = &[
     DoctorCheckMeta {
         id: "config.settings_parse",
         category: "config",
-        summary: "App settings file parses as TOML",
+        summary: "App settings parse as TOML or legacy JSON",
         why: "Broken app-level settings must be flagged before other checks derive paths from them.",
-        fail_means: "The settings file exists but is not valid TOML for AppSettings.",
-        hint: "Fix the TOML syntax in the settings file or remove the broken fields.",
+        fail_means: "The selected settings document cannot be read or decoded as AppSettings.",
+        hint: "Check the syntax and fields in the reported settings file.",
         fixable: false,
         default_enabled: true,
     },
@@ -329,16 +328,6 @@ impl DoctorEnv {
             settings.configs_dir.as_deref(),
             DefaultCredentialStore::default(),
         )
-    }
-
-    async fn read_only_settings(&self) -> AppSettings {
-        let content = match fs::read_to_string(&self.settings_file).await {
-            Ok(content) => content,
-            Err(_) => return AppSettings::default(),
-        };
-        parse_settings_toml(&content)
-            .map(|(settings, _)| settings)
-            .unwrap_or_default()
     }
 
     /// Observe the product-wide active profile without acquiring the store's
