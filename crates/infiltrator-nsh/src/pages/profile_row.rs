@@ -226,19 +226,31 @@ fn edit_button(row: ReadSignal<Row>) -> impl IntoElement {
         // or refreshed row on the same owner keeps its keyboard return path.
         let captured = origin.get();
         let opener = element_ref();
+        // Keep the focused opener mounted while its read is pending. A
+        // replacement owner gets a new control and an independent latch.
+        let loading = signal(false);
         button()
             .element_ref(&opener)
             .disabled(captured.is_none())
+            .busy(move || loading.get())
             .on_press(move || {
+                if loading.get_untracked() {
+                    return;
+                }
                 let Some(from) = captured.as_ref().filter(|from| from.is_current()).cloned() else {
                     return;
                 };
+                loading.set(true);
                 // dispatch captures the rendered owner before this task can yield.
                 let load = store::dispatch(CommandIntent::LoadProfileDocument {
                     profile: Some(from.profile.clone()),
                 });
                 spawn(async move {
-                    if load.await.is_ok()
+                    let completed = load.await.is_ok();
+                    // A departed row has no latch to release. A live row
+                    // becomes retryable on either success or refusal.
+                    loading.try_set(false);
+                    if completed
                         && opener.node().is_some()
                         && from.is_current()
                         && nav::open_routes().last() == Some(&Route::Profiles)

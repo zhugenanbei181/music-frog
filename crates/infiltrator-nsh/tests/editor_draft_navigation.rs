@@ -581,3 +581,6 @@ mod refusal_readback;
 
 #[path = "editor_draft_navigation/profile_focus.rs"]
 mod profile_focus;
+
+#[path = "editor_draft_navigation/pending_open.rs"]
+mod pending_open;
