@@ -68,6 +68,10 @@ struct Fixture {
 
 impl Fixture {
     async fn new() -> Self {
+        Self::new_with_core("mihomo").await
+    }
+
+    async fn new_with_core(engine: &str) -> Self {
         let home = tempfile::tempdir().unwrap();
         let manager = ConfigManager::with_home_and_store(
             home.path().to_owned(),
@@ -99,7 +103,7 @@ impl Fixture {
             )
             .await
             .unwrap();
-        let process = Arc::new(CoreCaptureProcess::default());
+        let process = Arc::new(CoreCaptureProcess::new(engine, "backup-fixture-owner"));
         let core = CoreApplication::new(
             process.clone(),
             process.clone(),
@@ -164,6 +168,15 @@ async fn real_storage_retains_backup_bytes_and_distinguishes_missing_and_active_
             .unwrap()
     );
     f.assert_bytes("retained", ORIGINAL, Some(ORIGINAL));
+    // A separate explicit operation still finds the retained bytes. This is
+    // storage behavior, not a recommendation to replay an unconfirmed command.
+    assert!(
+        store
+            .restore_inactive_profile_backup("retained")
+            .await
+            .unwrap()
+    );
+    f.assert_bytes("retained", ORIGINAL, Some(ORIGINAL));
     assert!(
         !store
             .restore_inactive_profile_backup("missing")
@@ -195,7 +208,7 @@ async fn legacy_restore_must_not_report_completion_when_the_backup_does_not_exis
     f.assert_bytes("retained", ORIGINAL, Some(ORIGINAL));
     let missing = f.execute(command("missing")).await;
     assert!(
-        matches!(missing, CommandResult::Rejected { .. }),
+        matches!(&missing, CommandResult::Rejected { failure, .. } if failure.code == lurker_core_contract::error::ErrorCode::NotReady && !failure.retryable),
         "backend returned false but command returned {missing:?}"
     );
     f.assert_bytes("missing", ORIGINAL, None);
@@ -210,6 +223,9 @@ async fn scoped_receipts_report_the_actual_restore_and_no_backup_without_consumi
     let intent = |id: &str| CommandIntent::RestoreSubscriptionBackupWithReceipt {
         profile_id: id.into(),
     };
+    let alias = f.execute(intent(" retained ")).await;
+    assert!(matches!(alias, CommandResult::Rejected { .. }));
+    f.assert_bytes("retained", EDITED, Some(ORIGINAL));
     let mut stale = f.scope.clone();
     stale.generation = CoreGeneration::new(stale.generation.value() + 1);
     let wrong_owner = f
@@ -263,5 +279,63 @@ async fn scoped_receipts_report_the_actual_restore_and_no_backup_without_consumi
     let active = f.execute(intent("selected")).await;
     assert!(matches!(active, CommandResult::Rejected { .. }));
     f.assert_bytes("selected", EDITED, Some(ORIGINAL));
+    assert_eq!(f.process.start_count(), 0);
+}
+
+#[test]
+fn legacy_wire_shapes_remain_unchanged_and_receipt_opt_in_is_a_distinct_command() {
+    use infiltrator_contract::command::RequestId;
+    let legacy = serde_json::json!({"RestoreSubscriptionBackup":{"profile_id":"retained"}});
+    let typed =
+        serde_json::json!({"RestoreSubscriptionBackupWithReceipt":{"profile_id":"retained"}});
+    let success = serde_json::json!({"Completed":{"request_id":7}});
+    for (wire, expected) in [
+        (
+            legacy,
+            CommandIntent::RestoreSubscriptionBackup {
+                profile_id: "retained".into(),
+            },
+        ),
+        (
+            typed,
+            CommandIntent::RestoreSubscriptionBackupWithReceipt {
+                profile_id: "retained".into(),
+            },
+        ),
+    ] {
+        assert_eq!(
+            serde_json::from_value::<CommandIntent>(wire.clone()).unwrap(),
+            expected
+        );
+        assert_eq!(serde_json::to_value(expected).unwrap(), wire);
+    }
+    assert_eq!(
+        serde_json::from_value::<CommandResult>(success.clone()).unwrap(),
+        CommandResult::Completed {
+            request_id: RequestId(7)
+        }
+    );
+    assert_eq!(
+        serde_json::to_value(CommandResult::Completed {
+            request_id: RequestId(7)
+        })
+        .unwrap(),
+        success
+    );
+}
+
+#[tokio::test]
+async fn a_current_scope_for_a_different_engine_cannot_restore_this_store() {
+    let f = Fixture::new_with_core("sing-box").await;
+    assert_ne!(f.scope.identity.engine, f.manager.engine_id());
+    let terminal = f
+        .execute(CommandIntent::RestoreSubscriptionBackupWithReceipt {
+            profile_id: "retained".into(),
+        })
+        .await;
+    assert!(
+        matches!(terminal, CommandResult::Rejected { failure, .. } if failure.code == lurker_core_contract::error::ErrorCode::NotReady)
+    );
+    f.assert_bytes("retained", EDITED, Some(ORIGINAL));
     assert_eq!(f.process.start_count(), 0);
 }

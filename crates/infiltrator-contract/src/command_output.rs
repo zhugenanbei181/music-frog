@@ -100,7 +100,9 @@ impl CommandOutput {
                     profile_id: observed,
                     ..
                 },
-            ) => !profile_id.is_empty() && profile_id == observed,
+            ) => {
+                !profile_id.is_empty() && profile_id.trim() == profile_id && profile_id == observed
+            }
             (
                 CommandIntent::SetRoutingIntent { intent },
                 Self::RoutingIntentApplied { observed },

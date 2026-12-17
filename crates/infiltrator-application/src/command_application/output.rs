@@ -93,6 +93,23 @@ impl CommandApplication {
     ) -> Result<CommandOutput, Failure> {
         match intent {
             CommandIntent::RestoreSubscriptionBackupWithReceipt { profile_id } => {
+                // The historic convenience API trims names. A receipt must not
+                // echo one spelling while mutating another catalog row.
+                if profile_id.trim() != profile_id {
+                    return Err(Failure::new(
+                        ErrorCode::InvalidInput,
+                        "backup receipt requires the exact catalog profile ID",
+                        false,
+                    ));
+                }
+                let engine = self.profile()?.engine_id();
+                if scope.is_some_and(|scope| scope.identity.engine != engine) {
+                    return Err(Failure::new(
+                        ErrorCode::NotReady,
+                        "the restore profile store is not owned by the requested Core",
+                        false,
+                    ));
+                }
                 let outcome = self.subscription_backup_outcome(&profile_id).await?;
                 Ok(CommandOutput::SubscriptionBackupRestore {
                     profile_id,
