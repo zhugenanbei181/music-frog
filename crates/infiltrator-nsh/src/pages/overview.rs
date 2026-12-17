@@ -8,16 +8,20 @@ use infiltrator_contract::android_control::{
 };
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_control::CoreControlProjection;
+use infiltrator_contract::reconnect_mask::ReconnectMaskStatus;
 use infiltrator_contract::shell_readout::ShellObservation;
+use infiltrator_contract::snapshot::{CoreWatchdogSnapshot, CoreWatchdogState};
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::{PageId, SurfaceSnapshot};
 use infiltrator_presentation::core_control_projection::project_core_control;
+use infiltrator_presentation::doctor_projection::watchdog_status_text;
 use infiltrator_presentation::host_network_projection::vpn;
 use infiltrator_presentation::routing_intent_projection::routing_intent_status_copy;
 use infiltrator_presentation::shell_readout::{count_copy, rate_copy, rate_status};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
-use lurker_core_contract::lifecycle::CoreLifecycleSnapshot;
+use lurker_core_contract::lifecycle::{CoreLifecycle, CoreLifecycleSnapshot};
+use lurker_core_contract::page::SurfaceOrigin;
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use lurker_ui_presentation::copy::TextCatalog;
 use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_copy};
@@ -74,6 +78,7 @@ pub(crate) fn overview() -> NavPage {
                                 text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
                                     .text_color(|| theme().foreground),
                             )
+                            .child(reconnect_status())
                             .child(lifecycle::controls())
                             .child(dashboard::hero_facts()),
                     )
@@ -82,6 +87,57 @@ pub(crate) fn overview() -> NavPage {
                     .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
             ),
         )
+}
+
+fn reconnect_status() -> impl IntoElement {
+    let copy = computed(|| {
+        store::read(|s| {
+            reconnecting_watchdog(s)
+                .map(|watchdog| watchdog_status_text(watchdog, &Lang(&store::locale())))
+        })
+    });
+    when(
+        move || copy.with(Option::is_some),
+        move || {
+            text(move || copy.get().unwrap_or_default())
+                .test_id("overview-reconnect-status")
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground)
+        },
+    )
+}
+
+fn reconnecting_watchdog(snapshot: Option<&SurfaceSnapshot>) -> Option<&CoreWatchdogSnapshot> {
+    let snapshot = snapshot?;
+    let core = &snapshot.core;
+    let watchdog = &core.watchdog;
+    let mask = &snapshot.reconnect_mask;
+    let session = core.session_token.filter(|session| session.is_valid())?;
+    // Android renders its own VPN owner; do not carry a previous Core
+    // session's watchdog into a new activation or echo demo/mask-only data.
+    if snapshot.surface != SurfaceKind::NshDesktop
+        || snapshot.origin != SurfaceOrigin::Live
+        || core.identity.is_none()
+        || watchdog.session_token != Some(session)
+        || mask.status != ReconnectMaskStatus::Reconnecting
+    {
+        return None;
+    }
+    let (attempt, delay) = match (&core.lifecycle, &watchdog.state) {
+        (
+            CoreLifecycle::Failed,
+            CoreWatchdogState::Waiting {
+                attempt,
+                retry_in_ms,
+            },
+        ) => (*attempt, *retry_in_ms),
+        (
+            CoreLifecycle::Failed | CoreLifecycle::Starting,
+            CoreWatchdogState::Restarting { attempt },
+        ) => (*attempt, 0), // The owner's restart mask uses zero as a sentinel.
+        _ => return None,
+    };
+    (mask.attempt == Some(attempt) && mask.retry_in_ms == Some(delay)).then_some(watchdog)
 }
 
 fn action_for(
@@ -251,7 +307,6 @@ mod tests {
     use infiltrator_contract::core_control::CoreControlLabel;
     use infiltrator_contract::surface::HostKind;
     use lurker_core_contract::error::Failure;
-    use lurker_core_contract::lifecycle::CoreLifecycle;
 
     fn unavailable_snapshot() -> SurfaceSnapshot {
         SurfaceSnapshot::unavailable(
