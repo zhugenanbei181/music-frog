@@ -443,3 +443,19 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 ### Android 当前离线资源边界
 
 2026-12-17 UTC，固定 `9b555562f4fbac353c7a095681a38acc9e7591ac`（树 `9c256f0c4aaf3571b264a1dab01027cc54ecbf0b`）只核当前隔离环境。没到 host JVM 测试门：本机仅有 JRE，缺编译器、锁定 Gradle 分发/依赖缓存和 API 37.2 SDK。重建 ARM64 debug 还缺对应 NDK/Build Tools、Android Rust 目标标准库/依赖和锁定 ARM64 Mihomo；项目路径中的 Linux amd64 资产不能替用。未下载、未构建、未签名或接设备。预置上述锁定资源后，再走 [原离线验收入口](../android/docs/NSH_ARM64_VALIDATION.md)，其中旧 APK 不是本提交产物，更不是实机 VPN 证明。这项不阻塞当前桌面开发。
+## 续轮：NSH 日志导出审阅不跟随替代会话
+
+旧程序 `403ceeee11ded185ad54cb6d0f6bd2d5b594e851`（树 `c371b8eb3b0da3224f6e73c701d795aef9ccc9a6`）的真实挂载合成回放：实际按导出取得 A 的脱敏审阅，追加同 A 日志仍是原先一条的快照；换到合成 B 后实际已显示 B 的日志、A 行已退出，A 的「保存快照」却还可操作。旧定向 **0/1**（`bdbae839-8076-4cb4-9362-afc938d72479`）。没有点击保存，也不据此声称既有后端会接受跨会话导出。
+
+`7249a9812102f703ec5691918c94e3f779fdebe2` 把审阅绑定到按键时已确认的 CoreScope 和独立开窗身份；同源新增日志不重写已审阅快照，来源退役/未确认时立即撤旧确认与重试，而且不会自动替换送 Save 或 Cancel。旧 Prepare 等待中的回执，即使与新 review 重复同一操作号也不能进入 B；实际合成晚回执已送达，B 在自己的回执前保持等待，随后只显示自己的两条审阅，两次都是 Prepare，无保存与取消。底层 writer 和原授权不改。
+
+固定实测 `13a63f288f92112ea127ed77e99015cc78d0958b`（树 `6aa1c2c9850609d7c99ee3abc1df2f5c1ae6aabe`，与程序同树），原审阅回放、延迟交错及既有 Logs/库内 **156/156**、0 skipped（`c5c1d662-61d9-4cc5-8f54-d6efca22a4c7`），本地软件挂载、纯合成 owner。不读取真实日志、不落文件、不验证系统文件选择器或其他平台。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test log_export_scope --test log_export_pending_scope --test logs_workbench --test pilot_logs
+
+### 代理组搜索合入后的双侧补验
+
+固定已推树 `736737e5b61dc8766a18ceb94dc3f9f7fa4aea63`（树 `fd37322b32a57b5e58dcee4e9311ec2f06211e84`），日志审阅修复前的全 NSH **288/288**、0 skipped（`2fae58fd-4d21-4de2-b753-965b7a4a0904`）。独立 Slint 在实际同源代码 `4d4f686da4e38a2fe31f13ba642d379129415115` 对现有搜索生产回调合成回放 **16/16**、0 skipped（`6931b71b-b9af-421f-bdaa-86fdbb362b90`）；不是 Slint 原生实窗、新 NSH 组名专场、真实节点或 CI。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+    cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test page_search_business_tests
