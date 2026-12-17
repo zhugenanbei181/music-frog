@@ -10,7 +10,7 @@
 
 ## 可复跑证据
 
-- 旧产品源 `292f0651ad9e2050e9f7656d5844d2b1f6eeccab`，仅叠加合成夹具的固定提交 `08115dd6e9561e2a0a6975258653d5aa9774c5b1`：5 项全红，另 15 项未选，Nextest `0acab3fc-3c6a-4dc6-925f-aa1e61d43805`。重按产生 **3 次**实际宿主尝试而非 1 次；旧确认对替代宿主、Empty 附旧数据和活动配置各产生 **1 次**而非 0 次；另一用例观察到换代后旧确认仍在屏幕上。
+- 旧产品源 `292f0651ad9e2050e9f7656d5844d2b1f6eeccab`，仅叠加合成夹具的固定提交 `08115dd6e9561e2a0a6975258653d5aa9774c5b1`：5 项全红，另 15 项未选，Nextest `0acab3fc-3c6a-4dc6-925f-aa1e61d43805`。重按产生 **3 次**实际宿主尝试而非 1 次；旧确认对同一个合成 NshHost 内的替代 Core、Empty 附旧数据和活动配置各产生 **1 次**而非 0 次；另一用例观察到换代后旧确认仍在屏幕上。
 - 修复源 `89509b1586663a672430e9d2656b6eb2d0fc2b82`（程序与测试发布前冻结，tree `37185bb03ffbf586d16cb75a7df522fb49624780`）：NSH 库和完整 Profiles 目录测试 **170/170，零跳过**，Nextest `8cd73595-369d-4cc5-a6f6-6c5a03f4c5c0`。其中 7 项行内恢复测试覆盖上述旧行为，以及保留原目标的拒绝重试、取消、同会话来源替换和不确定传输后过滤/重读不重发。
 - 核对了实际执行的 Linux x86-64 目录测试 ELF：121,229,936 字节，SHA-256 `d88e372514f5dae512576b74aa21fa8694bec1f8b562178a91197e6e00d87269`，含新 7 项用例和生产反馈标签。首次混用跨检出目录缓存得到旧 ELF（仅 5 项）的运行已作废，未计为修复验证；独立复跑应给本次 checkout 单独的构建目录。
 
@@ -21,4 +21,4 @@ CARGO_TARGET_DIR="$(mktemp -d)" cargo nextest run --locked --offline \
   -p infiltrator-nsh --no-default-features --build-jobs 2 --lib --test profiles_catalog
 ```
 
-只重放七条新增用例时，将最后的 `--lib --test profiles_catalog` 换成 `--test profiles_catalog -E 'test(inline_backup_restore_)'`。这是挂载 NSH 控件、由合成宿主记录每次实际派发的无头回放：未读取或恢复真实备份，未访问真实订阅、账户、桌面或 VPN；不代表原生像素、设备、跨平台或 CI 验证。
+只重放七条新增用例时，将最后的 `--lib --test profiles_catalog` 换成 `--test profiles_catalog -E 'test(inline_backup_restore_)'`。这是挂载 NSH 控件、在同一个合成 NshHost 内更换 Core 并记录每次实际派发的无头回放；这七条没有单独模拟更换整个 NshHost 对象：未读取或恢复真实备份，未访问真实订阅、账户、桌面或 VPN；不代表原生像素、设备、跨平台或 CI 验证。

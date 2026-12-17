@@ -40,3 +40,20 @@ cargo run --locked -p infiltrator-nsh
 导入先验证可执行文件的 SHA-256 和原生 `-t` 配置检查，再写入独立的 `<configs>/engines/concord/` 并切换活动引用。CLI 不启动服务，请在桌面会话中启动内核。已有同名配置不会被导入覆盖；再次选择用 `infiltrator profile concord office`。切换到已有 Mihomo 配置用 `infiltrator profile use <名称>`。不在 CLI 中安装、升级或独立管理 Concord 服务。
 
 真实 CLI 隔离验收：`CONCORD_TEST_BINARY=/absolute/path/to/concord cargo nextest run --locked -p infiltrator-cli --test concord_cli --run-ignored only`。
+
+## CLI 只读诊断：不初始化、不迁移，同时保留旧格式的真实选择
+
+旧程序 `d6a777e2` 在真实 `doctor run` 进入只读诊断前就初始化了配置目录；合法的旧 TOML 即使只检查语法，也被改写。仅含坏设置时，`doctor run --only config.settings_parse --json` 提前退出 2，stdout 没有报告；静态目录/帮助也被阻断。旧版 JSON 自定义根原先能找到正确 Concord，却依赖先写出 `settings.toml`。同一套见证的对照 `93e94d4aabc1ac47cf9be534de30a6e094ff7ad2`：**2/9 通过、7/9 失败**，两条阳性对照是原有 Concord/Mihomo 检查和显式目录修复。
+
+固定单提交 `4fbcbdd4950172b00e42be667d266b0c7a407b74`（程序树 `85d664666fbdfe3da548db51e14e83635170fdaa`，与实际复验树相同）将 `run/list/explain` 从运行时初始化分离；`fix` 和 `bootstrap` 保留原有显式写入路径。缺失当前 TOML 时，观察器在内存中调用既有 JSON 解码器，依照保存的 `configs_dir` 和选中引用查找内核，不猜测默认内核；存在的 TOML 即使损坏也不会被旧 JSON 遮盖。坏设置以原检查 ID 报 Fail、退出 1，并保留原字节。支持目标上的合成错摘要资产被明确识别为 Concord；这种诊断不执行该资产。
+
+同名见证 ELF SHA-256 红绿相同（`doctor_read_only`：`266f7e301c8b9668bf9b10c556eb9f12b963b7dc87b4addf56fb5476c4d3d3ea`）；实际 CLI ELF 则从 `ae0a9bf871ce7c8fd9e1681ca27ae04da34dbf93eda0fb4e2de038073692e563` 变为 `54d7cad1fd42013df7f1329d208f172bd6d8428aaf7d9f02f80c5fea023233eb`。绿色 **9/9**，nextest `a981bd9c-a859-4c5e-b907-69cbf0dec15e`；既有错误摘要单测 **1/1**（84 未选），`aaadb43e-ea8a-45b1-85ef-5178dc728224`。只用 Linux 本机的合成临时目录，禁止 socket 和执行临时输入；未启动内核、运行 VPN、访问账户或外部目标，不能据此推定其他平台或完整工作区通过。
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-cli --no-default-features --build-jobs 1 \
+  --test doctor_read_only --test doctor_active_engine
+cargo nextest run --locked --offline -p infiltrator-cli --no-default-features --build-jobs 1 \
+  --bin infiltrator -E 'test(=context::concord_doctor::tests::wrong_concord_digest_is_a_failing_diagnostic)'
+```
+
+公开定位：[f9fa75e4](https://github.com/zhugenanbei181/music-frog/commit/f9fa75e40c160856eb9666445fdc026e16476b28)。该提交八个改动文件的 Git blob 与上述受测副本逐一相同；这不是对以后累计整棵分支的二进制认证。
