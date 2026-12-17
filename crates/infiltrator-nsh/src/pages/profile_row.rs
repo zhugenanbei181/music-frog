@@ -129,10 +129,7 @@ pub(super) fn profile_row(
             )
             .otherwise(view),
         )
-        .child(action("delete", move || {
-            let rendered = row.get();
-            delete.open(&rendered);
-        }))
+        .child(delete.trigger(row))
         .child(
             when(
                 move || row.get().can_move_up,

@@ -13,7 +13,7 @@ use infiltrator_contract::surface_snapshot::{
 };
 use infiltrator_nsh::store::{NshHost, queue_host};
 use lurker_core_contract::error::Failure;
-use lurker_core_contract::identity::EngineId;
+use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
 use lurker_core_contract::page::{PageData, PageStatus};
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
@@ -38,14 +38,21 @@ fn the_overview_says_the_core_is_unobserved_without_a_host() {
 /// The fake product host: one editable profile whose stored document
 /// the editor seeds from. Submitted intents are recorded so the flow
 /// can assert the typed load reached the host exactly once.
+#[derive(Default)]
 struct FakeHost {
     submitted: Mutex<Vec<CommandIntent>>,
+    identity: Option<CoreIdentity>,
 }
 
 #[async_trait::async_trait]
 impl NshHost for FakeHost {
     async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
         let mut snapshot = fixture_snapshot();
+        if let Some(identity) = &self.identity {
+            snapshot.core.identity = Some(identity.clone());
+            snapshot.core.generation = 1;
+            snapshot.core.failure = None;
+        }
         for command in self.submitted.lock().unwrap().iter() {
             match command {
                 CommandIntent::LoadProfileOptions { profile: Some(id) } if id == "id-Alpha" => {
@@ -164,9 +171,7 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 
 #[test]
 fn the_editor_opens_the_loaded_document_from_the_profiles_page() {
-    let host = Arc::new(FakeHost {
-        submitted: Mutex::new(Vec::new()),
-    });
+    let host = Arc::new(FakeHost::default());
     queue_host(host.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     // Sidebar to Profiles, then the row's Edit action pushes the
@@ -188,9 +193,7 @@ fn the_editor_opens_the_loaded_document_from_the_profiles_page() {
 
 #[test]
 fn editor_tabs_load_the_selected_profile_through_the_host() {
-    let host = Arc::new(FakeHost {
-        submitted: Mutex::new(Vec::new()),
-    });
+    let host = Arc::new(FakeHost::default());
     queue_host(host.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
@@ -226,14 +229,21 @@ fn editor_tabs_load_the_selected_profile_through_the_host() {
 #[test]
 fn catalog_delete_requires_confirmation_and_cancel_never_submits() {
     let host = Arc::new(FakeHost {
-        submitted: Mutex::new(Vec::new()),
+        identity: Some(CoreIdentity::new(
+            EngineId::mihomo(),
+            CoreInstanceId::new("synthetic-catalog-delete-flow").unwrap(),
+            None,
+        )),
+        ..FakeHost::default()
     });
     queue_host(host.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
     app.wait_for("Alpha · 本地").unwrap();
-    app.press("删除").unwrap();
+    assert!(app.screen().enabled("text:删除").unwrap());
+    app.press("text:删除").unwrap();
+    app.wait_for("text:配置“Alpha”将被永久删除。").unwrap();
     app.wait_for("删除配置").unwrap();
     app.press("取消").unwrap();
     app.wait_for_gone("删除配置", Duration::from_secs(1))
@@ -242,10 +252,31 @@ fn catalog_delete_requires_confirmation_and_cancel_never_submits() {
 }
 
 #[test]
+fn catalog_delete_without_current_scope_is_visibly_disabled_and_sends_nothing() {
+    // The owner still publishes a Ready catalog. It has not published any
+    // Core scope on which a destructive confirmation could be authorized.
+    let host = Arc::new(FakeHost::default());
+    queue_host(host.clone());
+    let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
+    app.wait_for("核心概览").unwrap();
+    app.press("配置订阅").unwrap();
+    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("text:删除").unwrap();
+    let was_enabled = app.screen().enabled("text:删除").unwrap();
+    let press = app.press("text:删除");
+    app.wait(Duration::from_millis(100)).unwrap();
+
+    assert!(!app.shows("删除配置"));
+    assert!(host.submitted.lock().unwrap().is_empty());
+    assert!(
+        !was_enabled && press.is_err(),
+        "the no-scope Delete action looked clickable but silently did nothing"
+    );
+}
+
+#[test]
 fn aggregation_preview_and_save_use_the_same_catalog_identity() {
-    let host = Arc::new(FakeHost {
-        submitted: Mutex::new(Vec::new()),
-    });
+    let host = Arc::new(FakeHost::default());
     queue_host(host.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();

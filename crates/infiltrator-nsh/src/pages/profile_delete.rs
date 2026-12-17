@@ -33,11 +33,7 @@ enum Readback {
 impl Target {
     fn observe(row: &Row, snapshot: Option<&SurfaceSnapshot>) -> Option<Self> {
         let snapshot = snapshot?;
-        let scope = snapshot.core.scope()?;
-        if row.scope.as_ref() != Some(&scope) || snapshot.pages.profiles.status != PageStatus::Ready
-        {
-            return None;
-        }
+        let scope = published_scope(row, snapshot)?;
         let profile = find(snapshot, &row.profile_id)?;
         if profile.name != row.profile_name || profile.is_active != row.is_active {
             return None;
@@ -76,6 +72,16 @@ impl Target {
             _ => Readback::Unobserved,
         }
     }
+}
+
+// The catalog may display an Empty read with attached old data. A
+// destructive affordance needs a current, explicitly Ready observation.
+fn published_scope(row: &Row, snapshot: &SurfaceSnapshot) -> Option<CoreScope> {
+    if snapshot.pages.profiles.status != PageStatus::Ready {
+        return None;
+    }
+    let scope = snapshot.core.scope()?;
+    (row.scope.as_ref() == Some(&scope)).then_some(scope)
 }
 
 fn find<'a>(snapshot: &'a SurfaceSnapshot, id: &str) -> Option<&'a ProfileSnapshot> {
@@ -150,7 +156,24 @@ impl Delete {
         this
     }
 
-    pub(super) fn open(self, row: &Row) {
+    pub(super) fn trigger(self, row: ReadSignal<Row>) -> impl IntoElement {
+        let id = format!(
+            "profiles-delete-open-{}",
+            row.with(|r| r.profile_id.clone())
+        );
+        review_button(
+            id,
+            "delete",
+            move || {
+                row.with(|r| {
+                    store::read(|snapshot| snapshot.and_then(|s| published_scope(r, s)).is_none())
+                })
+            },
+            move || self.open(&row.get()),
+        )
+    }
+
+    fn open(self, row: &Row) {
         let Some(target) = store::read(|s| Target::observe(row, s)) else {
             return;
         };
