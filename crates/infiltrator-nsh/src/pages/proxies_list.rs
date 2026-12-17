@@ -151,6 +151,22 @@ fn member_entry(
             })
         })
     };
+    let details = if os() == Os::Linux {
+        focusable_details(row, outbound_id.clone(), expanded_detail).into_element()
+    } else {
+        dynamic(move || {
+            let Row::Member {
+                outbound_id,
+                detail_expanded,
+                fence,
+                ..
+            } = row.get()
+            else {
+                unreachable!("a key cannot change row kind");
+            };
+            detail_toggle_button(outbound_id, detail_expanded, expanded_detail, fence)
+        })
+    };
     view()
         .test_id(&format!(
             "proxies-member-{}-{}",
@@ -166,8 +182,6 @@ fn member_entry(
             let Row::Member {
                 outbound_id,
                 favorite,
-                probeable,
-                detail_expanded,
                 preferences_available,
                 fence,
                 ..
@@ -175,32 +189,28 @@ fn member_entry(
             else {
                 unreachable!("a key cannot change row kind");
             };
-            [
-                favorite_button(
-                    outbound_id.clone(),
-                    favorite,
-                    preferences_available,
-                    fence.clone(),
-                )
-                .into_element(),
-                detail_toggle_button(
-                    outbound_id.clone(),
-                    detail_expanded,
-                    expanded_detail,
-                    fence.clone(),
-                )
-                .into_element(),
-                when(
-                    move || probeable,
-                    move || probe_button(outbound_id.clone(), fence.clone()),
-                )
-                .otherwise(view)
-                .into_element(),
-            ]
+            favorite_button(outbound_id, favorite, preferences_available, fence)
+        }))
+        .child(details)
+        .child(dynamic(move || {
+            let Row::Member {
+                outbound_id,
+                probeable,
+                fence,
+                ..
+            } = row.get()
+            else {
+                unreachable!("a key cannot change row kind");
+            };
+            when(
+                move || probeable,
+                move || probe_button(outbound_id.clone(), fence.clone()),
+            )
+            .otherwise(view)
         }))
 }
 
-/// Only the selection button needs to survive the owner's fresh readback.
+/// The selection button survives the owner's fresh readback.
 /// Its bindings change without remounting the keyboard stop.
 fn focusable_select(
     row: ReadSignal<Row>,
@@ -408,6 +418,77 @@ fn favorite_button(
         .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
 }
 
+/// A GTK disclosure is part of the retained member, not part of the
+/// recreated detail contents. Never request focus as those contents change.
+fn focusable_details(
+    row: ReadSignal<Row>,
+    outbound_id: OutboundId,
+    expanded_detail: Signal<OpenDetail>,
+) -> impl IntoElement {
+    let mounted = store::observed_host_scope();
+    let rendered = computed(move || {
+        let (owner, Some(scope)) = mounted.as_ref()? else {
+            return None;
+        };
+        let (current_host, Some(current_scope)) = store::observed_host_scope()? else {
+            return None;
+        };
+        if !owner.ptr_eq(&current_host) || scope != &current_scope {
+            return None;
+        }
+        row.with(|row| match row {
+            Row::Member { fence, .. } if fence.scope() == scope => Some(fence.clone()),
+            _ => None,
+        })
+    });
+    let held = signal(SelectionHold::default());
+    effect(move || {
+        let current = rendered.get();
+        let mut old = held.get_untracked();
+        if old.invalidate(current.as_ref()) {
+            held.set(old);
+        }
+    });
+    let expanded = move || {
+        row.with(|item| {
+            matches!(
+                item,
+                Row::Member {
+                    detail_expanded: true,
+                    ..
+                }
+            )
+        })
+    };
+    button()
+        .selected(expanded)
+        .expanded(move || Some(expanded()))
+        .disabled(move || rendered.with(Option::is_none))
+        .on_press_down(move || held.set(SelectionHold::begin(rendered.get_untracked())))
+        .on_press(move || {
+            let began = held.get_untracked();
+            held.set(SelectionHold::default());
+            if let Some(fence) = began.release(rendered.get_untracked().as_ref()) {
+                toggle_member_detail(&outbound_id, expanded_detail, &fence);
+            }
+        })
+        .px_2()
+        .py_1()
+        .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
+        .child(
+            text(move || {
+                store::tr(if expanded() {
+                    "rules_collapse"
+                } else {
+                    "rules_expand"
+                })
+            })
+            .text_color(|| theme().foreground),
+        )
+}
+
 /// One member's detail-lines toggle; its word states the move the
 /// press makes from the rendered expansion, like the group toggle.
 fn detail_toggle_button(
@@ -423,25 +504,28 @@ fn detail_toggle_button(
     };
     button()
         .selected(expanded)
-        .on_press(move || {
-            if !store::read(|snapshot| {
-                snapshot.is_some_and(|snapshot| fence.current(snapshot).is_some())
-            }) {
-                return;
-            }
-            let current = expanded_detail.get_untracked();
-            let current = current
-                .as_ref()
-                .filter(|(scope, _)| scope == fence.scope())
-                .map(|(_, id)| id);
-            expanded_detail
-                .set(toggled_detail(current, &outbound_id).map(|id| (fence.scope().clone(), id)));
-        })
+        .on_press(move || toggle_member_detail(&outbound_id, expanded_detail, &fence))
         .px_2()
         .py_1()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+fn toggle_member_detail(
+    outbound_id: &OutboundId,
+    expanded_detail: Signal<OpenDetail>,
+    fence: &InventoryFence,
+) {
+    if !store::read(|snapshot| snapshot.is_some_and(|snapshot| fence.current(snapshot).is_some())) {
+        return;
+    }
+    let current = expanded_detail.get_untracked();
+    let current = current
+        .as_ref()
+        .filter(|(scope, _)| scope == fence.scope())
+        .map(|(_, id)| id);
+    expanded_detail.set(toggled_detail(current, outbound_id).map(|id| (fence.scope().clone(), id)));
 }
 
 /// One group header's one-step move button in the given direction.

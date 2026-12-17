@@ -289,3 +289,100 @@ fn mounted_proxy_keyboard_does_not_follow_a_replaced_owner_or_a_removed_member()
     assert!(owner.selected.lock().unwrap().is_empty());
     assert!(!app.screen().matches(COLLAPSE).unwrap());
 }
+
+fn details_are_open(screen: &Screen) -> bool {
+    let expanded = screen.matches(COLLAPSE).unwrap();
+    assert_ne!(expanded, screen.matches(EXPAND).unwrap());
+    assert_eq!(expanded, screen.matches("text:Protocol").unwrap());
+    expanded
+}
+
+fn focus_local_disclosure(app: &mut Headless) {
+    tab_from_filtered_search(app);
+    // After the filtered member, its existing Details button is the next
+    // keyboard stop. Do not select the proxy or refocus with a pointer.
+    app.press_key("Tab").unwrap();
+}
+
+fn open_focused_details(app: &mut Headless) {
+    app.press_key("Enter").unwrap();
+    app.wait_until(
+        "the local disclosure and its detail body opened",
+        WAIT,
+        |screen| {
+            screen.matches(COLLAPSE) == Ok(true) && screen.matches("text:Protocol") == Ok(true)
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn mounted_proxy_detail_can_open_and_close_with_successive_enter_on_the_same_keyboard_target() {
+    let (mut app, owner, _) = mounted();
+    focus_local_disclosure(&mut app);
+    let before = app.screen().press_target(EXPAND).unwrap();
+    open_focused_details(&mut app);
+    let after = app.screen().press_target(COLLAPSE).unwrap();
+    assert!(before.is_some() && after.is_some());
+    assert!(
+        owner.selected.lock().unwrap().is_empty(),
+        "the positively observed open was local"
+    );
+
+    // The field was just opened from the keyboard. With no extra tab,
+    // pointer or owner update, the same keyboard control should close it.
+    app.press_key("Enter").unwrap();
+    app.run_for(Duration::from_millis(160)).unwrap();
+    let open = details_are_open(app.screen());
+    assert!(owner.selected.lock().unwrap().is_empty());
+    assert!(
+        !open,
+        "the second Enter did not close the same local disclosure after it opened (pressable {before:?}->{after:?}, Protocol still mounted: {}); no selection sent",
+        app.screen().matches("text:Protocol").unwrap()
+    );
+}
+
+#[test]
+fn mounted_proxy_detail_focus_does_not_transfer_when_the_open_members_scope_or_row_is_retired() {
+    let (mut app, owner, _) = mounted();
+    focus_local_disclosure(&mut app);
+    open_focused_details(&mut app);
+
+    // Keep the IDs/revision but publish a different Core epoch in one sample.
+    // The previous activation's open details must not give the new row its
+    // focus, even if the newly rendered member is also named Birch.
+    owner.publish(42, 7, Some(REPLACEMENT_NAME));
+    app.wait_for("text:Birch replacement · — · —").unwrap();
+    app.wait_for(EXPAND).unwrap();
+    app.wait_for_gone("text:Protocol", WAIT).unwrap();
+    app.press_key("Enter").unwrap();
+    app.run_for(Duration::from_millis(160)).unwrap();
+    assert!(!details_are_open(app.screen()));
+    assert!(owner.selected.lock().unwrap().is_empty());
+
+    focus_local_disclosure(&mut app);
+    open_focused_details(&mut app);
+    owner.publish(42, 8, None);
+    app.wait_for_gone(BIRCH, WAIT).unwrap();
+    app.wait_for("text:No matching nodes").unwrap();
+    app.wait_for_gone("text:Protocol", WAIT).unwrap();
+    owner.publish(42, 9, Some(RETURNED_NAME));
+    app.wait_for("text:Birch returned · — · —").unwrap();
+    app.wait_until(
+        "the returned local disclosure is rendered coherently",
+        WAIT,
+        |screen| {
+            let open = screen.matches(COLLAPSE) == Ok(true);
+            let closed = screen.matches(EXPAND) == Ok(true);
+            open != closed && open == (screen.matches("text:Protocol") == Ok(true))
+        },
+    )
+    .unwrap();
+    // Whether the same owner's reopened row remembers expansion is separate
+    // from focus: Enter without a fresh Tab must not toggle either state.
+    let before = details_are_open(app.screen());
+    app.press_key("Enter").unwrap();
+    app.run_for(Duration::from_millis(160)).unwrap();
+    assert_eq!(details_are_open(app.screen()), before);
+    assert!(owner.selected.lock().unwrap().is_empty());
+}
