@@ -229,7 +229,9 @@ impl SurfaceHarness {
                     routed += 1;
                 }
                 WorkerRequest::Read => self.reads.set(self.reads.get() + 1),
-                WorkerRequest::Action(_) => return Err("unexpected non-settings action"),
+                WorkerRequest::Action(_) | WorkerRequest::ProfileUrlImport(_) => {
+                    return Err("unexpected non-settings action");
+                }
             }
         }
         Ok(routed)
@@ -878,6 +880,7 @@ impl SurfaceHarness {
         while let Ok(request) = self.requests.try_recv() {
             match request {
                 WorkerRequest::Action(action) => actions.push(action),
+                WorkerRequest::ProfileUrlImport(request) => actions.push(request.into_action()),
                 WorkerRequest::Read => self.reads.set(self.reads.get() + 1),
                 WorkerRequest::ProfileSettings(request) => {
                     if let Some(action) = request.into_recorded_action() {

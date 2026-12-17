@@ -28,6 +28,7 @@ mod mobile_dock_driver;
 mod navigation_route;
 mod page_chrome_driver;
 mod profile_settings;
+mod profile_url_import;
 pub mod shell_receipt_host;
 pub mod surface;
 pub mod theme_util;
@@ -296,12 +297,14 @@ pub(crate) enum WorkerRequest {
     Read,
     Action(SlintAction),
     ProfileSettings(profile_settings::Request),
+    ProfileUrlImport(profile_url_import::Request),
 }
 
 pub(crate) enum WorkerEvent {
     Snapshot(Result<SurfaceSnapshot, Failure>, Option<bool>),
     ActionFinished(Result<CommandOutput, Failure>),
     ProfileSettings(profile_settings::Reply),
+    ProfileUrlImport(profile_url_import::Reply),
 }
 
 /// Launch the same Slint component on a native host supplied by the product
@@ -524,6 +527,7 @@ fn run_with_host_prepared_impl(
                             }
                         }
                     }
+                    WorkerEvent::ProfileUrlImport(reply) => reply.project(&window),
                     WorkerEvent::ProfileSettings(reply) => {
                         let snapshot = clone_latest(&latest_for_terminal);
                         reply.project(&window, snapshot.as_ref());
@@ -665,6 +669,9 @@ fn spawn_host_worker(
                     },
                     WorkerRequest::Action(action) => {
                         WorkerEvent::ActionFinished(host.execute_typed(latest.as_ref(), action))
+                    }
+                    WorkerRequest::ProfileUrlImport(request) => {
+                        WorkerEvent::ProfileUrlImport(request.route(host.as_ref(), latest.as_ref()))
                     }
                     WorkerRequest::ProfileSettings(request) => {
                         WorkerEvent::ProfileSettings(request.route(host.as_ref()))

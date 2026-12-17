@@ -152,7 +152,12 @@ export component AppWindow inherits MaterialWindow {
         out property <bool> network-mode-dialog-open: settings-overlays.network-mode-dialog-open; in-out property <string> notice: ""; in-out property <string> snapshot-window-warning: "";
         // A later owner sample replaces its own notice, never a user's action result.
         in-out property <string> owner-notice: "";
-        out property <string> visible-notice: root.notice != "" ? root.notice : root.owner-notice;
+        // The visible notice agrees with the open sheet's Text. The main
+        // banner remains owned by its unrelated command/owner observations.
+        in-out property <int> profile-add-url-ticket: 0;
+        in-out property <string> profile-add-url-notice: "";
+        private property <string> profile-add-modal-notice: root.profile-add-kind-index == 0 ? root.profile-add-url-notice : root.notice;
+        out property <string> visible-notice: root.profile-add-open ? root.profile-add-modal-notice : (root.notice != "" ? root.notice : root.owner-notice);
         in-out property <string> profile-name: ""; in-out property <string> profile-url: ""; in-out property <string> profile-age-key: "";
         in-out property <string> proxy-search: ""; in-out property <string> override-name: ""; in-out property <string> override-body: ""; in-out property <string> override-url: "";
         in-out property <bool> override-importing: false; in-out property <string> override-import-error: ""; in-out property <string> search-text: ""; in-out property <string> connection-search: "";
@@ -240,7 +245,12 @@ export component AppWindow inherits MaterialWindow {
         }
         changed selected-group => { root.proxy-active-node-position = 0 * LumenUiScale.unit; root.proxy-current-node-available = false; root.update-color-scheme(); root.select-proxy-group(root.selected-group); }
         changed proxy-nodes => { root.proxy-active-node-position = 0 * LumenUiScale.unit; }
-        changed profile-add-open => { root.update-color-scheme(); profile-add-type-menu.close(); if root.profile-add-open { profile-overlays.show-add(); } else { profile-overlays.close-add(); } }
+        changed profile-add-open => {
+            root.update-color-scheme();
+            profile-add-type-menu.close();
+            if root.profile-add-open { profile-overlays.show-add(); }
+            else { root.retire-profile-url-notice(); profile-overlays.close-add(); }
+        }
         changed layout-debug-bounds => { LumenTheme.show-layout-bounds = root.layout-debug-bounds; }
         changed user-agent-dialog-open => { if root.user-agent-dialog-open { settings-overlays.show-user-agent(); } else { settings-overlays.close-user-agent-sheet(); } }
         changed profile-action-open => { if root.profile-action-open { profile-overlays.show-action(); } else { profile-overlays.close-action(); } }
@@ -277,11 +287,12 @@ export component AppWindow inherits MaterialWindow {
         public function open-profile-add-type-menu(x: length, y: length) { root.profile-add-type-anchor-x = x; root.profile-add-type-anchor-y = y; profile-add-type-menu.show(); }
         function locate-current-node() { app-body.locate-current-node(root.proxy-active-node-position, root.proxy-current-node-available); }
         public function scroll-page-to(pos: length) { app-body.scroll-to-y(pos); }
-        public function open-profile-add() { root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.notice = ""; root.profile-add-kind-index = 0; profile-add-type-menu.close(); root.profile-count-at-open = root.profiles.length; root.profile-add-open = true; }
+        function retire-profile-url-notice() { root.profile-add-url-ticket = 0; root.profile-add-url-notice = ""; }
+        public function open-profile-add() { root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.retire-profile-url-notice(); root.profile-add-kind-index = 0; profile-add-type-menu.close(); root.profile-count-at-open = root.profiles.length; root.profile-add-open = true; }
         // Opens the Overview card order sheet. The sheet lists the cards in the
         // order the shared owner published, so opening it dispatches no command.
         public function open-overview-order() { root.overview-order-open = true; }
-        function close-profile-add() { root.profile-add-open = false; profile-add-type-menu.close(); root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; root.notice = ""; }
+        function close-profile-add() { root.retire-profile-url-notice(); root.profile-add-open = false; profile-add-type-menu.close(); root.profile-name = ""; root.profile-url = ""; root.profile-age-key = ""; if root.profile-add-kind-index != 0 { root.notice = ""; } }
 
         // The rail and dock send the projected Slint route, never the
         // shared ID used to mark the active destination.
@@ -459,7 +470,7 @@ export component AppWindow inherits MaterialWindow {
 
         profile-overlays := ProfileOverlays {
         width: root.width; height: root.height; safe-bottom: root.safe-area-insets.bottom; profile-dialog-content-width: root.profile-dialog-content-width; profile-sheet-content-width: root.profile-sheet-content-width; profile-sheet-content-height: root.profile-sheet-content-height; profile-settings-sheet-height: root.profile-settings-sheet-height;
-        application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds; profile-add-kind-index: root.profile-add-kind-index; notice: root.notice; pending-delete-name: root.pending-delete-name; profile-settings-id: root.profile-settings-id;
+        application-dark-mode: root.application-dark-mode; layout-debug-bounds: root.layout-debug-bounds; profile-add-kind-index: root.profile-add-kind-index; notice: root.profile-add-modal-notice; pending-delete-name: root.pending-delete-name; profile-settings-id: root.profile-settings-id;
         profile-settings-kind: root.profile-settings-kind; profile-settings-age-configured: root.profile-settings-age-configured; profile-settings-overrides: root.profile-settings-overrides;
         profile-settings-location: root.profile-settings-location;
         profile-settings-replace-label: root.profile-settings-replace-label;
@@ -471,8 +482,8 @@ export component AppWindow inherits MaterialWindow {
         close-profile-add => { root.close-profile-add(); }
         confirm-add => {
             if root.profile-add-kind-index == 0 {
-                if root.profile-url == "" { root.notice = @tr("请输入订阅链接"); }
-                else { root.notice = @tr("正在验证订阅链接…"); root.add-url-profile(root.profile-name, root.profile-url, root.profile-age-key); }
+                if root.profile-url == "" { root.retire-profile-url-notice(); root.profile-add-url-notice = @tr("请输入订阅链接"); }
+                else { root.profile-add-url-notice = @tr("正在验证订阅链接…"); root.add-url-profile(root.profile-name, root.profile-url, root.profile-age-key); }
             } else if root.profile-add-kind-index == 1 {
         root.choose-profile-file(root.profile-name, root.profile-age-key); root.close-profile-add();
             }
@@ -551,7 +562,11 @@ export component AppWindow inherits MaterialWindow {
         // The add sheet's type dropdown: the same toolkit popup as the settings
         // sheet's, anchored where the sheet's trigger sits.
         profile-add-type-menu := ProfileAddTypeMenu {
-        window-width: root.width; window-height: root.height; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; anchor-x: root.profile-add-type-anchor-x; anchor-y: root.profile-add-type-anchor-y; selected-index: root.profile-add-kind-index; layout-debug-bounds: root.layout-debug-bounds; select(index) => { root.profile-add-kind-index = index; root.notice = ""; }
+        window-width: root.width; window-height: root.height; safe-left: root.safe-area-insets.left; safe-right: root.safe-area-insets.right; safe-top: root.safe-area-insets.top; safe-bottom: root.safe-area-insets.bottom; anchor-x: root.profile-add-type-anchor-x; anchor-y: root.profile-add-type-anchor-y; selected-index: root.profile-add-kind-index; layout-debug-bounds: root.layout-debug-bounds; select(index) => {
+            if root.profile-add-kind-index != index { root.retire-profile-url-notice(); }
+            if index != 0 { root.notice = ""; }
+            root.profile-add-kind-index = index;
+        }
         }
 
         settings-overlays := SettingsOverlays {

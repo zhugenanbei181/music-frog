@@ -84,6 +84,24 @@ fn the_first_owner_snapshot_clears_only_the_bootstrap_notice() {
 }
 
 #[test]
+fn dismissing_add_url_does_not_clear_an_unrelated_notice() {
+    let surface = harness::SurfaceHarness::new(Some(desktop_snapshot())).unwrap();
+    let _ = rejection(surface.set_theme_mode("not-a-theme"));
+    assert_eq!(surface.notice(), "Unknown theme mode");
+
+    let _ = surface.open_profile_add();
+    assert!(surface.profile_add_open());
+    assert!(
+        surface.notice().is_empty(),
+        "the import sheet has no error yet"
+    );
+    surface.go_back();
+
+    assert!(!surface.profile_add_open());
+    assert_eq!(surface.notice(), "Unknown theme mode");
+}
+
+#[test]
 fn the_sidebar_collapse_gesture_sends_the_one_typed_preference_intent() {
     // The surface owns no collapsed flag: the button sends the typed toggle to
     // the settings owner, and the owner readback decides the next shape.

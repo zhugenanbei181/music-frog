@@ -11,38 +11,7 @@ pub(super) fn register(
 ) {
     profile_settings::register(window, requests.clone(), Arc::clone(&latest));
     let weak = window.as_weak();
-    let tx = requests.clone();
-    let latest_for_import = Arc::clone(&latest);
-    let weak_for_import = weak.clone();
-    window.on_add_url_profile(move |name, url, age_key| {
-        let name = name.to_string();
-        let url = url.to_string();
-        let private_key = if !age_key.is_empty() {
-            match AgePrivateKey::new(age_key.to_string()) {
-                Ok(key) => Some(key),
-                Err(error) => {
-                    show_failure(
-                        &weak_for_import,
-                        Failure::new(ErrorCode::InvalidInput, error.to_string(), false),
-                    );
-                    return;
-                }
-            }
-        } else {
-            None
-        };
-        queue_action(
-            &tx,
-            &weak_for_import,
-            require_snapshot(&latest_for_import).map(|_| {
-                SlintAction::ImportEncryptedSubscription {
-                    name,
-                    url,
-                    private_key,
-                }
-            }),
-        );
-    });
+    profile_url_import::register(window, requests.clone(), Arc::clone(&latest));
 
     let tx_for_file = requests.clone();
     let weak_for_file = weak.clone();
