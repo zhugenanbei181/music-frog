@@ -11,6 +11,7 @@ use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::theme;
 use nsh_core::prelude::*;
+use std::ops::Range;
 
 pub(super) fn bounded_window(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let Some(data) = snapshot
@@ -72,6 +73,7 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                 Row::Rule {
                     index,
                     label,
+                    highlights,
                     detail,
                     enabled,
                     can_move_up,
@@ -88,7 +90,7 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                             .flex_col()
                             .gap_1()
                             .flex_1()
-                            .child(text(label).text_color(move || theme().foreground))
+                            .child(rule_label(label, highlights))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
                     )
                     .child(toggle_button(index, enabled))
@@ -111,6 +113,53 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
     )
 }
 
+/// Keep one paragraph so a wrapped line, screen reader, or text copy
+/// sees the original expression rather than independent layout fragments.
+fn rule_label(label: String, highlights: Vec<Range<usize>>) -> Text {
+    if highlights.is_empty() {
+        return text(label).text_color(|| theme().foreground);
+    }
+    let mut spans = Vec::with_capacity(highlights.len() * 2 + 1);
+    let mut offset = 0;
+    for range in highlights {
+        if offset < range.start {
+            spans.push(text(label[offset..range.start].to_owned()));
+        }
+        offset = range.end;
+        spans.push(
+            text(label[range].to_owned())
+                .bg(highlight_fill)
+                .text_color(|| highlight_fill().map(|fill| fill.readable_text()))
+                .underline(),
+        );
+    }
+    if offset < label.len() {
+        spans.push(text(label[offset..].to_owned()));
+    }
+    text("").text_color(|| theme().foreground).children(spans)
+}
+
+// An opaque theme fill and the readable ink derived from that same
+// color keep the result legible even when theme tokens are customized.
+fn highlight_fill() -> AdaptiveColor {
+    theme().primary.map(|color| color.alpha(1.0))
+}
+
+/// Only decorate rows selected by the shared filter. Its normalized literal
+/// query uses ASCII case folding, which never changes the source's byte
+/// length or character boundaries. NSH makes its own UTF-16 ranges from
+/// these original slices, not from the folded text.
+fn highlight_ranges(label: &str, needle: &str) -> Vec<Range<usize>> {
+    if needle.is_empty() {
+        return Vec::new();
+    }
+    label
+        .to_ascii_lowercase()
+        .match_indices(needle)
+        .map(|(start, value)| start..start + value.len())
+        .collect()
+}
+
 /// One rendered line: a section header, one rule with its row
 /// actions' facts, one provider, or a notice. A rule's index is
 /// its position in the published window, the same index the typed
@@ -123,6 +172,7 @@ pub(super) enum Row {
     Rule {
         index: usize,
         label: String,
+        highlights: Vec<Range<usize>>,
         detail: String,
         enabled: bool,
         can_move_up: bool,
@@ -178,6 +228,7 @@ pub(super) fn rule_rows_for(
         }];
     }
     let mut rows = Vec::with_capacity(indices.len());
+    let needle = model.filter_text();
     let last_index = data.rules.len() - 1;
     for index in indices {
         let rule = &data.rules[index];
@@ -191,9 +242,12 @@ pub(super) fn rule_rows_for(
         if !rule.is_enabled {
             detail_parts.push(lang.text("disabled").into_owned());
         }
+        let label = rule.view_rule_search();
+        let highlights = highlight_ranges(&label, needle);
         rows.push(Row::Rule {
             index,
-            label: rule.view_rule_search(),
+            label,
+            highlights,
             detail: detail_parts.join(" · "),
             enabled: rule.is_enabled,
             can_move_up: index > 0,
