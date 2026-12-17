@@ -8,7 +8,8 @@ use async_trait::async_trait;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::snapshot_restore::{
-    SnapshotRestoreCancelled, SnapshotRestoreIdentity, SnapshotRestoreReview,
+    SnapshotRestoreCancelDisposition, SnapshotRestoreCancelled, SnapshotRestoreIdentity,
+    SnapshotRestoreReview,
 };
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_domain::myers_diff::compute_diff;
@@ -154,7 +155,10 @@ impl NshHost for AuthorityOwner {
                 LocalReply::Cancelled(identity) => {
                     assert_eq!(state.review, OpaqueReview::Cancelling(identity.clone()));
                     state.review = OpaqueReview::Idle;
-                    CommandOutput::SnapshotRestoreCancelled(SnapshotRestoreCancelled { identity })
+                    CommandOutput::SnapshotRestoreCancelled(SnapshotRestoreCancelled {
+                        identity,
+                        disposition: SnapshotRestoreCancelDisposition::Released,
+                    })
                 }
             }
         };
@@ -398,3 +402,6 @@ fn a_verified_editor_review_does_not_require_a_duplicate_in_the_active_sync_list
     fixture.expect_current_review();
     fixture.expect_requests([super::document_load(), super::history_load(), prepare()]);
 }
+
+#[path = "recomposed.rs"]
+mod recomposed;

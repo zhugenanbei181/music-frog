@@ -2,6 +2,7 @@
 //! Real port effects prove frozen review, cancellation, permissions and source comparison.
 use super::*;
 use crate::profile_application::ProfileRuntimeAccess;
+use infiltrator_contract::snapshot_restore::SnapshotRestoreCancelDisposition;
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceRevision;
 use lurker_core_contract::active_profile_reference::ActiveProfileReferenceState;
 fn fixture() -> (
@@ -156,4 +157,61 @@ async fn changed_active_reference_expires_snapshot_review_before_workspace_write
     assert_eq!(failure.code, ErrorCode::NotReady);
     assert_eq!(profiles.writes.load(Ordering::SeqCst), 0);
     assert_eq!(profiles.load("main").await.unwrap(), review.before_yaml);
+}
+
+#[tokio::test]
+async fn canceling_a_recomposed_owners_missing_review_does_not_change_any_prepared_review() {
+    let (old, old_profiles, old_history) = fixture();
+    let obsolete = old.prepare_restore(&target(&old).await).await.unwrap();
+    let (replacement, replacement_profiles, replacement_history) = fixture();
+
+    let before_idle_cancel = replacement_history.calls.load(Ordering::SeqCst);
+    let absent = replacement
+        .cancel_restore(&obsolete.identity)
+        .expect("the requested identity is absent from the replacement owner");
+    assert_eq!(absent.identity, obsolete.identity);
+    assert_eq!(
+        absent.disposition,
+        SnapshotRestoreCancelDisposition::AlreadyAbsent
+    );
+    assert_eq!(
+        replacement_history.calls.load(Ordering::SeqCst),
+        before_idle_cancel
+    );
+
+    let own = replacement
+        .prepare_restore(&target(&replacement).await)
+        .await
+        .unwrap();
+    assert_ne!(own.identity.owner, obsolete.identity.owner);
+    let before_foreign_cancel = replacement_history.calls.load(Ordering::SeqCst);
+    let absent = replacement
+        .cancel_restore(&obsolete.identity)
+        .expect("the replacement owner's different prepared review is not the requested one");
+    assert_eq!(absent.identity, obsolete.identity);
+    assert_eq!(
+        absent.disposition,
+        SnapshotRestoreCancelDisposition::AlreadyAbsent
+    );
+    let released = replacement.cancel_restore(&own.identity).unwrap();
+    assert_eq!(released.identity, own.identity);
+    assert_eq!(
+        released.disposition,
+        SnapshotRestoreCancelDisposition::Released
+    );
+    assert_eq!(
+        replacement_history.calls.load(Ordering::SeqCst),
+        before_foreign_cancel
+    );
+
+    let before_old_cancel = old_history.calls.load(Ordering::SeqCst);
+    let old_release = old.cancel_restore(&obsolete.identity).unwrap();
+    assert_eq!(old_release.identity, obsolete.identity);
+    assert_eq!(
+        old_release.disposition,
+        SnapshotRestoreCancelDisposition::Released
+    );
+    assert_eq!(old_history.calls.load(Ordering::SeqCst), before_old_cancel);
+    assert_eq!(old_profiles.writes.load(Ordering::SeqCst), 0);
+    assert_eq!(replacement_profiles.writes.load(Ordering::SeqCst), 0);
 }

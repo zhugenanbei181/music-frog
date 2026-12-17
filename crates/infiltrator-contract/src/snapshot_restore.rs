@@ -77,7 +77,28 @@ impl SnapshotRestoreReceipt {
         Ok(())
     }
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SnapshotRestoreCancelDisposition {
+    /// The requested review was present and has been released.
+    #[default]
+    Released,
+    /// This owner has no review with the requested identity. No other review was changed.
+    AlreadyAbsent,
+}
+
+impl SnapshotRestoreCancelDisposition {
+    fn is_released(&self) -> bool {
+        *self == Self::Released
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SnapshotRestoreCancelled {
     pub identity: SnapshotRestoreIdentity,
+    #[serde(
+        default,
+        skip_serializing_if = "SnapshotRestoreCancelDisposition::is_released"
+    )]
+    pub disposition: SnapshotRestoreCancelDisposition,
 }

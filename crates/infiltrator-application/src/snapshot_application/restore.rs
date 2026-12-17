@@ -2,8 +2,8 @@
 use super::SnapshotApplication;
 use crate::profile_application::ProfileRuntimeAccess;
 use infiltrator_contract::snapshot_restore::{
-    SnapshotRestoreCancelled, SnapshotRestoreIdentity, SnapshotRestoreReceipt,
-    SnapshotRestoreReview, SnapshotRestoreTarget,
+    SnapshotRestoreCancelDisposition, SnapshotRestoreCancelled, SnapshotRestoreIdentity,
+    SnapshotRestoreReceipt, SnapshotRestoreReview, SnapshotRestoreTarget,
 };
 use infiltrator_domain::config::validate_yaml;
 use infiltrator_domain::myers_diff::compute_diff;
@@ -180,20 +180,27 @@ impl SnapshotApplication {
         identity: &SnapshotRestoreIdentity,
     ) -> Result<SnapshotRestoreCancelled, Failure> {
         let mut state = self.restores.lock().expect("snapshot restore state");
-        match &state.phase {
-            RestorePhase::Prepared(frozen) if frozen.review.identity == *identity => {}
+        let disposition = match &state.phase {
+            RestorePhase::Prepared(frozen) if frozen.review.identity == *identity => {
+                SnapshotRestoreCancelDisposition::Released
+            }
             RestorePhase::Preparing { .. } | RestorePhase::Committing(_) => {
                 return Err(invalid("Snapshot restoration is pending"));
             }
+            // Absence confirms only the requested opaque token. For example,
+            // a recomposed owner must not touch its own, different review.
             RestorePhase::Idle { .. } | RestorePhase::Prepared(_) => {
-                return Err(invalid("Snapshot restoration review expired"));
+                SnapshotRestoreCancelDisposition::AlreadyAbsent
             }
-        }
-        state.phase = RestorePhase::Idle {
-            sequence: identity.sequence,
         };
+        if disposition == SnapshotRestoreCancelDisposition::Released {
+            state.phase = RestorePhase::Idle {
+                sequence: identity.sequence,
+            };
+        }
         Ok(SnapshotRestoreCancelled {
             identity: identity.clone(),
+            disposition,
         })
     }
     pub async fn confirm_restore<R: ActiveProfileReferenceApplier + ?Sized>(

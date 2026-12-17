@@ -3,9 +3,9 @@ use crate::snapshot_restore_workbench::{
 };
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
-use infiltrator_contract::snapshot_restore::SnapshotRestoreCancelled;
 use infiltrator_contract::snapshot_restore::{
-    SnapshotRestoreIdentity, SnapshotRestoreReceipt, SnapshotRestoreReview, SnapshotRestoreTarget,
+    SnapshotRestoreCancelDisposition, SnapshotRestoreCancelled, SnapshotRestoreIdentity,
+    SnapshotRestoreReceipt, SnapshotRestoreReview, SnapshotRestoreTarget,
 };
 use infiltrator_contract::yaml_ast_diff::YamlAstDiffSnapshot;
 use infiltrator_domain::profile_source::hash_document_bytes;
@@ -107,7 +107,10 @@ fn rejected_review_cannot_be_confirmed_and_its_exact_identity_can_be_cancelled()
     model.finish(
         cancel.operation,
         Ok(CommandOutput::SnapshotRestoreCancelled(
-            SnapshotRestoreCancelled { identity },
+            SnapshotRestoreCancelled {
+                identity,
+                disposition: SnapshotRestoreCancelDisposition::Released,
+            },
         )),
     );
     assert!(matches!(model.phase(), SnapshotRestorePhase::Closed));
@@ -204,4 +207,35 @@ fn mismatched_terminal_receipt_cannot_fabricate_a_restore_success() {
     ));
     assert_eq!(model.failure().unwrap().code, ErrorCode::InvalidState);
     assert!(model.restored().is_none());
+}
+
+#[test]
+fn snapshot_cancel_receipt_keeps_the_legacy_release_shape_and_marks_confirmed_absence() {
+    let (identity, _) = review(
+        SnapshotRestoreTarget {
+            profile: "main".into(),
+            snapshot_id: "/history/one".into(),
+        },
+        "mode: direct
+",
+    );
+    let legacy = serde_json::json!({ "identity": &identity });
+    let released: SnapshotRestoreCancelled = serde_json::from_value(legacy.clone()).unwrap();
+    assert_eq!(released.identity, identity);
+    assert_eq!(
+        released.disposition,
+        SnapshotRestoreCancelDisposition::Released
+    );
+    assert_eq!(serde_json::to_value(&released).unwrap(), legacy);
+
+    let absent = SnapshotRestoreCancelled {
+        identity,
+        disposition: SnapshotRestoreCancelDisposition::AlreadyAbsent,
+    };
+    let wire = serde_json::to_value(&absent).unwrap();
+    assert_eq!(wire["disposition"], "already_absent");
+    assert_eq!(
+        serde_json::from_value::<SnapshotRestoreCancelled>(wire).unwrap(),
+        absent
+    );
 }
