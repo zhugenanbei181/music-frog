@@ -98,6 +98,18 @@ xauth、xdotool、xprop、xwininfo、ImageMagick import、fontconfig、Pillow、
 也可以传 `--nsh-binary "$NSH_BINARY"`（只记录二进制摘要）。两轮均须观察到名称/URL、正反向键盘焦点与无写入的取消；
 回执中的 `import_cancel_readback` 保存取消前后摘要，不保存截图、活动选择内容或配置文本。它不验证提交、订阅下载或多端认证。
 
+### 单跑 Slint 命令面板快捷键
+
+`--scenario slint-palette-shortcut` 分别在 1180×780 和 720×480 使用真实桌面 Slint。点击标题栏不触发动作的 “Lumen” 标记后，
+先以实绘的 Overview / Dashboard、概览正文与已加载的合成配置排除尚未准备好的画面，再仅用 Ctrl+K 打开预览；分别识别面板输入提示和实际面板标题，并在无点击或 Tab 的情况下键入合成字串、读回原输入。
+再通过规则侧栏打开规则页（紧凑轮先开规则再缩窗，需观察到新的紧凑布局而非旧画面），在真实搜索框里键入、按 Ctrl+K 核对界面与字串不变、
+直接续字核对焦点没有被抢。全程不确认任何预览、不刷新规则、不启动内核，检查私有夹具配置文件和当前选择未改变。
+
+    python3 -B scripts/parity/native_interaction_smoke.py --scenario slint-palette-shortcut --sha "$FROZEN_SHA" --checkout "$CLEAN_CHECKOUT" --mihomo "$VERIFIED_MIHOMO" --slint-build "$SLINT_BUILD_MANIFEST" --observe-timeout 12 --out target/native-slint-palette-shortcut
+
+也可用 `--slint-binary "$SLINT_BINARY"` 记录二进制摘要；看不见标题、输入、预览或读回时在 `interactions.json` 记为未观察。
+这是正常产品原生输入的验证入口，不把 Python 测试输入模拟或无头 WindowEvent 当成实窗，也不证明真实规则或命令执行。
+
 ### 规则搜索：原生 GTK 测试夹具
 
 常规产品窗口若未运行内核，不能用空的规则页证明实际筛选。以下仅编译开发测试 example：它以固定英文合成 owner 给真实 NSH `App` 发布三条已加载规则，

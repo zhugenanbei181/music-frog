@@ -248,5 +248,177 @@ class FocusedImportTests(unittest.TestCase):
                 self.assertEqual(error.exception.code, 2)
 
 
+class PaletteProbeDesktop:
+    """Strict synthetic input transport only; it cannot produce a native receipt."""
+
+    last_frame_sha256 = "0" * 64
+    chrome = (30, 22)
+    rules = (57, 235)
+
+    def __init__(self, lose_palette_focus=False, steal_rules_focus=False, on_preview=lambda: None,
+                 stale_compact_frames=0):
+        self.lose_palette_focus = lose_palette_focus
+        self.steal_rules_focus = steal_rules_focus
+        self.on_preview = on_preview
+        self.page = "home"
+        self.viewport = "standard"
+        self.focus = None
+        self.value = ""
+        self.events = []
+        self.stale_compact_frames = stale_compact_frames
+        self.compact_rules_paints = []
+
+    @property
+    def last_frame_size(self):
+        return interactions.native.VIEWPORTS[self.viewport]
+
+    def resize(self, viewport):
+        self.viewport = viewport
+        self.events.append(("resize", viewport))
+
+    def find(self, labels, region):
+        control = {("chrome", "Lumen"): self.chrome, ("nav", "Rules"): self.rules}
+        return labels[0], control[(region, labels[0])]
+
+    def click(self, point):
+        self.events.append(("click", point))
+        if point == self.rules:
+            self.page, self.focus, self.value = "rules", None, ""
+        elif point != self.chrome:
+            assert self.page == "rules"
+            self.focus = "rules"
+
+    def input(self, *args):
+        assert args == ("key", "--clearmodifiers", "ctrl+k")
+        self.events.append(("key", "ctrl+k"))
+        if self.page == "home":
+            self.page, self.focus = "palette", None if self.lose_palette_focus else "palette"
+            self.on_preview()
+        elif self.page == "rules" and self.steal_rules_focus:
+            self.page, self.focus = "palette", "palette"
+
+    def type_chars(self, value):
+        self.events.append(("type", value))
+        if self.focus is not None:
+            self.value += value
+
+    def see(self):
+        values = {"home": ["Overview" if self.viewport == "standard" else "Dashboard",
+                           "Egress IP has not been observed", "default"],
+                  "palette": ["Shell", interactions.PALETTE_LABEL, interactions.PALETTE_LABEL, "Total 27 quick commands"],
+                  "rules": ["Runtime rules", "Search rules"]}[self.page]
+        x = 180
+        if self.page == "rules" and self.viewport == "compact":
+            if self.stale_compact_frames:
+                self.stale_compact_frames -= 1
+            else:
+                x = 100
+            self.compact_rules_paints.append(x)
+        words = []
+        for i, line in enumerate(values):
+            words.extend(interactions.Word(text, ("1", "1", str(i)), x + 40 * j, 100 + 42 * i, 31, 10)
+                         for j, text in enumerate(line.split()))
+        return words
+
+    def visible(self, present, absent=()):
+        words = self.see()
+        if any(not interactions.find_at(words, (label,)) for label in present) or interactions.find_at(words, absent):
+            raise interactions.NotObserved("unexpected observed fixture route")
+
+    def field_text(self, box):
+        return self.value
+
+    @staticmethod
+    def wait(check, description):
+        for _ in range(3):
+            if value := check():
+                return value
+        raise interactions.NotObserved(description)
+
+
+class SlintPaletteShortcutTests(unittest.TestCase):
+    def replay(self, viewport="standard", lose_palette_focus=False, steal_rules_focus=False, mutate=False,
+               stale_compact_frames=0):
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch)
+            interactions.fixture({"MIHOMO_HOME": str(home)})
+
+            def changed():
+                if mutate:
+                    (home / "configs/engines/mihomo/Juniper.yaml").write_text("unexpected write")
+
+            desktop = PaletteProbeDesktop(lose_palette_focus, steal_rules_focus, changed, stale_compact_frames)
+            result = interactions.scenario("slint", viewport, desktop, home, interactions.SLINT_PALETTE_SHORTCUT)
+        return result, desktop.events
+
+    def test_only_ctrl_k_and_direct_typing_without_confirm_at_both_sizes(self):
+        cells = []
+        for viewport in ("standard", "compact"):
+            result, events = self.replay(viewport)
+            self.assertEqual({check["status"] for check in result["checks"]}, {"observed"})
+            keys = [event for event in events if event[0] == "key"]
+            self.assertEqual(keys, [("key", "ctrl+k"), ("key", "ctrl+k")])
+            self.assertEqual(events[events.index(keys[0]) + 1], ("type", "cedar"))
+            self.assertEqual(events[-2:], [("key", "ctrl+k"), ("type", "fir")])
+            self.assertEqual(events[0], ("resize", viewport))
+            self.assertEqual(result["shortcut_catalog_readback"]["before_sha256"],
+                             result["shortcut_catalog_readback"]["after_sha256"])
+            cells.append(result)
+        self.assertTrue(interactions.trials_pass(cells, interactions.SLINT_PALETTE_SHORTCUT))
+        self.assertFalse(interactions.trials_pass(cells[:1], interactions.SLINT_PALETTE_SHORTCUT))
+
+    def test_preview_without_focus_and_shortcut_stealing_a_real_draft_fail(self):
+        for args, step in (({"lose_palette_focus": True}, "preview-accepts-typing-without-refocus"),
+                           ({"steal_rules_focus": True}, "rules-ctrl-k-preserves-page-and-query"),
+                           ({"mutate": True}, "shortcut-preview-leaves-fixture-catalog-unchanged")):
+            with self.subTest(args=args):
+                cell, _ = self.replay(**args)
+                outcomes = {check["step"]: check["status"] for check in cell["checks"]}
+                self.assertEqual(outcomes[step], "not-observed")
+
+    def test_old_rules_paint_cannot_be_used_after_the_window_resizes(self):
+        cell, events = self.replay(viewport="compact", stale_compact_frames=1)
+        first_focus = next(c for c in cell["checks"] if c["step"] == "rules-search-has-keyboard-focus")
+        self.assertEqual(first_focus["status"], "observed")
+        self.assertEqual(first_focus["input_strip"][0], 96)
+        self.assertIn(("click", (160, 147)), events)
+        self.assertNotIn(("click", (240, 147)), events)
+
+        cell, events = self.replay(viewport="compact", stale_compact_frames=3)
+        first_focus = next(c for c in cell["checks"] if c["step"] == "rules-search-has-keyboard-focus")
+        self.assertEqual(first_focus["status"], "not-observed")
+        self.assertNotIn(("type", "maple"), events)
+
+    def test_one_palette_label_does_not_prove_both_controls(self):
+        desktop = PaletteProbeDesktop()
+        desktop.page = "palette"
+        words = desktop.see()
+        self.assertIsNotNone(interactions.slint_palette_prompt(words))
+        heading_only = words[:1] + words[4:]
+        self.assertIsNone(interactions.slint_palette_prompt(heading_only))
+        self.assertIsNone(interactions.slint_palette_prompt(heading_only, lambda box: "not the input"))
+        seen = []
+
+        def physical_prompt(box):
+            seen.append(box)
+            return interactions.PALETTE_LABEL
+
+        strip = interactions.slint_palette_prompt(heading_only, physical_prompt)
+        self.assertEqual(seen, [strip])
+        self.assertLess(strip[3], heading_only[1].y)
+        self.assertIsNone(interactions.slint_palette_prompt(heading_only[:4], physical_prompt))
+        self.assertEqual(seen, [strip])
+
+    def test_the_shortcut_cli_uses_only_slint(self):
+        args = ["--sha", "0" * 40, "--out", "result", "--mihomo", "verified-kernel",
+                "--scenario", interactions.SLINT_PALETTE_SHORTCUT]
+        self.assertEqual(interactions.parse_args(args).surface, "slint")
+        for forbidden in (["--surface", "nsh"], ["--surface", "both"], ["--nsh-binary", "nsh"]):
+            with self.subTest(forbidden=forbidden), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    interactions.parse_args(args + forbidden)
+                self.assertEqual(error.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

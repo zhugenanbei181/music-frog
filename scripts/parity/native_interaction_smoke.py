@@ -33,6 +33,17 @@ ROOT = native.ROOT
 PROFILE_NAMES = ("Juniper", "Redwood")
 WORKSPACE = "workspace"
 NSH_IMPORT = "nsh-import"
+SLINT_PALETTE_SHORTCUT = "slint-palette-shortcut"
+PALETTE_LABEL = "Open Command Palette"
+SLINT_SHORTCUT_CHECKS = {
+    "idle-title-bar-without-preview",
+    "ctrl-k-opens-real-preview",
+    "preview-accepts-typing-without-refocus",
+    "rules-search-has-keyboard-focus",
+    "rules-ctrl-k-preserves-page-and-query",
+    "rules-search-keeps-focus-for-subsequent-typing",
+    "shortcut-preview-leaves-fixture-catalog-unchanged",
+}
 DEFAULT_OBSERVE_TIMEOUT = 7.0
 # No providers, external nodes, TUN or automatic geodata retrieval.
 SAFE_PROFILE = native.PROFILE + b"geodata-mode: false\ngeo-auto-update: false\ntun:\n  enable: false\n"
@@ -195,6 +206,7 @@ class Desktop:
         self.process, self.window, self.env = process, window, env
         self.observe_timeout = observe_timeout
         self.last_frame_sha256 = None
+        self.last_frame_size = None
         self.last_business_body_dominant_fraction = None
         self.focus()
 
@@ -243,7 +255,9 @@ class Desktop:
         except subprocess.TimeoutExpired as error:
             raise NotObserved(f"native frame capture timed out after {self.observe_timeout:g}s") from error
         self.last_frame_sha256 = hashlib.sha256(raw).hexdigest()
-        return Image.open(io.BytesIO(raw))
+        image = Image.open(io.BytesIO(raw))
+        self.last_frame_size = image.size
+        return image
 
     def recognize(self, png, page_mode, *formats):
         # OCR runs in its own process; keep it bounded when offline builders
@@ -269,6 +283,10 @@ class Desktop:
                 pixels = business.width * business.height
                 colors = business.getcolors(pixels)
                 self.last_business_body_dominant_fraction = round(max(count for count, _ in colors) / pixels, 6)
+            elif region == "chrome":
+                # Only the inert brand, not the title-bar Search or controls.
+                box = (0, 0, min(180, width // 3), min(55, height))
+                scale = 4
             elif region == "nsh-dialog":
                 # Exclude the dimmed catalog behind the centered import modal.
                 box = (max(0, (width - 556) // 2), max(0, (height - 335) // 2),
@@ -313,7 +331,168 @@ class Desktop:
         self.wait(seen, f"visible {', '.join(present)}; absent {', '.join(absent) or '(none)'}")
 
 
+def slint_draft_strip(chunk):
+    # Read the actual pixels in the field, not reminders or mirrored queries
+    # elsewhere on the page. Both draft controls are on the left of the body.
+    return (max(0, chunk[0].x - 4), min(w.y for w in chunk) - 4,
+            chunk[0].x + 156, max(w.y + w.h for w in chunk) + 5)
+
+
+def slint_palette_prompt(words, read_field=None):
+    shell = list(matching_spans(words, "Shell"))
+    labels = sorted(matching_spans(words, PALETTE_LABEL), key=lambda chunk: chunk[0].center[1])
+    if len(shell) != 1:
+        return None
+    if len(labels) == 2 and labels[1][0].y - labels[0][0].y >= 19:
+        # The actual input prompt and separate rendered panel heading are
+        # distinct pixels, even though both use the same localized resource.
+        return slint_draft_strip(labels[0])
+    if len(labels) != 1 or read_field is None:
+        return None
+
+    # The larger workbench title is often easier for whole-window OCR
+    # than the small draft prompt near the blinking caret. If the body read
+    # sees the heading/summary only, crop the separate field above it and
+    # still require its actual placeholder, not a second copy of the title.
+    heading = labels[0][0]
+    summaries = list(matching_spans(words, "quick commands"))
+    if (heading.y - shell[0][0].y < 80
+            or len(summaries) != 1 or not 0 < summaries[0][0].y - heading.y <= 55):
+        return None
+    strip = (heading.x - 8, heading.y - 65, heading.x + 183, heading.y - 39)
+    return strip if normalize(read_field(strip)) == normalize(PALETTE_LABEL) else None
+
+
+def slint_palette_shortcut(viewport, desktop, home):
+    result = {"surface": "slint", "viewport": viewport, "checks": [], "inputs": []}
+    pane = {}
+    rules_prompt = "Search rules"
+    rules_heading = "Runtime rules"
+
+    def record(name, action):
+        try:
+            details = action() or {}
+        except NotObserved as error:
+            result["checks"].append({"step": name, "status": "not-observed", "detail": str(error),
+                                     "last_frame_sha256": desktop.last_frame_sha256})
+            return False
+        result["checks"].append({"step": name, "status": "observed", **details,
+                                 "last_frame_sha256": desktop.last_frame_sha256})
+        return True
+
+    def click(label, region):
+        _, point = desktop.find((label,), region)
+        desktop.click(point)
+        result["inputs"].append({"click": label, "xy": point})
+
+    def shortcut(source):
+        desktop.input("key", "--clearmodifiers", "ctrl+k")
+        result["inputs"].append({"key": "Ctrl+K", "source": source})
+
+    def exact_draft(box, value):
+        desktop.wait(lambda: normalize(desktop.field_text(box)) == value, f"only {value} in the original visible field")
+        return {"visible_draft": value}
+
+    def idle():
+        desktop.resize(viewport)
+        click("Lumen", "chrome")
+        # These are the actually painted desktop and compact idle headings,
+        # not the internal "Home" route or the left navigation label.
+        heading = "Overview" if viewport == "standard" else "Dashboard"
+        # A painted fixture name witnesses the first owner projection; the
+        # static home shell/egress placeholder alone can precede that read.
+        desktop.visible((heading, "Egress IP has not been observed", "default"), (PALETTE_LABEL,))
+        return {"inert_chrome_click": True, "idle_heading": heading, "fixture_profile_painted": True}
+
+    def open_preview():
+        shortcut("idle title bar")
+        pane["palette"] = desktop.wait(lambda: slint_palette_prompt(desktop.see(), desktop.field_text),
+                                       "separate painted palette input and preview panel")
+        return {"input_strip": pane["palette"]}
+
+    def type_in_preview():
+        desktop.type_chars("cedar")
+        result["inputs"].append({"type_without_refocus": "cedar", "target": "palette"})
+        return exact_draft(pane["palette"], "cedar")
+
+    def read_rules_prompt(mode):
+        words = desktop.see()
+        if desktop.last_frame_size != native.VIEWPORTS[mode]:
+            return None
+        if not find_at(words, (rules_heading,)) or find_at(words, (PALETTE_LABEL,)):
+            return None
+        prompts = list(matching_spans(words, rules_prompt))
+        return slint_draft_strip(prompts[0]) if len(prompts) == 1 else None
+
+    def focus_rules():
+        # Compact rail can be icon-only. Navigate by the actual label at
+        # standard width, then prove the search itself at the requested width.
+        if viewport == "compact":
+            desktop.resize("standard")
+        click("Rules", "nav")
+        wide = desktop.wait(lambda: read_rules_prompt("standard"),
+                            "live Rules body and unique visible Search rules input at standard width")
+        if viewport == "compact":
+            desktop.resize(viewport)
+
+            def compact_prompt():
+                # X11 can report the new geometry before Slint replaces
+                # the old layout pixels. Require the measured field to move
+                # left with the compact rail, not just a resized X drawable.
+                box = read_rules_prompt(viewport)
+                return box if box and wide[0] - box[0] >= 48 else None
+
+            pane["rules"] = desktop.wait(compact_prompt, "newly painted compact Rules search position")
+        else:
+            pane["rules"] = wide
+        left, top, right, bottom = pane["rules"]
+        point = (min(right - 4, left + 64), (top + bottom) // 2)
+        desktop.click(point)
+        result["inputs"].append({"click": rules_prompt, "xy": point})
+        desktop.type_chars("maple")
+        result["inputs"].append({"type": "maple", "target": "rules search"})
+        return {**exact_draft(pane["rules"], "maple"), "input_strip": pane["rules"]}
+
+    def protect_rules():
+        shortcut("focused Rules search")
+        desktop.visible((rules_heading,), (PALETTE_LABEL,))
+        return exact_draft(pane["rules"], "maple")
+
+    def continue_in_rules():
+        # No click, windowfocus call, Tab, or keyboard clear between the
+        # shortcut and this append. It must already be the same input.
+        desktop.type_chars("fir")
+        result["inputs"].append({"type_without_refocus": "fir", "target": "rules search"})
+        desktop.visible((rules_heading,), (PALETTE_LABEL,))
+        return exact_draft(pane["rules"], "maplefir")
+
+    idle_seen = record("idle-title-bar-without-preview", idle)
+    before = catalog_readback(home)
+
+    def unchanged():
+        after = catalog_readback(home)
+        if not all(f"{name}.yaml" in before["documents"] for name in PROFILE_NAMES):
+            raise NotObserved("both disposable fixture profiles must exist before testing")
+        def digest(state):
+            return hashlib.sha256(json.dumps(state, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+        result["shortcut_catalog_readback"] = {"before_sha256": digest(before), "after_sha256": digest(after),
+                                              "active_selection_present": before["selection"] is not None}
+        if before != after:
+            raise NotObserved("fixture profile files or active selection changed during local preview")
+
+    if idle_seen and record("ctrl-k-opens-real-preview", open_preview):
+        record("preview-accepts-typing-without-refocus", type_in_preview)
+    if record("rules-search-has-keyboard-focus", focus_rules) and record("rules-ctrl-k-preserves-page-and-query", protect_rules):
+        record("rules-search-keeps-focus-for-subsequent-typing", continue_in_rules)
+    record("shortcut-preview-leaves-fixture-catalog-unchanged", unchanged)
+    return result
+
+
 def scenario(surface, viewport, desktop, home, workflow=WORKSPACE):
+    if workflow == SLINT_PALETTE_SHORTCUT:
+        if surface != "slint":
+            raise ValueError("the native shortcut scenario is Slint only")
+        return slint_palette_shortcut(viewport, desktop, home)
     result = {"surface": surface, "viewport": viewport, "checks": [], "inputs": []}
     focused_import = workflow == NSH_IMPORT
 
@@ -542,8 +721,8 @@ def parse_args(argv=None):
     parser.add_argument("--out", type=Path, required=True, help="new local receipt directory")
     parser.add_argument("--mihomo", type=Path, required=True, help="already staged pinned executable")
     parser.add_argument("--surface", choices=(*SURFACE_PACKAGES, "both"))
-    parser.add_argument("--scenario", choices=(WORKSPACE, NSH_IMPORT), default=WORKSPACE,
-                        help="workspace smoke, or the NSH-only import/cancel regression at both widths")
+    parser.add_argument("--scenario", choices=(WORKSPACE, NSH_IMPORT, SLINT_PALETTE_SHORTCUT), default=WORKSPACE,
+                        help="workspace, NSH import/cancel, or Slint Ctrl+K and Rules focus at both widths")
     parser.add_argument("--observe-timeout", type=float, default=DEFAULT_OBSERVE_TIMEOUT,
                         metavar="SECONDS", help="limit per render/readback wait and capture or OCR subprocess (default: %(default)s)")
     for surface in SURFACE_PACKAGES:
@@ -557,9 +736,26 @@ def parse_args(argv=None):
         if args.surface not in (None, "nsh") or args.slint_binary or args.slint_build:
             parser.error("--scenario nsh-import runs NSH only")
         args.surface = "nsh"
+    elif args.scenario == SLINT_PALETTE_SHORTCUT:
+        if args.surface not in (None, "slint") or args.nsh_binary or args.nsh_build:
+            parser.error("--scenario slint-palette-shortcut runs Slint only")
+        args.surface = "slint"
     else:
         args.surface = args.surface or "both"
     return args
+
+
+def trials_pass(trials, workflow):
+    if workflow == SLINT_PALETTE_SHORTCUT:
+        if (len(trials) != len(native.VIEWPORTS)
+                or {trial["viewport"] for trial in trials} != set(native.VIEWPORTS)):
+            return False
+        for trial in trials:
+            checks = trial["checks"]
+            if (trial["surface"] != "slint" or len(checks) != len(SLINT_SHORTCUT_CHECKS)
+                    or {check["step"] for check in checks} != SLINT_SHORTCUT_CHECKS):
+                return False
+    return all(c["status"] == "observed" for trial in trials for c in trial["checks"])
 
 
 def main(argv=None):
@@ -623,7 +819,7 @@ def main(argv=None):
             if (native.checked_sha(args.sha, driver, root) != tree
                     or not native.product_tree_clean(driver, root) or not inputs_unchanged):
                 raise ValueError("source or executable changed during the run")
-            verified = all(c["status"] == "observed" for cell in trials for c in cell["checks"])
+            verified = trials_pass(trials, args.scenario)
             recipe = (Path(__file__), Path(native.__file__), Path(__file__).with_name("native_x11_channel.c"))
             payload = {
                 "kind": "native-linux-desktop-interaction-smoke",
@@ -648,6 +844,9 @@ def main(argv=None):
                 "observations": trials,
                 "success": verified,
             }
+            if args.scenario == SLINT_PALETTE_SHORTCUT:
+                payload["scope"] = ("Native Slint Ctrl+K preview and Rules search focus; only local fixture drafts, "
+                                    "no Confirm, Refresh, or Core start")
             destination = args.out / "interactions.json"
             destination.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
             print(f"{len(trials)} native product/viewport cells: {destination} (not parity certification)")
