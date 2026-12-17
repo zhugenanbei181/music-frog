@@ -504,3 +504,13 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --test snapshot_restore_review_navigation --test pilot_sync --test sync_backup_observation
     cargo nextest run --locked --offline -p infiltrator-application --no-default-features --build-jobs 1 --lib -E 'test(/snapshot_application::snapshot_application_test::restoration::/)'
     cargo nextest run --locked --offline -p infiltrator-presentation --no-default-features --build-jobs 1 --lib -E 'test(/snapshot_restore_workbench/)'
+
+## 续轮：Linux NSH 代理选中读回不会把下一次 Tab 带离列表
+
+固定旧 `da4a41fede1c867db33244bfbffe1f3287ee695a`（树 `d59787d4d1f56c6fbc6c14d5a147f0f0ab38e5e2`），在软件挂载的 720×480 Proxies 实际查询 Birch，用 Tab/Enter 触发唯一一次合成选择；同一成员的 owner 读回从 revision 7 到 8 后，选择控件在回放中重新挂载（节点 419→489），再 Tab/Enter 竟回到 Overview，无法打开详情。换 Core 或成员移除后按键没有误选的正对照通过。定向 **1/2**（`e0f60722-1375-4b61-b348-ca2f9f230bec`）；没有真实选择、节点或测速。
+
+`c2003951ffd7d77b72207023f98c60595da0532b` 的 Linux 路径保留同一 Core、同一成员的选择控件，让自然 Tab 继续走已有详情入口，不强抢焦点。按下时封存渲染时的库存版本，释放还须符合原宿主、CoreScope 和 revision；中途变动或行退出不能借新读回重发。其他后台保留原不可变选择回调，Windows/macOS/移动端键盘未在本项验收；详情本身退出时的回焦和其它操作控件不在此项。
+
+固定 `8088d08f70f98723e8c477f7fc7de5d0534b9740`（树 `6e04dc987cdf0bc93ce92d245ca96f1fc1d0a075`，与程序同树）**158/158**、0 skipped（`33cf7591-e777-4ea1-a190-cb0b4acbb29a`）：同成员读回后的自然按键实际打开详情，两处作用域/移除保护仍通过；另对按住期间库存变动与回归用生产手势锁做离线单元回归。未把该单元回归说成真实原生中途释放；本项不是 GTK 原生取证、实网络或 GitHub CI。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test proxies_keyboard_readback --test proxies_scope --test proxies_grid --test proxies_order --test proxies_group_search --test proxies_layout_intent
