@@ -237,3 +237,24 @@ python3 -B "$tools/$probe" --helpers "$tools/scripts/parity" \
 ```
 
 只读合成暗色 GTK 中测实际占位、输入字与键盘焦点边线；不保存截图、不会断开连接，也不认证系统输入法或浅色原生外观。原回执是 `docs/evidence/nsh-connections-search-paint-080.json`，不同于上节的标题着色。每次新复跑记录自己的真实源码/工具/ELF 摘要，不覆盖原件。
+
+### NSH 代理搜索的原生 GTK 可读性与本地筛选
+
+这是手工 Linux 验证，不参与认证、CI 或发布。使用独立的合成三节点 GTK example、只含回环网卡且无对外路由的环境、私有认证 Xvfb/XTEST，以及上述已锁定的 Mihomo（只允许其执行 `-v`）。不要把正式产品二进制或真实用户配置交给该入口。输出目录必须是新的私有路径；真实画面留在那里，不加入仓库。
+
+```sh
+# 在干净检出根目录，启用 NSH 的默认 desktop-backend：
+export CARGO_TARGET_DIR="$PRIVATE_BUILD_TARGET"
+CARGO_NET_OFFLINE=true CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 \
+  cargo build --locked --offline --jobs 1 -p infiltrator-nsh --example native_proxies_keyboard_fixture
+fixture="$PRIVATE_BIN/native_proxies_keyboard_fixture"
+install -m 0555 "$CARGO_TARGET_DIR/debug/examples/native_proxies_keyboard_fixture" "$fixture"
+python3 -B scripts/parity/probe_nsh_proxies_search_paint.py \
+  --sha "$(git rev-parse HEAD)" --checkout "$PWD" \
+  --fixture-binary "$fixture" --fixture-sha256 "$(sha256sum "$fixture" | cut -d' ' -f1)" \
+  --mihomo "$VERIFIED_MIHOMO" --viewport both --out "$PRIVATE_NEW_PAINT_RECEIPT"
+```
+
+两个窗口各核对未聚焦的占位文字、Tab/Shift+Tab 走出的焦点轮廓，以及实际输入后仅余匹配合成行。保留对比度、裁区、原帧哈希和合成 owner 的读写账本。达不到阈值、定位不确定或有命令进入账本，都不算通过。这仅验证 Linux GTK 暗色搜索与这条本地查找，未使用真实 Core、流量、VPN、系统输入法或其它平台；不证明后续选择、收藏或详情动作。[固定原生收据](../../docs/evidence/nsh-proxies-search-paint-080.json)记录已观察的双尺寸和哈希。
+
+如需另验选择、收藏和详情，用同一份合成 example、原封锁、同样的 `--sha`、`--checkout`、ELF 和锁定资产参数，改调用 `scripts/parity/native_nsh_proxies_keyboard_smoke.py`，并用独立新输出目录。它只允许三条预声明的合成动作，结果须逐步观察，不将只见菜单、命令已发或键盘输入视作当前操作完成。[1180×780 标准收据](../../docs/evidence/nsh-proxies-keyboard-native-standard-080.json)和[720×480 紧凑部分收据](../../docs/evidence/nsh-proxies-keyboard-native-compact-080.json)是分别运行：标准观察 8/8，紧凑只观察 6/8，详情未算通过。两份均不录入正式认证。

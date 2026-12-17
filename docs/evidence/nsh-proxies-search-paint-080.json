@@ -1,0 +1,291 @@
+{
+  "kind": "test-only-native-nsh-proxies-search-paint",
+  "actual_native_gtk": true,
+  "product_owner": false,
+  "certifies_parity": false,
+  "system_ime_verified": false,
+  "fixture_commit": "f6f8b1f814984e084c1bbb9bac4fd463a9865c47",
+  "fixture_tree": "b43ccfa73273adc2bb0a849052ee9ed2f4915600",
+  "fixture_binary_sha256": "be53122454a2eca11a41bbe9761e3d606203949ee71cd55339bc3d7200f3f0a7",
+  "fixture_source_sha256": "0b086cecc9fcd3578378e33bca870b6c71a01fc16a3433c58c082addc5c066be",
+  "tool_sha256": {
+    "probe_nsh_proxies_search_paint.py": "019177d20597176b735a962acc47cf5305d62cfaabe9a6c9301a07c22dd0ba2f",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524",
+    "probe_nsh_connections_search_paint.py": "8fb14f63e02c29b6485ac771567a6133fdc708f6785acaa74a1d34a5c45ccf44",
+    "native_nsh_proxies_keyboard_smoke.py": "eb904b3afd3f36c13c3917982d3099e4dda519d2c3bad8fe422c22665e41c997",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_nsh_connections_highlight_smoke.py": "0c22364d613b049331edcf8fab98867a3fb7f3db6b15deca64cfcfeb2cfd11de",
+    "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+    "native_rules_highlight_pixels.py": "e4263fd79443ce36ffff0e27e49b5a8a613195fe14a47075ae43817890d526c2",
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "native_nsh_navigation_smoke.py": "25fa5617da36e94fb6d5256c05cecc05719b439876d2fd00e0ca2cc43595701f",
+    "product_build.py": "0a55d6b3650a7cbb4f2efa26358611bfa2e3619a83443e15c666edf6cf753387"
+  },
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "scope": "dark Linux GTK paint in the isolated synthetic Proxies view",
+  "observations": [
+    {
+      "viewport": "standard",
+      "checks": [
+        {
+          "step": "unfocused-placeholder-ink",
+          "text_box": [
+            255,
+            125,
+            434,
+            152
+          ],
+          "background_rgb": [
+            29,
+            33,
+            38
+          ],
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "sampled_ink_pixels": 26,
+          "contrast_ratio": 14.866,
+          "frame_sha256": "385fadc8b5e6b5abaa0347e6a4cfc0c38fe8b729125502a81c7b9f6bc5dc94a7"
+        },
+        {
+          "step": "keyboard-focus-rim",
+          "x_range": [
+            449,
+            689
+          ],
+          "field_fill_edges": [
+            121,
+            155
+          ],
+          "top_rim": {
+            "y": 119,
+            "pixels": 240,
+            "ink_rgb": [
+              240,
+              246,
+              252
+            ],
+            "contrast_ratio": 14.866
+          },
+          "bottom_rim": {
+            "y": 158,
+            "pixels": 240,
+            "ink_rgb": [
+              240,
+              246,
+              252
+            ],
+            "contrast_ratio": 14.866
+          },
+          "frame_sha256": "afc9cf69f5beb0853f62694eef298d6dc04c902ef1a6577783c4ac5fcd3a847d"
+        },
+        {
+          "step": "typed-ink-and-local-filter",
+          "text_box": [
+            270,
+            132,
+            348,
+            144
+          ],
+          "background_rgb": [
+            29,
+            33,
+            38
+          ],
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "sampled_ink_pixels": 38,
+          "contrast_ratio": 14.866,
+          "frame_sha256": "540ece919018f3965d411af6ed0b0bd68da0006f9702fbecefeac6e1882e588c"
+        }
+      ],
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_input": "Proxies"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "click": "actual painted Proxies field",
+          "xy": [
+            344,
+            138
+          ]
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "shift+Tab"
+        },
+        {
+          "synthetic_input": "Birch fixture"
+        },
+        {
+          "key": "Tab"
+        }
+      ],
+      "geometry": [
+        1180,
+        780
+      ],
+      "status": "observed",
+      "audit": {
+        "reads_by_snapshot": [
+          27,
+          0,
+          0,
+          0
+        ],
+        "accepted_synthetic_intents": [],
+        "rejected_intents": 0
+      }
+    },
+    {
+      "viewport": "compact",
+      "checks": [
+        {
+          "step": "unfocused-placeholder-ink",
+          "text_box": [
+            93,
+            132,
+            259,
+            146
+          ],
+          "background_rgb": [
+            29,
+            33,
+            38
+          ],
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "sampled_ink_pixels": 26,
+          "contrast_ratio": 14.866,
+          "frame_sha256": "04a707d4d85eaeb4ebdfdcb8b11108bdca8be7f35de7b3b213db509d4a305e27"
+        },
+        {
+          "step": "keyboard-focus-rim",
+          "x_range": [
+            274,
+            514
+          ],
+          "field_fill_edges": [
+            121,
+            155
+          ],
+          "top_rim": {
+            "y": 119,
+            "pixels": 240,
+            "ink_rgb": [
+              240,
+              246,
+              252
+            ],
+            "contrast_ratio": 14.866
+          },
+          "bottom_rim": {
+            "y": 158,
+            "pixels": 240,
+            "ink_rgb": [
+              240,
+              246,
+              252
+            ],
+            "contrast_ratio": 14.866
+          },
+          "frame_sha256": "5acb8803458c11793c8cfbd25e84d1df1fa7b44ca7b98a6632e056d1636a385a"
+        },
+        {
+          "step": "typed-ink-and-local-filter",
+          "text_box": [
+            94,
+            132,
+            172,
+            144
+          ],
+          "background_rgb": [
+            29,
+            33,
+            38
+          ],
+          "ink_rgb": [
+            240,
+            246,
+            252
+          ],
+          "sampled_ink_pixels": 38,
+          "contrast_ratio": 14.866,
+          "frame_sha256": "9e9dbe9b99c022dbe772bc561c728012ef1989860f982f9fe933322138242bbb"
+        }
+      ],
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_input": "Proxies"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "click": "actual painted Proxies field",
+          "xy": [
+            176,
+            139
+          ]
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "shift+Tab"
+        },
+        {
+          "synthetic_input": "Birch fixture"
+        },
+        {
+          "key": "Tab"
+        }
+      ],
+      "geometry": [
+        720,
+        480
+      ],
+      "status": "observed",
+      "audit": {
+        "reads_by_snapshot": [
+          20,
+          0,
+          0,
+          0
+        ],
+        "accepted_synthetic_intents": [],
+        "rejected_intents": 0
+      }
+    }
+  ],
+  "success": true
+}

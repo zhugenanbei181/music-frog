@@ -1,0 +1,220 @@
+{
+  "kind": "test-only-native-nsh-proxies-keyboard",
+  "real_linux_gtk_and_xtest": true,
+  "real_product_owner": false,
+  "favorites_owner": "shared in-memory application",
+  "certifies_parity": false,
+  "system_ime_verified": false,
+  "scope": "synthetic selection, in-memory favorite, and local details; no Core",
+  "fixture_commit": "f6f8b1f814984e084c1bbb9bac4fd463a9865c47",
+  "fixture_tree": "b43ccfa73273adc2bb0a849052ee9ed2f4915600",
+  "fixture_source_sha256": "0b086cecc9fcd3578378e33bca870b6c71a01fc16a3433c58c082addc5c066be",
+  "fixture_binary_sha256": "be53122454a2eca11a41bbe9761e3d606203949ee71cd55339bc3d7200f3f0a7",
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "tool_sha256": {
+    "native_nsh_proxies_keyboard_smoke.py": "eb904b3afd3f36c13c3917982d3099e4dda519d2c3bad8fe422c22665e41c997",
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_nsh_navigation_smoke.py": "25fa5617da36e94fb6d5256c05cecc05719b439876d2fd00e0ca2cc43595701f",
+    "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524"
+  },
+  "observations": [
+    {
+      "viewport": "standard",
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_input": "Proxies"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "click": "observed proxy search field",
+          "xy": [
+            365,
+            139
+          ]
+        },
+        {
+          "synthetic_input": "fixture"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "Tab"
+        },
+        {
+          "key": "Return"
+        },
+        {
+          "key": "Return"
+        }
+      ],
+      "checks": [
+        {
+          "step": "keyboard-opens-real-proxies-with-ready-order",
+          "status": "observed",
+          "search_box": [
+            264,
+            127,
+            467,
+            151
+          ],
+          "ready": {
+            "row_y": {
+              "Alder fixture": 420,
+              "Birch fixture": 463
+            },
+            "first": "Alder fixture",
+            "owner_phase": 0
+          },
+          "frame_sha256": "385fadc8b5e6b5abaa0347e6a4cfc0c38fe8b729125502a81c7b9f6bc5dc94a7"
+        },
+        {
+          "step": "actual-member-filter-typed",
+          "status": "observed",
+          "typed": "fixture",
+          "frame_sha256": "9e835fc9332c65c27ebef4111137deb4b75eb7b5c6890032310fb5965586bfe1"
+        },
+        {
+          "step": "keyboard-selects-birch-and-reads-back",
+          "status": "observed",
+          "row_y": {
+            "Alder fixture": 420,
+            "Birch fixture": 463
+          },
+          "first": "Alder fixture",
+          "owner_phase": 1,
+          "frame_sha256": "5b7bf2e47af46eec8f4d88f978f3139bbc8806506a09241876068a9d7fb090db"
+        },
+        {
+          "step": "next-tab-pins-and-reorders-birch",
+          "status": "observed",
+          "row_y": {
+            "Alder fixture": 463,
+            "Birch fixture": 420
+          },
+          "first": "Birch fixture",
+          "owner_phase": 2,
+          "frame_sha256": "58f35f92406f8503326e6a8c68228bbb0a5b1192ab1dbc9e44551fa11f5acb42"
+        },
+        {
+          "step": "same-enter-unpins-and-restores-order",
+          "status": "observed",
+          "row_y": {
+            "Alder fixture": 420,
+            "Birch fixture": 463
+          },
+          "first": "Alder fixture",
+          "owner_phase": 3,
+          "frame_sha256": "57b6437bd45b9100a04b66c72ff2b76be49048f9cf36e1083bfc3515e586486b"
+        },
+        {
+          "step": "next-tab-opens-local-details",
+          "status": "observed",
+          "row_y": {
+            "Alder fixture": 420,
+            "Birch fixture": 463
+          },
+          "first": "Alder fixture",
+          "owner_phase": 3,
+          "frame_sha256": "dc24fb78e1203b586058aa36611be1398d28d0049d914ffb3e558ccc0ef84e98"
+        },
+        {
+          "step": "same-enter-closes-local-details",
+          "status": "observed",
+          "row_y": {
+            "Alder fixture": 420,
+            "Birch fixture": 463
+          },
+          "first": "Alder fixture",
+          "owner_phase": 3,
+          "frame_sha256": "c006134a8d57058705bb07dddb3251859934ba980906dd1d70e58a9c78bd8a82"
+        },
+        {
+          "step": "exact-owner-ledger-no-other-intents",
+          "status": "observed"
+        }
+      ],
+      "geometry": [
+        1180,
+        780
+      ],
+      "audit": {
+        "reads_by_snapshot": [
+          22,
+          3,
+          4,
+          9
+        ],
+        "accepted_synthetic_intents": [
+          "select birch 7 8",
+          "pin birch 11 12",
+          "unpin birch 12 13"
+        ],
+        "rejected_intents": 0
+      }
+    }
+  ],
+  "success": true
+}
