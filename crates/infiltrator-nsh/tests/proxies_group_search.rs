@@ -6,6 +6,8 @@ use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::theme::{SystemAppearance, ThemePreference, ThemeSkin};
+use infiltrator_contract::theme_palette::{ResolvedThemePalette, SystemDynamicColor};
 use infiltrator_nsh::store::{NshHost, queue_host};
 use infiltrator_nsh::{App, SURFACE};
 use lurker_core_contract::error::Failure;
@@ -23,6 +25,7 @@ use lurker_core_contract::outbound::preferences::{
 use lurker_core_contract::page::PageData;
 use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
+use nsh_core::Rgba;
 use nsh_core::geometry::{Points, Size, size};
 use nsh_core::platform::{Idiom, Os};
 use nsh_core::prelude::px;
@@ -36,6 +39,7 @@ const WAIT: Duration = Duration::from_secs(5);
 const COMPACT: Size<Points> = size(px(720.0), px(480.0));
 const NAV: &str = "id:shell-side-proxies";
 const SEARCH: &str = "id:proxies-search";
+const SEARCH_PROMPT: &str = "Search groups or nodes…";
 const GROUP: &str = "id:proxies-group-title-relay";
 const CEDAR: &str = "id:proxies-member-relay-cedar";
 const BIRCH: &str = "id:proxies-member-relay-birch";
@@ -68,7 +72,7 @@ fn outbound(id: &str) -> OutboundId {
     OutboundId::new(EngineId::concord(), id).unwrap()
 }
 
-fn owner() -> Arc<ReadOnlyOwner> {
+fn owner(skin: Option<ThemeSkin>) -> Arc<ReadOnlyOwner> {
     let mut snapshot = SurfaceSnapshot::unavailable(
         SURFACE,
         HostKind::Desktop,
@@ -86,6 +90,13 @@ fn owner() -> Arc<ReadOnlyOwner> {
     snapshot.core.lifecycle = CoreLifecycle::Running;
     snapshot.core.session_token = Some(SessionToken::new(1));
     snapshot.language_settings.preference = Some(LanguagePreference::English);
+    if let Some(skin) = skin {
+        snapshot.theme_readback = ResolvedThemePalette::resolve(
+            ThemePreference::Fixed(skin),
+            SystemAppearance::Unobserved,
+            SystemDynamicColor::Unobserved,
+        );
+    }
     let scope = snapshot.core.scope().unwrap();
     snapshot.outbound_inventory = PageData::ready(
         OutboundInventorySnapshot::new(
@@ -148,7 +159,7 @@ fn show_all(app: &mut Headless) {
 
 #[test]
 fn mounted_proxy_search_finds_the_visible_group_name_without_hiding_its_members() {
-    let owner = owner();
+    let owner = owner(None);
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());
     config.environment.os = Os::Linux;
@@ -209,4 +220,58 @@ fn mounted_proxy_search_finds_the_visible_group_name_without_hiding_its_members(
     app.clear(SEARCH).unwrap();
     show_all(&mut app);
     assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn mounted_proxy_search_pairs_the_active_theme_and_keeps_filtering_local() {
+    for (skin, viewport) in [
+        (ThemeSkin::Dark, COMPACT),
+        (ThemeSkin::Light, size(px(1180.0), px(780.0))),
+    ] {
+        let owner = owner(Some(skin));
+        let card = owner.snapshot.theme_readback.palette.core.card;
+        let expected = u32::from(Rgba {
+            r: card.r,
+            g: card.g,
+            b: card.b,
+            a: card.a,
+        });
+        queue_host(owner.clone());
+        let mut config = EngineConfig::new(Root::of::<App>());
+        config.environment.os = Os::Linux;
+        config.environment.idiom = Idiom::Desktop;
+        config.viewport = viewport;
+        let mut app = Headless::start(config).unwrap();
+        app.wait_for(NAV).unwrap();
+        app.press(NAV).unwrap();
+        app.wait_for(SEARCH).unwrap();
+        show_all(&mut app);
+
+        // The unchanged input id must reach the actual field's mounted paint,
+        // not a new label or an implementation hook. Native paint separately
+        // checks placeholder ink, typed ink and the keyboard focus outline.
+        let screen = app.screen();
+        let field = screen.layout(SEARCH).unwrap().unwrap();
+        assert!(!field.hidden && !field.clipped);
+        assert_eq!(
+            screen.view_style(SEARCH).unwrap().unwrap().background_color,
+            Some(expected),
+            "{skin:?}: the mounted Proxies input should use the resolved card background"
+        );
+        assert_eq!(
+            screen.accessibility(Some(SEARCH)).unwrap().unwrap().name,
+            SEARCH_PROMPT
+        );
+        assert_eq!(screen.input_text(SEARCH).unwrap(), Some(""));
+
+        app.type_text(SEARCH, "bIrCh").unwrap();
+        app.wait_for(BIRCH).unwrap();
+        app.wait_for_gone(CEDAR, WAIT).unwrap();
+        app.wait_for_gone(WILLOW, WAIT).unwrap();
+        assert_eq!(app.screen().input_text(SEARCH).unwrap(), Some("bIrCh"));
+        app.clear(SEARCH).unwrap();
+        show_all(&mut app);
+        assert!(owner.reads.load(Ordering::SeqCst) > 0);
+        assert_eq!(owner.writes.load(Ordering::SeqCst), 0);
+    }
 }

@@ -154,9 +154,19 @@ pub(crate) fn proxies() -> NavPage {
                     .child(
                         input()
                             .test_id("proxies-search")
+                            .label(|| store::tr("proxies_search_placeholder"))
                             .value(move || query.get())
                             .on_change(move |text: &str| query.set(text.to_owned()))
-                            .placeholder(store::tr("proxies_search_placeholder"))
+                            .placeholder(|| store::tr("proxies_search_placeholder"))
+                            .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                            .bg(|| theme().card)
+                            .text_color(|| theme().card_foreground)
+                            .border_1()
+                            .border_color(|| theme().muted_foreground)
+                            .rounded(|| theme().radius)
+                            .focus_visible(|style| {
+                                style.ring(px(2.0)).ring_color(|| theme().card_foreground)
+                            })
                             .px_3()
                             .py_2(),
                     )
