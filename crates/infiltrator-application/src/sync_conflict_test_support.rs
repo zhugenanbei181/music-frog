@@ -15,6 +15,7 @@ use lurker_core_contract::active_profile_reference::{
 };
 use lurker_core_contract::identity::EngineId;
 use lurker_core_ports::error::PortError;
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -39,6 +40,8 @@ pub struct FakeSyncState {
     remote_content: String,
     discarded: bool,
     discard_behaviour: DiscardBehaviour,
+    sync_reports: VecDeque<SyncReport>,
+    sync_attempts: usize,
 }
 
 /// The fake sync owner: it owns one pending conflict and its remote copy.
@@ -48,6 +51,21 @@ pub struct FakeSyncPort {
 }
 
 impl FakeSyncPort {
+    /// Synthetic full-cycle reports consumed in submission order.
+    pub fn with_sync_reports(reports: impl IntoIterator<Item = SyncReport>) -> Self {
+        Self {
+            state: Mutex::new(FakeSyncState {
+                sync_reports: reports.into_iter().collect(),
+                ..Default::default()
+            }),
+        }
+    }
+
+    /// Counts actual SyncPort calls, not UI acknowledgements.
+    pub fn sync_attempts(&self) -> usize {
+        self.state.lock().expect("state lock").sync_attempts
+    }
+
     /// A fake owner that holds one conflict whose remote copy carries
     /// `remote_content`.
     pub fn with_conflict(remote_content: &str) -> Self {
@@ -100,7 +118,9 @@ impl SyncPort for FakeSyncPort {
     }
 
     async fn sync(&self, _request: SyncRequest) -> Result<SyncReport, PortError> {
-        Ok(SyncReport::default())
+        let mut state = self.state.lock().expect("state lock");
+        state.sync_attempts += 1;
+        Ok(state.sync_reports.pop_front().unwrap_or_default())
     }
 
     async fn upload(&self, _request: SyncTransferRequest) -> Result<SyncTransferReport, PortError> {

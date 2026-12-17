@@ -10,9 +10,12 @@ use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::overview_layout::{
     OverviewCardKind, OverviewCardMoveDirection, OverviewLayoutSnapshot,
 };
-use infiltrator_contract::sync::{SyncConflict, SyncConflictResolution};
-use infiltrator_domain::settings::AppSettings;
+use infiltrator_contract::sync::{
+    SyncConflict, SyncConflictResolution, SyncReport, SyncTransferReport,
+};
+use infiltrator_domain::settings::{AppSettings, WebDavConfig};
 use infiltrator_ports::settings_store::SettingsStore;
+use infiltrator_ports::sync::{SyncPort, SyncRequest, SyncTransferRequest};
 use lurker_core_ports::error::PortError;
 use std::sync::{Arc, Mutex};
 
@@ -302,4 +305,75 @@ async fn palette_preference_commands_mutate_and_validate_output() {
     let cancel = CommandIntent::CancelPalettePreferenceDraft;
     let cancel_output = app.execute_output(cancel.clone()).await.expect("cancel");
     assert!(cancel_output.validate_for(&cancel).is_ok());
+}
+
+fn manual_sync_commands(port: Arc<dyn SyncPort>, enabled: bool) -> CommandApplication {
+    let settings = FakeSettingsStore {
+        settings: Mutex::new(AppSettings {
+            webdav: WebDavConfig {
+                enabled,
+                url: if enabled {
+                    "https://empty-sync-fixture.invalid".into()
+                } else {
+                    String::new()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+    };
+    CommandApplication::new()
+        .with_settings(SettingsApplication::new(Arc::new(settings)))
+        .with_sync(SyncApplication::new(port))
+}
+
+#[tokio::test]
+async fn manual_sync_preserves_the_owners_empty_report() {
+    for enabled in [true, false] {
+        let port = Arc::new(FakeSyncPort::with_sync_reports([SyncReport::default()]));
+        let result = manual_sync_commands(port.clone(), enabled)
+            .execute_output(CommandIntent::SyncNow)
+            .await;
+        assert_eq!(result, Ok(CommandOutput::Unit));
+        assert_eq!(port.sync_attempts(), 1);
+    }
+}
+
+struct RefusedSync(PortError);
+
+#[async_trait]
+impl SyncPort for RefusedSync {
+    async fn sync(&self, _: SyncRequest) -> Result<SyncReport, PortError> {
+        Err(self.0.clone())
+    }
+
+    async fn test(&self, _: WebDavConfig) -> Result<usize, PortError> {
+        panic!("manual SyncNow cannot start a connection test");
+    }
+
+    async fn upload(&self, _: SyncTransferRequest) -> Result<SyncTransferReport, PortError> {
+        panic!("manual SyncNow cannot call the separate upload operation");
+    }
+
+    async fn download(&self, _: SyncTransferRequest) -> Result<SyncTransferReport, PortError> {
+        panic!("manual SyncNow cannot call the separate download operation");
+    }
+}
+
+#[tokio::test]
+async fn manual_sync_preserves_an_original_port_failure() {
+    for error in [
+        PortError::Rejected(Failure::new(
+            ErrorCode::Authentication,
+            "the synthetic owner rejected its credentials",
+            false,
+        )),
+        PortError::Io("the synthetic state store is unavailable".into()),
+    ] {
+        let expected = Failure::from(error.clone());
+        let result = manual_sync_commands(Arc::new(RefusedSync(error)), true)
+            .execute_output(CommandIntent::SyncNow)
+            .await;
+        assert_eq!(result, Err(expected));
+    }
 }

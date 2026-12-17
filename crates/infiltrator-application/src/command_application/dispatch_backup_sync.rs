@@ -48,10 +48,23 @@ impl CommandApplication {
 
     pub(super) async fn execute_sync_now(&self) -> Result<(), Failure> {
         let settings = self.settings()?.load_hydrated().await?;
-        self.sync()?
+        let report = self
+            .sync()?
             .sync(settings.webdav, settings.configs_dir)
-            .await
-            .map(|_| ())
+            .await?;
+        if report.failed_count > 0 {
+            // The owner can complete a cycle with failed actions. Do not
+            // erase that outcome or assume all failures share one cause.
+            return Err(Failure::new(
+                ErrorCode::NotReady,
+                format!(
+                    "Synchronization incomplete: {} actions succeeded, {} failed ({} planned)",
+                    report.success_count, report.failed_count, report.total_actions
+                ),
+                true,
+            ));
+        }
+        Ok(())
     }
 }
 
