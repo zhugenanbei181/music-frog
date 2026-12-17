@@ -189,3 +189,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 旧版只加两条真实 Settings→Sync 测试，均实际进入原页面并确认零命令，但没有这项只读状态。合成 NSH 回放固定 `fc6dfdf670ee32b953794521e68bf68e1d09decd` / Nextest `c6c2b07b-256a-4238-85f1-a1eb1d2ad8bf` **10/10**，0 跳过（`--test sync_backup_observation --test pilot_sync`）。
 
 共享层用 `0b36f50ecbcb769240343f629d53a7b39713cbe7` 定向验证旧 wire 缺状态和 NoArchiveIo 下本地成功回执的精确作用域，各 **1/1**（Nextest `7da3cdd7-8bd1-4960-8f80-e33a059cc88c`、`8bd0f31a-1965-4c23-803a-7f05252c421d`；其它测试有意过滤）。实测范围与最终代码、契约内容一致。没有读真实配置、创建归档、联系远端或验证恢复。
+
+## 续轮：NSH Rules 标记原文本的匹配片段
+
+源码 [`3a64e465d703496275f12c996d3bdce8bdcba8ac`](https://github.com/zhugenanbei181/music-frog/commit/3a64e465d703496275f12c996d3bdce8bdcba8ac)。同一段原文仅匹配部分着色加下划线，从主题填色派生有对比的前景。不改变字面匹配、ASCII 大小写处理、无匹配状态或规则原索引；不是正则或 Unicode casefold。无查询/清除后不再有匹配样式。
+
+实际无头 App 输入带字面加号和大小写变化的查询，读到包含中文和非 BMP 字符后的两处精确 UTF-16 范围。旧代码可筛选但两处均无样式（Nextest `62089f78-d3ee-4fef-aad6-572fbfa4c36a` 真红）；首版有跨度但前/底色的对比未到 4.5，因此没有推，改过配对后才验证。
+
+固定实测 `8de6324a2372ded10478fb9fe5462525b2bf3a1b` 与最终 NSH 源/测试和共享契约树相同。Nextest `ca6b08d8-6990-436a-b967-a65520c2089f` **16/16**，0 跳过：`--test rules_highlight --test rules_search --test rules_provider_refresh --test pilot_routing`。确切跨度、颜色对比断言与筛选/空态已通过；原先两尺寸 GTK 收据仍只证明筛选结果，本条没有冒充原生高亮像素或 Slint 高亮已验。
