@@ -148,6 +148,7 @@ for PRODUCT in $PRODUCTS; do
         "$DEB_PATH" "$APPIMAGE_PATH" "$OUT_DIR" <<'PY'
 import hashlib
 import json
+import shlex
 import sys
 from pathlib import Path
 
@@ -175,18 +176,19 @@ manifest = {
             "kind": "deb",
             "path": deb,
             "sha256": digest(deb),
-            "command": (
-                f"bash packaging/linux/deb/build-deb.sh {binary} {version} {deb_arch} {out_dir}"
-            ),
+            "command": shlex.join([
+                "env", f"APP_PRODUCT={product}", "bash", "packaging/linux/deb/build-deb.sh",
+                binary, version, deb_arch, out_dir,
+            ]),
         },
         {
             "kind": "appimage",
             "path": appimage,
             "sha256": digest(appimage),
-            "command": (
-                f"APPIMAGE_ARCH={arch} bash packaging/linux/appimage/build-appimage.sh "
-                f"{binary} {appimage}"
-            ),
+            "command": shlex.join([
+                "env", f"APP_PRODUCT={product}", f"APPIMAGE_ARCH={arch}", "bash",
+                "packaging/linux/appimage/build-appimage.sh", binary, appimage,
+            ]),
         },
     ],
 }
