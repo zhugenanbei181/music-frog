@@ -168,3 +168,43 @@ python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-ro
     python3 -B scripts/parity/native_nsh_navigation_smoke.py --sha "$ELF_SOURCE_SHA" --checkout "$ELF_SOURCE_TREE" --fixture-binary "$FIXTURE" --fixture-sha256 "$(sha256sum "$FIXTURE" | cut -d' ' -f1)" --mihomo "$VERIFIED_MIHOMO" --out "$PRIVATE_NAVIGATION_RECEIPT"
 
 `native-nsh-navigation.json` 记录同一次回放的 1180×780、720×480、源树/ELF/驱动摘要与实际检查。单独输入带和规则行裁区可区分实际录入、文字回显和真实结果；不保存截图。不代替真实账户、实际 Core、系统输入法、全平台或 UI 等价验收。
+
+### NSH 连接搜索高亮：原生 GTK 测试夹具
+
+复跑只用三条合成连接的只读 owner、私有认证 Xvfb/XTEST、仅 `lo` 和上面的网络封锁，锁定的 Mihomo 仅允许 `-v`。不启动真实 Core。
+按匹配片段测到的 6.306:1 是**连接行里的端点字**，不涵盖搜索输入框。原回执两种尺寸各 7/7、59/46 次读和零次写入，
+验证排除错主机/端口、只命中隐藏字段时不回显或标记它、清除后恢复。没有真实连接、操作系统输入法或多端认证。
+
+在仓库根目录把 `EVIDENCE_REF` 设为含本节和三件工具的已入库提交，`PRIVATE_WORKSPACE` 设为仓库外的新私有绝对目录，
+`VERIFIED_MIHOMO` 为事先按本节来源锁核对的本地二进制绝对路径。只将夹具放入构建树；驱动及依赖从原版本独立导出，不污染构建树。
+
+```bash
+(
+  set -euo pipefail
+  base=4fac707c7692eb41d0630c465bd4996992c25a9d
+  name=native_connections_highlight_fixture
+  example="crates/infiltrator-nsh/examples/$name.rs"
+  driver=scripts/parity/native_nsh_connections_highlight_smoke.py
+  checkout="$PRIVATE_WORKSPACE/source"
+  tools="$PRIVATE_WORKSPACE/driver"
+  mkdir -p "$tools" "$PRIVATE_WORKSPACE/bin"
+  git worktree add --detach "$checkout" "$base"
+  git show "$EVIDENCE_REF:$example" > "$checkout/$example"
+  git -C "$checkout" add -- "$example"
+  test "$(git -C "$checkout" write-tree)" = 7bf4d8c3836e5f388c506fab85edb43e544c37fc
+  git -C "$checkout" commit -m 'Local-only NSH native Connections fixture'
+  git archive "$base" scripts/parity | tar -x -C "$tools"
+  git show "$EVIDENCE_REF:$driver" > "$tools/$driver"
+  printf '%s  %s\n' 0c22364d613b049331edcf8fab98867a3fb7f3db6b15deca64cfcfeb2cfd11de "$tools/$driver" | sha256sum -c
+  (cd "$checkout"; CARGO_TARGET_DIR="$PRIVATE_WORKSPACE/target" cargo build --locked --offline -p infiltrator-nsh --example native_connections_highlight_fixture)
+  fixture="$PRIVATE_WORKSPACE/bin/$name"
+  install -m 0555 "$PRIVATE_WORKSPACE/target/debug/examples/$name" "$fixture"
+  python3 -B "$tools/$driver" --sha "$(git -C "$checkout" rev-parse HEAD)" --checkout "$checkout" \
+    --fixture-binary "$fixture" --fixture-sha256 "$(sha256sum "$fixture" | cut -d' ' -f1)" \
+    --mihomo "$VERIFIED_MIHOMO" --out "$PRIVATE_WORKSPACE/receipt"
+)
+```
+
+使用默认桌面特性。入库的原始回执 `docs/evidence/nsh-connections-native-080.json` 绑定本地提交 `017ec336ff3f0e5719a5e1572875a4f925ab09f9`，
+原 ELF SHA-256 为 `aacadf64ccbbdadb2e787294eda5de666788de4a5469aa52912fb49e0d6da750`。
+复跑只要求同上面的源树与工具字节；新本地提交和 ELF 摘要可以不同，必须记录新一次的实际值，不覆盖历史回执。

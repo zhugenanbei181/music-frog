@@ -1,0 +1,417 @@
+{
+  "kind": "test-only-native-nsh-connections-highlight",
+  "real_linux_gtk_and_xtest": true,
+  "real_product_owner": false,
+  "certifies_parity": false,
+  "system_ime_verified": false,
+  "scope": "three no-network synthetic connections; endpoint ink, hidden-only match, clear",
+  "fixture_commit": "017ec336ff3f0e5719a5e1572875a4f925ab09f9",
+  "fixture_tree": "7bf4d8c3836e5f388c506fab85edb43e544c37fc",
+  "fixture_source_sha256": "e4820d3dfccbb9afb5e6e537447baaa7291281e6a042ea49a3989e0e21afe868",
+  "fixture_binary_sha256": "aacadf64ccbbdadb2e787294eda5de666788de4a5469aa52912fb49e0d6da750",
+  "tool_sha256": {
+    "native_nsh_connections_highlight_smoke.py": "0c22364d613b049331edcf8fab98867a3fb7f3db6b15deca64cfcfeb2cfd11de",
+    "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524",
+    "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+    "native_interaction_smoke.py": "746a1024662004e75e6e2b42c8eeb17f9346050d1dccdcc09614b606f0086358",
+    "native_nsh_navigation_smoke.py": "25fa5617da36e94fb6d5256c05cecc05719b439876d2fd00e0ca2cc43595701f",
+    "native_rules_highlight_pixels.py": "e4263fd79443ce36ffff0e27e49b5a8a613195fe14a47075ae43817890d526c2",
+    "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990"
+  },
+  "mihomo": {
+    "version": "v1.19.34",
+    "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+    "execution": "only -v"
+  },
+  "viewport_sizes": {
+    "standard": [
+      1180,
+      780
+    ],
+    "compact": [
+      720,
+      480
+    ]
+  },
+  "observations": [
+    {
+      "viewport": "standard",
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "Go to Connections"
+        },
+        {
+          "click": "Go to Connections",
+          "xy": [
+            424,
+            306
+          ]
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            447,
+            216
+          ]
+        },
+        {
+          "synthetic_search": " eST.FiXTUrE.TeST:8443 "
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            447,
+            216
+          ]
+        },
+        {
+          "synthetic_search": " HiDDEN-FIXTURE-RULE "
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            447,
+            216
+          ]
+        },
+        {
+          "synthetic_search": ""
+        },
+        {
+          "wheel": "bottom"
+        }
+      ],
+      "checks": [
+        {
+          "step": "actual-connections-search-control",
+          "status": "observed",
+          "input_text_strip": [
+            262,
+            206,
+            633,
+            227
+          ],
+          "frame_sha256": "92bf11778b683765357e41fe5c0332e9a650ecc5391fa0e19bc542caa134fb74"
+        },
+        {
+          "step": "three-independent-unmarked-endpoints",
+          "status": "observed",
+          "observed_endpoints": [
+            "west.fixture.test:8443",
+            "west.fixture.test:9443",
+            "east.fixture.test:8443"
+          ],
+          "fragment_box": [
+            337,
+            513,
+            471,
+            528
+          ],
+          "unmarked_background_rgb": [
+            51,
+            51,
+            51
+          ],
+          "frame_sha256": "92bf11778b683765357e41fe5c0332e9a650ecc5391fa0e19bc542caa134fb74"
+        },
+        {
+          "step": "partial-endpoint-excludes-wrong-host-and-port",
+          "status": "observed",
+          "visible_count": [
+            1,
+            3
+          ],
+          "wrong_host_and_port_paint_absent": true,
+          "frame_sha256": "2b6deeb287087c26766c02a24b198458dd82fad046a5aa0cad0172b8f1efb4b5"
+        },
+        {
+          "step": "confined-legible-endpoint-fill",
+          "status": "observed",
+          "matched_fragment": "est.fixture.test:8443",
+          "target_box": [
+            337,
+            364,
+            471,
+            379
+          ],
+          "fill_columns": [
+            341,
+            470
+          ],
+          "unfiltered_background_rgb": [
+            51,
+            51,
+            51
+          ],
+          "matching_fill_rgb": [
+            31,
+            143,
+            245
+          ],
+          "ink_rgb": [
+            0,
+            0,
+            0
+          ],
+          "ink_fill_contrast": 6.306,
+          "fill_coverage": 0.551,
+          "glyph_overlap": 0.773,
+          "unmatched_neighbours_identical": true,
+          "frame_sha256": "2b6deeb287087c26766c02a24b198458dd82fad046a5aa0cad0172b8f1efb4b5"
+        },
+        {
+          "step": "hidden-only-match-is-not-echoed-or-marked",
+          "status": "observed",
+          "target_box": [
+            337,
+            364,
+            471,
+            379
+          ],
+          "unmarked_pixels_restored": true,
+          "withheld_sentinel_not_painted": true,
+          "visible_count": [
+            1,
+            3
+          ],
+          "frame_sha256": "62da775f547933ad7993edc5ad8af33c57ae1fa4c68497012729a16bd9bf9170"
+        },
+        {
+          "step": "clear-restores-unmarked-endpoints",
+          "status": "observed",
+          "target_box": [
+            337,
+            513,
+            471,
+            528
+          ],
+          "unmarked_pixels_restored": true,
+          "frame_sha256": "755e7e15d5f3624c73276be9a1d7c5f61ce4b725561ce277440e9cd41b95c39e"
+        },
+        {
+          "step": "synthetic-owner-read-and-zero-writes",
+          "status": "observed"
+        }
+      ],
+      "geometry": [
+        1180,
+        780
+      ],
+      "synthetic_owner_audit": {
+        "snapshot_reads": 59,
+        "write_attempts_rejected": 0
+      }
+    },
+    {
+      "viewport": "compact",
+      "inputs": [
+        {
+          "key": "ctrl+k"
+        },
+        {
+          "synthetic_text": "Go to Connections"
+        },
+        {
+          "click": "Go to Connections",
+          "xy": [
+            194,
+            156
+          ]
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            271,
+            216
+          ]
+        },
+        {
+          "synthetic_search": " eST.FiXTUrE.TeST:8443 "
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            271,
+            216
+          ]
+        },
+        {
+          "synthetic_search": " HiDDEN-FIXTURE-RULE "
+        },
+        {
+          "wheel": "bottom"
+        },
+        {
+          "wheel": "top"
+        },
+        {
+          "click": "Connections search",
+          "xy": [
+            271,
+            216
+          ]
+        },
+        {
+          "synthetic_search": ""
+        },
+        {
+          "wheel": "bottom"
+        }
+      ],
+      "checks": [
+        {
+          "step": "actual-connections-search-control",
+          "status": "observed",
+          "input_text_strip": [
+            86,
+            206,
+            457,
+            227
+          ],
+          "frame_sha256": "2c6b888cadfb72ac11815ff8c6833f329ec8254a9fe3cf606a866fce753a3c69"
+        },
+        {
+          "step": "three-independent-unmarked-endpoints",
+          "status": "observed",
+          "observed_endpoints": [
+            "west.fixture.test:8443",
+            "west.fixture.test:9443",
+            "east.fixture.test:8443"
+          ],
+          "fragment_box": [
+            161,
+            413,
+            295,
+            428
+          ],
+          "unmarked_background_rgb": [
+            51,
+            51,
+            51
+          ],
+          "frame_sha256": "a25d3d7d32a0ea01699e226180d6766dfa1fece9a6c3525424f58e2e43c28d6f"
+        },
+        {
+          "step": "partial-endpoint-excludes-wrong-host-and-port",
+          "status": "observed",
+          "visible_count": [
+            1,
+            3
+          ],
+          "wrong_host_and_port_paint_absent": true,
+          "frame_sha256": "ec4e5ee7a328e1b05bbab79f2efedf88080ce5787f15251efd235da24f89b10c"
+        },
+        {
+          "step": "confined-legible-endpoint-fill",
+          "status": "observed",
+          "matched_fragment": "est.fixture.test:8443",
+          "target_box": [
+            161,
+            364,
+            295,
+            379
+          ],
+          "fill_columns": [
+            165,
+            294
+          ],
+          "unfiltered_background_rgb": [
+            51,
+            51,
+            51
+          ],
+          "matching_fill_rgb": [
+            31,
+            143,
+            245
+          ],
+          "ink_rgb": [
+            0,
+            0,
+            0
+          ],
+          "ink_fill_contrast": 6.306,
+          "fill_coverage": 0.551,
+          "glyph_overlap": 0.773,
+          "unmatched_neighbours_identical": true,
+          "frame_sha256": "ec4e5ee7a328e1b05bbab79f2efedf88080ce5787f15251efd235da24f89b10c"
+        },
+        {
+          "step": "hidden-only-match-is-not-echoed-or-marked",
+          "status": "observed",
+          "target_box": [
+            161,
+            364,
+            295,
+            379
+          ],
+          "unmarked_pixels_restored": true,
+          "withheld_sentinel_not_painted": true,
+          "visible_count": [
+            1,
+            3
+          ],
+          "frame_sha256": "91773dbed93e101d9c3060c720800b15ddc394f32aa26873c25a14bbfcb50e63"
+        },
+        {
+          "step": "clear-restores-unmarked-endpoints",
+          "status": "observed",
+          "target_box": [
+            161,
+            413,
+            295,
+            428
+          ],
+          "unmarked_pixels_restored": true,
+          "frame_sha256": "b05709b1becba7265b2dd5371f792b3f3d69c87a23c439d72580ece597e8897f"
+        },
+        {
+          "step": "synthetic-owner-read-and-zero-writes",
+          "status": "observed"
+        }
+      ],
+      "geometry": [
+        720,
+        480
+      ],
+      "synthetic_owner_audit": {
+        "snapshot_reads": 46,
+        "write_attempts_rejected": 0
+      }
+    }
+  ],
+  "success": true
+}
