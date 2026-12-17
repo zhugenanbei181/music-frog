@@ -429,3 +429,17 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 全 NSH 隔离软件 **287/287**、0 skipped（`83ed4037-eebd-49f5-aaec-f9c418e08822`）。包括截至本轮的连接可读性、控制器和概览改动，不是 GitHub CI、真实配置持久化、内核或真机验收。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1
+## 续轮：NSH 代理搜索可以查屏上组名
+
+固定旧 `e0a7f29c466cc44ae7714293796bba94e2154ebf`（树 `21f0dfdb1720616a2039196194415c6b212b75be`），实际挂载 720×480 代理页读到 Amber Relay 及三条合成成员。普通节点查询、无匹配和键盘清除正常，直接输入原组名却把标题与三个成员全隐藏，并误报没有匹配的节点。定向 **0/1**（`d5d6ebfe-98b8-4c27-801b-77b4980b02b1`），没有调用测速、切换或代理。
+
+`7e9b53b826916326b155cfbe61a65d7d2dd82d5c` 对已经有资格显示的组标题复用原有共享匹配谓词；命中组名时，原本能显示的成员不必再逐个命中同一组名。保留健康、隐藏、折叠、顺序和操作约束；延迟阈值不会当作组名匹配。共享 Slint 模型委托到同一原匹配实现，不在本项声称两个真实界面等价。
+
+固定实测 `4d4f686da4e38a2fe31f13ba642d379129415115`（树 `335b5b946d15bf58a8c81f01ed273aa99ff094b7`，与程序同树），原挂载回放、布局/排序/作用域和库内 **150/150**、0 skipped（`26bf113c-daf7-4011-8a0d-0d233716073d`）。共享模型定向 **15/15**（`949725e2-519e-41ea-8996-f3f84f210a5f`，另 460 未选）。新挂载路径为合成 owner 零命令，不包含节点延迟实测或原生窗口。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --lib --test proxies_group_search --test proxies_grid --test proxies_order --test proxies_scope
+    cargo nextest run --locked --offline -p infiltrator-presentation --no-default-features --lib -E 'test(proxies_page_model::tests)'
+
+### Android 当前离线资源边界
+
+2026-12-17 UTC，固定 `9b555562f4fbac353c7a095681a38acc9e7591ac`（树 `9c256f0c4aaf3571b264a1dab01027cc54ecbf0b`）只核当前隔离环境。没到 host JVM 测试门：本机仅有 JRE，缺编译器、锁定 Gradle 分发/依赖缓存和 API 37.2 SDK。重建 ARM64 debug 还缺对应 NDK/Build Tools、Android Rust 目标标准库/依赖和锁定 ARM64 Mihomo；项目路径中的 Linux amd64 资产不能替用。未下载、未构建、未签名或接设备。预置上述锁定资源后，再走 [原离线验收入口](../android/docs/NSH_ARM64_VALIDATION.md)，其中旧 APK 不是本提交产物，更不是实机 VPN 证明。这项不阻塞当前桌面开发。
