@@ -514,3 +514,15 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 固定 `8088d08f70f98723e8c477f7fc7de5d0534b9740`（树 `6e04dc987cdf0bc93ce92d245ca96f1fc1d0a075`，与程序同树）**158/158**、0 skipped（`33cf7591-e777-4ea1-a190-cb0b4acbb29a`）：同成员读回后的自然按键实际打开详情，两处作用域/移除保护仍通过；另对按住期间库存变动与回归用生产手势锁做离线单元回归。未把该单元回归说成真实原生中途释放；本项不是 GTK 原生取证、实网络或 GitHub CI。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test proxies_keyboard_readback --test proxies_scope --test proxies_grid --test proxies_order --test proxies_group_search --test proxies_layout_intent
+
+## 续轮：NSH Editor 历史跟正在编辑的配置，而不是正在运行的配置
+
+旧固定 `004c1e97d59578b94518088ab22d76851cc6d212`（树 `ecfb0af01a9604ce7a543707a779e2bf2b61f2f2`）的生产命令和桌面读回组合实测：活跃配置 A 保持不变，Editor 选择且完整核验 B，正式作用域的 B 历史读取已经取得回执并入同一 owner 缓存；最终界面读回却仍提供 A 的历史，无法正确供 Editor 使用。Sync 的 A 历史是应保留的对照。旧 **0/1**（`93ffb231-be2f-4da3-9470-630a2cbcb794`），合成内存端口，不直接拼一个假的界面结果。
+
+`8b1217cee771f498f501f71bdb7f886a37e3920a` 给 Editor 单独投影共享应用已加载的历史，仅当前配置和完整工作区已经核实才读取对应缓存；没有读取过、同 ID 的当前版本核验不再匹配或缺失时，不用活跃 A 冒充。NSH Editor 与其既有恢复审阅仅消费此字段；Profiles 的活跃配置历史、Sync 和 Slint 的原活跃配置目标仍保留原路径，既有确权没有放宽。仍不是 B 同一 ID 的旧预览如何在之后再核验时退役的完整验收。
+
+固定 `4350b9b123d7cdb8ea1ac476474f27a3ad5a4227`（树 `12c156da3e9e96c2df7bba195860779a01b01886`，与程序同树），生产组合 **1/1**（`c29af4ae-d82c-4143-bff5-34209932a294`）、NSH 正常挂载与库内 **173/173**（`6b43c0c6-abe5-4b39-8ea9-06a73b7ed9e2`），均 0 skipped；共享兼容定向 **1/1**（`d0318776-5114-4c04-8c1d-5611bdea63c1`，另 664 未选）。合成实际验证 B 未读为空、读后独立 B/活跃 A、同 ID 不再核实时撤下，以及再切回 A；旧数据格式不提供新字段时可继续读取。未启动真实 Core、未读取真实历史、未联网、未恢复实际配置。不是 Slint 新实窗、设备或 CI 通过。
+
+    cargo nextest run --locked --offline -p infiltrator-composition --no-default-features --build-jobs 1 --test editor_snapshot_history_readback
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --lib --test flows --test editor_draft_navigation --test snapshot_restore_review_navigation
+    cargo nextest run --locked --offline -p infiltrator-contract --no-default-features --build-jobs 1 --lib -E 'test(/older_editor_snapshots_do_not_supply_a_history/)'
