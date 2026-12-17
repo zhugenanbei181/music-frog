@@ -303,11 +303,10 @@ fn clear_intent() -> CommandIntent {
 /// Whether the owner recorded any history worth clearing.
 fn history_has_data(snapshot: &SurfaceSnapshot) -> bool {
     let history = &snapshot.traffic_history;
-    history.today_has_data
-        || history.week_has_data
-        || !history.buckets.is_empty()
-        || !history.today_bars.is_empty()
-        || !history.week_bars.is_empty()
+    // The owner projects 24 chart slots even without any recorded bucket.
+    // Only its record-presence flags distinguish that grid from real history,
+    // including a recorded interval whose byte totals were actually zero.
+    history.today_has_data || history.week_has_data
 }
 
 /// Live up/down rates through the shared traffic readout
@@ -361,7 +360,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         }];
     }
     let mut rows = Vec::new();
-    if !history.today_bars.is_empty() {
+    if history.today_has_data && !history.today_bars.is_empty() {
         rows.push(Row::Section {
             title: format!(
                 "{} · {} {} · {} {}",
@@ -376,7 +375,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             rows.push(bar_row(bar));
         }
     }
-    if !history.week_bars.is_empty() {
+    if history.week_has_data && !history.week_bars.is_empty() {
         rows.push(Row::Section {
             title: format!(
                 "{} · {} {} · {} {}",
@@ -390,17 +389,15 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         for bar in &history.week_bars {
             rows.push(bar_row(bar));
         }
-        if history.week_has_data {
-            rows.push(Row::Entry {
-                bars: None,
-                label: lang.text("traffic_week_average").into_owned(),
-                detail: format!(
-                    "\u{2191} {} \u{00b7} \u{2193} {}",
-                    format_bytes(history.week_average_upload_bytes),
-                    format_bytes(history.week_average_download_bytes)
-                ),
-            });
-        }
+        rows.push(Row::Entry {
+            bars: None,
+            label: lang.text("traffic_week_average").into_owned(),
+            detail: format!(
+                "\u{2191} {} \u{00b7} \u{2193} {}",
+                format_bytes(history.week_average_upload_bytes),
+                format_bytes(history.week_average_download_bytes)
+            ),
+        });
     }
     rows
 }
@@ -422,7 +419,9 @@ mod tests {
     use super::*;
     use infiltrator_contract::shell_readout::ShellObservation;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::traffic_history::{TrafficBarSnapshot, TrafficHistorySnapshot};
+    use infiltrator_contract::traffic_history::{
+        TrafficBarSnapshot, TrafficHistorySnapshot, TrafficUsageBucket,
+    };
     use lurker_core_contract::error::Failure;
 
     fn bar(label: &str, upload: u64, download: u64) -> TrafficBarSnapshot {
@@ -506,6 +505,59 @@ mod tests {
         assert!(!history_has_data(&snapshot));
         assert!(rows_for("zh-CN", None).is_empty());
         assert!(live_line("zh-CN", None).contains('—'));
+    }
+
+    #[test]
+    fn placeholder_chart_slots_are_not_records_but_a_recorded_zero_interval_is() {
+        let mut snapshot = fixture_snapshot();
+        snapshot.traffic_history = TrafficHistorySnapshot {
+            today_bars: (0..24)
+                .map(|hour| bar(&format!("{hour:02}:00"), 0, 0))
+                .collect(),
+            ..Default::default()
+        };
+        let rows = rows_for("en", Some(&snapshot));
+        assert_eq!(rows.len(), 1);
+        assert!(matches!(
+            &rows[0],
+            Row::Entry { label, bars: None, .. } if label == "No traffic statistics available"
+        ));
+        assert!(!history_has_data(&snapshot));
+
+        snapshot.traffic_history.buckets.push(TrafficUsageBucket {
+            day: "2026-12-17".into(),
+            hour: 14,
+            ..Default::default()
+        });
+        snapshot.traffic_history.today_has_data = true;
+        snapshot.traffic_history.week_has_data = true;
+        assert!(history_has_data(&snapshot));
+        assert!(matches!(
+            &rows_for("en", Some(&snapshot))[15],
+            Row::Entry { label, detail, bars: Some(_) }
+                if label == "14:00" && detail == "↑ 0 B · ↓ 0 B"
+        ));
+    }
+
+    #[test]
+    fn week_only_history_does_not_draw_a_today_placeholder_chart() {
+        let mut snapshot = fixture_snapshot();
+        snapshot.traffic_history = TrafficHistorySnapshot {
+            week_has_data: true,
+            week_upload_bytes: 1024,
+            week_bars: vec![bar("Yesterday", 1024, 0)],
+            today_bars: (0..24)
+                .map(|hour| bar(&format!("{hour:02}:00"), 0, 0))
+                .collect(),
+            ..Default::default()
+        };
+        assert!(history_has_data(&snapshot));
+        let rows = rows_for("en", Some(&snapshot));
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert!(matches!(
+            &rows[1],
+            Row::Entry { label, detail, .. } if label == "Yesterday" && detail.contains("KB")
+        ));
     }
 
     #[test]
