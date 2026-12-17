@@ -398,3 +398,14 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 同一正式 GTK/XTEST 回放实际 **1180×780 7/7、720×480 7/7**：三个原行独立，录入后真只留一个，错主机/端口从正文消失；原端点的准确片段有蓝底黑墨（**6.306:1**），两侧未命中字形原像素不变，只命中隐藏规则时不外显/不画标，Clear 恢复三行和原色。合成 owner 读 59/46 次、写入 0/0。6.306:1 只指连接标题标记，不是搜索框的字，输入可读性另验；不验证真实流量、断开、系统输入法或 Slint/全平台等价。
 
 `5acaafc151187e05cf910ea198d6743f597970ce` 收录同一工具/夹具与未改原始回执，配方已独立由公开基线重建同一个源码树并核驱动摘要，新增工具 Python **7/7**。复跑见 [步骤](../scripts/parity/README.md#nsh-连接搜索高亮原生-gtk-测试夹具)。重建的提交/ELF 可有不同摘要，不能冒充原二进制；只启动认证私有、仅回环及 seccomp 封锁的合成 GTK 例，锁定 Mihomo 只允许版本查询。
+## 续轮：连接搜索输入可读，键盘回焦后能直接筛选
+
+旧真实 GTK 诊断中，暗色输入占位约 **1.20:1**、实际键入 **1.353:1**；独立固定旧挂载 `4614e8747a8655751060e24e679de7abba90351c` 确实找到输入，但实际缺少明确配对底色，定向 0/1（`cb43936e-3368-412e-9e34-712c84a540a5`）。
+
+`1d42d8fb23f0eee88a93871c41a1bd464d441c44` 给原输入加中英文可见且可访问标签、成对主题墨色与底色、键盘焦点边线；搜索语义、分组和暂停只读不变。固定软件实测 `ece43cd7c807e80a0f93d3f51cc4ffc24392c611`（树 `5d3e389d7d2db89b1f7e20e9efa3d52e1e9add27`）定向 **17/17**、0 skipped（`5a71e746-80fb-4236-aae5-dd0f5843b231`）。生产与测试字节等同于此切片，分开验证的软件深/浅主题与实际暂停不算浅色 GTK。
+
+[原生暗色原回执](evidence/nsh-connections-search-paint-080.json) SHA-256 `e6ff404e98adc70d7407949004991843385ee8da95cb140462656a404f6c8595`；构建树 `6b18cfea734f2aa2087f7afe7de9742645fc44a6`、本地固定 `e813cee923583d432d6ad3b6b267386730155084`，仅比旧只读 GTK 示例源多上述三个样式/本地化文件。实际 ELF `fd35b3d4ec84d3a898b52d6c9e14d5a2898e16954ab5d3433e73098c97fc2af5`、BuildID `5856d26a81f9e9322e89a877b1a780d2ee53a59d`。同一次 1180×780 与 720×480 真 GTK/XTEST，独立标签、实际占位、键入墨及两道键盘焦点边线都有 **14.866:1**；Tab、Shift+Tab 后不再点击，真键入完整端点并筛至 **1/3**。每窗合成 owner 读 23 次、零写。不按断开、不接真连接或 Core、不称系统 IME/其他平台；第一次采集 OCR 漏读同帧提示不当作产品失败。两次真实场景各有自己的原回执，没有用之前的端点标题高亮图证明这次输入。
+
+复跑见 [暗色实窗可读性](../scripts/parity/README.md#nsh-连接搜索输入暗色实窗可读性)。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test connections_search_readability --test connections_endpoint_search --test pilot_connections
