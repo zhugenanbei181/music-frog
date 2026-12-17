@@ -1237,6 +1237,661 @@
         ],
         "success": true
       }
+    },
+    "nsh_rule_highlight_gtk_synthetic": {
+      "runner_source": "be8f0168eb652902195c3203bc971c966bc194ef",
+      "reconstructed_fixed_fixture_source": "3150043bebfdb85b4c0f837e994cd6e7a0a7b7ff",
+      "scope": "native Gtk/XTEST, same synthetic rules row and exact fragment, old control and fixed product",
+      "after": {
+        "source_sha256": "fff52b2823f6425b838d5c7ef8a8bdeb3afe89c349920d25169d489cf9a5d083",
+        "receipt": {
+          "kind": "test-only-native-synthetic-rules-highlight",
+          "real_linux_gtk_and_xtest": true,
+          "real_product_owner": false,
+          "highlight_tested": true,
+          "certifies_parity": false,
+          "scope": "Three synthetic loaded Rules, local search narrowing, no-match, and clear; no Core start; glyph-local fill/ink and exact unmarked pixel restoration",
+          "fixture_commit": "cbe509761be5b33fe6c743a886ed7ae884e79644",
+          "fixture_tree": "43a0df503b1e2dab6a64253831258b48f415171e",
+          "fixture_source_sha256": "2f6688eeec87a55cc526e7a5f760d9c9df5ceead01fb645b46a7f093f3c1a62f",
+          "fixture_binary_sha256": "ba60539d80bb2103dd58011e4ce66b752aa453f71a0bd74f1368f40842abf602",
+          "tool_sha256": {
+            "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+            "native_interaction_smoke.py": "2d1eaf1aac01a5086a95c532465ab53a3d3d3eab5c894c15b886f8c0ef0ed712",
+            "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+            "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524",
+            "native_rules_highlight_pixels.py": "e4263fd79443ce36ffff0e27e49b5a8a613195fe14a47075ae43817890d526c2"
+          },
+          "mihomo": {
+            "version": "v1.19.34",
+            "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+            "execution": "only -v"
+          },
+          "viewport_sizes": {
+            "standard": [
+              1180,
+              780
+            ],
+            "compact": [
+              720,
+              480
+            ]
+          },
+          "observations": [
+            {
+              "viewport": "standard",
+              "inputs": [
+                {
+                  "click": "Rules",
+                  "xy": [
+                    66,
+                    344
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "stonewall"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "fIxTuRe"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "click": "Clear search draft",
+                  "xy": [
+                    1134,
+                    195
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                }
+              ],
+              "checks": [
+                {
+                  "step": "actual-rules-search-control",
+                  "status": "observed",
+                  "geometry": [
+                    1180,
+                    780
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "three-rules-in-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "unfiltered-fragment-has-neutral-background",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    378,
+                    650,
+                    424,
+                    666
+                  ],
+                  "background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "query-shows-explicit-no-match",
+                  "status": "observed",
+                  "visible_rows": [],
+                  "frame_sha256": "9708dd816f4f05104dc906151c7bea73c9f52c72689fb987270bb15c07beca92"
+                },
+                {
+                  "step": "query-shows-only-original-third-rule",
+                  "status": "observed",
+                  "visible_rows": [
+                    "willow"
+                  ],
+                  "witness": "original neighbour pixels and absent decoy paint",
+                  "frame_sha256": "3c7004d1ec381d4940edbe379d7d0bebff61cd9ce03d2e560c9656c4ed46cec5"
+                },
+                {
+                  "step": "matching-fragment-has-confined-fill-and-legible-ink",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    378,
+                    518,
+                    424,
+                    534
+                  ],
+                  "fill_columns": [
+                    379,
+                    420
+                  ],
+                  "unfiltered_background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "matching_fill_rgb": [
+                    31,
+                    143,
+                    245
+                  ],
+                  "ink_rgb": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "ink_fill_contrast": 6.306,
+                  "fill_coverage": 0.534,
+                  "glyph_overlap": 0.654,
+                  "unmatched_neighbours_identical": true,
+                  "frame_sha256": "3c22feca39000e0c6f4916ad1bfb7025fd2e9fd9d2ff3c0a868b9002856f0418"
+                },
+                {
+                  "step": "actual-clear-restores-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "9a372a3eeedc0ccc54f4de43e704dc45103e645cb025873c79935bdb1008da63"
+                },
+                {
+                  "step": "clear-restores-exact-unmarked-fragment-pixels",
+                  "status": "observed",
+                  "target_box": [
+                    378,
+                    650,
+                    424,
+                    666
+                  ],
+                  "unmarked_pixels_restored": true,
+                  "frame_sha256": "9a372a3eeedc0ccc54f4de43e704dc45103e645cb025873c79935bdb1008da63"
+                },
+                {
+                  "step": "synthetic-owner-read-and-zero-writes",
+                  "status": "observed"
+                }
+              ],
+              "highlight_probe_attempted": true,
+              "synthetic_owner_audit": {
+                "snapshot_reads": 29,
+                "write_attempts_rejected": 0
+              }
+            },
+            {
+              "viewport": "compact",
+              "inputs": [
+                {
+                  "click": "Rules",
+                  "xy": [
+                    66,
+                    344
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "stonewall"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "fIxTuRe"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "click": "Clear search draft",
+                  "xy": [
+                    674,
+                    196
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                }
+              ],
+              "checks": [
+                {
+                  "step": "actual-rules-search-control",
+                  "status": "observed",
+                  "geometry": [
+                    720,
+                    480
+                  ],
+                  "frame_sha256": "62c8dfcdad8afd008fd59dadbd934422ff27f85ccd9b943cb3f151643ece7789"
+                },
+                {
+                  "step": "three-rules-in-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "5c065e8f9c3ddd10b16b3d53d1970a62e4da6770faf5ef25de95e846b53f60d2"
+                },
+                {
+                  "step": "unfiltered-fragment-has-neutral-background",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    202,
+                    416,
+                    248,
+                    432
+                  ],
+                  "background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "frame_sha256": "5c065e8f9c3ddd10b16b3d53d1970a62e4da6770faf5ef25de95e846b53f60d2"
+                },
+                {
+                  "step": "query-shows-explicit-no-match",
+                  "status": "observed",
+                  "visible_rows": [],
+                  "frame_sha256": "16f66f9cf9a2e537dea65e370fc150b2edcaed112b11ee98dfa614f45edea6fd"
+                },
+                {
+                  "step": "query-shows-only-original-third-rule",
+                  "status": "observed",
+                  "visible_rows": [
+                    "willow"
+                  ],
+                  "witness": "original neighbour pixels and absent decoy paint",
+                  "frame_sha256": "4cf9f830dde134bde105959a26b72f9e0e8c2141ba1fe7a321d90b88e9e59fb9"
+                },
+                {
+                  "step": "matching-fragment-has-confined-fill-and-legible-ink",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    202,
+                    416,
+                    248,
+                    432
+                  ],
+                  "fill_columns": [
+                    203,
+                    244
+                  ],
+                  "unfiltered_background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "matching_fill_rgb": [
+                    31,
+                    143,
+                    245
+                  ],
+                  "ink_rgb": [
+                    0,
+                    0,
+                    0
+                  ],
+                  "ink_fill_contrast": 6.306,
+                  "fill_coverage": 0.534,
+                  "glyph_overlap": 0.654,
+                  "unmatched_neighbours_identical": true,
+                  "frame_sha256": "4cf9f830dde134bde105959a26b72f9e0e8c2141ba1fe7a321d90b88e9e59fb9"
+                },
+                {
+                  "step": "actual-clear-restores-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "ae9cddfb8c2ae398db621fae0cf3f6e9b21cb6a46b831fbf7f0279777b8b0108"
+                },
+                {
+                  "step": "clear-restores-exact-unmarked-fragment-pixels",
+                  "status": "observed",
+                  "target_box": [
+                    202,
+                    416,
+                    248,
+                    432
+                  ],
+                  "unmarked_pixels_restored": true,
+                  "frame_sha256": "ae9cddfb8c2ae398db621fae0cf3f6e9b21cb6a46b831fbf7f0279777b8b0108"
+                },
+                {
+                  "step": "synthetic-owner-read-and-zero-writes",
+                  "status": "observed"
+                }
+              ],
+              "highlight_probe_attempted": true,
+              "synthetic_owner_audit": {
+                "snapshot_reads": 22,
+                "write_attempts_rejected": 0
+              }
+            }
+          ],
+          "success": true,
+          "highlight_requested": true,
+          "highlight_observed": true
+        }
+      },
+      "before": {
+        "source_sha256": "adb4954f23d2e5cd76947166586a523a90ec62d9bc4a20aee793d5b3b797da99",
+        "receipt": {
+          "kind": "test-only-native-synthetic-rules-highlight",
+          "real_linux_gtk_and_xtest": true,
+          "real_product_owner": false,
+          "highlight_tested": true,
+          "certifies_parity": false,
+          "scope": "Three synthetic loaded Rules, local search narrowing, no-match, and clear; no Core start; glyph-local fill/ink and exact unmarked pixel restoration",
+          "fixture_commit": "3e8a16603cfe4a56c6b09034917edb05fd0f1ad8",
+          "fixture_tree": "e5b30a523feeb11077034da1bbdd10a7da23097b",
+          "fixture_source_sha256": "2f6688eeec87a55cc526e7a5f760d9c9df5ceead01fb645b46a7f093f3c1a62f",
+          "fixture_binary_sha256": "dbc4fa219c997bca3595cf3f06bf2c59cb072f3f9f3be371641d1f529540fa30",
+          "tool_sha256": {
+            "native_rules_search_smoke.py": "5090a0b969132445f02f8614d7eace1d5b64462a5a23dc482c4ed9c3ff323990",
+            "native_interaction_smoke.py": "2d1eaf1aac01a5086a95c532465ab53a3d3d3eab5c894c15b886f8c0ef0ed712",
+            "capture_native_smoke.py": "12b92a670a0b815ad2715781f218354ffc224be3fbb7ea327ae4d31fb882074e",
+            "native_x11_channel.c": "75a2695f22f55551d4aba62b2377dab13dbb91f50fcfd315f939c38bdf0ed524",
+            "native_rules_highlight_pixels.py": "e4263fd79443ce36ffff0e27e49b5a8a613195fe14a47075ae43817890d526c2"
+          },
+          "mihomo": {
+            "version": "v1.19.34",
+            "sha256": "e1140de751b2848973350edcf0ba32d37a1a8ea5833019d8eb6af67151ed4f7a",
+            "execution": "only -v"
+          },
+          "viewport_sizes": {
+            "standard": [
+              1180,
+              780
+            ],
+            "compact": [
+              720,
+              480
+            ]
+          },
+          "observations": [
+            {
+              "viewport": "standard",
+              "inputs": [
+                {
+                  "click": "Rules",
+                  "xy": [
+                    66,
+                    344
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "stonewall"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "fIxTuRe"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "click": "Clear search draft",
+                  "xy": [
+                    1134,
+                    195
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                }
+              ],
+              "checks": [
+                {
+                  "step": "actual-rules-search-control",
+                  "status": "observed",
+                  "geometry": [
+                    1180,
+                    780
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "three-rules-in-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "unfiltered-fragment-has-neutral-background",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    378,
+                    650,
+                    424,
+                    666
+                  ],
+                  "background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "frame_sha256": "6177390c3e07796fabf55c930b7dd03e838b2253fd6ef3b7ed0886f830dec1ec"
+                },
+                {
+                  "step": "query-shows-explicit-no-match",
+                  "status": "observed",
+                  "visible_rows": [],
+                  "frame_sha256": "9708dd816f4f05104dc906151c7bea73c9f52c72689fb987270bb15c07beca92"
+                },
+                {
+                  "step": "query-shows-only-original-third-rule",
+                  "status": "observed",
+                  "visible_rows": [
+                    "willow"
+                  ],
+                  "witness": "original neighbour pixels and absent decoy paint",
+                  "frame_sha256": "3f9fd2c97ede4eb62e72d2b2fb7f4faaed9d7e26f238cfa17133c88bd07ab95b"
+                },
+                {
+                  "step": "matching-fragment-has-confined-fill-and-legible-ink",
+                  "status": "not-observed",
+                  "detail": "visible confined highlight on the original matching glyphs; no distinct painted fill at the matching substring ((36, 36, 36), coverage 0.66)",
+                  "frame_sha256": "3f9fd2c97ede4eb62e72d2b2fb7f4faaed9d7e26f238cfa17133c88bd07ab95b"
+                },
+                {
+                  "step": "actual-clear-restores-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "9a372a3eeedc0ccc54f4de43e704dc45103e645cb025873c79935bdb1008da63"
+                },
+                {
+                  "step": "clear-restores-exact-unmarked-fragment-pixels",
+                  "status": "observed",
+                  "target_box": [
+                    378,
+                    650,
+                    424,
+                    666
+                  ],
+                  "unmarked_pixels_restored": true,
+                  "frame_sha256": "9a372a3eeedc0ccc54f4de43e704dc45103e645cb025873c79935bdb1008da63"
+                },
+                {
+                  "step": "synthetic-owner-read-and-zero-writes",
+                  "status": "observed"
+                }
+              ],
+              "highlight_probe_attempted": true,
+              "synthetic_owner_audit": {
+                "snapshot_reads": 52,
+                "write_attempts_rejected": 0
+              }
+            },
+            {
+              "viewport": "compact",
+              "inputs": [
+                {
+                  "click": "Rules",
+                  "xy": [
+                    66,
+                    344
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "stonewall"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "local_search_draft": "fIxTuRe"
+                },
+                {
+                  "wheel": "bottom"
+                },
+                {
+                  "click": "Clear search draft",
+                  "xy": [
+                    674,
+                    195
+                  ]
+                },
+                {
+                  "wheel": "bottom"
+                }
+              ],
+              "checks": [
+                {
+                  "step": "actual-rules-search-control",
+                  "status": "observed",
+                  "geometry": [
+                    720,
+                    480
+                  ],
+                  "frame_sha256": "674ccd8f27aea9f412657bf6c5a4cd1dc84a6543ef421d8ab7860eb64c3b679d"
+                },
+                {
+                  "step": "three-rules-in-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "a540adaedd10f3e36370c90fc794bbc71f3959ca244947fbf9087ca875e30602"
+                },
+                {
+                  "step": "unfiltered-fragment-has-neutral-background",
+                  "status": "observed",
+                  "matched_fragment": "fixture",
+                  "target_box": [
+                    202,
+                    416,
+                    248,
+                    432
+                  ],
+                  "background_rgb": [
+                    36,
+                    36,
+                    36
+                  ],
+                  "frame_sha256": "20d1508c22e9d4c44b921d7a7a5ae258be6bc63e9a54079c5d6e1324edfc51df"
+                },
+                {
+                  "step": "query-shows-explicit-no-match",
+                  "status": "observed",
+                  "visible_rows": [],
+                  "frame_sha256": "ae787eb5715b09274f8282c4479955031b3de29efda289724232c89e730318e6"
+                },
+                {
+                  "step": "query-shows-only-original-third-rule",
+                  "status": "observed",
+                  "visible_rows": [
+                    "willow"
+                  ],
+                  "witness": "original neighbour pixels and absent decoy paint",
+                  "frame_sha256": "630708608b3e1cae9c1506d292a17b7ede13d8494be65724da1e752acd700c2c"
+                },
+                {
+                  "step": "matching-fragment-has-confined-fill-and-legible-ink",
+                  "status": "not-observed",
+                  "detail": "visible confined highlight on the original matching glyphs; no distinct painted fill at the matching substring ((36, 36, 36), coverage 0.66)",
+                  "frame_sha256": "b2b0fa85af65b26dcac6f7f3f382a09055cf4b3337b92128bc17798f6f9f0299"
+                },
+                {
+                  "step": "actual-clear-restores-original-order",
+                  "status": "observed",
+                  "visible_rows": [
+                    "juniper",
+                    "redwood",
+                    "willow"
+                  ],
+                  "frame_sha256": "a9d62aa75abf4bc1c70256dae87442b90fd1cb39901c34d4f1e3214d76eae5d9"
+                },
+                {
+                  "step": "clear-restores-exact-unmarked-fragment-pixels",
+                  "status": "observed",
+                  "target_box": [
+                    202,
+                    416,
+                    248,
+                    432
+                  ],
+                  "unmarked_pixels_restored": true,
+                  "frame_sha256": "a9d62aa75abf4bc1c70256dae87442b90fd1cb39901c34d4f1e3214d76eae5d9"
+                },
+                {
+                  "step": "synthetic-owner-read-and-zero-writes",
+                  "status": "observed"
+                }
+              ],
+              "highlight_probe_attempted": true,
+              "synthetic_owner_audit": {
+                "snapshot_reads": 53,
+                "write_attempts_rejected": 0
+              }
+            }
+          ],
+          "success": false,
+          "highlight_requested": true,
+          "highlight_observed": false
+        }
+      }
     }
   },
   "native_product_equivalence": {

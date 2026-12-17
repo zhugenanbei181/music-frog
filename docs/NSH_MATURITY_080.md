@@ -205,3 +205,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 旧版只加同一 WindowEvent 回归（`3efb836c` / `49faf8ea-e367-4de0-b4f3-0044647e89b0`），实按 Ctrl+K 仍停 Home；输入保护用例通过。新版实测 `c0f4b2dcf462b7b80150832d5ed570112b31c25b` 的 Slint 与依赖树与最终源相同，Nextest `572f047c-fb9c-4cb8-b799-9c8aaf046949` **12/12**，0 跳过。1180×740 / 720×740 实际软件窗口事件打开预览、直接键入、收到 owner 快照后仍能继续输入；快捷键场景零 owner 命令。入口加 `--test window_key_palette --test sync_navigation_tests --test subscription_settings_sheet --build-jobs 1`。不等同操作系统全局快捷键或真设备 IME 验证。
 
 同时已在 `b7ab07156b7fbbc09368d77067e2d5f488170708` 离线复跑本页的整套 NSH 命令，Nextest `bcbaeb82-7468-4b0e-83ad-ebb6165d7a1f` **234/234**、0 跳过。这是 NSH 包全套，不等于 workspace 全量、其它平台或独立 CI。
+
+## 续轮：GTK 规则高亮的实际像素对照
+
+同一个产品规则页、同一个三行合成 owner、同一个 opt-in 工具 [`be8f0168eb652902195c3203bc971c966bc194ef`](https://github.com/zhugenanbei181/music-frog/commit/be8f0168eb652902195c3203bc971c966bc194ef)，真实 GTK/XTEST 对比旧与修后。用 [Rules 复跑说明](../scripts/parity/README.md) 增加 `--check-highlight`；修后 [夹具源码 `3150043bebfdb85b4c0f837e994cd6e7a0a7b7ff`](https://github.com/zhugenanbei181/music-frog/commit/3150043bebfdb85b4c0f837e994cd6e7a0a7b7ff) 的树与实际编译的本地 fixture 一致。
+
+旧版在 1180×780 和 720×480 都 **8/9**：已正确找到匹配字样，但仍是原来底色，唯一未过为片段着色。修后两尺寸 **9/9**：只在匹配字范围出现填色，邻字同位不变，实际字墨对填色 **6.306:1**，Clear 后原像素与原顺序恢复。两端所有回放均零写入尝试。这与之前只验证匹配、空态和清除的原生收据分开。
+
+工具定向 **25/25**。[正反收据](evidence/nsh-maturity-080.json) 的 `nsh_rule_highlight_gtk_synthetic` 含两套像素指标。仍为测试专用 owner，没有运行 Core、外部规则或 VPN，不代表 Slint/其它平台或整个产品视觉等价。
