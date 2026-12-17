@@ -311,6 +311,46 @@ def sdk_root() -> Path:
     raise ValueError("set ANDROID_HOME/ANDROID_SDK_ROOT or sdk.dir in android/local.properties")
 
 
+def resolve_ndk(values: Mapping[str, str]) -> Path:
+    """Use only the pinned NDK; an explicit invalid override fails closed."""
+    expected = values["android.ndk.version"]
+
+    def checked(directory: Path, source: str) -> Path:
+        metadata = directory / "source.properties"
+        try:
+            revision = read_properties(metadata).get("Pkg.Revision")
+        except (OSError, ValueError) as error:
+            raise ValueError(f"{source}: cannot verify NDK revision in {metadata}: {error}") from error
+        if not revision:
+            raise ValueError(f"{source}: cannot verify NDK revision in {metadata}: missing Pkg.Revision")
+        if revision != expected:
+            raise ValueError(f"{source}: NDK Pkg.Revision {revision!r} in {metadata}; expected pinned {expected!r}")
+        return directory.absolute()
+
+    for source in ("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"):
+        if value := os.environ.get(source):
+            return checked(Path(value).expanduser(), source)
+
+    properties = ANDROID_ROOT / "local.properties"
+    local = read_properties(properties) if properties.is_file() else {}
+    if value := local.get("ndk.dir"):
+        return checked(Path(value.replace("\\:", ":")).expanduser(), "local.properties ndk.dir")
+
+    candidates = (
+        ("local.properties sdk.dir", local.get("sdk.dir", "").replace("\\:", ":")),
+        ("ANDROID_SDK_ROOT", os.environ.get("ANDROID_SDK_ROOT")),
+        ("ANDROID_HOME", os.environ.get("ANDROID_HOME")),
+    )
+    for source, value in candidates:
+        if value and (directory := Path(value).expanduser() / "ndk" / expected).is_dir():
+            return checked(directory, source)
+
+    raise ValueError(
+        f"pinned Android NDK {expected!r} not found; set ANDROID_NDK_HOME/ANDROID_NDK_ROOT, "
+        f"ndk.dir, or use an SDK with ndk/{expected}"
+    )
+
+
 def installed_sdk_revision(sdk: Path, package: Path, expected: str, label: str) -> None:
     """Compare one installed package's own `source.properties` with its pin.
 
@@ -934,6 +974,7 @@ def main() -> int:
     output_parser = commands.add_parser("github-output", help="write pinned setup values to GITHUB_OUTPUT")
     output_parser.add_argument("path", type=Path)
     commands.add_parser("resolve-java", help="print a locally installed JDK matching the pin")
+    commands.add_parser("resolve-ndk", help="print a locally installed NDK matching the pin")
     commands.add_parser("self-test", help="exercise parser and pin validation")
     commands.add_parser(
         "gradle-deprecations",
@@ -951,6 +992,9 @@ def main() -> int:
             github_outputs(values, args.path)
         elif args.command == "resolve-java":
             print(resolve_java(values))
+        elif args.command == "resolve-ndk":
+            require_properties(values)
+            print(resolve_ndk(values).as_posix())
         elif args.command == "self-test":
             self_test()
         elif args.command == "gradle-deprecations":

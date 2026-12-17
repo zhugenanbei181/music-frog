@@ -16,36 +16,8 @@ DEST_DIR="$APP_DIR/src/$FLAVOR/jniLibs"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}/android-$FLAVOR"
 TARGETS=("arm64-v8a:aarch64-linux-android" "x86_64:x86_64-linux-android")
 
-find_ndk() {
-    local candidate="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
-    if [[ -n "$candidate" && -d "$candidate" ]]; then
-        printf '%s\n' "$candidate"
-        return 0
-    fi
-    local properties="$REPO_ROOT/android/local.properties"
-    if [[ -f "$properties" ]]; then
-        candidate="$(sed -n 's/^ndk\.dir=//p' "$properties" | tr -d '\r' | tail -1)"
-        if [[ -n "$candidate" && -d "$candidate" ]]; then
-            printf '%s\n' "$candidate"
-            return 0
-        fi
-        candidate="$(sed -n 's/^sdk\.dir=//p' "$properties" | tr -d '\r' | tail -1)"
-        if [[ -n "$candidate" && -d "$candidate/ndk" ]]; then
-            find "$candidate/ndk" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1
-            return 0
-        fi
-    fi
-    for candidate in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
-        if [[ -n "$candidate" && -d "$candidate/ndk" ]]; then
-            find "$candidate/ndk" -mindepth 1 -maxdepth 1 -type d -print | sort -V | tail -1
-            return 0
-        fi
-    done
-    echo "error: Android NDK was not found" >&2
-    return 1
-}
-
-NDK_DIR="$(find_ndk)"
+# Use the same pin as Gradle, and verify the selected NDK before Rustup/Cargo.
+NDK_DIR="$(python3 "$REPO_ROOT/scripts/android-toolchain.py" resolve-ndk)"
 TOOLCHAIN_BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
 if [[ ! -d "$TOOLCHAIN_BIN" ]]; then
     TOOLCHAIN_BIN="$(find "$NDK_DIR/toolchains/llvm/prebuilt" -mindepth 2 -maxdepth 2 -type d -name bin -print -quit)"
