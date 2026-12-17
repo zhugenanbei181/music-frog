@@ -548,6 +548,8 @@ fn rows_for(
     let reorder_revision = preferences.filter(|_| !constraining).map(|p| p.revision());
     let mut rows = Vec::new();
     for (position, collection) in groups.visible().enumerate() {
+        let title = name_of(&collection.id);
+        let group_matched = filter.matches_proxy_group_name(&title);
         // A collapsed group renders its header only; its members
         // stay out of the list until the owner expands it again.
         let expanded = model.group_expanded(&collection.id);
@@ -616,7 +618,7 @@ fn rows_for(
                     fence: fence.clone(),
                 },
             };
-            if filtering && !filter.matches(&entry) {
+            if filtering && !group_matched && !filter.matches(&entry) {
                 continue;
             }
             members.push(entry);
@@ -647,7 +649,7 @@ fn rows_for(
         };
         rows.push(Row::Group {
             collection_id: collection.id.clone(),
-            title: name_of(&collection.id),
+            title,
             current_line,
             expanded,
             move_up: reorder_revision.filter(|_| position > 0),

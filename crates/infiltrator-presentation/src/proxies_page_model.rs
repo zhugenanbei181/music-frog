@@ -153,6 +153,19 @@ impl FilterQuery {
             }
         }
     }
+
+    /// Whether the displayed name of a proxy group satisfies the query.
+    ///
+    /// A latency bound never matches a group: a group has no latency.
+    pub fn matches_proxy_group_name(&self, group_name: &str) -> bool {
+        match self {
+            Self::MatchAll => true,
+            Self::Latency(_) => false,
+            Self::Text(query) => {
+                contains_ignore_case(group_name, query) || pinyin_fuzzy_match(group_name, query)
+            }
+        }
+    }
 }
 
 /// The facts one proxy node exposes to the shared filter rule.
@@ -393,13 +406,7 @@ impl ProxiesPageModel {
     ///
     /// A latency bound never matches a group: a group has no latency.
     pub fn group_matches(&self, group_name: &str) -> bool {
-        match &self.query {
-            FilterQuery::MatchAll => true,
-            FilterQuery::Latency(_) => false,
-            FilterQuery::Text(query) => {
-                contains_ignore_case(group_name, query) || pinyin_fuzzy_match(group_name, query)
-            }
-        }
+        self.query.matches_proxy_group_name(group_name)
     }
 
     /// The members of one group the page shows.
