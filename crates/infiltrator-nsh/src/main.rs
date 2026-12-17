@@ -23,7 +23,9 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 #[cfg(feature = "desktop-backend")]
 use infiltrator_desktop::product::{DesktopProductSession, DesktopProductSessionHandle};
 #[cfg(feature = "desktop-backend")]
-use infiltrator_nsh::store::{NshHost, queue_host, received_owner_result, unconfirmed_owner_result};
+use infiltrator_nsh::store::{
+    NshHost, queue_host, received_owner_result, unconfirmed_owner_result,
+};
 #[cfg(feature = "desktop-backend")]
 use lurker_core_contract::error::{ErrorCode, Failure};
 #[cfg(feature = "desktop-backend")]

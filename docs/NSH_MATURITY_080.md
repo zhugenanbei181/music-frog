@@ -4,7 +4,7 @@
 
 只登记已落地的行为和复跑方式。无头回归使用隔离的合成 owner，不等同于真机、发版或完整跨平台视觉认证。
 
-另见[配置行内恢复的派发与读回验证](NSH_PROFILE_BACKUP_RESTORE_080.md)。
+相关复跑记录：[配置行内恢复](NSH_PROFILE_BACKUP_RESTORE_080.md)、[编辑器键盘归属和重复 Enter](NSH_EDITOR_KEYBOARD_080.md)、[命令回执与断链](NSH_OWNER_COMMAND_RECEIPTS_080.md)、[桌面与 CLI 的按内核诊断](CLI_SELECTED_ENGINE_DOCTOR_080.md)。
 
 ## 代理选择：旧页面不会操作新内核
 
