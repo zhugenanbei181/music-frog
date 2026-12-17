@@ -644,3 +644,20 @@ cargo nextest run --locked --offline -p infiltrator-slint --no-default-features 
 ```
 
 Only synthetic owners and inert URL values in the isolated Linux software session were used. This is not an actual subscription fetch, native input evidence, default desktop host build, device or CI result.
+
+### NSH Profiles returns keyboard focus to the row that opened YAML
+
+A mounted Linux replay filtered two synthetic Profiles cards down to Cedar, opened its actual Edit button, and read its Ready YAML through the owner. On old `d89110531a9a6a14c79add3442cb9d880de47807` (tree `3be1df4b259a320875381e046502a6badfb4ff13`), Alt+Left correctly retained the search but requested focus on the workspace container (15), not Cedar's Edit (443). Pressing Enter without a pointer action or another Tab did not reopen Cedar; the owner saw only the original scoped document load. The selected case was **0/1**, nextest `6caadc87-7c40-44c6-9c63-82a474aa840f` (ten other cases were not selected).
+
+The Profiles row's actual Edit now supplies its element reference to the existing navigation mechanism after the document load succeeds and the surface is still there. Returning restores the filtered row's Edit focus if it still exists, with the existing fallback for a missing opener. The same replay confirms direct Enter reopens Cedar and the synthetic owner receives exactly two same-scope document reads and no writes or selections. Search state and the other navigation paths are not changed.
+
+Exact source `6eead2d55ee553878659213693f5b07a4a710c93` (tree `6f5686ca314f61a776789d752d6dcf55577c8bc7`; same as the published program tree), **185/185**, 0 skipped, nextest `d469362d-6061-4800-8a37-25d9bd46741a`.
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 1 --lib --test editor_draft_navigation --test profiles_catalog \
+  --test profile_subscription_filter_owner --test profile_subscription_settings \
+  --test profile_subscription_refresh
+```
+
+The inputs and owner were synthetic; this is a mounted software keyboard replay, not native Gtk input, a real profile write, another platform, or independent CI.
