@@ -110,3 +110,19 @@ python3 -B scripts/quality/verify-packaging.py
 ### Concord 真回环复跑的当前宿主条件
 
 当前不把历史通过标签重新贴到新源码。已有检出和私有合成缓存中未找到锁定的 GNU x86_64 Concord 可执行文件；缓存中的 Rust 库和 Mihomo 不能代替。仅有回环接口且无 IPv4 路由的本地预检，在 `59166f0f4f937ad4453f15a472df00a3a43a683c` 的同一 runner 上还确认浅历史缺少祖先 `ad88600236effc16eef35dad50a502cc9b194a9e`，因此以 2 退出，未运行内核或 Cargo。将来从可证明祖先链的干净检出提供已预置的官方 v0.1.0+3 独立资产（GNU x86_64 预期 SHA-256 `37e26a3c11c7ab8f7a0696561b5fca315f954bd4b8595209df9173caf75c740b`），才可用本文上方 `--suite native` 入口运行 driver/owner/CLI 真回环。不需要真实节点、账户、系统代理或 VPN，也不阻挡其它离线路径。
+
+## 续轮：Android 两规格的构建入口使用同一锁定 NDK
+
+旧 `726f72f4f9ade06bf0b83b96ffbaff2f08e1a720` 的真实 Bash 入口在同一 SDK 并装合成 `30.0.16248370` 与 `30.0.16248371` 时，NSH、Slint 的 arm64-v8a 和 x86_64 均把更高版本传给构建程序；高版本目录未装完整时，两规格反而在开始构建前失败。缺锁定版本时，旧入口仍用旁装版本；显式选错也照样继续。配对回放日志摘要 `ff8769170070ddb02233cc58433b6173a5043d72b8df7e4901c8100ce1ac59d3`。这是对真实入口的合成工具目录回放，不是比较真实 NDK 或出包。
+
+入口现在复用 `android/toolchain.properties` 中与 Gradle 相同的 pin。SDK 默认只找 `ndk/<pin>`；显式覆盖保留原优先级、路径可用自定义目录名，但其 `source.properties` 必须能读出完全匹配的 `Pkg.Revision`。错误或缺失的明确选择在 Rustup/Cargo 之前失败，不默默使用其它版本。测试还验证带空格及 CRLF 的属性、两个规格和两个 ABI，以及原有 flavor/ABI 构建参数；没有改动 Gradle、pin、工作流或发布方式。
+
+固定 `61f55f756fab8602d56e4cde6a83270d10612197`（树 `79fbe9958b4928fc8b8c6dfa97c7653f78a8b84d`，与发布的程序树相同）复跑：NDK 定向 **6/6**（包括双规格双 ABI 子例）、全部打包 **39/39**、APK 校验边界 **8/8**、Android toolchain 自检和 Bash 语法均通过。完整日志 SHA-256 `49016784e6a7594386e84f9d5311fde0fa62afc85b0b09c3262ee9f4e5572ef8`。环境只有回环接口，socket、socketpair 由内核拒绝；Rustup、Cargo、LLVM 符号工具均是使用私有标记文件的测试桩。没有调用真实编译器或 Gradle，没有生成、签名、安装 APK，也没有真机、VPN 或 Actions 结果。
+
+```sh
+python3 -B -m unittest discover -s scripts/packaging_tests -p test_android_ndk_selection.py -v
+python3 -B -m unittest discover -s scripts/packaging_tests -v
+python3 -B -m unittest discover -s scripts/quality/tests -p test_verify_android_apks.py -v
+python3 -B scripts/android-toolchain.py self-test
+bash -n scripts/android-slint-build.sh
+```
