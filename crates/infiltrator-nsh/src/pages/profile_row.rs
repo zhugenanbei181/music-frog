@@ -8,7 +8,6 @@ use crate::nav;
 use crate::route::Route;
 use crate::store;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
-use infiltrator_contract::subscription_filter_form::FilterObservation;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -115,9 +114,7 @@ pub(super) fn profile_row(
         .child(action("profiles_subscription_settings_title", move || {
             selection.set(RowAction::Settings(id()))
         }))
-        .child(action("editor_pane_filter", move || {
-            selection.set(RowAction::Filter(id()))
-        }))
+        .child(filter::trigger(row, selection))
         .child(
             when(
                 move || row.get().has_backup,
@@ -174,41 +171,7 @@ pub(super) fn profile_row(
             )
             .otherwise(view),
         )
-        .child(
-            when(
-                move || selection.get() == RowAction::Filter(id()),
-                move || {
-                    let profile_id = id();
-                    let source = computed(move || {
-                        store::read(|snapshot| {
-                            let p = snapshot?
-                                .pages
-                                .profiles
-                                .data
-                                .as_ref()?
-                                .profiles
-                                .iter()
-                                .find(|p| p.id == profile_id)?;
-                            Some((
-                                profile_id.clone(),
-                                p.filter_source.clone().map(|workspace_identity| {
-                                    FilterObservation {
-                                        workspace_identity,
-                                        filter: p.filter.clone(),
-                                    }
-                                }),
-                            ))
-                        })
-                    });
-                    view()
-                        .flex_col()
-                        .gap_2()
-                        .child(filter::panel(source))
-                        .child(close())
-                },
-            )
-            .otherwise(view),
-        )
+        .child(filter::inline_panel(id(), selection))
         .child(delete.panel(id()))
         .child(
             when(

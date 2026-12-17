@@ -49,6 +49,7 @@ use crate::store;
 pub(crate) fn profiles() -> NavPage {
     let heading = store::tr("nav_profiles");
     let selection = signal(RowAction::Closed);
+    filter::retire_inline_on_owner_change(selection);
     let aggregating = signal(false);
     let query = signal(String::new());
     let rename = rename::Rename::new(selection);
@@ -133,7 +134,7 @@ enum RowAction {
     Closed,
     Rename(String),
     Settings(String),
-    Filter(String),
+    Filter(filter::Opening),
     Delete(String),
     RestoreBackup(String),
 }
