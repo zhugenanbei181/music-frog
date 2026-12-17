@@ -404,3 +404,191 @@ fn catalog_switch_never_rebinds_a_late_success_to_a_different_core() {
     panel(&mut app, SUMMARY, "当前选用：South Lab");
     assert!(calls.try_recv().is_err());
 }
+
+const DUPLICATE_NAME: &str = "Twin Workspace";
+const PROPOSED_NAME: &str = "Renamed South";
+const RENAME_SOUTH: &str = "text:重命名 >> nth=1";
+const SAVE_RENAME: &str = "text:保存";
+
+fn namesake_profiles() -> PageData<ProfilesPageSnapshot> {
+    PageData::ready(page(vec![
+        profile(FIRST, DUPLICATE_NAME, false, true),
+        profile(SECOND, DUPLICATE_NAME, false, false),
+    ]))
+}
+
+fn edit_south_rename(app: &mut Headless) {
+    app.set_viewport(Size {
+        width: px(1100.0),
+        height: px(900.0),
+    })
+    .unwrap();
+    app.wait_for(NORTH).unwrap();
+    app.wait_for(SOUTH).unwrap();
+    app.press(RENAME_SOUTH).unwrap();
+    app.wait_for(SAVE_RENAME).unwrap();
+    let seed = format!("text:{DUPLICATE_NAME}");
+    assert_eq!(
+        app.screen().input_field_text(&seed).unwrap(),
+        Some(DUPLICATE_NAME),
+        "the second identically named card's rename editor did not mount"
+    );
+    // For a filled input the driver matches its value, not its placeholder.
+    // Keep this real field's view ID as typing changes that value.
+    let field = format!("view:{}", app.screen().id(&seed).unwrap());
+    app.clear(&field).unwrap();
+    app.type_text(&field, PROPOSED_NAME).unwrap();
+    assert_eq!(
+        app.screen().input_field_text(&field).unwrap(),
+        Some(PROPOSED_NAME)
+    );
+}
+
+fn next_rename(calls: &Receiver<Request>, name: &str) -> Request {
+    let request = calls.recv_timeout(WAIT).unwrap();
+    assert_eq!(
+        request.intent,
+        CommandIntent::RenameProfile {
+            profile_id: SECOND.into(),
+            name: name.into(),
+        },
+        "the other row has the same visible name but is a different profile"
+    );
+    request
+}
+
+fn owner_names(owner: &Owner, name: &str, retired_by: Option<&str>) {
+    let mut snapshot = owner.snapshot.lock().unwrap();
+    if let Some(new_owner) = retired_by {
+        snapshot.core.identity = Some(identity(new_owner));
+        snapshot.pages.profiles.data.as_mut().unwrap().profiles[0].name =
+            "Replacement Current Profile".into();
+    }
+    snapshot.pages.profiles.data.as_mut().unwrap().profiles[1].name = name.into();
+    snapshot.revision += 1;
+}
+
+#[test]
+fn inline_rename_a_same_id_on_a_replacement_core_cannot_receive_the_old_draft() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    edit_south_rename(&mut app);
+    owner_names(&owner, DUPLICATE_NAME, Some("replacement-rename-core"));
+    panel(&mut app, SUMMARY, "当前选用：Replacement Current Profile");
+    if app.screen().press_target(SAVE_RENAME).unwrap().is_some() {
+        app.press(SAVE_RENAME).unwrap();
+    }
+    app.wait(Duration::from_millis(100)).unwrap();
+    if let Ok(wrong) = calls.recv_timeout(Duration::from_millis(160)) {
+        assert_eq!(wrong.scope.identity, identity("replacement-rename-core"));
+        panic!("the former Core's draft entered the replacement Core's owner queue");
+    }
+    app.wait_for_gone(SAVE_RENAME, WAIT).unwrap();
+}
+
+#[test]
+fn inline_rename_a_fast_second_save_does_not_enqueue_a_duplicate() {
+    let (_boot, mut app, _, calls) = start(namesake_profiles());
+    edit_south_rename(&mut app);
+    app.press(SAVE_RENAME).unwrap();
+    let first = next_rename(&calls, PROPOSED_NAME);
+    if app.screen().press_target(SAVE_RENAME).unwrap().is_some() {
+        app.press(SAVE_RENAME).unwrap();
+    }
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert!(
+        calls.recv_timeout(Duration::from_millis(160)).is_err(),
+        "a second click enqueued another write while the first terminal was withheld"
+    );
+    first.completed();
+}
+
+#[test]
+fn inline_rename_a_completed_terminal_without_the_name_readback_keeps_the_form_open() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    edit_south_rename(&mut app);
+    app.press(SAVE_RENAME).unwrap();
+    next_rename(&calls, PROPOSED_NAME).completed();
+    app.wait(Duration::from_millis(800)).unwrap();
+    assert!(
+        app.screen().matches(SAVE_RENAME).unwrap(),
+        "the inline rename form closed against a snapshot that still has the old name"
+    );
+    panel(&mut app, SUMMARY, "当前选用：Twin Workspace");
+
+    owner_names(&owner, PROPOSED_NAME, None);
+    app.wait_until("the renamed row uses the owner name", WAIT, |screen| {
+        screen
+            .texts()
+            .iter()
+            .any(|text| text.starts_with("Renamed South · "))
+    })
+    .unwrap();
+    app.wait_for_gone(SAVE_RENAME, WAIT).unwrap();
+    panel(&mut app, SUMMARY, "当前选用：Twin Workspace");
+    assert!(calls.try_recv().is_err());
+}
+
+#[test]
+fn inline_rename_a_refusal_keeps_the_draft_and_retry_uses_the_same_owner() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    edit_south_rename(&mut app);
+    app.press(SAVE_RENAME).unwrap();
+    let first = next_rename(&calls, PROPOSED_NAME);
+    let original_scope = first.scope.clone();
+    first.refuse();
+    panel(
+        &mut app,
+        "profiles-rename-feedback-opaque-south",
+        "无法保存名称：The owner rejected this workspace",
+    );
+    assert_eq!(
+        app.screen().input_field_text("text:Renamed South").unwrap(),
+        Some(PROPOSED_NAME)
+    );
+    app.press("id:profiles-rename-save-opaque-south").unwrap();
+    let retry = next_rename(&calls, PROPOSED_NAME);
+    assert_eq!(retry.scope, original_scope);
+    retry.completed();
+    panel(
+        &mut app,
+        "profiles-rename-feedback-opaque-south",
+        "名称已提交，等待配置列表确认。",
+    );
+
+    app.press("id:profiles-rename-readback-opaque-south")
+        .unwrap();
+    app.wait(Duration::from_millis(100)).unwrap();
+    assert!(calls.recv_timeout(Duration::from_millis(160)).is_err());
+    owner_names(&owner, PROPOSED_NAME, None);
+    app.wait_for_gone(SAVE_RENAME, WAIT).unwrap();
+}
+
+#[test]
+fn inline_rename_a_late_terminal_cannot_close_the_replacement_owners_new_form() {
+    let (_boot, mut app, owner, calls) = start(namesake_profiles());
+    edit_south_rename(&mut app);
+    app.press(SAVE_RENAME).unwrap();
+    let earlier = next_rename(&calls, PROPOSED_NAME);
+    owner_names(&owner, "Replacement South", Some("replacement-rename-core"));
+    panel(&mut app, SUMMARY, "当前选用：Replacement Current Profile");
+    app.wait_for_gone(SAVE_RENAME, WAIT).unwrap();
+
+    app.press(RENAME_SOUTH).unwrap();
+    assert_eq!(
+        app.screen()
+            .input_field_text("text:Replacement South")
+            .unwrap(),
+        Some("Replacement South"),
+        "a fresh rename starts from owner B's own name"
+    );
+    earlier.completed();
+    app.wait(Duration::from_millis(800)).unwrap();
+    assert_eq!(
+        app.screen()
+            .input_field_text("text:Replacement South")
+            .unwrap(),
+        Some("Replacement South"),
+        "a late result from A must not close or overwrite B's form"
+    );
+    assert!(calls.try_recv().is_err());
+}

@@ -1,9 +1,9 @@
 //! Retained catalog rows rebind actions to the live owner facts. Editing
 //! a row, deleting it, and restoring its backup are exclusive operations.
 use super::activation::Activation;
+use super::rename::Rename;
 use super::{
-    Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, refresh,
-    rename_intent, settings, toggled_editing,
+    Row, RowAction, action, delete_intent, dispatch_intent, filter, move_intent, refresh, settings,
 };
 use crate::nav;
 use crate::route::Route;
@@ -11,13 +11,13 @@ use crate::store;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::subscription_filter_form::FilterObservation;
 use lurker_ui_presentation::copy::interpolate;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 pub(super) fn profile_row(
     row: ReadSignal<Row>,
     selection: Signal<RowAction>,
-    rename_draft: Signal<String>,
+    rename: Rename,
     activation: Activation,
     refresh: refresh::Refresh,
 ) -> impl IntoElement {
@@ -110,11 +110,8 @@ pub(super) fn profile_row(
             });
         }))
         .child(action("profiles_rename_action", move || {
-            let next = toggled_editing(selection.get().renaming(), &id());
-            if next.is_some() {
-                rename_draft.set(row.get().profile_name);
-            }
-            selection.set(next.map_or(RowAction::Closed, RowAction::Rename));
+            let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
+            rename.toggle(&profile, scope.as_ref());
         }))
         .child(action("profiles_subscription_settings_title", move || {
             selection.set(RowAction::Settings(id()))
@@ -163,30 +160,7 @@ pub(super) fn profile_row(
         .child(
             when(
                 move || row.get().is_editing,
-                move || {
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_2()
-                        .child(
-                            input()
-                                .flex_1()
-                                .value(move || rename_draft.get())
-                                .on_change(move |name: &str| rename_draft.set(name.to_owned()))
-                                .placeholder(move || store::tr("profiles_rename_action"))
-                                .px_3()
-                                .py_2(),
-                        )
-                        .child(action("btn_save", move || {
-                            let Some(intent) = store::read(|s| {
-                                s.and_then(|s| rename_intent(s, &id(), &rename_draft.get()))
-                            }) else {
-                                return;
-                            };
-                            submit_row(selection, intent);
-                        }))
-                        .child(close())
-                },
+                move || rename.form(id(), row.get().scope),
             )
             .otherwise(view),
         )
