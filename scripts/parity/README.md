@@ -160,3 +160,11 @@ python3 scripts/parity/evidence_package.py --verify .evidence/packages --repo-ro
 - `package.json`：commit/树指纹、捕获命令与工具版本、生成时间、被引用 tracked 输入的 SHA-256、按表面的 cells/pairs/ready/pending 结论；`frames.tsv` 是逐格状态 + 帧路径 + SHA-256；`pairs.tsv` 是逐业务/表面结论 + registry 自身引用的双视口摘要。
 - 校验从帧表重算结论，逐帧复核摘要：开发树上有 PNG 就复算字节，CI 树上没有 PNG 就读 tracked corpus manifest。缺帧、摘要不符、结论与表不一致、registry 冲突、tracked 输入变动、过期或新提交历史都会非零退出；目录中只含旧版归档或完全缺少当前版本包时，日常结构门按 skip 协议退出，绝不当作绿色认证；发布批次的 `--require-registry-coverage` 把缺席和 registry ready 未覆盖都判红。
 - 输入摘要与结论绑定**已提交字节**；工作树里未提交的 manifest 编辑只打印 note，一旦提交就会改变摘要并被咬住。构建时会拒绝逐帧摘要与已提交 corpus manifest 不一致的旧 run。`.gitignore` 只放行这三个文件名；包目录里出现的 PNG、日志或草稿继续被忽略。原始捕获和发布语料仍然不入库。
+
+### NSH 原生窗口中的本地页面导航
+
+沿用上面的只读 Rules 夹具和原生隔离，不用真实 owner 或运行真实内核。单独运行此入口，不改变 Rules、高亮、导入或 Slint 的回执。两个真实窗口各从冷 Ctrl+K 开始，实际打字过滤并用 Tab+Return 打开 Logs；Alt+Left 回 Overview 和原触发按钮，再以指针打开 Rules。Rules 搜索必须保留同一输入、可直接续字且实际只留下合成 Willow 规则；每轮独立读 owner 账本，写入尝试必须为零。
+
+    python3 -B scripts/parity/native_nsh_navigation_smoke.py --sha "$ELF_SOURCE_SHA" --checkout "$ELF_SOURCE_TREE" --fixture-binary "$FIXTURE" --fixture-sha256 "$(sha256sum "$FIXTURE" | cut -d' ' -f1)" --mihomo "$VERIFIED_MIHOMO" --out "$PRIVATE_NAVIGATION_RECEIPT"
+
+`native-nsh-navigation.json` 记录同一次回放的 1180×780、720×480、源树/ELF/驱动摘要与实际检查。单独输入带和规则行裁区可区分实际录入、文字回显和真实结果；不保存截图。不代替真实账户、实际 Core、系统输入法、全平台或 UI 等价验收。
