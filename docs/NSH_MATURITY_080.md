@@ -382,3 +382,12 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 
     cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1 --test workbench_service_path_tests --test sync_navigation_tests
     cargo nextest run --locked --offline -p infiltrator-slint --no-default-features --build-jobs 1
+## 续轮：NSH 控制器读回短暂失败后可以重试
+
+旧 `f692497c8c35548707088822c85503831a08a05f`（树 `c07cfc8ed97fb03e6de1f39704ba4dc1e7f64858`）以实际 1180×780 软件挂载操作：首次 Apply 确实抵达合成 owner，带原 CoreScope 和 revision 27；Settings Failed 隐藏控件，回 Ready 后输入合规新数值，假拒绝回执接收者却已被卸载，Apply 仍禁用。旧定向 **0/1**（`68b42225-afdc-473d-a0c3-801bb25b4a06`）；没有实际绑定、流量或跨 Core 误写。
+
+程序 `e70786b2f829c6742b867b23f0b2592e9dce743a` 在用户按下时捕获已核对的目标和命令，由 Settings 页持有异步请求，不由暂时退场的控件持有；无权威 Ready 不显示控制器写入口，待定无重复，收到此条 typed 拒绝后可以在重新观察到的 Settings 手动重试。可以显示成功的回执必须仍为当前 Core 且与 Ready 的 revision 和端口相符。新增合成对照先确认 A 的迟到回执及只读刷新实际发生，再检查 B 及同投影的后续 A 无旧成功提示；实际输入另一非提交草稿只观察入口解锁，账本无第二命令。
+
+固定实测 `2423880f7373506f24afcfb8e0c265a35510001a`（树 `1ff75592056e1c1135c9004fcbdbd487aabef60d`，与程序同树），含原回放、迟到回执和既有设置导航 **8/8**、0 skipped（`2ce174ca-c231-46f6-ae71-f79f0876d342`）。只验证软件挂载合成端口，不扩大或认证既有 transport 未确认、真实控制端地址、其他平台和 VPN。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test controller_endpoint_recovery --test controller_endpoint_receipt --test pilot_workspace
