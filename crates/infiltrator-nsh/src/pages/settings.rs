@@ -13,12 +13,15 @@ use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
 use infiltrator_contract::surface_snapshot::{SettingsPageSnapshot, SurfaceSnapshot};
+use infiltrator_contract::system_toggle::SystemToggleState;
 use infiltrator_contract::theme::ThemePreference;
 use infiltrator_presentation::settings_status_projection::{
     format_port_conflicts, format_service_mode,
 };
+use infiltrator_presentation::system_toggle_projection;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -652,6 +655,18 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let Some(data) = ready_settings(snapshot) else {
         return Vec::new();
     };
+    // The Settings scalar collapses failed and unsupported reads to off.
+    // Only the dedicated host observation can authorize a proxy switch.
+    let mut proxy = system_toggle_projection::from_surface(snapshot).system_proxy;
+    if let SystemToggleState::Failed { failure } | SystemToggleState::Unsupported { failure } =
+        &mut proxy
+    {
+        failure.message = redact_line(&failure.message, &[])
+            .chars()
+            .take(240)
+            .collect();
+    }
+    let proxy_enabled = proxy.can_toggle().then(|| proxy.is_enabled());
     vec![
         Row {
             key: "settings_close_to_tray",
@@ -682,9 +697,13 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         Row {
             key: "system_proxy",
             label: lang.text("system_proxy").into_owned(),
-            detail: state_word(&lang, Some(data.system_proxy)),
-            observed: Some(data.system_proxy),
-            action: RowAction::SetSystemProxy,
+            detail: system_toggle_projection::status_label(&proxy, &lang),
+            observed: proxy_enabled,
+            action: if proxy_enabled.is_some() {
+                RowAction::SetSystemProxy
+            } else {
+                RowAction::ReadOnly
+            },
         },
         Row {
             key: "settings_tun_mode_title",
