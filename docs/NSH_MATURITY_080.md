@@ -237,3 +237,11 @@ Shell 的 Details 仍把 “Go to Sync” 显示为无动作的事实；其通�
 修复 `dc0d4a228ad834126afbd4594ca61d37e0137895` 把草稿和提交锁在选中条目的 ID、渲染时的 CoreScope、已观察原名；快速重复保存不再多发，拒绝保留草稿并可重试，只有匹配 owner 的 Ready 新名读回才能结束。切换后迟来的旧响应不改新草稿。固定测试树 `2a4b308bfe07440ad505a0d05686121958e1daaf` 上配置列表/订阅三组 **18/18**，0 skipped（`615a57f7-8960-4d21-915b-e050eef7690e`）；只使用 mounted NSH 和合成 owner，没有真实配置、账号、订阅请求或原生窗口。
 
     cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test profiles_catalog --test profile_subscription_settings --test profile_subscription_refresh
+
+## 续轮：NSH 页面搜索结果可以实际打开本地页面
+
+只读预览基线 `d3dfaa4` 加回归 `a26fceb51d89303038a9b6f5f70a3d4da136f630`。真键盘已打开搜索、排除 “Restart Core Service” 并看到 “Go to Logs”，Tab+Enter 后却没有 Logs 正文，定向旧例 0/1（`cff5945e-ca54-4418-b78e-13f948ddcf7b`）。
+
+程序 `1f065f72953d85b3c5f8ebb3c2a711a5a7a895f0` 只把允许的类型化本地页面变成按钮，由导览堆栈打开；不显示非导航条目，输入中的 Return 不替用户跳转、无任意命令执行。固定树 `fb662c502906ff214c6090000931a3661d65f023`，实挂 Linux Headless 的两宽：实际 Tab+Enter 打开 Logs 正文，指针打开 Profiles；旧 Alt+Left 回到 Rules、保持原搜索文字，焦点回到原 Search 入口可继续使用。合成 owner 观察零命令，窗口编辑/预览与既有 Back 回归共 **9/9**，0 skipped（`c8159047-8a39-44f1-bd61-6ad4f075ee3d`）。不算系统级热键、原生 GTK 窗口、真 IME 或其他平台。
+
+    cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --test navigation_preview --test pilot_workspace
