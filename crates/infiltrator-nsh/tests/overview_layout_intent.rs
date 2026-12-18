@@ -212,7 +212,7 @@ fn locked_layout_disables_every_move_until_the_owner_unlocks_it() {
         CommandIntent::SetOverviewLayoutLock { locked: true }
     );
     assert!(owner.snapshot.lock().unwrap().overview_layout.locked);
-    let lock_label = format!("id:overview-layout-lock");
+    let lock_label = "id:overview-layout-lock".to_owned();
     app.wait_until("the locked layout is painted", WAIT, |_| {
         owner.snapshot.lock().unwrap().overview_layout.locked
     })
