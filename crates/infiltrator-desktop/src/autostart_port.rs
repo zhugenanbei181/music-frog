@@ -7,6 +7,7 @@
 
 use async_trait::async_trait;
 use infiltrator_ports::autostart::AutostartPort;
+use infiltrator_shared::autostart::{is_autostart_enabled, set_autostart_enabled};
 use lurker_core_ports::error::PortError;
 use std::sync::Arc;
 
@@ -38,13 +39,11 @@ impl DesktopAutostartPort {
 #[async_trait]
 impl AutostartPort for DesktopAutostartPort {
     async fn enabled(&self) -> Result<bool, PortError> {
-        Ok(infiltrator_shared::autostart::is_autostart_enabled(
-            &self.entry,
-        ))
+        Ok(is_autostart_enabled(&self.entry))
     }
 
     async fn set_enabled(&self, enabled: bool) -> Result<(), PortError> {
-        infiltrator_shared::autostart::set_autostart_enabled(&self.entry, enabled)
+        set_autostart_enabled(&self.entry, enabled)
             .map_err(|error| PortError::Io(error.to_string()))
     }
 }

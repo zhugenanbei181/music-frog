@@ -9,6 +9,7 @@ use infiltrator_contract::surface_snapshot::{SettingsPageSnapshot, SurfaceSnapsh
 use infiltrator_nsh::store::{NshHost, queue_host};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::Failure;
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageData;
 use lurker_core_ports::error::PortError;
 use nsh_core::prelude::{Size, px};
@@ -37,7 +38,7 @@ impl NshHost for Owner {
 
     async fn submit_rendered(
         &self,
-        _scope: Option<lurker_core_contract::identity::CoreScope>,
+        _scope: Option<CoreScope>,
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         self.submitted.lock().unwrap().push(intent);

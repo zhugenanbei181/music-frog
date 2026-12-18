@@ -13,6 +13,7 @@ use infiltrator_contract::surface::HostKind;
 use infiltrator_ports::autostart::AutostartPort;
 use infiltrator_ports::capability_provider::CapabilityProvider;
 use lurker_core_contract::capability::Capability;
+use lurker_core_contract::error::ErrorCode;
 use lurker_core_ports::error::PortError;
 use std::sync::{Arc, Mutex};
 
@@ -96,10 +97,7 @@ async fn a_host_without_the_capability_refuses_the_write() {
         .execute_output(CommandIntent::SetAutostart { enabled: true })
         .await
         .expect_err("an unregistered capability refuses the write");
-    assert_eq!(
-        failure.code,
-        lurker_core_contract::error::ErrorCode::Unsupported
-    );
+    assert_eq!(failure.code, ErrorCode::Unsupported);
     assert!(port.writes.lock().expect("write lock").is_empty());
 }
 
@@ -112,8 +110,5 @@ async fn a_host_without_the_owner_refuses_the_write() {
         .execute_output(CommandIntent::SetAutostart { enabled: true })
         .await
         .expect_err("a host without the owner refuses the write");
-    assert_eq!(
-        failure.code,
-        lurker_core_contract::error::ErrorCode::Unsupported
-    );
+    assert_eq!(failure.code, ErrorCode::Unsupported);
 }

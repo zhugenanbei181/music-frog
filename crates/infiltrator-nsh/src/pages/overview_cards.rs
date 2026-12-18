@@ -385,12 +385,12 @@ fn quota_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use infiltrator_contract::surface::HostKind;
+    use infiltrator_contract::surface::{HostKind, SurfaceKind};
     use lurker_core_contract::error::Failure;
 
     fn unavailable() -> SurfaceSnapshot {
         SurfaceSnapshot::unavailable(
-            infiltrator_contract::surface::SurfaceKind::NshDesktop,
+            SurfaceKind::NshDesktop,
             HostKind::Desktop,
             Failure::unsupported("test host"),
         )

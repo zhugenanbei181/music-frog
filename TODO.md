@@ -519,7 +519,7 @@
 | 顺序 | 任务 | 验收出口 | 归属 |
 | --- | --- | --- | --- |
 | P0-1 | NSH-002 剩余 29 个未消费意图按优先级复算并逐片接线；每片只消费 typed owner 读回，补无头行为测试 | 当前源码重算未消费数下降，新增意图有测试与失败/拒绝/换代边界；不把平台回执冒充本机完成 | 现在佛 `NSH-002` / `NSH-003` / `NSH-004` |
-| P0-2 | CORE-098/CORE-099 契约缺位裁决：自启动读写、内核通道切换、安装/激活/卸载、WebDAV 凭证、字段级合并、`default-nameserver` | contract 先有 typed 读回/意图，composition 与 fake/nextest 再消费；UI 不得旁路 | 现在佛 `CORE-098` / `CORE-099` |
+| P0-2 | CORE-098/CORE-099 契约缺位裁决：自启动读写、内核通道切换、安装/激活/卸载、WebDAV 凭证、字段级合并、`default-nameserver` | contract 先有 typed 读回/意图，composition 与 fake/nextest 再消费；UI 不得旁路 | 现在佛 `CORE-098` / `CORE-099`（`CORE-098` 已由 b405 交付并办结；`CORE-099` 仍为现在佛） |
 | P0-3 | HOST-031 与 NSH 0.10.1 宿主集成：主题、侧栏折叠、键盘焦点、viewport 启动语义在标准/紧凑双视口取真实回执 | `config.viewport` 启动语义固定；NSH/Slint 两表面标准/紧凑控件回执可复跑 | 现在佛 `HOST-031` / `NSH-005` |
 | P0-4 | Concord 同级后端剩余收口：三后端选择/状态在 NSH、Slint 与 CLI 的显示一致；未验操作 typed Unsupported | 同一活动选择下 doctor/profile current 与 UI 快照一致；不把未验资产/TUN/移动宿主写成通过 | 待在现在佛新立条目（3 pt，依赖现有 `NSH-002` 与 composition 测试） |
 | P1-1 | 文档与台账残留清零：doc-governance 4 项 080 证据文档层级/链接已修；继续保证每次提交所有质量门 0 findings | doc/todo/census/status-freshness/closure/dependency-freshness 六门全绿 | 待在现在佛新立条目（2 pt） |

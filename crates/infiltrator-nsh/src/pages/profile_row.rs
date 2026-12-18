@@ -1,6 +1,7 @@
 //! Retained catalog rows rebind actions to the live owner facts. Editing
 //! a row, deleting it, and restoring its backup are exclusive operations.
 use super::activation::Activation;
+use super::catalog::observed;
 use super::delete::Delete;
 use super::rename::Rename;
 use super::restore::Restore;
@@ -235,14 +236,12 @@ impl EditOrigin {
         store::observed_host_scope()
             .is_some_and(|(host, scope)| self.host.ptr_eq(&host) && self.scope == scope)
             && store::read(|snapshot| {
-                snapshot
-                    .and_then(super::catalog::observed)
-                    .is_some_and(|catalog| {
-                        catalog
-                            .profiles
-                            .iter()
-                            .any(|profile| profile.id == self.profile)
-                    })
+                snapshot.and_then(observed).is_some_and(|catalog| {
+                    catalog
+                        .profiles
+                        .iter()
+                        .any(|profile| profile.id == self.profile)
+                })
             })
     }
 }

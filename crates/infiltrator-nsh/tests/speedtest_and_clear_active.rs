@@ -6,8 +6,8 @@
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::core_capabilities::{
     AdapterCapabilityDecision, AdapterRevision, CoreCapabilityEntry, CoreCapabilityMatrix,
-    CoreCapabilityScope, CoreOperation, EngineCapabilityDecision, HostCapabilityDecision,
-    OutboundOperation,
+    CoreCapabilityScope, CoreCapabilitySnapshot, CoreOperation, EngineCapabilityDecision,
+    HostCapabilityDecision, OutboundOperation,
 };
 use infiltrator_contract::speedtest::{
     SpeedtestConcurrency, SpeedtestRounds, SpeedtestRunId, SpeedtestRunState, SpeedtestTarget,
@@ -22,6 +22,9 @@ use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreScope, En
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::details::OutboundSnapshot;
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::inventory::{
+    OutboundGroupVisibility, OutboundSelectionState, SelectionAvailability,
+};
 use lurker_core_contract::outbound::inventory::{
     OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
 };
@@ -142,13 +145,11 @@ fn fixture() -> Arc<Owner> {
             collections: vec![OutboundSelectionSet {
                 id: outbound("group"),
                 member_ids: vec![outbound("member")],
-                hidden: lurker_core_contract::outbound::inventory::OutboundGroupVisibility::Visible,
-                availability:
-                    lurker_core_contract::outbound::inventory::SelectionAvailability::Selectable,
-                selection:
-                    lurker_core_contract::outbound::inventory::OutboundSelectionState::Ready {
-                        selected: outbound("member"),
-                    },
+                hidden: OutboundGroupVisibility::Visible,
+                availability: SelectionAvailability::Selectable,
+                selection: OutboundSelectionState::Ready {
+                    selected: outbound("member"),
+                },
                 preferred: Default::default(),
             }],
         },
@@ -171,9 +172,8 @@ fn fixture() -> Arc<Owner> {
         )],
     )
     .expect("ready capability matrix");
-    snapshot.core_capability_snapshot = PageData::ready(
-        infiltrator_contract::core_capabilities::CoreCapabilitySnapshot::from_matrix(&matrix),
-    );
+    snapshot.core_capability_snapshot =
+        PageData::ready(CoreCapabilitySnapshot::from_matrix(&matrix));
     Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         submitted: Mutex::new(Vec::new()),

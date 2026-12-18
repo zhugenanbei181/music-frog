@@ -12,7 +12,8 @@ use infiltrator_contract::system_proxy::{
 };
 use infiltrator_nsh::store::{NshHost, queue_host};
 use lurker_core_contract::capability::Capability;
-use lurker_core_contract::error::Failure;
+use lurker_core_contract::error::{ErrorCode, Failure};
+use lurker_core_contract::identity::CoreScope;
 use lurker_core_ports::error::PortError;
 use nsh_core::prelude::{Size, px};
 use nsh_engine::{EngineConfig, Root};
@@ -42,7 +43,7 @@ impl NshHost for Owner {
 
     async fn submit_rendered(
         &self,
-        _scope: Option<lurker_core_contract::identity::CoreScope>,
+        _scope: Option<CoreScope>,
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         self.submitted.lock().unwrap().push(intent);
@@ -95,11 +96,7 @@ fn start(owner: Arc<Owner>) -> Headless {
 fn the_recovery_controls_submit_the_shared_owner_commands() {
     let owner = fixture(
         SystemProxyRecoveryStatus::Failed {
-            failure: lurker_core_contract::error::Failure::new(
-                lurker_core_contract::error::ErrorCode::Network,
-                "proxy restore failed",
-                true,
-            ),
+            failure: Failure::new(ErrorCode::Network, "proxy restore failed", true),
         },
         NetworkRoamingStatus::Degraded {
             reason: "gateway changed".to_owned(),
