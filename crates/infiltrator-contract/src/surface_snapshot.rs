@@ -541,7 +541,10 @@ pub struct SettingsPageSnapshot {
     pub language: String,
     #[serde(default = "default_theme_preference")]
     pub theme: String,
-    pub autostart: bool,
+    /// Whether the host has registered the application to start automatically.
+    /// `None` means the host never answered — not that autostart is off.
+    #[serde(default)]
+    pub autostart: Option<bool>,
     pub system_proxy: bool,
     /// The confirmed LAN sharing configuration. `None` means the owner never
     /// observed it — not that the sharing is off.

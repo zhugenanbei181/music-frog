@@ -26,7 +26,7 @@ pub(super) fn fixture_snapshot() -> SurfaceSnapshot {
             notifications_enabled: None,
             language: "zh-CN".to_owned(),
             theme: "system".to_owned(),
-            autostart: true,
+            autostart: Some(true),
             system_proxy: false,
             lan_sharing: None,
             lan_security: None,
@@ -67,8 +67,14 @@ fn rows_carry_observed_states_and_unobserved_stays_unobserved() {
     assert_eq!(rows[1].detail, Lang("zh-CN").text("shell_readout_unknown"));
     assert_eq!(rows[1].action, RowAction::ReadOnly);
     assert_eq!(rows[3].detail, "已关闭");
-    assert_eq!(rows[4].action, RowAction::ReadOnly);
-    assert_eq!(rows[4].observed, None);
+    // The host confirmed the launch-at-login registration, so the row is
+    // pressable and the press negates the confirmed state.
+    assert_eq!(rows[4].observed, Some(true));
+    assert_eq!(rows[4].action, RowAction::SetAutostart);
+    assert_eq!(
+        press_intent(rows[4].action.clone(), rows[4].observed),
+        Some(CommandIntent::SetAutostart { enabled: false })
+    );
     // LAN sharing and auth unobserved in the fixture: not pressable.
     assert_eq!(rows[5].observed, None);
     assert_eq!(rows[5].action, RowAction::ReadOnly);

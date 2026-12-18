@@ -519,6 +519,7 @@ fn core_application_from_backend<S: SecureStore + 'static>(
         .with_application_runtime(runtime)
         .with_profile(composition.profile_application(backend.configuration()))
         .with_outbound_ui_preferences(application.outbound_ui_preferences_application())
+        .with_overview_layout(application.overview_layout_application())
         .with_mtu(mtu)
         .with_vpn(VpnServiceApplication::new(Arc::new(
             AndroidVpnServicePort::shared(),

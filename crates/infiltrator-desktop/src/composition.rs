@@ -10,6 +10,7 @@ pub(crate) mod mihomo_backend;
 use self::engine_runtime::{DesktopRuntimeOutcome, DesktopRuntimeRequest, desktop_runtime_factory};
 use infiltrator_composition::concord::capability::ConcordCapabilities;
 
+use crate::autostart_port::DesktopAutostartPort;
 use crate::certificate_authority::DesktopCertificateAuthority;
 use crate::host::DesktopHostCapabilities;
 use crate::log_export::DesktopLogExportPort;
@@ -28,6 +29,7 @@ use crate::subscription_notification_port::DesktopSubscriptionNotificationPort;
 use crate::surface::SurfaceEngines;
 use crate::system_proxy::DesktopSystemProxy;
 use crate::uwp_loopback_port::DesktopUwpLoopbackPort;
+use infiltrator_application::autostart_application::AutostartApplication;
 use infiltrator_application::closed_connections_application::ClosedConnectionsApplication;
 use infiltrator_application::command_application::CommandApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
@@ -394,6 +396,7 @@ pub(crate) async fn core_application(
                 .with_logs(application.log_application())
                 .with_outbound(outbound_application)
                 .with_outbound_ui_preferences(application.outbound_ui_preferences_application())
+                .with_overview_layout(application.overview_layout_application())
                 .with_log_export(LogExportApplication::new(
                     application.log_application(),
                     Some(exports),
@@ -557,6 +560,9 @@ pub fn desktop_command_application(
         .with_mtu(MtuApplication::new(Arc::new(DesktopMtuProbe::new())))
         .with_system_proxy(SystemProxyApplication::new(Arc::new(
             DesktopSystemProxy::new(),
+        )))
+        .with_autostart(AutostartApplication::new(Arc::new(
+            DesktopAutostartPort::new(),
         )))
         .with_uwp_loopback(UwpLoopbackApplication::new(Arc::new(
             DesktopUwpLoopbackPort,

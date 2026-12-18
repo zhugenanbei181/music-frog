@@ -10,6 +10,7 @@ use infiltrator_application::core_application::CoreApplication;
 use infiltrator_application::core_capability_application::CoreCapabilityApplication;
 use infiltrator_application::outbound_application::OutboundApplication;
 use infiltrator_application::outbound_application::preferences::OutboundUiPreferencesApplication;
+use infiltrator_application::overview_layout_application::OverviewLayoutApplication;
 use infiltrator_application::profile_application::ProfileApplication;
 use infiltrator_composition::active_profile_backend::{
     ActiveProfileBackendSelector, ActiveProfileSelectionPreflight, PreviousCoreOwner,
@@ -56,6 +57,7 @@ pub(crate) fn desktop_core_command_application(
     core_capabilities: CoreCapabilityApplication,
     outbound_port: Arc<dyn OutboundPort>,
     outbound_ui_preferences: OutboundUiPreferencesApplication,
+    overview_layout: OverviewLayoutApplication,
     routing_intent_port: Arc<dyn RoutingIntentPort>,
     connections: Option<ConnectionApplication>,
     controller_endpoint: Option<ControllerEndpointApplication>,
@@ -64,6 +66,7 @@ pub(crate) fn desktop_core_command_application(
         .with_core_capabilities(core_capabilities)
         .with_outbound(OutboundApplication::new(outbound_port))
         .with_outbound_ui_preferences(outbound_ui_preferences)
+        .with_overview_layout(overview_layout)
         .with_routing_intent_port(routing_intent_port)
         .with_host_capabilities(Arc::new(DesktopHostCapabilities));
     let command = match connections {
@@ -334,6 +337,7 @@ impl SingBoxRuntime {
             CoreCapabilityApplication::new(Arc::clone(&capability_provider)),
             outbound_port,
             application.outbound_ui_preferences_application(),
+            application.overview_layout_application(),
             Arc::clone(&routing_intent_port),
             connections,
             Some(controller_endpoint.clone()),

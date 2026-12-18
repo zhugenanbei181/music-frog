@@ -201,6 +201,7 @@ pub(super) fn build_settings_page_with_controller(
     system_proxy: &SystemProxySnapshot,
     pac: PacSnapshot,
     controller: &ControllerEndpointObservation,
+    autostart: Option<bool>,
 ) -> PageData<surface_snapshot::SettingsPageSnapshot> {
     let settings = match settings {
         Some(Ok(settings)) => settings,
@@ -218,7 +219,7 @@ pub(super) fn build_settings_page_with_controller(
         notifications_enabled: Some(settings.notifications_enabled),
         language: settings.language.clone(),
         theme: settings.theme.clone(),
-        autostart: false,
+        autostart,
         system_proxy: system_proxy.is_enabled(),
         // The LAN sharing configuration is one owner readback: the page
         // publishes it whole or not at all, so a consumer can tell "sharing
@@ -255,7 +256,14 @@ pub(super) fn build_settings_page(
     system_proxy: &SystemProxySnapshot,
     pac: PacSnapshot,
 ) -> PageData<surface_snapshot::SettingsPageSnapshot> {
-    build_settings_page_with_controller(settings, observed, system_proxy, pac, &Default::default())
+    build_settings_page_with_controller(
+        settings,
+        observed,
+        system_proxy,
+        pac,
+        &Default::default(),
+        None,
+    )
 }
 
 /// The profiles page, assembled from the profile application's own answers.

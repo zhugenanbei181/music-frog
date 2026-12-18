@@ -14,6 +14,7 @@ pub mod aggregation_renderer;
 pub mod android_core_process_recovery;
 pub mod app_routing_store;
 pub mod application_runtime;
+pub mod autostart;
 pub mod backup_restore;
 pub mod capability_provider;
 pub mod certificate_authority;

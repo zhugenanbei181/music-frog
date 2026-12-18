@@ -506,6 +506,7 @@ where
             )
             .with_runtime_configuration_ports(configuration_ports)
             .with_application_runtime(runtime)
+            .with_overview_layout(application.overview_layout_application())
             .with_mtu(MtuApplication::new(host)),
     ));
     Ok(application)

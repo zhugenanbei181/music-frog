@@ -76,6 +76,7 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::SetSpeedtestConcurrency { .. }
         | CommandIntent::CancelSpeedtestRun { .. }
         | CommandIntent::SetRuntimeProbeSettings { .. }
+        | CommandIntent::SetAutostart { .. }
         | CommandIntent::ReorderOverviewCards { .. }
         | CommandIntent::MoveOverviewCard { .. }
         | CommandIntent::ResetOverviewCardOrder
@@ -457,6 +458,7 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
         CommandIntent::SetSystemProxy { .. } | CommandIntent::RecoverSystemProxy => {
             HostOnly(Capability::SystemProxy)
         }
+        CommandIntent::SetAutostart { .. } => HostOnly(Capability::Autostart),
         CommandIntent::ScanUwpApps
         | CommandIntent::SetUwpAppExemption { .. }
         | CommandIntent::SetAllUwpExemptions { .. } => HostOnly(Capability::UwpLoopback),

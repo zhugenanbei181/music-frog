@@ -509,6 +509,14 @@ pub enum CommandIntent {
     SetSystemProxy {
         enabled: bool,
     },
+    /// Register or remove the host's launch-at-login entry (CORE-098).
+    ///
+    /// The registration lives in the operating system, so the host owns it:
+    /// the intent asks the host to write it and the owner answers with the
+    /// state it confirmed.
+    SetAutostart {
+        enabled: bool,
+    },
     /// Recover orphaned system proxy state from journal.
     RecoverSystemProxy,
     SetLanSharing {
@@ -820,6 +828,7 @@ impl CommandIntent {
             | Self::RefreshPublicIpProbe
             | Self::RefreshIpQuality { .. }
             | Self::SetSystemProxy { .. }
+            | Self::SetAutostart { .. }
             | Self::RecoverSystemProxy
             | Self::SetLanSharing { .. }
             | Self::SetLanSecurity { .. }

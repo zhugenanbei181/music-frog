@@ -58,6 +58,11 @@ impl CapabilityProvider for DesktopHostCapabilities {
                 supported(Capability::CoreVersionInstall),
                 supported(Capability::WebDavSync),
                 supported(Capability::AppRouting),
+                // The desktop composes the public-egress probe, the IP
+                // quality owner and the speedtest owner, so the host-only
+                // commands of that family are authorized here instead of
+                // being refused as an unregistered capability.
+                supported(Capability::Speedtest),
             ],
         )
     }

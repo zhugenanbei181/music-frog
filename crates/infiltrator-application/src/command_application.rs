@@ -8,6 +8,7 @@ use self::handler::{
     CommandFuture, CommandHandler, CommandOutputFuture, CoreLifecycleChildPermit,
     ValidatedCoreCommandScope,
 };
+use crate::autostart_application::AutostartApplication;
 use crate::backup_restore_application::BackupRestoreApplication;
 use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::configuration_application::ConfigurationApplication;
@@ -142,6 +143,8 @@ pub struct CommandApplication {
     sync: Option<SyncApplication>,
     /// The Overview page's card-order owner.
     overview_layout: Option<OverviewLayoutApplication>,
+    /// The host-owned launch-at-login owner (CORE-098).
+    autostart: Option<AutostartApplication>,
     settings: Option<SettingsApplication>,
     backup_restore: Option<BackupRestoreApplication>,
     snapshots: Option<SnapshotApplication>,
@@ -672,6 +675,13 @@ impl CommandApplication {
             .ok_or_else(|| missing("Overview layout application"))
     }
 
+    /// The host-owned launch-at-login owner (CORE-098).
+    fn autostart(&self) -> Result<AutostartApplication, Failure> {
+        self.autostart
+            .clone()
+            .ok_or_else(|| Failure::unsupported("autostart control is not composed for this host"))
+    }
+
     /// Resolve the conflict the sync owner currently holds.
     ///
     /// The resolution runs against the sync owner's own conflict state and
@@ -868,3 +878,7 @@ mod public_ip_probe_command_tests;
 #[cfg(test)]
 #[path = "ip_quality_command_tests.rs"]
 mod ip_quality_command_tests;
+
+#[cfg(test)]
+#[path = "command_application_autostart_tests.rs"]
+mod command_application_autostart_tests;

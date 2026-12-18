@@ -26,7 +26,7 @@ fn default_settings_snapshot() -> SettingsPageSnapshot {
         notifications_enabled: None,
         language: "zh-CN".into(),
         theme: "dark".into(),
-        autostart: false,
+        autostart: None,
         system_proxy: false,
         lan_sharing: None,
         lan_security: None,

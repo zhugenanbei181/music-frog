@@ -41,12 +41,12 @@ def generate_fixture(root):
     for product, display in (("nsh", "NSH"), ("slint", "Slint")):
         packages = [(f"Infiltrator-{display}-{suffix}", kind, target)
                     for suffix, kind, target in FORMATS]
-        packages.append((f"infiltrator-{product}_0.80.0_amd64.deb",
+        packages.append((f"infiltrator-{product}_0.81.0_amd64.deb",
                          "linux_deb", "x86_64-unknown-linux-gnu"))
         for name, kind, target in packages:
             (dist / name).write_bytes(f"binary content for {name}\n".encode())
             expected.append(dict(name=name, product=product, target_triple=target, pkg_type=kind))
-    version, repository = "0.80.0", "fixture-owner/catalog"
+    version, repository = "0.81.0", "fixture-owner/catalog"
     write_json(root / "expected.json", {
         "fixture": "music-frog-release-catalog-v1", "version": version,
         "repository": repository, "artifacts": expected,

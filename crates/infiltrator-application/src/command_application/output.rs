@@ -366,6 +366,12 @@ impl CommandApplication {
                     mutation.snapshot().clone(),
                 ))
             }
+            CommandIntent::SetAutostart { enabled } => {
+                let app = self.autostart()?;
+                app.set_enabled(enabled)
+                    .await
+                    .map(|observed| CommandOutput::AutostartApplied { enabled: observed })
+            }
             CommandIntent::ResolveConflictKeepLocal => self
                 .resolve_sync_conflict(SyncConflictResolution::KeepLocal)
                 .await

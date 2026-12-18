@@ -1,4 +1,4 @@
-name: dev acceptance 0.80
+name: dev acceptance 0.81
 on:
   push:
     branches: [dev]
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: dev-acceptance-080
+  group: dev-acceptance-081
   cancel-in-progress: true
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
       - name: Match main formatting gate
         run: cargo fmt --all --check
       - name: Validate version without creating a tag
-        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.80.0
+        run: python3 scripts/quality/android-product-identity-guard.py --release-tag v0.81.0
       - name: Build the shared viewport contract exporter for the pixel gate
         run: cargo build --locked -p infiltrator-contract --bin export_page_structure
       - name: Compare the committed page structure with the Rust registry

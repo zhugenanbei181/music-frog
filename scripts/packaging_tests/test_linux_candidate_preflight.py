@@ -117,7 +117,7 @@ class LinuxCandidatePreflight(unittest.TestCase):
                     "PYTHONDONTWRITEBYTECODE": "1",
                 }
                 invocations = (
-                    [LINUX / "deb/build-deb.sh", self.newer, "0.80.0", deb_arch, output],
+                    [LINUX / "deb/build-deb.sh", self.newer, "0.81.0", deb_arch, output],
                     [LINUX / "appimage/build-appimage.sh", self.newer, output / "test.AppImage"],
                 )
                 for script, *args in invocations:

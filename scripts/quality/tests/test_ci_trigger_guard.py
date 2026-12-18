@@ -195,7 +195,7 @@ class DevAcceptanceRules(unittest.TestCase):
             ("cargo fmt --all --check", "echo skipped"),
             ("fetch-depth: 0", "fetch-depth: 1"),
             ("run: bash scripts/quality/check-structure.sh", "run: echo skipped"),
-            ("--release-tag v0.80.0", "--release-tag v0.70.0"),
+            ("--release-tag v0.81.0", "--release-tag v0.70.0"),
             ("branches: [dev]", "branches: [main]"),
             ("branches: [dev]", "tags: ['v*']"),
             ("  push:", "  workflow_dispatch:\\n  push:"),

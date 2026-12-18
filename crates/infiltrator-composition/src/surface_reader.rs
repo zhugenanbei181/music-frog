@@ -7,6 +7,7 @@
 
 use self::navigation_capability::navigation_capability_readback;
 use infiltrator_application::active_exit_application::ActiveExitApplication;
+use infiltrator_application::autostart_application::AutostartApplication;
 use infiltrator_application::backup_restore_application::BackupRestoreApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
 use infiltrator_application::connection_rate_application::{
@@ -170,6 +171,8 @@ pub struct ProductSurfaceReader {
     service_mode: Option<ServiceModeApplication>,
     port_conflicts: Option<PortConflictApplication>,
     overview_layout: Option<OverviewLayoutApplication>,
+    /// The host-owned launch-at-login owner (CORE-098).
+    autostart: Option<AutostartApplication>,
     resources: Option<ResourceApplication>,
     offline_startup: Option<OfflineStartupApplication>,
     mtu: Option<MtuApplication>,
@@ -631,12 +634,20 @@ impl SurfaceReader for ProductSurfaceReader {
         )
         .await;
         let reconnect_mask = ReconnectMaskApplication.project(&core);
+        // The launch-at-login registration lives in the operating system: the
+        // host owner answers with what it confirmed, and an unanswered host
+        // stays unobserved rather than "off".
+        let autostart = match self.autostart.as_ref() {
+            Some(owner) => owner.enabled().await,
+            None => None,
+        };
         pages.settings = build_settings_page_with_controller(
             hydrated_settings.as_ref(),
             &runtime_control,
             &system_proxy,
             pac,
             &controller_endpoint,
+            autostart,
         );
 
         let navigation_capability = navigation_capability_readback(
@@ -807,3 +818,11 @@ mod profile_tests;
 #[cfg(test)]
 #[path = "surface_reader_public_ip_tests.rs"]
 mod public_ip_tests;
+
+#[cfg(test)]
+#[path = "surface_reader_overview_layout_tests.rs"]
+mod overview_layout_tests;
+
+#[cfg(test)]
+#[path = "surface_reader_autostart_tests.rs"]
+mod autostart_tests;

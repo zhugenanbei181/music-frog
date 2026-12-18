@@ -58,6 +58,9 @@ mod layout;
 #[path = "proxies_list.rs"]
 mod list;
 
+#[path = "proxies_speedtest.rs"]
+mod speedtest;
+
 #[path = "proxies_detail.rs"]
 mod detail;
 
@@ -129,29 +132,37 @@ pub(crate) fn proxies() -> NavPage {
                     .flex_col()
                     .gap_2()
                     .p(px(f32::from(PAGE_PADDING_PX)))
-                    .child(dynamic(move || {
-                        let row = view().flex_row().flex_wrap().items_center().gap_2();
-                        if let Some(fence) = batch.get() {
-                            row.child(
-                                button()
-                                    .test_id("proxies-probe-all")
-                                    .px_3()
-                                    .py_1()
-                                    .rounded(move || theme().radius)
-                                    .on_press(move || {
-                                        dispatch_inventory_intent(&fence, |snapshot| {
-                                            probe_all_intent(snapshot, &fence)
-                                        });
-                                    })
-                                    .child(
-                                        text(|| store::tr("runtime_delay_test_all"))
-                                            .text_color(move || theme().foreground),
-                                    ),
-                            )
-                        } else {
-                            row
-                        }
-                    }))
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(dynamic(move || {
+                                let row = view().flex_row().flex_wrap().items_center().gap_2();
+                                if let Some(fence) = batch.get() {
+                                    row.child(
+                                        button()
+                                            .test_id("proxies-probe-all")
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(move || theme().radius)
+                                            .on_press(move || {
+                                                dispatch_inventory_intent(&fence, |snapshot| {
+                                                    probe_all_intent(snapshot, &fence)
+                                                });
+                                            })
+                                            .child(
+                                                text(|| store::tr("runtime_delay_test_all"))
+                                                    .text_color(move || theme().foreground),
+                                            ),
+                                    )
+                                } else {
+                                    row
+                                }
+                            }))
+                            .child(speedtest::band()),
+                    )
                     .child(
                         input()
                             .test_id("proxies-search")

@@ -33,6 +33,8 @@ use crate::components::sidebar::shortcuts;
 use crate::shell::navigation_form;
 use crate::store;
 
+#[path = "overview_cards.rs"]
+mod cards;
 #[path = "overview_dashboard.rs"]
 mod dashboard;
 #[path = "overview_lifecycle.rs"]
@@ -83,7 +85,7 @@ pub(crate) fn overview() -> NavPage {
                             .child(dashboard::hero_facts()),
                     )
                     .child(routing_intent::card())
-                    .child(dashboard::traffic_cards())
+                    .child(cards::band())
                     .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
             ),
         )

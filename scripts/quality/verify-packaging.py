@@ -341,7 +341,7 @@ def validate_release_manifest_generator(manifest_script: pathlib.Path) -> Valida
                 "Linux-x86_64.tar.gz", "Android-arm64-v8a-release.apk",
             )
         ]
-        sample_artifacts.extend(f"infiltrator-{product}_0.80.0_amd64.deb"
+        sample_artifacts.extend(f"infiltrator-{product}_0.81.0_amd64.deb"
                                 for product in ("nsh", "slint"))
         for name in sample_artifacts:
             (dist_mock / name).write_bytes(f"binary content for {name}\n".encode("utf-8"))

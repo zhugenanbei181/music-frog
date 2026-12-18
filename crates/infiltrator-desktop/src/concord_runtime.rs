@@ -195,6 +195,7 @@ fn bind_operations(
             commands = commands
                 .with_outbound(OutboundApplication::new(outbound))
                 .with_outbound_ui_preferences(application.outbound_ui_preferences_application())
+                .with_overview_layout(application.overview_layout_application())
                 .with_routing_intent_port(routing_intent.clone());
             Some(routing_intent)
         }

@@ -2,7 +2,7 @@
 
 > 层级：L2
 
-0.80 只发行 Shell（NSH）和 Lumen（Slint），桌面和 Android 都使用这两个产品标识。场景验收面向两个产品单独进行，版本、架构和发行通道均不可互相代替。
+0.81 只发行 Shell（NSH）和 Lumen（Slint），桌面和 Android 都使用这两个产品标识。场景验收面向两个产品单独进行，版本、架构和发行通道均不可互相代替。
 
 ## 规则
 
@@ -37,4 +37,4 @@
 | Expanded | `840–1199px` | Standard |
 | Ultra | `≥ 1200px` | Wide |
 
-实现边界见 [NSH](../../infiltrator-nsh/README.md) 与 [Slint](../../infiltrator-slint/docs/SURFACE.md)。历史截图不作为 0.80 的通过回执。
+实现边界见 [NSH](../../infiltrator-nsh/README.md) 与 [Slint](../../infiltrator-slint/docs/SURFACE.md)。历史截图不作为 0.81 的通过回执。

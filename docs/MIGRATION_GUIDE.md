@@ -65,7 +65,7 @@ impl MyWindow {
 # 仍跟随产品版本。
 lurker-core-contract = { version = "1.0.0-rc.1", path = "../../crates/lurker-core-contract" }
 lurker-core-ports = { version = "1.0.0-rc.1", path = "../../crates/lurker-core-ports" }
-infiltrator-ports = { version = "0.80.0", path = "../../crates/infiltrator-ports" }
+infiltrator-ports = { version = "0.81.0", path = "../../crates/infiltrator-ports" }
 ```
 
 ---

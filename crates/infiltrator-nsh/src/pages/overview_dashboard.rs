@@ -1,11 +1,15 @@
 //! Home dashboard cards drawn from the same hero and traffic models as Lumen.
 
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::ip_quality::IpQualityStatus;
+use infiltrator_contract::public_ip::PublicIpProbeStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::dashboard_hero_projection::{
     DashboardHeroProjection, QualityObservation, TrafficWaveformProjection,
 };
 use infiltrator_shared::locales::{Lang, Localizer};
-use nsh_base::theme;
+use lurker_core_contract::capability::Capability;
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::rates_line;
@@ -85,6 +89,74 @@ pub(super) fn hero_facts() -> impl IntoElement {
                 },
             )
             .otherwise(view),
+        )
+        .child(probe_controls())
+}
+
+fn probe_controls() -> impl IntoElement {
+    let ip_busy = signal(false);
+    let quality_busy = signal(false);
+    let can_probe = computed(|| {
+        store::read(|s| {
+            s.is_some_and(|s| {
+                s.capabilities.supports(Capability::Speedtest)
+                    && !matches!(
+                        s.public_ip.status,
+                        PublicIpProbeStatus::Probing | PublicIpProbeStatus::Unsupported
+                    )
+            })
+        })
+    });
+    let can_probe_quality = computed(|| {
+        store::read(|s| {
+            s.is_some_and(|s| {
+                s.capabilities.supports(Capability::Speedtest)
+                    && !matches!(
+                        s.ip_quality.status,
+                        IpQualityStatus::Probing | IpQualityStatus::Unsupported
+                    )
+            })
+        })
+    });
+    let quality_label = move || {
+        store::read(|s| match s.map(|s| &s.ip_quality.status) {
+            Some(IpQualityStatus::Failed(_)) => store::tr("common_retry"),
+            _ => store::tr("refresh"),
+        })
+    };
+    view()
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(
+            button()
+                .test_id("overview-hero-ip-probe")
+                .disabled(move || ip_busy.get() || !can_probe.get())
+                .on_press(move || {
+                    if can_probe.get_untracked() {
+                        store::run_once(ip_busy, CommandIntent::RefreshPublicIpProbe);
+                    }
+                })
+                .px_3()
+                .py_1()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(text(|| store::tr("traffic_probe_btn")).text_color(|| theme().foreground)),
+        )
+        .child(
+            button()
+                .test_id("overview-hero-ip-quality-refresh")
+                .disabled(move || quality_busy.get() || !can_probe_quality.get())
+                .on_press(move || {
+                    if can_probe_quality.get_untracked() {
+                        store::run_once(quality_busy, CommandIntent::RefreshIpQuality { ip: None });
+                    }
+                })
+                .px_3()
+                .py_1()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .child(text(quality_label).text_color(|| theme().foreground)),
         )
 }
 

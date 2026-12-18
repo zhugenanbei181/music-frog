@@ -98,6 +98,7 @@ pub(super) fn command_name(intent: &CommandIntent) -> &'static str {
         CommandIntent::SetTunAutoRoute { .. } => "set_tun_auto_route",
         CommandIntent::SetTunStrictRoute { .. } => "set_tun_strict_route",
         CommandIntent::SetSystemProxy { .. } => "set_system_proxy",
+        CommandIntent::SetAutostart { .. } => "set_autostart",
         CommandIntent::RecoverSystemProxy => "recover_system_proxy",
         CommandIntent::SetLanSharing { .. } => "set_lan_sharing",
         CommandIntent::SetLanSecurity { .. } => "set_lan_security",

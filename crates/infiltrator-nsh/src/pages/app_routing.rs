@@ -484,6 +484,43 @@ fn uwp_controls() -> impl IntoElement {
                         ),
                 )
                 .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            button()
+                                .test_id("uwp-exempt-all")
+                                .px_3()
+                                .py_2()
+                                .on_press(move || {
+                                    dispatch_intent(
+                                        store::read(model).set_all_exemptions_intent(true),
+                                    )
+                                })
+                                .child(
+                                    text(move || store::tr("uwp_btn_exempt_all"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            button()
+                                .test_id("uwp-clear-all")
+                                .px_3()
+                                .py_2()
+                                .on_press(move || {
+                                    dispatch_intent(
+                                        store::read(model).set_all_exemptions_intent(false),
+                                    )
+                                })
+                                .child(
+                                    text(move || store::tr("uwp_btn_clear_all"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        ),
+                )
+                .child(
                     input()
                         .placeholder(move || store::tr("uwp_search"))
                         .value(move || query.get())

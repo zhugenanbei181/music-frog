@@ -133,7 +133,7 @@ fn owner() -> Arc<FixtureOwner> {
         notifications_enabled: Some(false),
         language: "en-US".into(),
         theme: "system".into(),
-        autostart: false,
+        autostart: None,
         system_proxy: false,
         lan_sharing: None,
         lan_security: None,

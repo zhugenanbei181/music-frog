@@ -11,7 +11,7 @@ use infiltrator_desktop::product::{
 };
 use infiltrator_desktop::tray::DesktopTrayHost;
 use infiltrator_presentation::tray_projection::build_tray_spec;
-use infiltrator_shared::autostart::{is_autostart_enabled, set_autostart_enabled};
+use infiltrator_shared::autostart::is_autostart_enabled;
 use std::sync::Arc;
 
 struct SlintDesktopTrayHost(DesktopTrayHost);
@@ -58,9 +58,14 @@ impl SlintProductHost for DesktopProductHost {
     ) -> Result<CommandOutput, Failure> {
         match action {
             SlintAction::SetAutostart(enabled) => {
-                set_autostart_enabled("MusicFrogInfiltrator", enabled)
-                    .map_err(|error| Failure::new(ErrorCode::Internal, error.to_string(), true))?;
-                Ok(CommandOutput::Unit)
+                // The registration lives in the operating system, so the
+                // typed command asks the host owner to write it. The surface
+                // never touches the platform itself.
+                let snapshot = snapshot.ok_or_else(no_snapshot)?;
+                self.execute_commands(
+                    snapshot.core.scope(),
+                    [CommandIntent::SetAutostart { enabled }],
+                )
             }
             SlintAction::Command(intent) => {
                 let snapshot = snapshot.ok_or_else(no_snapshot)?;

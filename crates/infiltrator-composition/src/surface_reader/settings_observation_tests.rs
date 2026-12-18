@@ -117,10 +117,12 @@ fn settings_page_publishes_the_controller_port_from_the_shared_observation() {
         &Default::default(),
         Default::default(),
         &observation,
+        Some(true),
     );
     let page = page.data.expect("settings page");
     assert_eq!(page.controller_port, Some(9090));
     assert_eq!(page.controller_revision, 9);
+    assert_eq!(page.autostart, Some(true));
 
     let unobserved = build_settings_page(
         Some(&settings),

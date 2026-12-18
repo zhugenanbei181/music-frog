@@ -7,6 +7,7 @@ use infiltrator_application::traffic_history_application::TrafficHistoryApplicat
 impl ProductSurfaceReader {
     pub fn new(core: Arc<CoreApplication>, surface: SurfaceKind, host: HostKind) -> Self {
         let outbound_ui_preferences = Some(core.outbound_ui_preferences_application());
+        let overview_layout = Some(core.overview_layout_application());
         let traffic_waveform = core.traffic_waveform_application();
         Self {
             scripts: None,
@@ -29,7 +30,8 @@ impl ProductSurfaceReader {
             controller_endpoint: None,
             service_mode: None,
             port_conflicts: None,
-            overview_layout: None,
+            overview_layout,
+            autostart: None,
             resources: None,
             offline_startup: None,
             mtu: None,
@@ -109,6 +111,15 @@ impl ProductSurfaceReader {
     /// re-derives it.
     pub fn with_overview_layout(mut self, overview_layout: OverviewLayoutApplication) -> Self {
         self.overview_layout = Some(overview_layout);
+        self
+    }
+
+    /// The host-owned launch-at-login owner (CORE-098).
+    ///
+    /// The registration lives in the operating system, so the settings page
+    /// publishes what the host confirmed instead of a local guess.
+    pub fn with_autostart(mut self, autostart: AutostartApplication) -> Self {
+        self.autostart = Some(autostart);
         self
     }
 

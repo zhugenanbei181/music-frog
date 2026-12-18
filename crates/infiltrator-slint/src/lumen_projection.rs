@@ -655,7 +655,10 @@ fn project_settings(window: &AppWindow, snapshot: &SurfaceSnapshot, autostart: O
     let Some(settings) = snapshot.pages.settings.data.as_ref() else {
         return;
     };
-    window.set_auto_start(autostart.unwrap_or(settings.autostart));
+    // The typed owner readback wins: it is what the host confirmed. The
+    // host's own platform read is only the fallback for hosts that do not
+    // publish the observation.
+    window.set_auto_start(settings.autostart.or(autostart).unwrap_or(false));
     window.set_application_language(language_preference_for_ui(
         snapshot.language_settings.preference,
         &settings.language,

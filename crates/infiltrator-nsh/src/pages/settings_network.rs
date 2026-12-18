@@ -10,7 +10,11 @@ use infiltrator_contract::controller_policy::{
 use infiltrator_contract::mtu::MtuProbeState;
 use infiltrator_contract::pac::PacServiceState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::system_proxy::SystemProxyRecoveryStatus;
 use infiltrator_presentation::host_network_projection::pac;
+use infiltrator_presentation::network_status_projection::{
+    roaming_route, roaming_status, system_proxy_status,
+};
 use infiltrator_presentation::settings_page_model::SettingsPageModel;
 use infiltrator_presentation::settings_status_projection::{
     format_controller_auth, format_ipv6, format_mtu,
@@ -19,6 +23,7 @@ use infiltrator_shared::locales::Lang;
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
+use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
 
@@ -350,6 +355,154 @@ pub(super) fn network() -> impl IntoElement {
                         .text_color(|| theme().foreground),
                 ),
         )
+}
+
+/// The host's own recovery facts: the system proxy's recorded startup
+/// recovery and the roaming interface observation.
+///
+/// The retry and the repair are typed owner commands; this section renders
+/// the owner's status and offers the command only while the owner records a
+/// recoverable failure.
+pub(super) fn recovery() -> impl IntoElement {
+    let proxy_busy = signal(false);
+    let roaming_busy = signal(false);
+    let snapshot = computed(|| store::snapshot());
+    view()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .bg(|| theme().card)
+        .rounded(|| theme().radius)
+        .child(
+            text(|| store::tr("settings_system_proxy_status_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            text(move || {
+                let locale = store::locale();
+                let lang = Lang(&locale);
+                match snapshot.get().as_ref() {
+                    Some(snapshot) => system_proxy_status(
+                        &snapshot.system_proxy,
+                        &snapshot.system_proxy_recovery,
+                        &lang,
+                    ),
+                    None => lang.text("system_proxy_status_unknown").into_owned(),
+                }
+            })
+            .test_id("settings-system-proxy-status")
+            .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            button()
+                .test_id("settings-system-proxy-recover")
+                .self_start()
+                .px_3()
+                .py_2()
+                .rounded(|| theme().radius)
+                .bg(|| theme().sidebar_accent)
+                .disabled(move || {
+                    proxy_busy.get() || !proxy_recovery_failed(snapshot.get().as_ref())
+                })
+                .on_press(move || {
+                    if proxy_recovery_failed(snapshot.get().as_ref()) {
+                        store::run_once(proxy_busy, CommandIntent::RecoverSystemProxy);
+                    }
+                })
+                .child(text(|| store::tr("common_retry")).text_color(move || theme().foreground)),
+        )
+        .child(
+            text(|| store::tr("net_roam_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            text(move || {
+                let locale = store::locale();
+                let lang = Lang(&locale);
+                match snapshot.get().as_ref() {
+                    Some(snapshot) => roaming_status(&snapshot.network_roaming.status, &lang),
+                    None => lang.text("net_roam_status_unknown").into_owned(),
+                }
+            })
+            .test_id("settings-network-roaming-status")
+            .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            text(move || {
+                let locale = store::locale();
+                let lang = Lang(&locale);
+                match snapshot.get().as_ref() {
+                    Some(snapshot) => roaming_route(&snapshot.network_roaming, &lang),
+                    None => lang.text("net_roam_no_event").into_owned(),
+                }
+            })
+            .test_id("settings-network-roaming-route")
+            .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    button()
+                        .test_id("settings-network-roaming-refresh")
+                        .px_3()
+                        .py_2()
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
+                        .disabled(move || {
+                            roaming_busy.get()
+                                || !store::read(|s| {
+                                    s.is_some_and(|s| {
+                                        s.capabilities.supports(Capability::NetworkRoaming)
+                                    })
+                                })
+                        })
+                        .on_press(move || {
+                            store::run_once(roaming_busy, CommandIntent::RefreshNetworkRoaming);
+                        })
+                        .child(
+                            text(|| store::tr("refresh")).text_color(move || theme().foreground),
+                        ),
+                )
+                .child(
+                    button()
+                        .test_id("settings-network-roaming-repair")
+                        .px_3()
+                        .py_2()
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().sidebar_accent)
+                        .disabled(move || {
+                            roaming_busy.get()
+                                || !store::read(|s| {
+                                    s.is_some_and(|s| {
+                                        s.capabilities.supports(Capability::NetworkRoaming)
+                                    })
+                                })
+                        })
+                        .on_press(move || {
+                            store::run_once(roaming_busy, CommandIntent::RepairNetworkRoutes);
+                        })
+                        .child(
+                            text(|| store::tr("net_roam_btn_reconnect"))
+                                .text_color(move || theme().foreground),
+                        ),
+                ),
+        )
+}
+
+/// Whether the owner recorded a system-proxy startup recovery failure.
+fn proxy_recovery_failed(snapshot: Option<&SurfaceSnapshot>) -> bool {
+    snapshot.is_some_and(|snapshot| {
+        matches!(
+            snapshot.system_proxy_recovery.status,
+            SystemProxyRecoveryStatus::Failed { .. }
+        )
+    })
 }
 
 pub(super) fn pac_editor() -> impl IntoElement {

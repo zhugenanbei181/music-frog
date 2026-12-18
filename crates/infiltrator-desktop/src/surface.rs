@@ -4,6 +4,7 @@
 //! desktop storage/controller adapters into the runtime-neutral
 //! `ProductSurfaceReader` and `SurfacePump` consumed by Iced or Bevy.
 
+use crate::autostart_port::DesktopAutostartPort;
 use crate::mtu::DesktopMtuProbe;
 use crate::offline_startup::offline_startup_port;
 use crate::pac_service::DesktopPacServicePort;
@@ -13,6 +14,7 @@ use crate::storage::{app_routing_store, port_conflict, settings_store, version_f
 use crate::system_proxy::DesktopSystemProxy;
 use crate::system_theme::DesktopSystemTheme;
 use crate::uwp_loopback_port::DesktopUwpLoopbackPort;
+use infiltrator_application::autostart_application::AutostartApplication;
 use infiltrator_application::backup_restore_application::BackupRestoreApplication;
 use infiltrator_application::configuration_application::ConfigurationApplication;
 use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
@@ -27,7 +29,6 @@ use infiltrator_application::mtu_application::MtuApplication;
 use infiltrator_application::network_roaming_application::NetworkRoamingApplication;
 use infiltrator_application::offline_startup_application::OfflineStartupApplication;
 use infiltrator_application::outbound_application::OutboundApplication;
-use infiltrator_application::overview_layout_application::OverviewLayoutApplication;
 use infiltrator_application::pac_application::PacApplication;
 use infiltrator_application::palette_preference_application::PalettePreferenceApplication;
 use infiltrator_application::port_conflict_application::PortConflictApplication;
@@ -87,6 +88,7 @@ pub fn desktop_capabilities() -> CapabilitySnapshot {
         Capability::CoreVersionInstall,
         Capability::WebDavSync,
         Capability::AppRouting,
+        Capability::Speedtest,
     ]
     .into_iter()
     .map(|capability| CapabilityStatus {
@@ -218,6 +220,9 @@ pub async fn product_surface_reader(
         .with_offline_startup(offline_startup)
         .with_mtu(mtu)
         .with_system_proxy(system_proxy)
+        .with_autostart(AutostartApplication::new(Arc::new(
+            DesktopAutostartPort::new(),
+        )))
         .with_system_theme(Arc::new(DesktopSystemTheme::default()))
         .with_uwp_loopback(uwp_loopback)
         .with_pac(pac)
@@ -241,7 +246,6 @@ pub async fn product_surface_reader(
         .with_palette_preference(engines.palette_preference)
         .with_scripts(engines.scripts, engines.script_exports)
         .with_rule_provider_cache(rule_provider_cache)
-        .with_overview_layout(OverviewLayoutApplication::new())
         .with_port_conflicts(port_conflicts);
     if let Some(public_ip_probe) = public_ip_probe {
         reader = reader.with_public_ip_probe(public_ip_probe);

@@ -258,6 +258,7 @@ where
         .with_host_capabilities(Arc::new(AndroidBridgeAdapter::new(Arc::clone(&bridge))))
         .with_application_runtime(runtime)
         .with_profile(ProfileApplication::new(store).with_document_codec(codec))
+        .with_overview_layout(application.overview_layout_application())
         .with_versions(versions)
         .with_settings(settings)
         .with_mtu(mtu)

@@ -14,6 +14,7 @@ use super::{
     SubscriptionImportPort, SubscriptionNotificationPort, SubscriptionSource, SyncApplication,
     SystemProxyApplication, UwpLoopbackApplication, VersionApplication, VpnServiceApplication,
 };
+use crate::autostart_application::AutostartApplication;
 use crate::backup_restore_application::BackupRestoreApplication;
 use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::controller_endpoint_application::ControllerEndpointApplication;
@@ -176,6 +177,16 @@ impl CommandApplication {
     /// the same typed intents and read the order back from its snapshot.
     pub fn with_overview_layout(mut self, application: OverviewLayoutApplication) -> Self {
         self.overview_layout = Some(application);
+        self
+    }
+
+    /// Install the host-owned launch-at-login owner (CORE-098).
+    ///
+    /// The registration lives in the operating system, so the host owns it:
+    /// the typed intent asks the host to write it and the owner answers with
+    /// the state the host confirmed.
+    pub fn with_autostart(mut self, application: AutostartApplication) -> Self {
+        self.autostart = Some(application);
         self
     }
 

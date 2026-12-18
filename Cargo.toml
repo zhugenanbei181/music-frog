@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-# 0.80 只注册 NSH 与 Slint 两个跨平台 UI；CLI、Admin 及平台宿主不是独立 UI。
+# 0.81 只注册 NSH 与 Slint 两个跨平台 UI；CLI、Admin 及平台宿主不是独立 UI。
 # 控制语义由共享 contract/presentation/application 提供；各端只负责装配和呈现。
 members = [
   "crates/mihomo-api",
@@ -48,7 +48,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.80.0"
+version = "0.81.0"
 edition = "2024"
 rust-version = "1.100.1"
 

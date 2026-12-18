@@ -794,6 +794,9 @@ impl CommandApplication {
             | CommandIntent::SetOverviewLayoutLock { .. } => {
                 unreachable!("typed Overview layout output is handled before unit dispatch")
             }
+            CommandIntent::SetAutostart { .. } => {
+                unreachable!("typed autostart output is handled before unit dispatch")
+            }
             CommandIntent::ApplyControllerEndpoint { .. } => {
                 unreachable!("typed controller output is handled before unit dispatch")
             }

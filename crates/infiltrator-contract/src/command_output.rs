@@ -80,6 +80,12 @@ pub enum CommandOutput {
     SnapshotsPruned(SnapshotPrunedReceipt),
     /// The Overview layout owner answered with the card order it now holds.
     OverviewLayoutApplied(OverviewLayoutSnapshot),
+    /// The host answered with the launch-at-login registration it confirmed
+    /// after the write (CORE-098).
+    AutostartApplied {
+        /// The state the host confirmed, read back after the write.
+        enabled: bool,
+    },
     /// The sync owner answered with the conflict resolution it applied.
     SyncConflictResolved(SyncConflictResolutionReceipt),
     /// The user-owned palette preference mutation receipt.
@@ -289,6 +295,10 @@ impl CommandOutput {
                 CommandIntent::SetOverviewLayoutLock { locked },
                 Self::OverviewLayoutApplied(snapshot),
             ) => snapshot.locked == *locked,
+            (
+                CommandIntent::SetAutostart { enabled },
+                Self::AutostartApplied { enabled: observed },
+            ) => enabled == observed,
             (CommandIntent::ResolveConflictKeepLocal, Self::SyncConflictResolved(receipt)) => {
                 receipt.resolution == SyncConflictResolution::KeepLocal
             }

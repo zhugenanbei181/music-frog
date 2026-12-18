@@ -90,7 +90,7 @@ fn settings() -> SettingsPageSnapshot {
         notifications_enabled: None,
         language: "zh-CN".into(),
         theme: "system".into(),
-        autostart: false,
+        autostart: None,
         system_proxy: false,
         lan_sharing: None,
         lan_security: None,

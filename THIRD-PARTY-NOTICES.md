@@ -136,7 +136,7 @@ The [NSH](https://github.com/longbridge/nsh) family of native UI crates
 is used under Apache-2.0. Android builds stage the upstream Java runtime
 from the pinned crate; see [Android packaging](android/docs/README.md).
 Older Bevy / Iced packages and their notices remain in the 0.71 history;
-these renderers are not distributed by the 0.80 workspace.
+these renderers are not distributed by the 0.81 workspace.
 
 ## 8. Optional ECMAScript engine (`boa_engine`, DUAL-10-01 §5)
 

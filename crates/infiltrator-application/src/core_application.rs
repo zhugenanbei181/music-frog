@@ -6,6 +6,7 @@ use crate::geo_observation_application::GeoObservationApplication;
 use crate::log_application::LogApplication;
 use crate::log_stream::LogPump;
 use crate::outbound_application::preferences::OutboundUiPreferencesApplication;
+use crate::overview_layout_application::OverviewLayoutApplication;
 use crate::public_ip_probe_application::PublicIpProbeApplication;
 use crate::rule_provider_runtime_application::RuleProviderRuntimeApplication;
 use crate::settings_application::SettingsApplication;
@@ -124,6 +125,9 @@ struct Inner {
     rule_provider_port: RwLock<Option<Arc<dyn RuleProviderPort>>>,
     geo_database_port: RwLock<Option<Arc<dyn GeoDatabasePort>>>,
     outbound_ui_preferences: OutboundUiPreferencesApplication,
+    /// The one Overview card-order owner. The surface reader publishes its
+    /// order and the command handler mutates the same instance.
+    overview_layout: OverviewLayoutApplication,
     public_ip_probe: RwLock<Option<PublicIpProbeApplication>>,
     /// The one geo observation owner. The surface reader projects its
     /// scope-bound readback into `SurfaceSnapshot.geo_observation`.
@@ -372,6 +376,7 @@ impl CoreApplication {
             rule_provider_port: RwLock::new(None),
             geo_database_port: RwLock::new(None),
             outbound_ui_preferences: OutboundUiPreferencesApplication::default(),
+            overview_layout: OverviewLayoutApplication::new(),
             public_ip_probe: RwLock::new(None),
             geo_observation: RwLock::new(None),
             traffic_waveform: TrafficWaveformApplication::new(),
@@ -603,6 +608,12 @@ impl CoreApplication {
     /// commands and surface readback.
     pub fn outbound_ui_preferences_application(&self) -> OutboundUiPreferencesApplication {
         self.inner.outbound_ui_preferences.clone()
+    }
+
+    /// Clone the owner-scoped Overview card-order state shared by typed
+    /// commands and surface readback.
+    pub fn overview_layout_application(&self) -> OverviewLayoutApplication {
+        self.inner.overview_layout.clone()
     }
 
     /// The shared live traffic history owner. The command handler and the

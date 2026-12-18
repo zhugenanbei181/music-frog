@@ -2633,3 +2633,16 @@ planted 负例 5 → 14 项（新增字面量口令、secret 门缺失/滞后、
 ③ **宿主**：二进制经共享桌面产品会话打开真实 Core owner（与其它桌面表面同一装配路径），宿主在主线程排队、由根组件在引擎线程安装并发布首个快照；会话打开失败时窗口仍开、页面如实呈现未观测。
 ④ **证据（L）**：`infiltrator-nsh` nextest **8/8**（路由全量经共享导航 owner、未观测不冒充已停止、控制台不可用不冒充可启动、外表面快照被拒、typed 意图恰达宿主一次、无宿主时 Overview 如实未观测），contract 与 shared 定向全绿，Clippy `--all-targets -D warnings` RC=0，feature-matrix 守卫 12 crate 通过。
 ⑤ **诚实边界**：仅 Overview 一页消费真实事实，其余页面逐页迁移归 `NSH-002`；本批无像素回执，三表面 177 格认证不受本批影响（NSH 不在 0.70 认证面内）。
+
+## 12.165 开机自启动 typed 契约与真实 owner 读回（1条待统一批次销账；b405 实现）
+
+| `CORE-098` | `Integrated` / P1 | 3 | `crates/infiltrator-contract` + `crates/infiltrator-ports` + `crates/infiltrator-application` + `crates/infiltrator-composition` + `crates/infiltrator-desktop` + `crates/infiltrator-nsh` + `crates/infiltrator-slint`（开机自启动读写裁决：contract 定 typed 观察与 `SetAutostart` 意图，reader 改读真实 owner，两表面只消费 typed 路径） | `NSH-002`  [release: 0.72] [surface: core] [class: architecture] [arch-by: 0.72] |
+
+**b405 交付（L）**：开机自启动是操作系统里的注册项，产品配置文件存不了它，因此它必须是宿主 owner 的事实，不能是 UI 的本地布尔。
+
+① **契约先裁决**：`SettingsPageSnapshot.autostart` 由硬编码 `bool` 改为 typed 观察 `Option<bool>`（`None` = 宿主未应答，不等于「关闭」）；新增 typed 意图 `CommandIntent::SetAutostart { enabled }` 与回执 `CommandOutput::AutostartApplied { enabled }`，`validate_for` 校验回执与意图一致；`classify_command` 把它路由为 `HostOnly(Capability::Autostart)`，`command_name` 登记 `set_autostart`。
+② **端口与 owner**：`infiltrator-ports` 新增 `AutostartPort`（读 `enabled` / 写 `set_enabled`），`infiltrator-application` 新增 `AutostartApplication`（把端口错误折成中性 `Failure`，写后回读宿主确认态）；桌面适配器 `DesktopAutostartPort` 复用 `infiltrator-shared::autostart` 的 Windows 注册表 / Linux XDG / macOS launchd 后端，条目名固定为 `MusicFrogInfiltrator`。
+③ **reader 改读真实 owner**：`ProductSurfaceReader` 注入 `AutostartApplication`，Settings 页发布宿主确认态而不是占位 `false`；桌面 Mihomo / sing-box / Concord 三条 composition 均接同一 owner。
+④ **两表面消费**：NSH Settings 的自启动行按压下发 `SetAutostart`（未观测时不可按）；Slint 的「开机自启」动作改走 typed 命令，不再由 UI 直接调用平台接口；Slint 投影优先取 typed 读回。
+⑤ **证据（L）**：`infiltrator-application` 侧 3 条 owner 测试（写入/回读/拒绝）、`infiltrator-composition` 侧 2 条 reader 测试（已注册 = `Some(true)`、宿主不应答 = `None`）、`infiltrator-nsh` 侧 3 条无头行为测试（关闭态下发开启、开启态下发关闭、未观测不可按），全部与同一候选 SHA 同批运行。
+⑥ **诚实边界**：本条只交付自启动一条读写链路；`CORE-099` 的内核通道切换、内核安装/激活/卸载、WebDAV 凭证与字段级合并仍在现在佛，未取得真实平台回执前不得宣称全平台等价。

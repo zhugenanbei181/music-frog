@@ -125,6 +125,7 @@ pub(crate) fn settings() -> NavPage {
                     ))
                     .child(network::controller())
                     .child(network::network())
+                    .child(network::recovery())
                     .child(network::pac_editor())
                     .child(port_conflict_section(port_lines))
                     .child(service_mode_section()),
@@ -191,6 +192,8 @@ enum RowAction {
     ToggleTun,
     ToggleTunAutoRoute,
     ToggleTunStrictRoute,
+    /// The host-owned launch-at-login registration (CORE-098).
+    SetAutostart,
     SetLanSharing {
         mixed_port: u16,
         bind_address: String,
@@ -302,6 +305,7 @@ fn press_intent(action: RowAction, observed: Option<bool>) -> Option<CommandInte
             value: (!enabled).to_string(),
         },
         RowAction::SetSystemProxy => CommandIntent::SetSystemProxy { enabled: !enabled },
+        RowAction::SetAutostart => CommandIntent::SetAutostart { enabled: !enabled },
         RowAction::ToggleTun => CommandIntent::ToggleTun { enabled: !enabled },
         RowAction::ToggleTunAutoRoute => CommandIntent::SetTunAutoRoute { enabled: !enabled },
         RowAction::ToggleTunStrictRoute => CommandIntent::SetTunStrictRoute { enabled: !enabled },
@@ -719,11 +723,16 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         Row {
             key: "autostart",
             label: lang.text("autostart").into_owned(),
-            // This reader currently publishes a placeholder boolean for
-            // autostart, not an observation of OS registration.
-            detail: state_word(&lang, None),
-            observed: None,
-            action: RowAction::ReadOnly,
+            // The registration lives in the operating system, so this row
+            // publishes what the host confirmed and offers the typed write
+            // only when the host answered.
+            detail: state_word(&lang, data.autostart),
+            observed: data.autostart,
+            action: if data.autostart.is_some() {
+                RowAction::SetAutostart
+            } else {
+                RowAction::ReadOnly
+            },
         },
         Row {
             key: "lan_sharing_enable",

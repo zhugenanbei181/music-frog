@@ -32,7 +32,7 @@ pub(super) fn settings_page(
         notifications_enabled: Some(true),
         language: language.as_setting().into(),
         theme: theme.into(),
-        autostart: true,
+        autostart: Some(true),
         system_proxy: true,
         // The LAN sharing configuration is one owner readback: the fixture
         // publishes the whole confirmed configuration or nothing at all.

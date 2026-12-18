@@ -4,18 +4,18 @@
 
 本文件是全仓验证命令和阶段门的唯一入口。Android 产品细节见 [Android 文档](android/docs/README.md)，平台现状见 [平台矩阵](docs/PLATFORM_MATRIX.md)，后端共用契约见 [CORE_BACKENDS.md](docs/CORE_BACKENDS.md)，发布生态门禁见 [RELEASE_ECOSYSTEM.md](docs/RELEASE_ECOSYSTEM.md)。
 
-## 0.80 快速回归
+## 0.81 快速回归
 
 ```bash
 cargo nextest run --locked -p infiltrator-nsh --no-default-features --build-jobs 4 --test-threads 4
 cargo nextest run --locked -p infiltrator-slint -p infiltrator-desktop -p infiltrator-composition -p infiltrator-cli -p concord-driver --build-jobs 4 --test-threads 4
 python3 -B -m unittest discover -s scripts/packaging_tests
-python3 -B scripts/quality/android-product-identity-guard.py --release-tag v0.80.0
+python3 -B scripts/quality/android-product-identity-guard.py --release-tag v0.81.0
 ```
 
 真实 Concord 测试须单独提供已核验的目标二进制，见[驱动回环测试](crates/concord-driver/README.md)与[桌面 owner 回归](crates/infiltrator-desktop/README.md)。前者只使用本机回环，后者使用私有配置目录；二者都不能证明 Android VPN 或两个 UI 已完成全量交互。以下旧批次截图与 0.71 回执不计作新产品证据。
 
-## 0.80 非图形验收（不触发发布）
+## 0.81 非图形验收（不触发发布）
 
 在干净检出的固定提交上执行。以下入口不启动 NSH/Slint、不读取现用配置，也不会运行发版工作流。Rust 和 nextest 依赖应已准备到本机缓存。
 
@@ -30,13 +30,13 @@ python3 -B scripts/verify-backend-080.py --sha "$CANDIDATE_SHA" --suite native -
 
 `target/verify-080-backend/` 下保存按步骤拆分的日志及 SHA-256、执行命令、提交和源码树身份。普通套件不得把跳过的真实内核测试计为通过；`native` 单独运行真实 Concord 回环、桌面 owner 与 CLI 预检，行为由受控配置和连接证明，不连接公网节点。这不证明任一图形表面、实际移动设备、系统代理/TUN 或签名发行包就绪。针对当前批次的通过、未通过与前置条件见 [非图形验收记录](docs/BACKEND_VERIFICATION_080.md)。
 
-## 0.80 Linux 原生窗口复验
+## 0.81 Linux 原生窗口复验
 
 [NSH 界面推进与实测](docs/NSH_MATURITY_080.md)记录固定源码、真实窗口与无头回放。[原生窗口命令](scripts/parity/README.md)只用于隔离回环环境，不代表设备、CI 或发版认证。
 
-## 0.80 首轮交互验证（不触发发布）
+## 0.81 首轮交互验证（不触发发布）
 
-从干净检出的 0.80 候选提交运行，传入从 GitHub 核对的完整 SHA。独立验证机须拉到包含 0.80 基线的历史；不用 `tag`、发布凭据或发行工作流。
+从干净检出的 0.81 候选提交运行，传入从 GitHub 核对的完整 SHA。独立验证机须拉到包含 0.81 基线的历史；不用 `tag`、发布凭据或发行工作流。
 
 ```bash
 python3 -B scripts/parity/pilot_080.py --sha "$CANDIDATE_SHA" --mode inspect

@@ -87,12 +87,13 @@
 
 | 看板 | task | points |
 | --- | ---: | ---: |
-| 现在佛 | 42 | 106 |
-| 过去佛 | 125 | 311 |
+| 现在佛 | 41 | 103 |
+| 过去佛 | 126 | 314 |
 | 斗战胜佛 | 16 | 52 |
 | 未来佛 | 15 | 26 |
 | **未办结联合分母** | **198** | **495** |
 
+- 2026-12-19 **第405批次（b405 NSH-002 按当前源码复算并接线六片，CORE-098 开机自启动读写裁决为 typed 事实；`CORE-098` 办结迁入过去佛 §12.165，不注销、不新立条目）**：① **事实面**：按当前 `main` 重算 NSH 意图接线面——契约 `CommandIntent` 共 **147 个**变体，NSH 生产源码直接点名 **102 个**、经共享构造器间接 **16 个**，合计可下发 **118 个**，**未消费 29 个**（b400 登记的 77 项中 48 项已接线、29 项仍未消费；本批新增片：Overview 卡片编排、出口 IP/质量探测、批量测速、取消当前配置、UWP 批量豁免、系统代理恢复与网络漫游修复）。同时修掉一个真实缺陷：Overview 卡片顺序 owner 此前在 reader 与命令门面各建一份，卡片移动永远回不到表面；现由 `CoreApplication` 持有并向全部 composition 分发同一 owner。**CORE-098 裁决**：开机自启动是操作系统里的注册项，产品配置文件存不了它，因此它必须是宿主 owner 的事实——contract 的 `SettingsPageSnapshot.autostart` 由硬编码 `bool` 改为 typed 观察 `Option<bool>`（`None` = 宿主未应答，不等于关闭），新增 typed 意图 `CommandIntent::SetAutostart` 与回执 `CommandOutput::AutostartApplied`；`infiltrator-ports` 新增 `AutostartPort`，`infiltrator-application` 新增 `AutostartApplication`，`infiltrator-desktop` 新增 `DesktopAutostartPort` 复用 `infiltrator-shared::autostart` 的 Windows 注册表 / Linux XDG / macOS launchd 后端；共享 reader 改读真实 owner，NSH Settings 行与 Slint 均只消费 typed 路径，Slint 的开机自启动作不再由 UI 直接调用平台接口。② **证据（L）**：`infiltrator-nsh` + `infiltrator-application` + `infiltrator-composition` nextest **1201/1201**（5 skipped；本批新增无头行为测试 21 条：NSH 14、application 5、composition 2），`cargo check --all-targets` 五个包 RC=0；版本号同步推进到 **0.81.0**（`Cargo.toml` 与两份 `Cargo.lock` 共 34 处），`product-version-guard`（0.81.0）、`ci-trigger-guard`、`cargo-lock-sync-guard`、`todo-points-census`、`todo-governance-guard`、`todo-status-freshness-guard`、`closure-questions-guard` 均 0 findings。③ **诚实边界**：`CORE-099` 的内核通道切换、内核安装/激活/卸载、WebDAV 凭证编辑与字段级三方合并仍在现在佛，未裁决前 UI 只读；`HOST-031` 的本地腿（调色板经 `theme_readback` 落地、侧栏折叠按持久偏好解析）已在代码中成立，但标准/紧凑双视口像素回执属外部环境任务（E-2），本批不冒充；Android/iOS 未取得真实注册回执前，自启动观察一律按未观测呈现。④ **台账**：`CORE-098`（3 pt）办结迁入过去佛 §12.165；现在佛 **41 条 / 103 pt**，过去佛 126 条 / 314 pt，斗战胜佛 16 条 / 52 pt，未来佛 15 条 / 26 pt，联合分母 **198 条 / 495 pt** 保持，严格交付率 **72.0%** 保持。
 - 2026-12-19 **第404批次（b404 全面纠正版本迭代路线图，使历史行与现行出口分层）**：① **事实面**：整张表按“历史基线 / 已交付 / 当前 / 规划 / 外部证据”重标；0.45/0.46/Iced/Bevy 模板与三桌面 UI 全部降级为历史归档，0.49 改为现行 NSH/Slint Android flavor，0.65 改为三后端真实 smoke，0.80 明确为结构收敛已交付，0.81 为当前版本，0.82 只处理签名/APK/真机外部证据，0.90～0.92 改为双 UI 体验、RC 冒烟与冻结；Agent 执行循环的“当前窗口”同步改为三后端 + 双 UI；② **证据（L）**：现有提交与证据身份不变，本批零代码、零 Cargo；③ **诚实边界**：历史批次中的 Iced/Bevy/Compose 描述是当时事实，不重写历史；只把现行路线与出口标准纠正到当前 main；④ **台账**：不新立、不注销、不办结条目；现在佛 **42 条 / 106 pt**，过去佛 125 条 / 311 pt，斗战胜佛 16 条 / 52 pt，未来佛 15 条 / 26 pt，联合分母 **198 条 / 495 pt** 保持。
 - 2026-12-19 **第403批次（b403 清零残余文档门，规划 0.81 版本任务）**：① **事实面**：4 份 080 证据文档从 `docs/` 移到对应 crate 的 `docs/` 并保持 L3 声明，CLI README 与 NSH 成熟度文档的相对链接同步修正；TODO 新增“0.81 版本计划”，把当前档位从过时的 0.60 改为 0.81，并拆成本机可推、外部环境、出口硬门三层；② **证据（L）**：`doc-governance-guard.py` 从 8 findings 变为 OK，todo/census/status-freshness/closure/dependency-freshness 五门仍 0 findings；③ **诚实边界**：0.81 计划只定义版本边界与执行顺序，待立条目未计入 points，未取得 E-1～E-5 真实回执前不建发布分支、不打标签、不发版；④ **台账**：条目与 points 不变，现在佛 **42 条 / 106 pt**，过去佛 125 条 / 311 pt，斗战胜佛 16 条 / 52 pt，未来佛 15 条 / 26 pt，联合分母 **198 条 / 495 pt** 保持。
 - 2026-12-19 **第402批次（b402 把 Concord 后端定位统一为与 Mihomo、sing-box 同级；只修口径，不改接线与点数）**：① **事实面**：`crates/concord-driver`、composition/desktop/CLI 接线与 `packaging/concord-evidence-assets.json` 均在当前 main；根 README 的“新增可选”、CLI README 的“实验性”、平台矩阵的“可选桌面进程”改为同级后端口径，TODO 顶部同步登记；② **证据（L）**：`cargo check --locked --offline -p concord-driver -p infiltrator-composition` 通过，`docs/evidence/backend-080.json` 记录 Linux 原生回环与资产摘要；③ **诚实边界**：同级指控制面与 owner 契约同级，不把未成立的 Windows/macOS/Android/iOS、签名发行包、TUN/系统代理或 UI 全量交互写成通过；官方二进制仍按目标架构手动放置；④ **台账**：不新立、不注销、不办结条目；现在佛 **42 条 / 106 pt**，过去佛 125 条 / 311 pt，斗战胜佛 16 条 / 52 pt，未来佛 15 条 / 26 pt，联合分母 **198 条 / 495 pt** 保持。
@@ -517,7 +518,7 @@
 
 | 顺序 | 任务 | 验收出口 | 归属 |
 | --- | --- | --- | --- |
-| P0-1 | NSH-002 剩余 52 个未消费意图按优先级复算并逐片接线；每片只消费 typed owner 读回，补无头行为测试 | 当前源码重算未消费数下降，新增意图有测试与失败/拒绝/换代边界；不把平台回执冒充本机完成 | 现在佛 `NSH-002` / `NSH-003` / `NSH-004` |
+| P0-1 | NSH-002 剩余 29 个未消费意图按优先级复算并逐片接线；每片只消费 typed owner 读回，补无头行为测试 | 当前源码重算未消费数下降，新增意图有测试与失败/拒绝/换代边界；不把平台回执冒充本机完成 | 现在佛 `NSH-002` / `NSH-003` / `NSH-004` |
 | P0-2 | CORE-098/CORE-099 契约缺位裁决：自启动读写、内核通道切换、安装/激活/卸载、WebDAV 凭证、字段级合并、`default-nameserver` | contract 先有 typed 读回/意图，composition 与 fake/nextest 再消费；UI 不得旁路 | 现在佛 `CORE-098` / `CORE-099` |
 | P0-3 | HOST-031 与 NSH 0.10.1 宿主集成：主题、侧栏折叠、键盘焦点、viewport 启动语义在标准/紧凑双视口取真实回执 | `config.viewport` 启动语义固定；NSH/Slint 两表面标准/紧凑控件回执可复跑 | 现在佛 `HOST-031` / `NSH-005` |
 | P0-4 | Concord 同级后端剩余收口：三后端选择/状态在 NSH、Slint 与 CLI 的显示一致；未验操作 typed Unsupported | 同一活动选择下 doctor/profile current 与 UI 快照一致；不把未验资产/TUN/移动宿主写成通过 | 待在现在佛新立条目（3 pt，依赖现有 `NSH-002` 与 composition 测试） |

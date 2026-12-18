@@ -656,7 +656,7 @@ fn the_settings_page_publishes_the_lan_sharing_readback_and_the_pac_request_fact
         notifications_enabled: Some(false),
         language: "zh-CN".to_owned(),
         theme: "system".to_owned(),
-        autostart: false,
+        autostart: None,
         system_proxy: false,
         lan_sharing: Some(sharing.clone()),
         lan_security: None,

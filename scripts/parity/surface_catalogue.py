@@ -1,6 +1,6 @@
 """Current products. A capture target is not an attestation of its pixels."""
 
-PRODUCT_LINE = "0.80"
+PRODUCT_LINE = "0.81"
 SURFACE_PACKAGES = {"nsh": "infiltrator-nsh", "slint": "infiltrator-slint"}
 SURFACES = tuple(SURFACE_PACKAGES)
 CANONICAL_MATRIX = {

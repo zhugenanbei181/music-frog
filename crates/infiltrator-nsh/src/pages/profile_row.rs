@@ -9,6 +9,7 @@ use crate::nav;
 use crate::route::Route;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
@@ -124,6 +125,13 @@ pub(super) fn profile_row(
                 move || move_button(id(), false),
             )
             .otherwise(view),
+        )
+        .child(
+            when(
+                move || row.get().is_active,
+                move || clear_active_button(id()),
+            )
+            .otherwise(view),
         );
     let close = move || action("btn_cancel", move || selection.set(RowAction::Closed));
     view()
@@ -176,6 +184,26 @@ fn move_button(profile_id: String, up: bool) -> impl IntoElement {
         .py_1()
         .rounded(move || theme().radius)
         .child(text(glyph).text_color(move || theme().foreground))
+}
+
+/// The typed intent that clears the active profile selection.
+///
+/// The owner decides whether the selection can be cleared; the row only
+/// names the intent, and the owner's readback moves the badge.
+fn clear_active_button(profile_id: String) -> impl IntoElement {
+    button()
+        .test_id(&format!("profile-clear-active-{profile_id}"))
+        .on_press(move || {
+            dispatch_intent(CommandIntent::ClearActiveProfile);
+        })
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || Lang(&store::locale()).tr("取消当前配置").into_owned())
+                .text_color(move || theme().foreground),
+        )
 }
 
 /// A retained catalog row can present another Core's profile with the same
