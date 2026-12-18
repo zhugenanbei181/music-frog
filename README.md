@@ -15,7 +15,7 @@ Rust 跨平台代理客户端。`0.80` 分支只保留两种界面：**Shell（N
 
 ## 内核
 
-保留 Mihomo 和 sing-box。新增可选的 [Concord 原生 Rust 内核](crates/concord-driver/README.md)，通过独立桌面进程接入，**不内置、不自动下载、不替换原配置**。按 [CLI 说明](crates/infiltrator-cli/README.md) 放好对应架构的官方二进制，关闭已有桌面会话后导入一份 Concord 配置：
+同等级支持 Mihomo、sing-box 和 [Concord 原生 Rust 内核](crates/concord-driver/README.md)。Concord 作为独立桌面进程接入共享 Core 端口；与另外两个内核一样，产品不内置、不自动下载、不替换用户原配置。按 [CLI 说明](crates/infiltrator-cli/README.md) 放好对应架构的官方二进制，关闭已有桌面会话后导入一份 Concord 配置：
 
 ```bash
 cargo run --locked -p infiltrator-cli -- profile concord office --import ./office.yaml

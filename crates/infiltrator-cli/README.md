@@ -34,7 +34,7 @@ CLI 在启动期协商终端能力，即在进入任何交互循环之前确定�
 
 `infiltrator doctor run --only version.binary_available --json` 检查活动引擎，不会调用内核程序。已选 Mihomo 或从未选择内核时沿用本地 Mihomo 检查；已选 Concord 时核对锁定的本地资产。如果持久的活动引用损坏，结果为 `fail`（退出 1），而不是猜测 Mihomo。所选引擎若未接入本宿主的只读检查（目前包括 sing-box），结果为 `skip`，不据此断言已安装、缺失或建议重装。只有 `pass` 表示该检查通过；按既有 doctor 约定，仅有 `skip` 而没有 `fail` 的报告同样退出 0。可用 `doctor explain version.binary_available` 查看范围。
 
-## Concord 原生 Rust 内核（桌面，实验性）
+## Concord 原生 Rust 内核（桌面，与 Mihomo / sing-box 同级）
 
 Concord 是独立的受管进程，不是替换 Mihomo 的同名文件，也不要求转换已有配置。请先退出 NSH 和 Slint，避免同时持有活动配置。
 

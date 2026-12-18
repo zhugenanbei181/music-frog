@@ -16,7 +16,7 @@
 | Android | `nsh` / `NshActivity` | `slint` / `SlintActivity` | 同一 `:vpn` owner，互斥 UI 库；真机、签名与升级待验 |
 | iOS | Unsupported | Unsupported | 保留桥接层，不存在可发行应用包 |
 
-Concord 作为可选桌面进程接入；资产摘要表不是目标平台的运行证据。移动宿主不得套用桌面 driver。最新验证请以[本批问答](CLOSURE_QUESTIONS.md)为准。旧安装包不覆盖安装到另一产品身份，迁移前请先备份。
+Concord 是与 Mihomo、sing-box 同级的桌面后端，按同一 owner、配置和读回契约接入；资产摘要表不是目标平台的运行证据。移动宿主不得套用桌面 driver。最新验证请以[本批问答](CLOSURE_QUESTIONS.md)为准。旧安装包不覆盖安装到另一产品身份，迁移前请先备份。
 
 <!-- platform-evidence:start -->
 ## 双产品构建、安装与运行证据（生成）
