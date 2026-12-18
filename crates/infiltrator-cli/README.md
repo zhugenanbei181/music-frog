@@ -8,7 +8,7 @@
 
 ## 只读配置查询
 
-三种内核使用相同配置名时的[真实 CLI 对照、校验范围与复跑指令](../../docs/CLI_NATIVE_PROFILE_READER_080.md)。
+三种内核使用相同配置名时的[真实 CLI 对照、校验范围与复跑指令](docs/CLI_NATIVE_PROFILE_READER_080.md)。
 
 `profile list`、`profile show [名称]`、`profile current` 按持久化的活动内核读取。Mihomo 与 Concord 使用各自的 YAML 命名空间，sing-box 使用独立的 JSON 命名空间；同名文件不互相替代。没有选择时，仍可列出或按名称查看 Mihomo 配置，但 `current` 和省略名称的 `show` 不会猜测当前文件。未登记的内核会明确报错。此约定不改变 `profile use` 切回 Mihomo 或 `profile concord` 显式选用 Concord 的写入语义。
 
@@ -30,7 +30,7 @@ CLI 在启动期协商终端能力，即在进入任何交互循环之前确定�
 
 ## 只读检查活动内核
 
-[真实 CLI 的红绿对照、跳过与失败的区别、复跑命令](../../docs/CLI_SELECTED_ENGINE_DOCTOR_080.md)。
+[真实 CLI 的红绿对照、跳过与失败的区别、复跑命令](docs/CLI_SELECTED_ENGINE_DOCTOR_080.md)。
 
 `infiltrator doctor run --only version.binary_available --json` 检查活动引擎，不会调用内核程序。已选 Mihomo 或从未选择内核时沿用本地 Mihomo 检查；已选 Concord 时核对锁定的本地资产。如果持久的活动引用损坏，结果为 `fail`（退出 1），而不是猜测 Mihomo。所选引擎若未接入本宿主的只读检查（目前包括 sing-box），结果为 `skip`，不据此断言已安装、缺失或建议重装。只有 `pass` 表示该检查通过；按既有 doctor 约定，仅有 `skip` 而没有 `fail` 的报告同样退出 0。可用 `doctor explain version.binary_available` 查看范围。
 

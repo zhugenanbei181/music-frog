@@ -1,5 +1,7 @@
 # NSH command receipts: a missing reply does not authorize replay
 
+> 层级：L3
+
 Applies to the NSH desktop tracked-command receiver and the NSH Android product-command client. This is **not** an Android device or VPN run.
 
 A command may finish modifying a profile or history before the UI receives its result. There are three different observations:

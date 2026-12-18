@@ -1,5 +1,7 @@
 # CLI: the selected engine, not an unrelated Mihomo file, supplies binary evidence
 
+> 层级：L3
+
 The actual `doctor run --only version.binary_available --json` was exercised against temporary homes with invalid JSON, an unsupported active-reference schema, a valid unrecognized engine, an active sing-box, no selection, and the existing Mihomo/Concord controls. All five new cases used only non-executable (0644) inert data; the temporary filesystem was noexec, network sockets were denied, and no kernel or service was run. With read-only probes registered only for Mihomo and Concord, a selected sing-box or other unmatched engine produces `skip`, not an installation failure or a Mihomo repair hint. A broken selection is a structured `fail` without raw document text. When no profile is selected the CLI retains the default Mihomo probe. Under the existing report exit convention, skip-only returns 0; read the check status, not just the exit code.
 
 | Same three integration-test executables | Observed |

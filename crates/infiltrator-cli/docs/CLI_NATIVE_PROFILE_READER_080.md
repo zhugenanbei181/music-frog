@@ -1,5 +1,7 @@
 ### CLI profile reads use the selected native engine, including a shared profile name
 
+> 层级：L3
+
 The production CLI fixture selects `office` in three native catalogs beneath a custom path containing a space: Mihomo and Concord YAML, and sing-box JSON. It exercises `profile list`, `profile show [name]`, and `profile current`; an unregistered engine must not fall back to a same-name Mihomo document. With no product selection, the legacy Mihomo catalog can still be browsed, but there is no current profile. List and document reads reject a different durable selection or a new revision of the same selection. A named `show` loads that document rather than loading unrelated catalog entries.
 
 | Offline Linux x86_64 fixture | Result |
