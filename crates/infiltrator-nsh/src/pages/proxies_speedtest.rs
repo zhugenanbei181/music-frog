@@ -74,7 +74,7 @@ fn phase_copy(catalog: &Lang<'_>, snapshot: Option<&SpeedtestSnapshot>) -> Strin
 
 pub(super) fn band() -> impl IntoElement {
     let busy = signal(false);
-    let snapshot = computed(|| store::snapshot());
+    let snapshot = computed(store::snapshot);
     let speedtest = computed(move || observed_speedtest(snapshot.get().as_ref()));
     view()
         .flex_row()

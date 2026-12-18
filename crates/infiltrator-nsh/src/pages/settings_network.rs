@@ -366,7 +366,7 @@ pub(super) fn network() -> impl IntoElement {
 pub(super) fn recovery() -> impl IntoElement {
     let proxy_busy = signal(false);
     let roaming_busy = signal(false);
-    let snapshot = computed(|| store::snapshot());
+    let snapshot = computed(store::snapshot);
     view()
         .flex_col()
         .gap_2()
