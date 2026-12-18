@@ -122,12 +122,11 @@ impl Fixture {
         config.environment.os = Os::Linux;
         config.environment.idiom = Idiom::Desktop;
         config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
-        let mut app = Headless::start(config).unwrap();
-        app.set_viewport(Size {
+        config.viewport = Size {
             width: px(1100.),
             height: px(740.),
-        })
-        .unwrap();
+        };
+        let mut app = Headless::start(config).unwrap();
         app.wait_for("id:shell-side-settings").unwrap();
         app.press("id:shell-side-settings").unwrap();
         app.wait_for("id:settings-link-cmd_nav_sync").unwrap();

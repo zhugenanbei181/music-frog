@@ -115,12 +115,11 @@ fn start() -> (Headless, Arc<Owner>, Receiver<Call>, CoreScope) {
     let mut config = EngineConfig::new(Root::of::<infiltrator_nsh::App>());
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
-    let mut app = Headless::start(config).unwrap();
-    app.set_viewport(Size {
+    config.viewport = Size {
         width: px(1040.),
         height: px(780.),
-    })
-    .unwrap();
+    };
+    let mut app = Headless::start(config).unwrap();
     app.wait_for("id:shell-side-proxies").unwrap();
     app.press("id:shell-side-proxies").unwrap();
     app.wait_for(GRID).unwrap();

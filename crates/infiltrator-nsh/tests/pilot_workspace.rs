@@ -34,8 +34,11 @@ fn mounted_app() -> Headless {
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
+    config.viewport = Size {
+        width: px(1100.),
+        height: px(740.),
+    };
     let mut app = Headless::start(config).unwrap();
-    resize(&mut app, 1100.);
     app.wait_for("id:shell-side-settings").unwrap();
     app
 }

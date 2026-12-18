@@ -231,12 +231,11 @@ fn mounted_rule_provider_selects_one_retries_fenced_and_waits_for_owner_readback
     let mut config = EngineConfig::new(Root::of::<infiltrator_nsh::App>());
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
-    let mut app = Headless::start(config).unwrap();
-    app.set_viewport(Size {
+    config.viewport = Size {
         width: px(1120.),
         height: px(860.),
-    })
-    .unwrap();
+    };
+    let mut app = Headless::start(config).unwrap();
     press(&mut app, "id:shell-side-rules");
     press(&mut app, PROVIDERS);
     press(&mut app, WEST);

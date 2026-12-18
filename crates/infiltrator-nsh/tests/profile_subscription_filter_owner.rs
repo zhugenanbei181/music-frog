@@ -245,13 +245,12 @@ fn open_draft_on_a() -> (MutexGuard<'static, ()>, Headless, Arc<Owner>) {
     config.clock = Clock::manual(SystemTime::UNIX_EPOCH);
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
-    let mut app = Headless::start(config).unwrap();
-    app.wait_for("id:shell-workspace").unwrap();
-    app.set_viewport(Size {
+    config.viewport = Size {
         width: px(1180.0),
         height: px(960.0),
-    })
-    .unwrap();
+    };
+    let mut app = Headless::start(config).unwrap();
+    app.wait_for("id:shell-workspace").unwrap();
     app.wait_for("id:shell-side-profiles").unwrap();
     app.press("id:shell-side-profiles").unwrap();
     app.wait_for(FIRST).unwrap();

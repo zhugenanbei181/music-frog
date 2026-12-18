@@ -122,12 +122,11 @@ fn mounted_rules_search_underlines_exact_original_literal_matches() {
     let mut config = EngineConfig::new(Root::of::<App>());
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
-    let mut app = Headless::start(config).unwrap();
-    app.set_viewport(Size {
+    config.viewport = Size {
         width: px(1180.0),
         height: px(780.0),
-    })
-    .unwrap();
+    };
+    let mut app = Headless::start(config).unwrap();
     app.wait_for("id:shell-side-rules").unwrap();
     app.press("id:shell-side-rules").unwrap();
     app.wait_for(SEARCH).unwrap();

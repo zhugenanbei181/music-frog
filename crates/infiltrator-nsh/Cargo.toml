@@ -39,24 +39,24 @@ lurker-core-ports = { path = "../lurker-core-ports" }
 lurker-ui-presentation = { version = "1.0.0-rc.1", path = "../lurker-ui-presentation" }
 env_logger = "0.11"
 log = { workspace = true }
-nsh-base = { version = "=0.9.0", default-features = false, features = ["editor"] }
+nsh-base = { version = "=0.10.1", default-features = false, features = ["editor"] }
 # Navigation uses canonical SVGs in the native product, not just in nsh-testing.
-nsh-core = { version = "=0.9.0", default-features = false, features = ["svg"] }
+nsh-core = { version = "=0.10.1", default-features = false, features = ["svg"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 openssl = { version = "0.10", optional = true }
-nsh-platform-linux = { version = "=0.9.0", default-features = false, optional = true }
+nsh-platform-linux = { version = "=0.10.1", default-features = false, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-nsh-platform-macos = { version = "=0.9.0", default-features = false, optional = true }
+nsh-platform-macos = { version = "=0.10.1", default-features = false, optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-nsh-platform-windows = { version = "=0.9.0", default-features = false, optional = true }
+nsh-platform-windows = { version = "=0.10.1", default-features = false, optional = true }
 
 [dev-dependencies]
 async-trait.workspace = true
-nsh-engine = { version = "=0.9.0", default-features = false }
-nsh-testing = { version = "=0.9.0", default-features = false }
+nsh-engine = { version = "=0.10.1", default-features = false }
+nsh-testing = { version = "=0.10.1", default-features = false }
 tokio = { workspace = true }
 
 [lints]

@@ -205,51 +205,51 @@
         },
         "nsh-base": {
           "package": "nsh-base",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-core": {
           "package": "nsh-core",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-engine": {
           "package": "nsh-engine",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-platform-android": {
           "package": "nsh-platform-android",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-platform-linux": {
           "package": "nsh-platform-linux",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-platform-macos": {
           "package": "nsh-platform-macos",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-platform-windows": {
           "package": "nsh-platform-windows",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "nsh-testing": {
           "package": "nsh-testing",
-          "declared": "=0.9.0",
-          "lock": "0.9.0",
-          "latest_reviewed": "0.9.0"
+          "declared": "=0.10.1",
+          "lock": "0.10.1",
+          "latest_reviewed": "0.10.1"
         },
         "openssl": {
           "package": "openssl",

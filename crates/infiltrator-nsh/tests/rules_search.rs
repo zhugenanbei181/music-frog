@@ -136,12 +136,11 @@ fn mounted_rules_search_preserves_original_order_index_and_query_across_sections
     let mut config = EngineConfig::new(Root::of::<infiltrator_nsh::App>());
     config.environment.os = Os::Linux;
     config.environment.idiom = Idiom::Desktop;
-    let mut app = Headless::start(config).unwrap();
-    app.set_viewport(Size {
+    config.viewport = Size {
         width: px(1120.),
         height: px(860.),
-    })
-    .unwrap();
+    };
+    let mut app = Headless::start(config).unwrap();
     app.wait_for("id:shell-side-rules").unwrap();
     app.press("id:shell-side-rules").unwrap();
     app.wait_for(SEARCH).unwrap();
