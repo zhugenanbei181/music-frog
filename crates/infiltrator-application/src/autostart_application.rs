@@ -86,7 +86,7 @@ mod tests {
         let port = FakePort::new(false);
         let application = AutostartApplication::new(port.clone());
         assert_eq!(application.enabled().await, Some(false));
-        assert_eq!(application.set_enabled(true).await.expect("write"), true);
+        assert!(application.set_enabled(true).await.expect("write"));
         assert_eq!(*port.writes.lock().expect("autostart writes"), vec![true]);
         assert_eq!(application.enabled().await, Some(true));
     }
