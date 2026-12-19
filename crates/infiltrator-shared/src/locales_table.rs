@@ -201,6 +201,7 @@ fn translate_zh_cn_primary(key: &str) -> Cow<'static, str> {
         "rules_saved" => "已保存".into(),
         "rules_inject_game_presets" => "一键注入游戏分流预设".into(),
         "rules_geo_databases_title" => "GeoIP & GeoSite 规则数据库".into(),
+        "rules_geo_databases_upgrade" => "升级 Geo 数据库".into(),
         "rules_update_geo_btn" => "更新 Geo 数据库".into(),
         "rules_updating_geo" => "更新中...".into(),
         // Sync page status line.

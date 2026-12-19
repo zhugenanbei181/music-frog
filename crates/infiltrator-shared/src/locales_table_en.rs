@@ -200,6 +200,7 @@ fn translate_en_primary(key: &str) -> Cow<'static, str> {
         "rules_saved" => "Saved".into(),
         "rules_inject_game_presets" => "Inject Game Presets".into(),
         "rules_geo_databases_title" => "GeoIP & GeoSite Databases".into(),
+        "rules_geo_databases_upgrade" => "Upgrade Geo databases".into(),
         "rules_update_geo_btn" => "Update Geo Databases".into(),
         "rules_updating_geo" => "Updating...".into(),
         // Sync page status line.

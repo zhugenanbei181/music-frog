@@ -13,6 +13,7 @@
 //! whole document.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::core_capabilities::{CoreOperation, GeoOperation};
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
@@ -64,6 +65,14 @@ pub(crate) fn rules() -> NavPage {
         let locale = store::locale();
         let query = search.get();
         store::read(|snapshot| rule_rows_for(&locale, snapshot, &query))
+    });
+    let geo_upgrade_available = computed(|| {
+        store::read(|snapshot| {
+            snapshot.is_some_and(|snapshot| {
+                store::capability(snapshot, CoreOperation::Geo(GeoOperation::UpdateDatabases))
+                    .is_some()
+            })
+        })
     });
     let provider_rows = computed(|| {
         let locale = store::locale();
@@ -153,6 +162,13 @@ pub(crate) fn rules() -> NavPage {
                                     .child(
                                         when(move || has_data.get(), purge_cache_button)
                                             .otherwise(view),
+                                    )
+                                    .child(
+                                        when(
+                                            move || has_data.get() && geo_upgrade_available.get(),
+                                            geo_upgrade_button,
+                                        )
+                                        .otherwise(view),
                                     )
                                     .child(render_rows(provider_rows, refresh)),
                             )
@@ -400,6 +416,27 @@ fn purge_cache_button() -> impl IntoElement {
         .bg(move || theme().sidebar_accent)
         .child(
             text(move || store::tr("provider_btn_purge_cache"))
+                .text_color(move || theme().foreground),
+        )
+}
+
+/// The typed Geo database upgrade intent. Acceptance is asynchronous:
+/// this button never renders an installed state from the receipt.
+fn geo_upgrade_intent() -> CommandIntent {
+    CommandIntent::UpgradeGeoDatabases
+}
+
+/// The capability-gated Geo upgrade page-head button.
+fn geo_upgrade_button() -> impl IntoElement {
+    button()
+        .test_id("rules-geo-upgrade")
+        .on_press(|| dispatch_intent(geo_upgrade_intent()))
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(
+            text(move || store::tr("rules_geo_databases_upgrade"))
                 .text_color(move || theme().foreground),
         )
 }
