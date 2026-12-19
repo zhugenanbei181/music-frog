@@ -135,8 +135,17 @@ fn tokens_for(resolved: &ResolvedThemePalette) -> Tokens {
         ("input", c.card_border),
         ("sidebar", c.sidebar),
         ("sidebar-foreground", c.ink),
+        ("sidebar-primary", c.accent),
+        ("sidebar-primary-foreground", c.on_accent),
         ("sidebar-accent", c.control_bg),
         ("sidebar-accent-foreground", c.ink),
+        ("sidebar-border", c.card_border),
+        ("sidebar-ring", resolved.palette.interaction.focus_ring),
+        ("chart-1", c.accent),
+        ("chart-2", c.success),
+        ("chart-3", c.warning),
+        ("chart-4", c.danger),
+        ("chart-5", c.ink_dim),
         ("ring", resolved.palette.interaction.focus_ring),
         ("destructive", c.danger),
     ] {
@@ -151,6 +160,7 @@ fn tokens_for(resolved: &ResolvedThemePalette) -> Tokens {
             .into(),
         );
     }
+    tokens.set_number("radius", 10.0);
     tokens
 }
 

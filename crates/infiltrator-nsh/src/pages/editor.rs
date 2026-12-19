@@ -267,105 +267,86 @@ pub(crate) fn editor() -> NavPage {
             },
         ));
     }
-    nav_page()
-        .title(store::tr("tools_editor_title"))
-        .header(
+    nav_page().title(store::tr("tools_editor_title")).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("tools_editor_title"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(view().flex_row().flex_wrap().gap_2().child(each(
-                        move || picker.get(),
-                        |row: &PickerRow| row.id.clone(),
-                        move |row, _| {
-                            choice(
-                                move || row.get().selected,
-                                move || busy() && !row.get().selected,
-                                move || row.get().label,
-                                move || {
-                                    let row = row.get();
-                                    if !busy() || row.selected {
-                                        tab.set(Tab::Document);
-                                        load(Tab::Document, row.id);
-                                    }
-                                },
-                            )
-                        },
-                    )))
-                    .child(tabs)
-                    .child(
-                        text(move || {
-                            let locale = store::locale();
-                            store::read(|s| {
-                                s.and_then(|s| {
-                                    s.pages.profiles.data.as_ref()?.apply_transaction.as_ref()
-                                })
-                                .map(|record| transaction(record, &Lang(&locale)))
-                                .unwrap_or_default()
-                            })
-                        })
-                        .text_color(move || theme().muted_foreground),
-                    )
-                    .child(review.panel())
-                    .child(
-                        when(
-                            move || tab.get() == Tab::Script,
-                            move || script::panel(script),
-                        )
-                        .otherwise(view),
-                    )
-                    .child(
-                        when(move || tab.get() == Tab::Document, move || document.panel())
-                            .otherwise(view),
-                    )
-                    .child(
-                        when(
-                            move || matches!(tab.get(), Tab::Mixin | Tab::Filter),
+                .flex_col()
+                .gap_2()
+                .p_4()
+                .child(view().flex_row().flex_wrap().gap_2().child(each(
+                    move || picker.get(),
+                    |row: &PickerRow| row.id.clone(),
+                    move |row, _| {
+                        choice(
+                            move || row.get().selected,
+                            move || busy() && !row.get().selected,
+                            move || row.get().label,
                             move || {
-                                action("profiles_mixin_reload_action", move || {
-                                    if let Some(id) = editor.with(selected_id) {
-                                        load(Tab::Mixin, id);
-                                    }
-                                })
+                                let row = row.get();
+                                if !busy() || row.selected {
+                                    tab.set(Tab::Document);
+                                    load(Tab::Document, row.id);
+                                }
                             },
                         )
-                        .otherwise(view),
+                    },
+                )))
+                .child(tabs)
+                .child(
+                    text(move || {
+                        let locale = store::locale();
+                        store::read(|s| {
+                            s.and_then(|s| {
+                                s.pages.profiles.data.as_ref()?.apply_transaction.as_ref()
+                            })
+                            .map(|record| transaction(record, &Lang(&locale)))
+                            .unwrap_or_default()
+                        })
+                    })
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(review.panel())
+                .child(
+                    when(
+                        move || tab.get() == Tab::Script,
+                        move || script::panel(script),
                     )
-                    .child(
-                        when(move || tab.get() == Tab::Mixin, move || mixin.panel())
-                            .otherwise(view),
-                    )
-                    .child(
-                        when(
-                            move || tab.get() == Tab::Filter,
-                            move || filter::controls(filter),
-                        )
+                    .otherwise(view),
+                )
+                .child(
+                    when(move || tab.get() == Tab::Document, move || document.panel())
                         .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || matches!(tab.get(), Tab::Mixin | Tab::Filter),
+                        move || {
+                            action("profiles_mixin_reload_action", move || {
+                                if let Some(id) = editor.with(selected_id) {
+                                    load(Tab::Mixin, id);
+                                }
+                            })
+                        },
                     )
-                    .child(
-                        when(
-                            move || tab.get() == Tab::History,
-                            move || history_panel(editor, review),
-                        )
-                        .otherwise(view),
-                    ),
-            ),
-        )
+                    .otherwise(view),
+                )
+                .child(when(move || tab.get() == Tab::Mixin, move || mixin.panel()).otherwise(view))
+                .child(
+                    when(
+                        move || tab.get() == Tab::Filter,
+                        move || filter::controls(filter),
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || tab.get() == Tab::History,
+                        move || history_panel(editor, review),
+                    )
+                    .otherwise(view),
+                ),
+        ),
+    )
 }
 
 #[cfg(test)]

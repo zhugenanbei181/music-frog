@@ -73,21 +73,6 @@ pub(crate) fn profiles() -> NavPage {
     let rows = computed(move || catalog_rows.with(|rows| filtered_rows(rows, &query.get())));
     nav_page()
         .title(heading.clone())
-        .header(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_profiles"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
         .child(
             scroll().flex_1().child(
                 view()

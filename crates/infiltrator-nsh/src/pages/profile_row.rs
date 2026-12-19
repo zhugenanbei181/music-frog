@@ -6,10 +6,12 @@ use super::delete::Delete;
 use super::rename::Rename;
 use super::restore::Restore;
 use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
+use crate::components::ui::{self, Tone};
 use crate::nav;
 use crate::route::Route;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, theme};
@@ -41,13 +43,6 @@ pub(super) fn profile_row(
         .px_3()
         .py_2()
         .rounded(move || theme().radius)
-        .bg(move || {
-            if row.get().is_active {
-                theme().primary
-            } else {
-                theme().sidebar_accent
-            }
-        })
         .child(
             view()
                 .flex_col()
@@ -58,50 +53,50 @@ pub(super) fn profile_row(
                         .flex_wrap()
                         .items_center()
                         .gap_2()
-                        .child(text(move || row.get().label).text_color(move || {
-                            if row.get().is_active {
-                                theme().primary_foreground
-                            } else {
-                                theme().foreground
-                            }
-                        }))
+                        .child(
+                            text(move || row.get().label)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        )
                         .child(
                             when(
                                 move || row.with(|r| r.is_active || r.scope.is_some()),
                                 move || {
-                                    text(move || {
-                                        store::tr(if row.with(|r| r.is_active) {
-                                            "profiles_catalog_current"
-                                        } else {
-                                            "profiles_catalog_activate"
-                                        })
-                                    })
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || {
-                                        if row.with(|r| r.is_active) {
-                                            theme().primary_foreground
-                                        } else {
-                                            theme().foreground
-                                        }
-                                    })
+                                    ui::reactive_badge(
+                                        move || {
+                                            store::tr(if row.with(|r| r.is_active) {
+                                                "profiles_catalog_current"
+                                            } else {
+                                                "profiles_catalog_activate"
+                                            })
+                                        },
+                                        move || {
+                                            if row.with(|r| r.is_active) {
+                                                Tone::Success
+                                            } else {
+                                                Tone::Neutral
+                                            }
+                                        },
+                                    )
                                 },
                             )
                             .otherwise(view),
                         ),
                 )
-                .child(text(move || row.get().detail).text_color(move || {
-                    if row.get().is_active {
-                        theme().primary_foreground
-                    } else {
-                        theme().muted_foreground
-                    }
-                })),
+                .child(
+                    text(move || row.get().detail)
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(move || theme().muted_foreground),
+                ),
         );
     let edit = edit_button(row);
     let line = view()
         .flex_row()
         .flex_wrap()
+        .items_center()
         .gap_2()
+        .px_2()
+        .child(refresh.row(row))
         .child(edit)
         .child(action("profiles_rename_action", move || {
             let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
@@ -138,12 +133,25 @@ pub(super) fn profile_row(
     view()
         .flex_col()
         .gap_2()
-        .border_b_1()
-        .border_b_color(move || theme().border)
-        .py_2()
+        .p_3()
+        .rounded(move || theme().radius)
+        .bg(move || {
+            if row.get().is_active {
+                ui::active_nav_bg()
+            } else {
+                theme().card
+            }
+        })
+        .border_1()
+        .border_color(move || {
+            if row.get().is_active {
+                ui::tone_border(Tone::Accent)
+            } else {
+                theme().border
+            }
+        })
         .child(card)
         .child(line)
-        .child(refresh.row(row))
         .child(
             when(
                 move || row.get().is_editing,

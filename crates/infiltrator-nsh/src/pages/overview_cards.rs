@@ -4,6 +4,7 @@
 
 use infiltrator_contract::active_exit::ActiveExitStatus;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::overview_layout::{
     OverviewCardKind, OverviewCardMoveDirection, OverviewLayoutSnapshot,
 };
@@ -19,6 +20,7 @@ use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::dashboard::traffic_cards;
+use crate::components::ui;
 use crate::store;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -63,47 +65,71 @@ fn toolbar(locked: Memo<bool>, customized: Memo<bool>, has_owner: Memo<bool>) ->
         .flex_row()
         .flex_wrap()
         .items_center()
+        .justify_between()
         .gap_2()
         .child(
-            button()
-                .test_id("overview-layout-reset")
-                .disabled(move || !has_owner.get() || locked.get() || !customized.get())
-                .on_press(|| {
-                    if store::read(|s| {
-                        s.is_some_and(|s| {
-                            !s.overview_layout.locked && s.overview_layout.is_customized
-                        })
-                    }) {
-                        dispatch_intent(CommandIntent::ResetOverviewCardOrder);
-                    }
-                })
-                .px_3()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(
-                    text(|| store::tr("overview_reset_card_order"))
-                        .text_color(|| theme().foreground),
-                ),
+            text(|| Lang(&store::locale()).tr("卡片布局").into_owned())
+                .text_size(ui::role_size(TextRole::Caption))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().muted_foreground),
         )
         .child(
-            button()
-                .test_id("overview-layout-lock")
-                .disabled(move || !has_owner.get())
-                .on_press(move || {
-                    let Some(locked_now) = store::read(|s| s.map(|s| s.overview_layout.locked))
-                    else {
-                        return;
-                    };
-                    dispatch_intent(CommandIntent::SetOverviewLayoutLock {
-                        locked: !locked_now,
-                    });
-                })
-                .px_3()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(lock_label).text_color(|| theme().foreground)),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    button()
+                        .test_id("overview-layout-reset")
+                        .disabled(move || !has_owner.get() || locked.get() || !customized.get())
+                        .on_press(|| {
+                            if store::read(|s| {
+                                s.is_some_and(|s| {
+                                    !s.overview_layout.locked && s.overview_layout.is_customized
+                                })
+                            }) {
+                                dispatch_intent(CommandIntent::ResetOverviewCardOrder);
+                            }
+                        })
+                        .px_2()
+                        .py(px(4.0))
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().card)
+                        .border_1()
+                        .border_color(|| theme().border)
+                        .child(
+                            text(|| store::tr("overview_reset_card_order"))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(|| theme().foreground),
+                        ),
+                )
+                .child(
+                    button()
+                        .test_id("overview-layout-lock")
+                        .disabled(move || !has_owner.get())
+                        .on_press(move || {
+                            let Some(locked_now) =
+                                store::read(|s| s.map(|s| s.overview_layout.locked))
+                            else {
+                                return;
+                            };
+                            dispatch_intent(CommandIntent::SetOverviewLayoutLock {
+                                locked: !locked_now,
+                            });
+                        })
+                        .px_2()
+                        .py(px(4.0))
+                        .rounded(|| theme().radius)
+                        .bg(|| theme().card)
+                        .border_1()
+                        .border_color(|| theme().border)
+                        .child(
+                            text(lock_label)
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(|| theme().foreground),
+                        ),
+                ),
         )
 }
 

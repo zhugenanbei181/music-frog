@@ -18,69 +18,53 @@ use crate::store;
 pub(crate) fn tools() -> NavPage {
     let heading = store::tr("nav_tools");
     let rows = computed(|| store::read(rows_for));
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_tools"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(workspace_status::banner(
-                        "tools-observation",
-                        "nav_tools",
-                        "workspace_tools_empty",
-                        move || {
-                            let status = store::read(|s| {
-                                workspace_status::status(s.map(|s| &s.navigation_capability))
-                            });
-                            if status == PageStatus::Ready && rows.with(Vec::is_empty) {
-                                PageStatus::Empty
-                            } else {
-                                status
-                            }
-                        },
-                    ))
-                    .child(each(
-                        move || rows.get(),
-                        |row: &ToolRow| row.route,
-                        move |row, _| {
-                            let entry = row.get_untracked();
-                            let opener = element_ref();
-                            button()
-                                .element_ref(&opener)
-                                .test_id(&format!("tools-link-{}", entry.label_key))
-                                .on_press(move || {
-                                    if rows.with(|published| published.contains(&entry)) {
-                                        nav::push_from(entry.route, opener);
-                                    }
-                                })
-                                .px_3()
-                                .py_2()
-                                .rounded(|| theme().radius)
-                                .bg(|| theme().sidebar_accent)
-                                .child(
-                                    text(move || store::tr(entry.label_key))
-                                        .text_color(|| theme().foreground),
-                                )
-                        },
-                    )),
-            ),
-        )
+                .flex_col()
+                .gap_2()
+                .p_4()
+                .child(workspace_status::banner(
+                    "tools-observation",
+                    "nav_tools",
+                    "workspace_tools_empty",
+                    move || {
+                        let status = store::read(|s| {
+                            workspace_status::status(s.map(|s| &s.navigation_capability))
+                        });
+                        if status == PageStatus::Ready && rows.with(Vec::is_empty) {
+                            PageStatus::Empty
+                        } else {
+                            status
+                        }
+                    },
+                ))
+                .child(each(
+                    move || rows.get(),
+                    |row: &ToolRow| row.route,
+                    move |row, _| {
+                        let entry = row.get_untracked();
+                        let opener = element_ref();
+                        button()
+                            .element_ref(&opener)
+                            .test_id(&format!("tools-link-{}", entry.label_key))
+                            .on_press(move || {
+                                if rows.with(|published| published.contains(&entry)) {
+                                    nav::push_from(entry.route, opener);
+                                }
+                            })
+                            .px_3()
+                            .py_2()
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().sidebar_accent)
+                            .child(
+                                text(move || store::tr(entry.label_key))
+                                    .text_color(|| theme().foreground),
+                            )
+                    },
+                )),
+        ),
+    )
 }
 
 /// One tool entry: its shared label key and the route it opens.

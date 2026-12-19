@@ -4,6 +4,7 @@
 use super::{runtime::entry, workspace_status};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_catalogue::ShellPage;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::palette_preference::PaletteStylePreference;
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
@@ -19,13 +20,14 @@ use infiltrator_presentation::settings_status_projection::{
     format_port_conflicts, format_service_mode,
 };
 use infiltrator_presentation::system_toggle_projection;
-use infiltrator_shared::locales::Lang;
+use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::components::ui::{self, Tone};
 use crate::nav;
 use crate::route::Route;
 use crate::store;
@@ -73,83 +75,109 @@ pub(crate) fn settings() -> NavPage {
             draft_seed.set(seed_text(preferences.seed));
         }
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
+                .flex_col()
                 .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .p_4()
+                .child(workspace_status::banner(
+                    "settings-observation",
+                    "nav_settings",
+                    "workspace_settings_empty",
+                    || store::read(settings_status),
+                ))
                 .child(
-                    text(move || store::tr("nav_settings"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .child(workspace_status::banner(
-                        "settings-observation",
-                        "nav_settings",
-                        "workspace_settings_empty",
-                        || store::read(settings_status),
-                    ))
-                    .child(section_title("settings_workspace_title"))
-                    .child(index_links())
-                    .child(section_title("settings_general_title"))
-                    .child(language_switcher(current_language))
-                    .child(
-                        when(
-                            || {
-                                !language_failure_line(&store::locale(), store::snapshot().as_ref())
-                                    .is_empty()
-                            },
-                            || {
-                                text(move || {
-                                    language_failure_line(
+                    ui::surface_card()
+                        .child(section_title("settings_workspace_title"))
+                        .child(index_links()),
+                )
+                .child(
+                    ui::surface_card()
+                        .child(section_title("settings_general_title"))
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .child(field_label("settings_language_label", "界面语言"))
+                                .child(language_switcher(current_language)),
+                        )
+                        .child(
+                            when(
+                                || {
+                                    !language_failure_line(
                                         &store::locale(),
                                         store::snapshot().as_ref(),
                                     )
-                                })
-                                .text_color(move || theme().muted_foreground)
-                            },
+                                    .is_empty()
+                                },
+                                || {
+                                    text(move || {
+                                        language_failure_line(
+                                            &store::locale(),
+                                            store::snapshot().as_ref(),
+                                        )
+                                    })
+                                    .text_color(move || theme().muted_foreground)
+                                },
+                            )
+                            .otherwise(view),
                         )
-                        .otherwise(view),
-                    )
-                    .child(theme_switcher(current_theme))
-                    .child(sidebar_switcher(current_sidebar))
-                    .child(switchers::log_level_switcher(current_log_level))
-                    .child(switchers::tun_stack_switcher(current_tun_stack))
-                    .child(tun_permission::panel())
-                    .child(palette_editor(draft_style, draft_seed))
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key,
-                        move |row, _| setting_row(row, rows),
-                    ))
-                    .child(network::controller())
-                    .child(network::runtime_probe_settings())
-                    .child(network::network())
-                    .child(network::recovery())
-                    .child(network::pac_editor())
-                    .child(port_conflict_section(port_lines))
-                    .child(service_mode_section()),
-            ),
-        )
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .child(field_label("settings_theme_label", "外观主题"))
+                                .child(theme_switcher(current_theme)),
+                        )
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .child(field_label("settings_sidebar_label", "侧栏形态"))
+                                .child(sidebar_switcher(current_sidebar)),
+                        ),
+                )
+                .child(
+                    ui::surface_card()
+                        .child(switchers::log_level_switcher(current_log_level))
+                        .child(switchers::tun_stack_switcher(current_tun_stack)),
+                )
+                .child(tun_permission::panel())
+                .child(palette_editor(draft_style, draft_seed))
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key,
+                    move |row, _| setting_row(row, rows),
+                ))
+                .child(network::controller())
+                .child(network::runtime_probe_settings())
+                .child(network::network())
+                .child(network::recovery())
+                .child(network::pac_editor())
+                .child(port_conflict_section(port_lines))
+                .child(service_mode_section()),
+        ),
+    )
 }
 
 fn section_title(key: &'static str) -> impl IntoElement {
     text(move || store::tr(key))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(|| theme().foreground)
+}
+
+fn field_label(key: &'static str, zh_fallback: &'static str) -> impl IntoElement {
+    text(move || {
+        let translated = store::tr(key);
+        if translated == key {
+            Lang(&store::locale()).tr(zh_fallback).into_owned()
+        } else {
+            translated
+        }
+    })
+    .text_size(ui::role_size(TextRole::Caption))
+    .text_color(|| theme().muted_foreground)
 }
 
 fn index_links() -> impl IntoElement {
@@ -399,14 +427,22 @@ fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl
                 .rounded(move || theme().radius)
                 .bg(move || {
                     if current_language.get() == Some(choice) {
-                        theme().primary
+                        ui::tint(Tone::Accent)
                     } else {
-                        theme().sidebar_accent
+                        theme().background
+                    }
+                })
+                .border_1()
+                .border_color(move || {
+                    if current_language.get() == Some(choice) {
+                        ui::tone_border(Tone::Accent)
+                    } else {
+                        theme().border
                     }
                 })
                 .child(text(move || store::tr(label_key)).text_color(move || {
                     if current_language.get() == Some(choice) {
-                        theme().primary_foreground
+                        ui::tone_ink(Tone::Accent)
                     } else {
                         theme().foreground
                     }
@@ -464,14 +500,22 @@ fn theme_switcher(current_theme: Memo<Option<ThemePreference>>) -> impl IntoElem
                 .rounded(move || theme().radius)
                 .bg(move || {
                     if current_theme.get() == Some(choice) {
-                        theme().primary
+                        ui::tint(Tone::Accent)
                     } else {
-                        theme().sidebar_accent
+                        theme().background
+                    }
+                })
+                .border_1()
+                .border_color(move || {
+                    if current_theme.get() == Some(choice) {
+                        ui::tone_border(Tone::Accent)
+                    } else {
+                        theme().border
                     }
                 })
                 .child(text(move || store::tr(label_key)).text_color(move || {
                     if current_theme.get() == Some(choice) {
-                        theme().primary_foreground
+                        ui::tone_ink(Tone::Accent)
                     } else {
                         theme().foreground
                     }
@@ -515,14 +559,22 @@ fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -
                 .rounded(move || theme().radius)
                 .bg(move || {
                     if current_sidebar.get() == Some(choice) {
-                        theme().primary
+                        ui::tint(Tone::Accent)
                     } else {
-                        theme().sidebar_accent
+                        theme().background
+                    }
+                })
+                .border_1()
+                .border_color(move || {
+                    if current_sidebar.get() == Some(choice) {
+                        ui::tone_border(Tone::Accent)
+                    } else {
+                        theme().border
                     }
                 })
                 .child(text(move || store::tr(label_key)).text_color(move || {
                     if current_sidebar.get() == Some(choice) {
-                        theme().primary_foreground
+                        ui::tone_ink(Tone::Accent)
                     } else {
                         theme().foreground
                     }

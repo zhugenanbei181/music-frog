@@ -34,68 +34,61 @@ pub(crate) fn traffic() -> NavPage {
             clear_requested.set(None);
         }
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
+                .flex_col()
                 .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .p_4()
                 .child(
-                    text(move || store::tr("nav_traffic"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            text(move || {
+                                let locale = store::locale();
+                                store::read(|s| live_line(&locale, s))
+                            })
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            when(
+                                move || can_review_clear.get(),
+                                move || clear_button(clear_requested),
+                            )
+                            .otherwise(view),
+                        ),
                 )
-                .child(
-                    when(
-                        move || can_review_clear.get(),
-                        move || clear_button(clear_requested),
-                    )
-                    .otherwise(view),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(
-                        text(move || {
-                            let locale = store::locale();
-                            store::read(|s| live_line(&locale, s))
-                        })
-                        .text_color(move || theme().foreground),
-                    )
-                    .child(waveform())
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        |row, _depth| match row.get_untracked() {
-                            Row::Section { title } => view().child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || theme().foreground),
-                            ),
-                            Row::Entry {
-                                label,
-                                detail,
-                                bars,
-                            } => view()
-                                .flex_col()
-                                .gap_1()
-                                .px_3()
-                                .py_1()
-                                .child(text(label).text_color(move || theme().foreground))
-                                .child(text(detail).text_color(move || theme().muted_foreground))
-                                .when_some(bars, |v, bars| v.child(history_chart(bars))),
-                        },
-                    )),
-            ),
-        )
+                .child(waveform())
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    |row, _depth| match row.get_untracked() {
+                        Row::Section { title } => view().child(
+                            text(title)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        ),
+                        Row::Entry {
+                            label,
+                            detail,
+                            bars,
+                        } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground))
+                            .when_some(bars, |v, bars| v.child(history_chart(bars))),
+                    },
+                )),
+        ),
+    )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

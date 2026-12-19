@@ -45,22 +45,12 @@ pub(crate) fn sync() -> NavPage {
     let has_data = computed(|| store::read(|s| ready_page(s).is_some()));
     let has_conflict =
         computed(|| store::read(|s| ready_page(s).is_some_and(|data| data.conflict.is_some())));
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
+                .flex_col()
                 .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_sync"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                )
+                .p_4()
                 .child(
                     when(
                         move || has_data.get(),
@@ -68,6 +58,7 @@ pub(crate) fn sync() -> NavPage {
                             view()
                                 .flex_row()
                                 .flex_wrap()
+                                .items_center()
                                 .gap_2()
                                 .child(manual.button())
                                 .child(header_button(
@@ -77,120 +68,112 @@ pub(crate) fn sync() -> NavPage {
                         },
                     )
                     .otherwise(view),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(workspace_status::banner(
-                        "sync-page-observation",
-                        "nav_sync",
-                        "sync_observation_unknown",
-                        || store::read(|s| workspace_status::status(s.map(|s| &s.pages.sync))),
-                    ))
-                    .child(archive::panel())
-                    .child(
-                        when(
-                            move || has_data.get(),
-                            move || {
-                                view()
-                                    .flex_col()
-                                    .gap_2()
-                                    .child(
-                                        text(move || {
-                                            let locale = store::locale();
-                                            store::read(|s| summary_line(&locale, s))
-                                        })
-                                        .test_id("sync-summary")
-                                        .text_color(|| theme().foreground),
-                                    )
-                                    .child(manual.feedback())
-                                    .child(review.panel())
-                            },
-                        )
-                        .otherwise(view),
-                    )
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        move |row, _depth| match row.get_untracked() {
-                            Row::Snapshot { target, detail } => view()
-                                .flex_col()
-                                .gap_1()
-                                .px_3()
-                                .py_1()
-                                .child(
-                                    text(target.profile.clone())
-                                        .text_color(move || theme().foreground),
-                                )
-                                .child(text(detail).text_color(move || theme().muted_foreground))
-                                .child(when(
-                                    move || history.allows_actions(),
-                                    move || review.actions(target.clone()),
-                                )),
-                            Row::History { .. } => view()
+                )
+                .child(workspace_status::banner(
+                    "sync-page-observation",
+                    "nav_sync",
+                    "sync_observation_unknown",
+                    || store::read(|s| workspace_status::status(s.map(|s| &s.pages.sync))),
+                ))
+                .child(archive::panel())
+                .child(
+                    when(
+                        move || has_data.get(),
+                        move || {
+                            view()
                                 .flex_col()
                                 .gap_2()
                                 .child(
                                     text(move || {
-                                        row.with(|row| match row {
-                                            Row::History { label } => label.clone(),
-                                            _ => String::new(),
-                                        })
+                                        let locale = store::locale();
+                                        store::read(|s| summary_line(&locale, s))
                                     })
+                                    .test_id("sync-summary")
                                     .text_color(|| theme().foreground),
                                 )
-                                .child(history.controls()),
-                            Row::Section { title } => view().child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || theme().foreground),
-                            ),
-                            Row::Entry { label, detail } => view()
-                                .flex_col()
-                                .gap_1()
-                                .px_3()
-                                .py_1()
-                                .child(text(label).text_color(move || theme().foreground))
-                                .child(text(detail).text_color(move || theme().muted_foreground)),
+                                .child(manual.feedback())
+                                .child(review.panel())
                         },
-                    ))
-                    .child(
-                        when(
-                            move || has_conflict.get(),
-                            move || {
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .child(header_button(
-                                        "sync_conflict_keep_local",
-                                        keep_local_intent(),
-                                    ))
-                                    .child(header_button(
-                                        "sync_conflict_take_remote",
-                                        take_remote_intent(),
-                                    ))
-                            },
-                        )
-                        .otherwise(view),
                     )
-                    .child(
-                        when(
-                            move || history.allows_actions(),
-                            move || {
-                                header_button_when("editor_prune_now", prune_intent(), move || {
-                                    history.allows_actions()
+                    .otherwise(view),
+                )
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    move |row, _depth| match row.get_untracked() {
+                        Row::Snapshot { target, detail } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(
+                                text(target.profile.clone()).text_color(move || theme().foreground),
+                            )
+                            .child(text(detail).text_color(move || theme().muted_foreground))
+                            .child(when(
+                                move || history.allows_actions(),
+                                move || review.actions(target.clone()),
+                            )),
+                        Row::History { .. } => view()
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                text(move || {
+                                    row.with(|row| match row {
+                                        Row::History { label } => label.clone(),
+                                        _ => String::new(),
+                                    })
                                 })
-                            },
-                        )
-                        .otherwise(view),
-                    ),
-            ),
-        )
+                                .text_color(|| theme().foreground),
+                            )
+                            .child(history.controls()),
+                        Row::Section { title } => view().child(
+                            text(title)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        ),
+                        Row::Entry { label, detail } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                    },
+                ))
+                .child(
+                    when(
+                        move || has_conflict.get(),
+                        move || {
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(header_button(
+                                    "sync_conflict_keep_local",
+                                    keep_local_intent(),
+                                ))
+                                .child(header_button(
+                                    "sync_conflict_take_remote",
+                                    take_remote_intent(),
+                                ))
+                        },
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || history.allows_actions(),
+                        move || {
+                            header_button_when("editor_prune_now", prune_intent(), move || {
+                                history.allows_actions()
+                            })
+                        },
+                    )
+                    .otherwise(view),
+                ),
+        ),
+    )
 }
 
 /// One rendered line: a section header or one observed sync fact.

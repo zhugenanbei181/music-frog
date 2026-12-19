@@ -11,6 +11,7 @@
 //! exactly as the owner published them.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::logs::{LogLevel, LogStreamState};
 use infiltrator_contract::surface_snapshot::{LogSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::log_page_model::{LogLevelFilter, LogsPageModel};
@@ -19,10 +20,12 @@ use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use lurker_ui_presentation::log_follow::LogFollowState;
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 use std::collections::HashSet;
 
+use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::store;
 
 #[path = "logs_export.rs"]
@@ -43,137 +46,139 @@ pub(crate) fn logs() -> NavPage {
     let has_data = computed(move || {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.logs.data.is_some())
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_logs"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            view()
-                .flex_1()
-                .gap_2()
-                .p_4()
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        stream_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(search_controls(query))
-                .child(level_switcher(current_level))
-                .child(
-                    text(move || {
-                        let locale = store::locale();
-                        let pattern = query.get();
-                        store::read(|snapshot| search_status_line(&locale, snapshot, &pattern))
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    when(
-                        move || has_data.get(),
-                        move || {
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(
-                                    button()
-                                        .on_press(move || {
-                                            follow.update(LogFollowState::toggle_follow);
-                                            follow_tail(viewport, follow);
+    nav_page().title(heading.clone()).child(
+        view()
+            .flex_1()
+            .gap_2()
+            .p_4()
+            .child(
+                text(move || {
+                    let snapshot = store::snapshot();
+                    summary_line(&store::locale(), snapshot.as_ref())
+                })
+                .text_color(move || theme().muted_foreground),
+            )
+            .child(
+                text(move || {
+                    let snapshot = store::snapshot();
+                    stream_line(&store::locale(), snapshot.as_ref())
+                })
+                .text_color(move || theme().muted_foreground),
+            )
+            .child(search_controls(query))
+            .child(level_switcher(current_level))
+            .child(
+                text(move || {
+                    let locale = store::locale();
+                    let pattern = query.get();
+                    store::read(|snapshot| search_status_line(&locale, snapshot, &pattern))
+                })
+                .text_color(move || theme().muted_foreground),
+            )
+            .child(
+                when(
+                    move || has_data.get(),
+                    move || {
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(
+                                button()
+                                    .on_press(move || {
+                                        follow.update(LogFollowState::toggle_follow);
+                                        follow_tail(viewport, follow);
+                                    })
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(move || theme().radius)
+                                    .bg(move || theme().sidebar_accent)
+                                    .child(
+                                        text(move || {
+                                            store::tr(follow.with(LogFollowState::label_key))
                                         })
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(move || theme().radius)
-                                        .bg(move || theme().sidebar_accent)
-                                        .child(
-                                            text(move || {
-                                                store::tr(follow.with(LogFollowState::label_key))
-                                            })
+                                        .text_color(move || theme().foreground),
+                                    ),
+                            )
+                            .child(export.control())
+                            .child(
+                                button()
+                                    .on_press(|| dispatch_intent(clear_intent()))
+                                    .px_3()
+                                    .py_1()
+                                    .rounded(move || theme().radius)
+                                    .bg(move || theme().sidebar_accent)
+                                    .child(
+                                        text(move || store::tr("logs_clear_buffer"))
                                             .text_color(move || theme().foreground),
-                                        ),
-                                )
-                                .child(export.control())
-                                .child(
-                                    button()
-                                        .on_press(|| dispatch_intent(clear_intent()))
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(move || theme().radius)
-                                        .bg(move || theme().sidebar_accent)
-                                        .child(
-                                            text(move || store::tr("logs_clear_buffer"))
-                                                .text_color(move || theme().foreground),
-                                        ),
-                                )
-                        },
-                    )
-                    .otherwise(view),
+                                    ),
+                            )
+                    },
                 )
-                .child(export.panel())
-                .child(
-                    scroll()
-                        .element_ref(&viewport)
-                        .test_id("log-viewport")
-                        .flex_1()
-                        .on_scroll(move |event: &ScrollEvent| {
-                            follow.update(|state| {
-                                state.observe_viewport(
-                                    event.offset.y.0,
-                                    event.content_size.height.0,
-                                    event.size.height.0,
-                                )
-                            });
-                        })
-                        .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
-                        .child(
-                            view()
-                                .flex_col()
-                                .gap_2()
-                                .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
-                                .child(each(
-                                    move || rows.get(),
-                                    |row: &Row| row.key(),
-                                    |row, _depth| {
-                                        let Row { label, detail, .. } = row.get_untracked();
-                                        view()
-                                            .flex_col()
-                                            .gap_1()
-                                            .px_3()
-                                            .py_1()
-                                            .child(
-                                                text(label)
-                                                    .text_color(move || theme().muted_foreground),
-                                            )
-                                            .child(
-                                                text(detail).text_color(move || theme().foreground),
-                                            )
-                                    },
-                                )),
-                        ),
-                ),
-        )
+                .otherwise(view),
+            )
+            .child(export.panel())
+            .child(
+                scroll()
+                    .element_ref(&viewport)
+                    .test_id("log-viewport")
+                    .flex_1()
+                    .on_scroll(move |event: &ScrollEvent| {
+                        follow.update(|state| {
+                            state.observe_viewport(
+                                event.offset.y.0,
+                                event.content_size.height.0,
+                                event.size.height.0,
+                            )
+                        });
+                    })
+                    .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                    .child(
+                        view()
+                            .flex_col()
+                            .gap_2()
+                            .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                            .child(each(
+                                move || rows.get(),
+                                |row: &Row| row.key(),
+                                |row, _depth| {
+                                    let Row { label, detail, .. } = row.get_untracked();
+                                    let mut parts = label.split_whitespace();
+                                    let ts = parts.next().unwrap_or_default().to_owned();
+                                    let lvl = parts.next().unwrap_or_default().to_owned();
+                                    let tag = parts.collect::<Vec<_>>().join(" ");
+                                    let tone = ui::log_level_tone(&lvl);
+                                    let mut meta =
+                                        view().flex_row().flex_wrap().items_center().gap_2();
+                                    if !ts.is_empty() {
+                                        meta = meta.child(
+                                            text(ts)
+                                                .text_size(ui::role_size(TextRole::Micro))
+                                                .text_color(move || theme().muted_foreground),
+                                        );
+                                    }
+                                    if !lvl.is_empty() {
+                                        meta = meta.child(ui::badge(lvl.to_uppercase(), tone));
+                                    }
+                                    if !tag.is_empty() {
+                                        meta = meta.child(
+                                            text(tag)
+                                                .text_size(ui::role_size(TextRole::Micro))
+                                                .text_color(move || theme().muted_foreground),
+                                        );
+                                    }
+                                    ui::row_card()
+                                        .flex_col()
+                                        .gap_1()
+                                        .px_3()
+                                        .py_2()
+                                        .child(meta)
+                                        .child(text(detail).text_color(move || theme().foreground))
+                                },
+                            )),
+                    ),
+            ),
+    )
 }
 
 fn follow_tail(viewport: ElementRef, follow: Signal<LogFollowState>) {
@@ -202,25 +207,14 @@ fn search_controls(query: Signal<String>) -> impl IntoElement {
                 .items_center()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .element_ref(&field)
                         .label(label)
                         .value(move || query.get())
                         .on_change(move |text: &str| query.set(text.to_owned()))
                         .placeholder(|| store::tr("logs_regex_placeholder"))
-                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                        .bg(|| theme().card)
-                        .text_color(|| theme().card_foreground)
-                        .border_1()
-                        .border_color(|| theme().muted_foreground)
-                        .rounded(|| theme().radius)
-                        .focus_visible(|style| {
-                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
-                        })
                         .flex_1()
-                        .min_w(px(0.0))
-                        .px_3()
-                        .py_2(),
+                        .min_w(px(0.0)),
                 )
                 .child(when(
                     move || query.with(|value| !value.is_empty()),

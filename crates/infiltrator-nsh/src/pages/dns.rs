@@ -45,117 +45,100 @@ pub(crate) fn dns() -> NavPage {
         }
     });
     let rows = computed(|| store::read(|snapshot| rows_for(&store::locale(), snapshot)));
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().test_id("dns-viewport").flex_1().child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .flex_col()
+                .gap_2()
+                .p_4()
+                .child(workspace_status::banner(
+                    "dns-settings-observation",
+                    "dns_config_sec",
+                    "workspace_settings_empty",
+                    || store::read(|s| workspace_status::status(s.map(|s| &s.pages.dns))),
+                ))
                 .child(
-                    text(move || store::tr("nav_dns"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().test_id("dns-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(workspace_status::banner(
-                        "dns-settings-observation",
-                        "dns_config_sec",
-                        "workspace_settings_empty",
-                        || store::read(|s| workspace_status::status(s.map(|s| &s.pages.dns))),
-                    ))
-                    .child(
-                        when(config_ready, || {
-                            text(|| store::read(|s| summary_line(&store::locale(), s)))
-                                .text_color(|| theme().muted_foreground)
-                        })
-                        .otherwise(view),
+                    when(config_ready, || {
+                        text(|| store::read(|s| summary_line(&store::locale(), s)))
+                            .text_color(|| theme().muted_foreground)
+                    })
+                    .otherwise(view),
+                )
+                .child(
+                    view().flex_row().flex_wrap().gap_2().child(
+                        button()
+                            .on_press(move || cache_actions.update(|actions| actions.show()))
+                            .disabled(move || cache_actions.with(|m| m.is_open()))
+                            .px_3()
+                            .py_2()
+                            .bg(|| theme().sidebar_accent)
+                            .rounded(|| theme().radius)
+                            .child(
+                                text(|| store::tr("dns_clear_cache_action"))
+                                    .text_color(|| theme().foreground),
+                            ),
+                    ),
+                )
+                .child(
+                    when(
+                        move || cache_actions.with(|m| m.is_open()),
+                        move || dynamic(move || panels::cache_panel(cache_actions, page)),
                     )
-                    .child(
-                        view().flex_row().flex_wrap().gap_2().child(
-                            button()
-                                .on_press(move || cache_actions.update(|actions| actions.show()))
-                                .disabled(move || cache_actions.with(|m| m.is_open()))
-                                .px_3()
-                                .py_2()
-                                .bg(|| theme().sidebar_accent)
-                                .rounded(|| theme().radius)
-                                .child(
-                                    text(|| store::tr("dns_clear_cache_action"))
-                                        .text_color(|| theme().foreground),
-                                ),
-                        ),
-                    )
-                    .child(
-                        when(
-                            move || cache_actions.with(|m| m.is_open()),
-                            move || dynamic(move || panels::cache_panel(cache_actions, page)),
-                        )
-                        .otherwise(view),
-                    )
-                    .child(editors::query())
-                    .child(editors::hosts())
-                    .child(panels::leak_section())
-                    .child(
-                        when(config_ready, move || {
-                            dynamic(move || {
-                                observed.with(|page| {
-                                    dns_controls(page.as_ref().and_then(workspace_status::ready))
-                                })
+                    .otherwise(view),
+                )
+                .child(editors::query())
+                .child(editors::hosts())
+                .child(panels::leak_section())
+                .child(
+                    when(config_ready, move || {
+                        dynamic(move || {
+                            observed.with(|page| {
+                                dns_controls(page.as_ref().and_then(workspace_status::ready))
                             })
                         })
-                        .otherwise(view),
-                    )
-                    // An Empty runtime page may still carry independent probe observations.
-                    .child(dynamic(move || {
-                        observed.with(|page| {
-                            let mut probes = view();
-                            if let Some(data) = page.as_ref().and_then(|page| {
-                                matches!(page.status, PageStatus::Ready | PageStatus::Empty)
-                                    .then_some(page.data.as_ref())
-                                    .flatten()
-                            }) {
-                                probes = probes.child(panels::probe_section(data));
-                            }
-                            probes
-                        })
-                    }))
-                    .child(resolvers::resolver_form())
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        |row, _depth| match row.get_untracked() {
-                            Row::Section { title } => view().child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(move || theme().foreground),
-                            ),
-                            Row::Entry { label, detail } => view()
-                                .flex_col()
-                                .gap_1()
-                                .px_3()
-                                .py_1()
-                                .child(text(label).text_color(move || theme().foreground))
-                                .child(text(detail).text_color(move || theme().muted_foreground)),
-                            Row::Switch {
-                                field,
-                                label,
-                                enabled,
-                            } => view().child(switch_row(field, label, enabled)),
-                        },
-                    )),
-            ),
-        )
+                    })
+                    .otherwise(view),
+                )
+                // An Empty runtime page may still carry independent probe observations.
+                .child(dynamic(move || {
+                    observed.with(|page| {
+                        let mut probes = view();
+                        if let Some(data) = page.as_ref().and_then(|page| {
+                            matches!(page.status, PageStatus::Ready | PageStatus::Empty)
+                                .then_some(page.data.as_ref())
+                                .flatten()
+                        }) {
+                            probes = probes.child(panels::probe_section(data));
+                        }
+                        probes
+                    })
+                }))
+                .child(resolvers::resolver_form())
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    |row, _depth| match row.get_untracked() {
+                        Row::Section { title } => view().child(
+                            text(title)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        ),
+                        Row::Entry { label, detail } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_1()
+                            .child(text(label).text_color(move || theme().foreground))
+                            .child(text(detail).text_color(move || theme().muted_foreground)),
+                        Row::Switch {
+                            field,
+                            label,
+                            enabled,
+                        } => view().child(switch_row(field, label, enabled)),
+                    },
+                )),
+        ),
+    )
 }
 
 /// One rendered line: a section header, one observed DNS fact, or

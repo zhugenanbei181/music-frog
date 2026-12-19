@@ -8,6 +8,7 @@ use infiltrator_contract::android_control::{
 };
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_control::CoreControlProjection;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::reconnect_mask::ReconnectMaskStatus;
 use infiltrator_contract::shell_readout::ShellObservation;
 use infiltrator_contract::snapshot::{CoreWatchdogSnapshot, CoreWatchdogState};
@@ -30,6 +31,7 @@ use nsh_core::{element::NavPage, prelude::*};
 
 use super::runtime::entry;
 use crate::components::sidebar::shortcuts;
+use crate::components::ui::{self, Tone};
 use crate::shell::navigation_form;
 use crate::store;
 
@@ -43,52 +45,79 @@ mod lifecycle;
 mod routing_intent;
 
 pub(crate) fn overview() -> NavPage {
-    nav_page()
-        .title(store::tr("nav_overview"))
-        .header(
+    nav_page().title(store::tr("nav_overview")).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
-                .p_3()
-                .border_b_1()
-                .border_b_color(|| theme().border)
+                .flex_col()
+                .gap_3()
+                .p_4()
                 .child(
-                    text(|| store::tr("nav_overview"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(|| theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_4()
-                    .p_4()
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_3()
-                            .p_4()
-                            .rounded(|| theme().radius)
-                            .bg(|| theme().card)
-                            .child(
-                                text(|| store::read(|s| version_line(&store::locale(), s)))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(|| theme().foreground),
-                            )
-                            .child(
-                                text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
-                                    .text_color(|| theme().foreground),
-                            )
-                            .child(reconnect_status())
-                            .child(lifecycle::controls())
-                            .child(dashboard::hero_facts()),
-                    )
-                    .child(routing_intent::card())
-                    .child(cards::band())
-                    .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
-            ),
-        )
+                    ui::surface_card()
+                        .gap_3()
+                        .p_4()
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap_3()
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            view()
+                                                .flex_row()
+                                                .items_center()
+                                                .gap(px(6.0))
+                                                .px_2()
+                                                .py(px(3.0))
+                                                .rounded(px(999.0))
+                                                .bg(|| ui::tint(lifecycle_tone()))
+                                                .border_1()
+                                                .border_color(|| ui::tone_border(lifecycle_tone()))
+                                                .child(ui::status_dot(lifecycle_tone))
+                                                .child(
+                                                    text(|| {
+                                                        store::read(|s| {
+                                                            lifecycle_line(&store::locale(), s)
+                                                        })
+                                                    })
+                                                    .text_size(ui::role_size(TextRole::Micro))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(|| ui::tone_ink(lifecycle_tone())),
+                                                ),
+                                        )
+                                        .child(
+                                            text(|| {
+                                                store::read(|s| version_line(&store::locale(), s))
+                                            })
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(|| theme().foreground),
+                                        ),
+                                )
+                                .child(lifecycle::controls()),
+                        )
+                        .child(reconnect_status())
+                        .child(dashboard::hero_facts()),
+                )
+                .child(routing_intent::card())
+                .child(cards::band())
+                .child(when(|| !navigation_form().has_column(), shortcuts).otherwise(view)),
+        ),
+    )
+}
+
+fn lifecycle_tone() -> Tone {
+    store::read(|s| match s.map(|s| &s.core.lifecycle) {
+        Some(CoreLifecycle::Ready | CoreLifecycle::Running) => Tone::Success,
+        Some(CoreLifecycle::Starting | CoreLifecycle::Stopping) => Tone::Warning,
+        Some(CoreLifecycle::Failed) => Tone::Danger,
+        Some(CoreLifecycle::Stopped) | None => Tone::Neutral,
+    })
 }
 
 fn reconnect_status() -> impl IntoElement {

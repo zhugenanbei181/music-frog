@@ -11,9 +11,14 @@
     feature = "capture-tools"
 ))]
 mod linux {
+    use infiltrator_contract::active_exit::ActiveExitSnapshot;
     use infiltrator_contract::command::{CommandIntent, CommandResult};
+    use infiltrator_contract::ip_quality::IpQualitySnapshot;
     use infiltrator_contract::language::LanguagePreference;
+    use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
+    use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
     use infiltrator_contract::rule_snapshot::RuleSnapshot;
+    use infiltrator_contract::subscription_quota::SubscriptionQuotaSnapshot;
     use infiltrator_contract::surface::HostKind;
     use infiltrator_contract::surface_snapshot::{
         ConnectionSnapshot, ConnectionsPageSnapshot, LogSnapshot, LogsPageSnapshot,
@@ -24,6 +29,9 @@ mod linux {
         AppearanceMode, SystemAppearance, ThemePreference, ThemeSkin,
     };
     use infiltrator_contract::theme_palette::{ResolvedThemePalette, SystemDynamicColor};
+    use infiltrator_contract::traffic_history::{TrafficBarSnapshot, TrafficHistorySnapshot};
+    use infiltrator_contract::traffic_topology::TrafficTopologySnapshot;
+    use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnapshot};
     use infiltrator_nsh::route::Route;
     use infiltrator_nsh::store::{NshHost, queue_host};
     use lurker_core_contract::error::Failure;
@@ -42,6 +50,7 @@ mod linux {
         OutboundUiPreferencesValues,
     };
     use lurker_core_contract::page::PageData;
+    use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
     use lurker_core_contract::session::SessionToken;
     use lurker_core_ports::error::PortError;
     use nsh_platform_linux::{AppOptions, AppSource, Root, run_app};
@@ -238,12 +247,84 @@ mod linux {
         );
 
         state.pages.overview = PageData::ready(OverviewPageSnapshot {
-            routing_intent: Default::default(),
+            routing_intent: RoutingIntentSnapshot::demo_fixture(),
             upload_bps: 512.0 * 1024.0,
             download_bps: 4.0 * 1024.0 * 1024.0,
             active_connections: 14,
             core_version: Some("concord-0.81.0".into()),
         });
+        state.public_ip = PublicIpProbeSnapshot::demo_fixture();
+        state.ip_quality = IpQualitySnapshot::demo_fixture();
+        state.active_exit = ActiveExitSnapshot::demo_fixture();
+        state.traffic_topology = TrafficTopologySnapshot::demo_fixture();
+        state.subscription_quota = SubscriptionQuotaSnapshot::demo_fixture();
+        state.overview_layout = OverviewLayoutSnapshot::demo_fixture();
+        let samples: Vec<TrafficSample> = [
+            (0.18, 0.34),
+            (0.24, 0.42),
+            (0.38, 0.56),
+            (0.31, 0.48),
+            (0.52, 0.67),
+            (0.45, 0.74),
+            (0.28, 0.52),
+            (0.36, 0.63),
+            (0.61, 0.85),
+            (0.54, 0.79),
+            (0.42, 0.62),
+            (0.49, 0.71),
+            (0.73, 0.92),
+            (0.62, 0.81),
+            (0.47, 0.58),
+            (0.39, 0.66),
+            (0.58, 0.76),
+            (0.69, 0.88),
+            (0.51, 0.69),
+            (0.44, 0.73),
+            (0.35, 0.54),
+            (0.48, 0.68),
+            (0.56, 0.82),
+            (0.63, 0.77),
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (up, down))| TrafficSample {
+            sampled_at_epoch_ms: Some(1_741_300_000_000 + (i as i64) * 1_000),
+            upload_bps: up * 2.5 * 1024.0 * 1024.0,
+            download_bps: down * 12.0 * 1024.0 * 1024.0,
+        })
+        .collect();
+        state.traffic_waveform = TrafficWaveformSnapshot {
+            generation: 1,
+            revision: 24,
+            samples,
+        };
+        let bars: Vec<TrafficBarSnapshot> = (0..12)
+            .map(|h| {
+                let frac = (0.25 + ((h * 37) % 70) as f32 / 100.0).clamp(0.0, 1.0);
+                let up_frac = (frac * 0.45).clamp(0.0, 1.0);
+                TrafficBarSnapshot {
+                    label: format!("{:02}:00", h * 2),
+                    detail_label: format!("{:02}:00", h * 2),
+                    download_bytes: (frac * 950_000_000.0) as u64,
+                    upload_bytes: (up_frac * 320_000_000.0) as u64,
+                    download_fraction: frac,
+                    upload_fraction: up_frac,
+                }
+            })
+            .collect();
+        state.traffic_history = TrafficHistorySnapshot {
+            today_download_bytes: 6_840_000_000,
+            today_upload_bytes: 1_120_000_000,
+            week_download_bytes: 42_500_000_000,
+            week_upload_bytes: 7_900_000_000,
+            week_average_download_bytes: 6_070_000_000,
+            week_average_upload_bytes: 1_128_000_000,
+            today_has_data: true,
+            week_has_data: true,
+            today_bars: bars.clone(),
+            week_bars: bars.into_iter().take(7).collect(),
+            buckets: Vec::new(),
+        };
 
         let inventory = OutboundInventorySnapshot::new(
             scope.clone(),

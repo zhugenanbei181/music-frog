@@ -3,6 +3,7 @@
 
 use super::providers::{Flow, Provider};
 use super::{move_button, toggle_button, unpack_button};
+use crate::components::ui;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::surface_snapshot::{RulesPageSnapshot, SurfaceSnapshot};
 use infiltrator_domain::rules::view::RuleView;
@@ -123,9 +124,30 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
 
 /// Keep one paragraph so a wrapped line, screen reader, or text copy
 /// sees the original expression rather than independent layout fragments.
-fn rule_label(label: String, highlights: Vec<Range<usize>>) -> Text {
+/// When no search highlight is active, decompose `TYPE,PAYLOAD,TARGET` into
+/// colored semantic badges for fast visual scanning.
+fn rule_label(label: String, highlights: Vec<Range<usize>>) -> impl IntoElement {
+    if highlights.is_empty()
+        && let Some((kind, payload, target)) = ui::parse_rule_display(&label)
+    {
+        let kind = kind.to_owned();
+        let payload = payload.to_owned();
+        let target = target.to_owned();
+        let kind_tone = ui::rule_type_tone(&kind);
+        let target_tone = ui::rule_target_tone(&target);
+        let mut row = view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(ui::badge(kind, kind_tone));
+        if !payload.is_empty() {
+            row = row.child(text(payload).text_color(|| theme().foreground));
+        }
+        return row.child(ui::badge(target, target_tone)).into_element();
+    }
     if highlights.is_empty() {
-        return text(label).text_color(|| theme().foreground);
+        return text(label).text_color(|| theme().foreground).into_element();
     }
     let mut spans = Vec::with_capacity(highlights.len() * 2 + 1);
     let mut offset = 0;
@@ -144,7 +166,10 @@ fn rule_label(label: String, highlights: Vec<Range<usize>>) -> Text {
     if offset < label.len() {
         spans.push(text(label[offset..].to_owned()));
     }
-    text("").text_color(|| theme().foreground).children(spans)
+    text("")
+        .text_color(|| theme().foreground)
+        .children(spans)
+        .into_element()
 }
 
 // An opaque theme fill and the readable ink derived from that same

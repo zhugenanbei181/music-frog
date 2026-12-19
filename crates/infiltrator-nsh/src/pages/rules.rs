@@ -94,126 +94,109 @@ pub(crate) fn rules() -> NavPage {
     let has_document = computed(|| {
         store::read(|s| s?.pages.rules.data.as_ref().map(|d| d.document.is_some())).unwrap_or(false)
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_rules"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            view()
-                .flex_col()
-                .flex_1()
-                .child(section_switcher(tab))
-                .child(
-                    when(
-                        move || tab.get() == RulesTab::List,
-                        move || {
-                            view()
-                                .flex_col()
-                                .flex_1()
-                                .child(search_bar(search))
-                                .child(pane(
-                                    "rules-viewport",
-                                    view()
-                                        .flex_col()
-                                        .gap_2()
-                                        .p_4()
-                                        .child(summary())
-                                        .child(
-                                            when(
-                                                move || has_data.get(),
-                                                move || {
-                                                    view()
-                                                        .flex_col()
-                                                        .gap_2()
-                                                        .child(
-                                                            when(
-                                                                move || has_document.get(),
-                                                                reset_hits_button,
-                                                            )
-                                                            .otherwise(view),
-                                                        )
-                                                        .child(commit_button(editor))
-                                                        .child(add_form(
-                                                            draft_type,
-                                                            draft_payload,
-                                                            draft_target,
-                                                        ))
-                                                },
-                                            )
-                                            .otherwise(view),
-                                        )
-                                        .child(render_rows(rule_rows, refresh)),
-                                ))
-                        },
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || tab.get() == RulesTab::Providers,
-                        move || {
-                            pane(
-                                "rules-providers-viewport",
+    nav_page().title(heading.clone()).child(
+        view()
+            .flex_col()
+            .flex_1()
+            .child(section_switcher(tab))
+            .child(
+                when(
+                    move || tab.get() == RulesTab::List,
+                    move || {
+                        view()
+                            .flex_col()
+                            .flex_1()
+                            .child(search_bar(search))
+                            .child(pane(
+                                "rules-viewport",
                                 view()
                                     .flex_col()
                                     .gap_2()
                                     .p_4()
-                                    .child(refresh.panel())
-                                    .child(
-                                        when(move || has_data.get(), purge_cache_button)
-                                            .otherwise(view),
-                                    )
+                                    .child(summary())
                                     .child(
                                         when(
-                                            move || has_data.get() && geo_upgrade_available.get(),
-                                            geo_upgrade_button,
+                                            move || has_data.get(),
+                                            move || {
+                                                view()
+                                                    .flex_col()
+                                                    .gap_2()
+                                                    .child(
+                                                        when(
+                                                            move || has_document.get(),
+                                                            reset_hits_button,
+                                                        )
+                                                        .otherwise(view),
+                                                    )
+                                                    .child(commit_button(editor))
+                                                    .child(add_form(
+                                                        draft_type,
+                                                        draft_payload,
+                                                        draft_target,
+                                                    ))
+                                            },
                                         )
                                         .otherwise(view),
                                     )
-                                    .child(render_rows(provider_rows, refresh)),
-                            )
-                        },
-                    )
-                    .otherwise(view),
+                                    .child(render_rows(rule_rows, refresh)),
+                            ))
+                    },
                 )
-                .child(
-                    when(
-                        move || tab.get() == RulesTab::Tracer,
-                        move || {
-                            pane(
-                                "rules-tracer-viewport",
-                                view().flex_col().gap_2().p_4().child(
+                .otherwise(view),
+            )
+            .child(
+                when(
+                    move || tab.get() == RulesTab::Providers,
+                    move || {
+                        pane(
+                            "rules-providers-viewport",
+                            view()
+                                .flex_col()
+                                .gap_2()
+                                .p_4()
+                                .child(refresh.panel())
+                                .child(
+                                    when(move || has_data.get(), purge_cache_button)
+                                        .otherwise(view),
+                                )
+                                .child(
                                     when(
-                                        move || has_data.get(),
-                                        move || {
-                                            tracer::tracer_panel(
-                                                trace_actions,
-                                                trace_query,
-                                                override_target,
-                                            )
-                                        },
+                                        move || has_data.get() && geo_upgrade_available.get(),
+                                        geo_upgrade_button,
                                     )
-                                    .otherwise(summary),
-                                ),
-                            )
-                        },
-                    )
-                    .otherwise(view),
-                ),
-        )
+                                    .otherwise(view),
+                                )
+                                .child(render_rows(provider_rows, refresh)),
+                        )
+                    },
+                )
+                .otherwise(view),
+            )
+            .child(
+                when(
+                    move || tab.get() == RulesTab::Tracer,
+                    move || {
+                        pane(
+                            "rules-tracer-viewport",
+                            view().flex_col().gap_2().p_4().child(
+                                when(
+                                    move || has_data.get(),
+                                    move || {
+                                        tracer::tracer_panel(
+                                            trace_actions,
+                                            trace_query,
+                                            override_target,
+                                        )
+                                    },
+                                )
+                                .otherwise(summary),
+                            ),
+                        )
+                    },
+                )
+                .otherwise(view),
+            ),
+    )
 }
 
 fn pane(id: &str, content: impl IntoElement) -> impl IntoElement {

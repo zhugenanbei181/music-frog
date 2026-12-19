@@ -89,21 +89,6 @@ pub(crate) fn connections() -> NavPage {
     });
     nav_page()
         .title(heading.clone())
-        .header(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_connections"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
         .child(
             scroll().test_id("connections-viewport").flex_1().child(
                 view()

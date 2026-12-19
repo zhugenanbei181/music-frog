@@ -1,4 +1,5 @@
 //! NSH paints the shared registry; no second route table or icon pack.
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::responsive_viewport::SidebarForm;
 use infiltrator_contract::shell_navigation::{
     NavigationGroup, NavigationItem, NavigationSurface, NavigationTarget, desktop_items,
@@ -7,6 +8,7 @@ use infiltrator_shared::effect_assets::canonical_icon_source;
 use nsh_base::{button, theme};
 use nsh_core::{element::ImageSrc, prelude::*};
 
+use crate::components::ui;
 use crate::{nav, route::Route, store};
 use std::str::from_utf8;
 
@@ -18,14 +20,18 @@ pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
     let mut last_group = None;
     for item in desktop_items(crate::SURFACE) {
         if form.shows_labels() && last_group != Some(item.group) {
+            if last_group.is_some() {
+                column = column.child(view().h(px(8.0)));
+            }
             last_group = Some(item.group);
             let key = item.group.title_key();
             column = column.child(
                 text(move || store::tr(key))
+                    .text_size(ui::role_size(TextRole::Micro))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(|| theme().muted_foreground)
-                    .px_2()
-                    .py_2(),
+                    .px_3()
+                    .py_1(),
             );
         }
         column = column.child(nav_row(item, form, Action::Destination));
@@ -33,7 +39,7 @@ pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
     view()
         .w(px(f32::from(width)))
         .border_r_1()
-        .border_r_color(|| theme().border)
+        .border_r_color(|| theme().sidebar_border)
         .bg(|| theme().sidebar)
         .child(scroll().flex_1().child(column))
 }
@@ -107,9 +113,16 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
     };
     let ink = move || {
         if selected.get() {
-            theme().primary_foreground
+            theme().primary
         } else {
             theme().sidebar_foreground
+        }
+    };
+    let label_ink = move || {
+        if selected.get() {
+            theme().sidebar_foreground
+        } else {
+            theme().muted_foreground
         }
     };
     let mut row = button()
@@ -135,9 +148,9 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
         .rounded(|| theme().radius)
         .bg(move || {
             if selected.get() {
-                theme().primary
+                ui::active_nav_bg()
             } else if !matches!(action, Action::Destination) {
-                theme().sidebar_accent
+                theme().card
             } else {
                 theme().sidebar
             }
@@ -145,7 +158,25 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
     if form == SidebarForm::BottomNav {
         row = row.flex_col().flex_1();
     } else if form.shows_labels() {
-        row = row.flex_row().px_3().gap_2();
+        row = row.flex_row().px_2().gap_2().child(
+            view()
+                .w(px(3.0))
+                .h(px(16.0))
+                .rounded(px(999.0))
+                .bg(move || {
+                    if selected.get() {
+                        ui::accent_indicator()
+                    } else {
+                        Rgba {
+                            r: 0.0,
+                            g: 0.0,
+                            b: 0.0,
+                            a: 0.0,
+                        }
+                        .into()
+                    }
+                }),
+        );
     } else {
         row = row.justify_center();
     }
@@ -153,13 +184,17 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
     if let Some(markup) = icon {
         row = row.child(
             svg(ImageSrc::svg_markup(markup))
-                .w(px(20.))
-                .h(px(20.))
+                .w(px(18.0))
+                .h(px(18.0))
                 .text_color(ink),
         );
     }
     if form != SidebarForm::Rail || icon.is_none() {
-        row = row.child(text(move || store::tr(key)).text_color(ink));
+        row = row.child(
+            text(move || store::tr(key))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(label_ink),
+        );
     }
     row
 }

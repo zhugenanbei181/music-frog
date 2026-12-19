@@ -34,100 +34,83 @@ pub(crate) fn doctor() -> NavPage {
                 .is_some_and(|data| data.checks.iter().any(|check| check.fix_available))
         })
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().test_id("doctor-viewport").flex_1().child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .flex_col()
+                .gap_2()
+                .p_4()
                 .child(
-                    text(move || store::tr("nav_doctor"))
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(action_button(
+                            recovery,
+                            "doctor-diagnose",
+                            "doctor_diagnose_action",
+                            DoctorAction::Diagnose,
+                        ))
+                        .child(action_button(
+                            recovery,
+                            "doctor-bootstrap",
+                            "doctor_btn_bootstrap",
+                            DoctorAction::Bootstrap,
+                        ))
+                        .child(
+                            when(
+                                move || any_fixable.get(),
+                                move || {
+                                    action_button(
+                                        recovery,
+                                        "doctor-repair-all",
+                                        "doctor_btn_fix",
+                                        DoctorAction::RepairAll,
+                                    )
+                                },
+                            )
+                            .otherwise(view),
+                        ),
+                )
+                .child(recovery_feedback(recovery))
+                .child(
+                    text(|| store::read(|s| summary_line(&store::locale(), s)))
+                        .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    text(store::tr("doctor_suite_title"))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().test_id("doctor-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(action_button(
-                                recovery,
-                                "doctor-diagnose",
-                                "doctor_diagnose_action",
-                                DoctorAction::Diagnose,
-                            ))
-                            .child(action_button(
-                                recovery,
-                                "doctor-bootstrap",
-                                "doctor_btn_bootstrap",
-                                DoctorAction::Bootstrap,
-                            ))
-                            .child(
-                                when(
-                                    move || any_fixable.get(),
-                                    move || {
-                                        action_button(
-                                            recovery,
-                                            "doctor-repair-all",
-                                            "doctor_btn_fix",
-                                            DoctorAction::RepairAll,
-                                        )
-                                    },
-                                )
-                                .otherwise(view),
-                            ),
-                    )
-                    .child(recovery_feedback(recovery))
-                    .child(
-                        text(|| store::read(|s| summary_line(&store::locale(), s)))
-                            .text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        text(store::tr("doctor_suite_title"))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || theme().foreground),
-                    )
-                    .child(
-                        text(|| {
-                            store::read(|s| {
-                                s.map(|s| {
-                                    watchdog_status_text(&s.core.watchdog, &Lang(&store::locale()))
-                                })
-                                .unwrap_or_else(|| store::tr("shell_readout_unknown"))
+                )
+                .child(
+                    text(|| {
+                        store::read(|s| {
+                            s.map(|s| {
+                                watchdog_status_text(&s.core.watchdog, &Lang(&store::locale()))
                             })
+                            .unwrap_or_else(|| store::tr("shell_readout_unknown"))
                         })
-                        .text_color(|| theme().muted_foreground),
-                    )
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        move |row, _depth| {
-                            dynamic(move || {
-                                let Row {
-                                    check_id,
-                                    label,
-                                    detail,
-                                    fix_available,
-                                } = row.get();
-                                check_row(recovery, check_id, label, detail, fix_available)
-                            })
-                        },
-                    )),
-            ),
-        )
+                    })
+                    .text_color(|| theme().muted_foreground),
+                )
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    move |row, _depth| {
+                        dynamic(move || {
+                            let Row {
+                                check_id,
+                                label,
+                                detail,
+                                fix_available,
+                            } = row.get();
+                            check_row(recovery, check_id, label, detail, fix_available)
+                        })
+                    },
+                )),
+        ),
+    )
 }
 
 /// One diagnostics row: the check's own id for the repair intent, its

@@ -1,6 +1,7 @@
 //! Home dashboard cards drawn from the same hero and traffic models as Lumen.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_contract::public_ip::PublicIpProbeStatus;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -13,6 +14,7 @@ use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::rates_line;
+use crate::components::ui::{self, Tone};
 use crate::store;
 
 const UNKNOWN: &str = "—";
@@ -22,6 +24,7 @@ pub(super) fn hero_facts() -> impl IntoElement {
     view()
         .flex_row()
         .flex_wrap()
+        .items_center()
         .gap_3()
         .child(fact(
             "overview-hero-egress",
@@ -72,20 +75,26 @@ pub(super) fn hero_facts() -> impl IntoElement {
                     })
                 },
                 move || {
-                    text(move || {
-                        hero.with(|h| {
-                            h.as_ref()
-                                .map(|h| store::tr(h.quality.copy_key()))
-                                .unwrap_or_default()
-                        })
-                    })
-                    .test_id("overview-hero-ip-quality")
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(|| theme().foreground)
-                    .bg(|| theme().sidebar_accent)
-                    .rounded(|| theme().radius)
-                    .px_3()
-                    .py_2()
+                    view()
+                        .test_id("overview-hero-ip-quality")
+                        .px_3()
+                        .py_1()
+                        .rounded(px(999.0))
+                        .bg(|| ui::tint(Tone::Success))
+                        .border_1()
+                        .border_color(|| ui::tone_border(Tone::Success))
+                        .child(
+                            text(move || {
+                                hero.with(|h| {
+                                    h.as_ref()
+                                        .map(|h| store::tr(h.quality.copy_key()))
+                                        .unwrap_or_default()
+                                })
+                            })
+                            .text_size(ui::role_size(TextRole::Caption))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(|| ui::tone_ink(Tone::Success)),
+                        )
                 },
             )
             .otherwise(view),
@@ -165,18 +174,18 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
     label: L,
     value: F,
 ) -> impl IntoElement + use<L, F> {
-    view()
-        .flex_col()
-        .gap_1()
-        .min_w(px(112.0))
+    ui::sub_card()
+        .min_w(px(120.0))
         .flex_1()
-        .rounded(|| theme().radius)
-        .bg(|| theme().sidebar_accent)
-        .p_3()
-        .child(text(label).text_color(|| theme().muted_foreground))
+        .child(
+            text(label)
+                .text_size(ui::role_size(TextRole::Micro))
+                .text_color(|| theme().muted_foreground),
+        )
         .child(
             text(value)
                 .test_id(id)
+                .text_size(ui::role_size(TextRole::BodyLarge))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(|| theme().foreground),
         )
@@ -301,16 +310,27 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
     };
     view()
         .flex_1()
-        .min_w(px(126.0))
+        .min_w(px(140.0))
         .flex_col()
         .gap_2()
-        .bg(|| theme().sidebar_accent)
+        .bg(|| theme().background)
+        .border_1()
+        .border_color(|| theme().border)
         .rounded(|| theme().radius)
         .p_3()
         .child(
-            text(move || store::tr(label))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(|| theme().foreground),
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    text(move || store::tr(label))
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(|| theme().foreground),
+                )
+                .child(view().w(px(8.0)).h(px(8.0)).rounded(px(999.0)).bg(tint)),
         )
         .child(
             when(has_chart, move || {

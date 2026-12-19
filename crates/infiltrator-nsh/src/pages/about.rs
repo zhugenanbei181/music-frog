@@ -12,59 +12,42 @@ use crate::store;
 
 pub(crate) fn about() -> NavPage {
     let heading = store::tr("nav_about");
-    nav_page()
-        .title(heading.clone())
-        .header(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
-                .child(
-                    text(move || store::tr("nav_about"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().test_id("about-viewport").flex_1().child(
-                view().flex_col().gap_3().p_4().child(
-                    view()
-                        .flex_col()
-                        .gap_3()
-                        .p_4()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().card)
-                        .border_1()
-                        .border_color(move || theme().border)
-                        .child(
-                            text(version_line(&store::locale()))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
-                        )
-                        .child(
-                            text(move || store::tr("app_description"))
-                                .text_color(move || theme().muted_foreground),
-                        )
-                        .child(
-                            text(move || store::tr("about_brand_note"))
-                                .text_color(move || theme().muted_foreground),
-                        )
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(link_button("nav_disclaimer", Route::Disclaimer))
-                                .child(link_button("nav_licenses", Route::Licenses))
-                                .child(link_button("nav_tools", Route::Tools)),
-                        ),
-                ),
+    nav_page().title(heading.clone()).child(
+        scroll().test_id("about-viewport").flex_1().child(
+            view().flex_col().gap_3().p_4().child(
+                view()
+                    .flex_col()
+                    .gap_3()
+                    .p_4()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().card)
+                    .border_1()
+                    .border_color(move || theme().border)
+                    .child(
+                        text(version_line(&store::locale()))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(move || theme().foreground),
+                    )
+                    .child(
+                        text(move || store::tr("app_description"))
+                            .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        text(move || store::tr("about_brand_note"))
+                            .text_color(move || theme().muted_foreground),
+                    )
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .gap_2()
+                            .child(link_button("nav_disclaimer", Route::Disclaimer))
+                            .child(link_button("nav_licenses", Route::Licenses))
+                            .child(link_button("nav_tools", Route::Tools)),
+                    ),
             ),
-        )
+        ),
+    )
 }
 
 fn link_button(label_key: &'static str, route: Route) -> impl IntoElement {

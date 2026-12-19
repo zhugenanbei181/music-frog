@@ -33,54 +33,39 @@ pub(super) fn entry() -> impl IntoElement {
 
 pub(crate) fn runtime() -> NavPage {
     let rows = computed(|| store::read(|s| rows_for(&store::locale(), s)));
-    nav_page()
-        .title(store::tr("settings_kernel_mgmt"))
-        .header(
+    nav_page().title(store::tr("settings_kernel_mgmt")).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
-                .p_3()
-                .border_b_1()
-                .border_b_color(|| theme().border)
+                .flex_col()
+                .gap_3()
+                .p_4()
                 .child(
-                    text(|| store::tr("settings_kernel_mgmt"))
-                        .font_weight(FontWeight::SEMIBOLD)
+                    text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
                         .text_color(|| theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .child(
-                        text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
-                            .text_color(|| theme().foreground),
-                    )
-                    .child(version_actions())
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        |row, _| match row.get_untracked() {
-                            Row::Section { title } => view().child(
-                                text(title)
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(|| theme().foreground),
-                            ),
-                            Row::Entry { label, detail } => view()
-                                .flex_col()
-                                .gap_1()
-                                .px_3()
-                                .py_2()
-                                .rounded(|| theme().radius)
-                                .bg(|| theme().card)
-                                .child(text(label).text_color(|| theme().foreground))
-                                .child(text(detail).text_color(|| theme().muted_foreground)),
-                        },
-                    )),
-            ),
-        )
+                )
+                .child(version_actions())
+                .child(each(
+                    move || rows.get(),
+                    |row: &Row| row.key(),
+                    |row, _| match row.get_untracked() {
+                        Row::Section { title } => view().child(
+                            text(title)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(|| theme().foreground),
+                        ),
+                        Row::Entry { label, detail } => view()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_2()
+                            .rounded(|| theme().radius)
+                            .bg(|| theme().card)
+                            .child(text(label).text_color(|| theme().foreground))
+                            .child(text(detail).text_color(|| theme().muted_foreground)),
+                    },
+                )),
+        ),
+    )
 }
 
 /// A second press must refer to exactly the version pair the user saw.

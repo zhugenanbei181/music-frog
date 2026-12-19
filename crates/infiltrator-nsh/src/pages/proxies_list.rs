@@ -9,6 +9,7 @@ use super::{
     favorite_intent, group_expansion_intent, group_move_intent, node_probe_intent,
     selection_intent,
 };
+use crate::components::ui::{self, Tone};
 use crate::store;
 use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, proxy_node_columns};
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
@@ -224,6 +225,7 @@ fn member_entry(
             )
         })
     };
+    let is_selected = move || row.with(|item| matches!(item, Row::Member { selected: true, .. }));
     view()
         .test_id(&format!(
             "proxies-member-{}-{}",
@@ -235,9 +237,21 @@ fn member_entry(
         .gap_2()
         .p_3()
         .rounded(move || theme().radius)
-        .bg(move || theme().card)
+        .bg(move || {
+            if is_selected() {
+                ui::tint(Tone::Accent)
+            } else {
+                theme().card
+            }
+        })
         .border_1()
-        .border_color(move || theme().border)
+        .border_color(move || {
+            if is_selected() {
+                ui::tone_border(Tone::Accent)
+            } else {
+                theme().border
+            }
+        })
         .child(select)
         .child(
             view()
@@ -322,16 +336,9 @@ fn focusable_select(
                 selection_intent(snapshot, &fence, &collection_id, &outbound_id)
             });
         })
-        .px_3()
-        .py_2()
+        .px_2()
+        .py_1()
         .rounded(|| theme().radius)
-        .bg(move || {
-            if selected() {
-                theme().primary
-            } else {
-                theme().sidebar_accent
-            }
-        })
         .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
         .child(
             text(move || {
@@ -342,9 +349,10 @@ fn focusable_select(
             })
             .min_w(px(0.))
             .truncate()
+            .font_weight(FontWeight::MEDIUM)
             .text_color(move || {
                 if selected() {
-                    theme().primary_foreground
+                    ui::tone_ink(Tone::Accent)
                 } else if rendered.with(Option::is_none) {
                     theme().muted_foreground
                 } else {

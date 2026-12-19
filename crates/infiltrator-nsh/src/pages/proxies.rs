@@ -109,100 +109,83 @@ pub(crate) fn proxies() -> NavPage {
                 .map(|p| p.show_hidden_groups)
         })
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().test_id("proxies-viewport").flex_1().child(
             view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .flex_col()
+                .gap_2()
+                .p(px(f32::from(PAGE_PADDING_PX)))
                 .child(
-                    text(move || store::tr("nav_proxies"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().test_id("proxies-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p(px(f32::from(PAGE_PADDING_PX)))
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(dynamic(move || {
-                                let row = view().flex_row().flex_wrap().items_center().gap_2();
-                                if let Some(fence) = batch.get() {
-                                    row.child(
-                                        button()
-                                            .test_id("proxies-probe-all")
-                                            .px_3()
-                                            .py_1()
-                                            .rounded(move || theme().radius)
-                                            .on_press(move || {
-                                                dispatch_inventory_intent(&fence, |snapshot| {
-                                                    probe_all_intent(snapshot, &fence)
-                                                });
-                                            })
-                                            .child(
-                                                text(|| store::tr("runtime_delay_test_all"))
-                                                    .text_color(move || theme().foreground),
-                                            ),
-                                    )
-                                } else {
-                                    row
-                                }
-                            }))
-                            .child(speedtest::band()),
-                    )
-                    .child(
-                        input()
-                            .test_id("proxies-search")
-                            .label(|| store::tr("proxies_search_placeholder"))
-                            .value(move || query.get())
-                            .on_change(move |text: &str| query.set(text.to_owned()))
-                            .placeholder(|| store::tr("proxies_search_placeholder"))
-                            .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                            .bg(|| theme().card)
-                            .text_color(|| theme().card_foreground)
-                            .border_1()
-                            .border_color(|| theme().muted_foreground)
-                            .rounded(|| theme().radius)
-                            .focus_visible(|style| {
-                                style.ring(px(2.0)).ring_color(|| theme().card_foreground)
-                            })
-                            .px_3()
-                            .py_2(),
-                    )
-                    .child(sort_switcher(current_sort))
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(health_toggle(current_health))
-                            .child(layout::toggle(current_layout))
-                            .child(hidden_toggle(current_show_hidden)),
-                    )
-                    .child(
-                        text(move || {
-                            let snapshot = store::snapshot();
-                            summary_line(&store::locale(), snapshot.as_ref())
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(dynamic(move || {
+                            let row = view().flex_row().flex_wrap().items_center().gap_2();
+                            if let Some(fence) = batch.get() {
+                                row.child(
+                                    button()
+                                        .test_id("proxies-probe-all")
+                                        .px_3()
+                                        .py_1()
+                                        .rounded(move || theme().radius)
+                                        .on_press(move || {
+                                            dispatch_inventory_intent(&fence, |snapshot| {
+                                                probe_all_intent(snapshot, &fence)
+                                            });
+                                        })
+                                        .child(
+                                            text(|| store::tr("runtime_delay_test_all"))
+                                                .text_color(move || theme().foreground),
+                                        ),
+                                )
+                            } else {
+                                row
+                            }
+                        }))
+                        .child(speedtest::band()),
+                )
+                .child(
+                    input()
+                        .test_id("proxies-search")
+                        .label(|| store::tr("proxies_search_placeholder"))
+                        .value(move || query.get())
+                        .on_change(move |text: &str| query.set(text.to_owned()))
+                        .placeholder(|| store::tr("proxies_search_placeholder"))
+                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
+                        .bg(|| theme().card)
+                        .text_color(|| theme().card_foreground)
+                        .border_1()
+                        .border_color(|| theme().muted_foreground)
+                        .rounded(|| theme().radius)
+                        .focus_visible(|style| {
+                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
                         })
-                        .text_color(move || theme().muted_foreground),
-                    )
-                    .child(list::row_list(rows, current_layout, expanded_detail)),
-            ),
-        )
+                        .px_3()
+                        .py_2(),
+                )
+                .child(sort_switcher(current_sort))
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(health_toggle(current_health))
+                        .child(layout::toggle(current_layout))
+                        .child(hidden_toggle(current_show_hidden)),
+                )
+                .child(
+                    text(move || {
+                        let snapshot = store::snapshot();
+                        summary_line(&store::locale(), snapshot.as_ref())
+                    })
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(list::row_list(rows, current_layout, expanded_detail)),
+        ),
+    )
 }
 
 /// One rendered line of the page: a collection header or one member.

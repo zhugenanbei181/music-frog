@@ -47,81 +47,65 @@ pub(crate) fn app_routing() -> NavPage {
                 .map(|data| data.mode)
         })
     });
-    nav_page()
-        .title(heading.clone())
-        .header(
+    nav_page().title(heading.clone()).child(
+        scroll().flex_1().child(
             view()
-                .flex_row()
-                .items_center()
-                .gap_3()
-                .p_3()
-                .border_b_1()
-                .border_b_color(move || theme().border)
+                .flex_col()
+                .gap_2()
+                .p_4()
                 .child(
-                    text(move || store::tr("nav_app_routing"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            scroll().flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(
-                        text(move || {
-                            let locale = store::locale();
-                            store::read(|s| summary_line(&locale, s))
-                        })
-                        .text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        when(
-                            move || current_mode.get().is_some(),
-                            move || {
-                                view()
-                                    .flex_col()
-                                    .gap_2()
-                                    .child(mode_switcher(current_mode))
-                                    .child(search_controls(query, systems))
-                                    .child(
-                                        when(
-                                            move || {
-                                                matches!(
-                                                    current_mode.get(),
-                                                    Some(
-                                                        AppRoutingMode::ProxySelected
-                                                            | AppRoutingMode::BypassSelected
-                                                    )
+                    text(move || {
+                        let locale = store::locale();
+                        store::read(|s| summary_line(&locale, s))
+                    })
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    when(
+                        move || current_mode.get().is_some(),
+                        move || {
+                            view()
+                                .flex_col()
+                                .gap_2()
+                                .child(mode_switcher(current_mode))
+                                .child(search_controls(query, systems))
+                                .child(
+                                    when(
+                                        move || {
+                                            matches!(
+                                                current_mode.get(),
+                                                Some(
+                                                    AppRoutingMode::ProxySelected
+                                                        | AppRoutingMode::BypassSelected
                                                 )
-                                            },
-                                            package_controls,
-                                        )
-                                        .otherwise(view),
+                                            )
+                                        },
+                                        package_controls,
                                     )
-                                    .child(
-                                        when(
-                                            move || rows.with(Vec::is_empty),
-                                            move || {
-                                                text(move || store::tr("app_routing_empty"))
-                                                    .text_color(move || theme().muted_foreground)
-                                            },
-                                        )
-                                        .otherwise(view),
+                                    .otherwise(view),
+                                )
+                                .child(
+                                    when(
+                                        move || rows.with(Vec::is_empty),
+                                        move || {
+                                            text(move || store::tr("app_routing_empty"))
+                                                .text_color(move || theme().muted_foreground)
+                                        },
                                     )
-                                    .child(each(
-                                        move || rows.get(),
-                                        |row: &Row| row.key(),
-                                        move |row, _| app_row(row),
-                                    ))
-                                    .child(uwp_controls())
-                            },
-                        )
-                        .otherwise(view),
-                    ),
-            ),
-        )
+                                    .otherwise(view),
+                                )
+                                .child(each(
+                                    move || rows.get(),
+                                    |row: &Row| row.key(),
+                                    move |row, _| app_row(row),
+                                ))
+                                .child(uwp_controls())
+                        },
+                    )
+                    .otherwise(view),
+                ),
+        ),
+    )
 }
 
 /// The three mode choices; the observed mode is selected, a press
