@@ -14,6 +14,7 @@
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_capabilities::{CoreOperation, GeoOperation};
+use infiltrator_contract::rule_document::RuleListCommit;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
@@ -43,6 +44,7 @@ pub(crate) fn rules() -> NavPage {
     let tab = signal(RulesTab::List);
     let search = signal(String::new());
     let refresh = providers::Flow::new();
+    let editor = signal_with(RuleListEditor::default(), SignalEquals::Never);
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(None::<RuleChoice>);
@@ -60,6 +62,15 @@ pub(crate) fn rules() -> NavPage {
         trace_actions.update(|actions| {
             actions.observe(execution);
         });
+    });
+    let observed_doc =
+        computed(|| store::read(|snapshot| snapshot.map(|snapshot| snapshot.pages.rules.clone())));
+    effect(move || {
+        if let Some(page) = observed_doc.get() {
+            editor.update(|model| {
+                model.observe_page(&page);
+            });
+        }
     });
     let rule_rows = computed(move || {
         let locale = store::locale();
@@ -133,6 +144,7 @@ pub(crate) fn rules() -> NavPage {
                                                             )
                                                             .otherwise(view),
                                                         )
+                                                        .child(commit_button(editor))
                                                         .child(add_form(
                                                             draft_type,
                                                             draft_payload,
@@ -417,6 +429,70 @@ fn purge_cache_button() -> impl IntoElement {
         .child(
             text(move || store::tr("provider_btn_purge_cache"))
                 .text_color(move || theme().foreground),
+        )
+}
+
+fn commit_button(editor: Signal<RuleListEditor>) -> impl IntoElement {
+    let can_save = computed(move || editor.with(|model| model.can_save()));
+    view()
+        .flex_row()
+        .flex_wrap()
+        .gap_2()
+        .child(
+            button()
+                .test_id("rules-list-stage-toggle")
+                .disabled(move || !editor.with(|model| model.row_id(0).is_some()))
+                .on_press(move || {
+                    if let Some(id) = editor.with(|model| model.row_id(0)) {
+                        editor.update(|model| {
+                            model.toggle(id);
+                        });
+                    }
+                })
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(
+                    text(|| store::tr("overview_toggle_disable"))
+                        .text_color(move || theme().foreground),
+                ),
+        )
+        .child(
+            button()
+                .test_id("rules-list-commit")
+                .disabled(move || !can_save.get())
+                .on_press(move || {
+                    let mut pending = None;
+                    editor.update(|model| pending = model.begin().ok());
+                    if let Some((operation, request)) = pending {
+                        let command = store::dispatch(CommandIntent::CommitRuleList {
+                            request: RuleListCommit {
+                                expected_source: request.expected_source,
+                                rules: request.rules,
+                            },
+                        });
+                        spawn(async move {
+                            let result = command.await.map(|_| ()).map_err(|error| error.into());
+                            editor.update(|model| {
+                                model.finish(operation, result);
+                            });
+                            let page = store::read(|snapshot| {
+                                snapshot.map(|snapshot| snapshot.pages.rules.clone())
+                            });
+                            editor.update(|model| {
+                                if let Some(page) = page {
+                                    model.observe_page(&page);
+                                }
+                            });
+                        });
+                    }
+                })
+                .px_3()
+                .py_1()
+                .rounded(move || theme().radius)
+                .bg(move || theme().sidebar_accent)
+                .child(text(|| store::tr("rules_save_btn")).text_color(move || theme().foreground)),
         )
 }
 
