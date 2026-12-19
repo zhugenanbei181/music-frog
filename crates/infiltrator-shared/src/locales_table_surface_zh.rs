@@ -374,6 +374,10 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "palette_seed_apply" => "应用种子色".into(),
         "palette_save_action" => "保存调色偏好".into(),
         "palette_cancel_action" => "取消草稿".into(),
+        "overview_cards_section_title" => "卡片布局".into(),
+        "settings_language_label" => "界面语言".into(),
+        "settings_theme_label" => "外观主题".into(),
+        "settings_sidebar_label" => "侧栏形态".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

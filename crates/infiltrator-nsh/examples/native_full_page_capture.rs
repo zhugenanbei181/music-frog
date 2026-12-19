@@ -3,7 +3,7 @@
 //! snapshot covering all 18 routes, zero network access, and zero Core process.
 //!
 //! Launch via `scripts/capture-nsh-pages.sh` inside a private headless
-//! Wayland compositor (`weston --backend=headless` + `grim`).
+//! Wayland compositor (`kwin_wayland --virtual` + nested `niri`, Cairo renderer).
 
 #[cfg(all(
     target_os = "linux",
@@ -18,6 +18,7 @@ mod linux {
     use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
     use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
     use infiltrator_contract::rule_snapshot::RuleSnapshot;
+    use infiltrator_contract::shell_readout::{ShellObservation, ShellProfile};
     use infiltrator_contract::subscription_quota::SubscriptionQuotaSnapshot;
     use infiltrator_contract::surface::HostKind;
     use infiltrator_contract::surface_snapshot::{
@@ -259,6 +260,23 @@ mod linux {
         state.traffic_topology = TrafficTopologySnapshot::demo_fixture();
         state.subscription_quota = SubscriptionQuotaSnapshot::demo_fixture();
         state.overview_layout = OverviewLayoutSnapshot::demo_fixture();
+        state.shell_readout.generation = 1;
+        state.shell_readout.session_token = Some(token);
+        state.shell_readout.revision = 1;
+        state.shell_readout.proxies = ShellObservation::Current(4);
+        state.shell_readout.rules = ShellObservation::Current(5);
+        state.shell_readout.connections = ShellObservation::Current(3);
+        state.shell_readout.dns = ShellObservation::Current(2);
+        state.shell_readout.upload_bps = ShellObservation::Current(512.0 * 1024.0);
+        state.shell_readout.download_bps = ShellObservation::Current(4.0 * 1024.0 * 1024.0);
+        state.shell_readout.profile = ShellObservation::Current(ShellProfile {
+            id: "main-office".into(),
+            name: "主力订阅 · 办公".into(),
+            subscription: true,
+            used_bytes: Some(1152 * 1024 * 1024),
+            total_bytes: Some(100 * 1024 * 1024 * 1024),
+            usage_fraction: Some(0.01125),
+        });
         let samples: Vec<TrafficSample> = [
             (0.18, 0.34),
             (0.24, 0.42),

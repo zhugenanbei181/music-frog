@@ -20,7 +20,7 @@ use infiltrator_presentation::settings_status_projection::{
     format_port_conflicts, format_service_mode,
 };
 use infiltrator_presentation::system_toggle_projection;
-use infiltrator_shared::locales::{Lang, Localizer};
+use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
@@ -99,7 +99,7 @@ pub(crate) fn settings() -> NavPage {
                             view()
                                 .flex_col()
                                 .gap_1()
-                                .child(field_label("settings_language_label", "界面语言"))
+                                .child(field_label("settings_language_label"))
                                 .child(language_switcher(current_language)),
                         )
                         .child(
@@ -127,14 +127,14 @@ pub(crate) fn settings() -> NavPage {
                             view()
                                 .flex_col()
                                 .gap_1()
-                                .child(field_label("settings_theme_label", "外观主题"))
+                                .child(field_label("settings_theme_label"))
                                 .child(theme_switcher(current_theme)),
                         )
                         .child(
                             view()
                                 .flex_col()
                                 .gap_1()
-                                .child(field_label("settings_sidebar_label", "侧栏形态"))
+                                .child(field_label("settings_sidebar_label"))
                                 .child(sidebar_switcher(current_sidebar)),
                         ),
                 )
@@ -167,17 +167,10 @@ fn section_title(key: &'static str) -> impl IntoElement {
         .text_color(|| theme().foreground)
 }
 
-fn field_label(key: &'static str, zh_fallback: &'static str) -> impl IntoElement {
-    text(move || {
-        let translated = store::tr(key);
-        if translated == key {
-            Lang(&store::locale()).tr(zh_fallback).into_owned()
-        } else {
-            translated
-        }
-    })
-    .text_size(ui::role_size(TextRole::Caption))
-    .text_color(|| theme().muted_foreground)
+fn field_label(key: &'static str) -> impl IntoElement {
+    text(move || store::tr(key))
+        .text_size(ui::role_size(TextRole::Caption))
+        .text_color(|| theme().muted_foreground)
 }
 
 fn index_links() -> impl IntoElement {

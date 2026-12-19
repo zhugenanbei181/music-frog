@@ -124,30 +124,11 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
 
 /// Keep one paragraph so a wrapped line, screen reader, or text copy
 /// sees the original expression rather than independent layout fragments.
-/// When no search highlight is active, decompose `TYPE,PAYLOAD,TARGET` into
-/// colored semantic badges for fast visual scanning.
+/// When no search highlight is active, color `TYPE` and `TARGET` with
+/// semantic ink (no background fills) while preserving every byte verbatim.
 fn rule_label(label: String, highlights: Vec<Range<usize>>) -> impl IntoElement {
-    if highlights.is_empty()
-        && let Some((kind, payload, target)) = ui::parse_rule_display(&label)
-    {
-        let kind = kind.to_owned();
-        let payload = payload.to_owned();
-        let target = target.to_owned();
-        let kind_tone = ui::rule_type_tone(&kind);
-        let target_tone = ui::rule_target_tone(&target);
-        let mut row = view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_2()
-            .child(ui::badge(kind, kind_tone));
-        if !payload.is_empty() {
-            row = row.child(text(payload).text_color(|| theme().foreground));
-        }
-        return row.child(ui::badge(target, target_tone)).into_element();
-    }
     if highlights.is_empty() {
-        return text(label).text_color(|| theme().foreground).into_element();
+        return colored_rule_paragraph(label);
     }
     let mut spans = Vec::with_capacity(highlights.len() * 2 + 1);
     let mut offset = 0;
@@ -166,10 +147,66 @@ fn rule_label(label: String, highlights: Vec<Range<usize>>) -> impl IntoElement 
     if offset < label.len() {
         spans.push(text(label[offset..].to_owned()));
     }
-    text("")
-        .text_color(|| theme().foreground)
-        .children(spans)
-        .into_element()
+    text("").text_color(|| theme().foreground).children(spans)
+}
+
+fn colored_rule_paragraph(label: String) -> Text {
+    let Some(first) = label.find(',') else {
+        return text(label).text_color(|| theme().foreground);
+    };
+    let kind_raw = &label[..first];
+    let kind_tone = ui::rule_type_tone(kind_raw);
+    let after_first = first + 1;
+    let mut spans = Vec::with_capacity(6);
+    if let Some(rel_second) = label[after_first..].find(',') {
+        let second = after_first + rel_second;
+        let after_second = second + 1;
+        let (target_raw, tail) = match label[after_second..].find(',') {
+            Some(rel_third) => {
+                let third = after_second + rel_third;
+                (&label[after_second..third], &label[third..])
+            }
+            None => (&label[after_second..], ""),
+        };
+        let target_tone = ui::rule_target_tone(target_raw);
+        spans.push(
+            text(kind_raw.to_owned())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || ui::tone_ink(kind_tone)),
+        );
+        spans.push(text(",").text_color(|| theme().muted_foreground));
+        if second > after_first {
+            spans.push(
+                text(label[after_first..second].to_owned()).text_color(|| theme().foreground),
+            );
+        }
+        spans.push(text(",").text_color(|| theme().muted_foreground));
+        spans.push(
+            text(target_raw.to_owned())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || ui::tone_ink(target_tone)),
+        );
+        if !tail.is_empty() {
+            spans.push(text(tail.to_owned()).text_color(|| theme().muted_foreground));
+        }
+    } else if kind_raw.trim().eq_ignore_ascii_case("MATCH") {
+        let target_raw = &label[after_first..];
+        let target_tone = ui::rule_target_tone(target_raw);
+        spans.push(
+            text(kind_raw.to_owned())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || ui::tone_ink(kind_tone)),
+        );
+        spans.push(text(",").text_color(|| theme().muted_foreground));
+        spans.push(
+            text(target_raw.to_owned())
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || ui::tone_ink(target_tone)),
+        );
+    } else {
+        return text(label).text_color(|| theme().foreground);
+    }
+    text("").text_color(|| theme().foreground).children(spans)
 }
 
 // An opaque theme fill and the readable ink derived from that same

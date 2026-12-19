@@ -22,6 +22,7 @@ use lurker_core_ports::error::PortError;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
+use crate::components::ui;
 use crate::store;
 
 /// Fold one dispatch result into the unit result the shared
@@ -236,9 +237,9 @@ pub(super) fn leak_section() -> impl IntoElement {
     let display = computed(move || {
         report.with(|r| r.as_ref().map(|r| project_leak(r, &Lang(&store::locale()))))
     });
-    view()
-        .flex_col()
+    ui::surface_card()
         .gap_2()
+        .p_4()
         .child(
             text(|| store::tr("dns_leak_probe_title"))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -269,6 +270,8 @@ pub(super) fn leak_section() -> impl IntoElement {
                         .py_2()
                         .rounded(|| theme().radius)
                         .bg(|| theme().sidebar_accent)
+                        .border_1()
+                        .border_color(|| theme().border)
                         .on_press(move || {
                             if let Some(intent) = report.with(|r| r.as_ref().and_then(leak_intent))
                             {

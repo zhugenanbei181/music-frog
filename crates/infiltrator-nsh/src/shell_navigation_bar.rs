@@ -128,7 +128,12 @@ fn search_button(preview: Signal<bool>, opener: ElementRef) -> impl IntoElement 
         .bg(|| theme().card)
         .border_1()
         .border_color(|| theme().border)
-        .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring));
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        });
     if let Some(markup) = canonical_icon_source(IconSemantic::Search.canonical_name())
         .and_then(|bytes| from_utf8(bytes).ok())
     {
@@ -159,7 +164,12 @@ fn back_button(workspace: ElementRef) -> impl IntoElement {
         .bg(|| theme().card)
         .border_1()
         .border_color(|| theme().border)
-        .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring));
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        });
     if let Some(markup) = canonical_icon_source(IconSemantic::ChevronLeft.canonical_name())
         .and_then(|bytes| from_utf8(bytes).ok())
     {

@@ -697,7 +697,7 @@ mod tests {
         let previous = scoped_snapshot("retired");
         let previous_scope = previous.core.scope().unwrap();
         publish_snapshot(previous);
-        let command = dispatch_local(previous_scope.clone(), CommandIntent::StartCore);
+        let command = local::dispatch_local(previous_scope.clone(), CommandIntent::StartCore);
         let runtime = Builder::new_current_thread().enable_all().build().unwrap();
         runtime.block_on(async {
             let replace = async {
@@ -706,7 +706,7 @@ mod tests {
                 let current = scoped_snapshot("current");
                 let current_scope = current.core.scope().unwrap();
                 publish_snapshot(current);
-                let stale = dispatch_local(previous_scope, CommandIntent::StartCore).await;
+                let stale = local::dispatch_local(previous_scope, CommandIntent::StartCore).await;
                 assert!(matches!(
                     stale,
                     Err(Failure {
@@ -716,7 +716,7 @@ mod tests {
                 ));
                 assert!(second.submitted.lock().unwrap().is_empty());
                 assert_eq!(
-                    dispatch_local(current_scope, CommandIntent::StopCore)
+                    local::dispatch_local(current_scope, CommandIntent::StopCore)
                         .await
                         .unwrap(),
                     CommandResult::Completed {

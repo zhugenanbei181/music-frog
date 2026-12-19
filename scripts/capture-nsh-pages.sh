@@ -5,10 +5,10 @@
 # and every PNG contains real GTK4 pixels bound to the exact app window.
 #
 # Usage:
-#   bash scripts/capture-nsh-matrix.sh                       # all 18 routes (dark, 1180x780)
-#   INFILTRATOR_CAPTURE_SCENARIOS=overview-dark,proxies-dark bash scripts/capture-nsh-matrix.sh
-#   INFILTRATOR_NSH_CAPTURE_SIZE=720x480 bash scripts/capture-nsh-matrix.sh
-#   INFILTRATOR_SKIP_BUILD=1 bash scripts/capture-nsh-matrix.sh
+#   bash scripts/capture-nsh-pages.sh                       # all 18 routes (dark, 1180x780)
+#   INFILTRATOR_CAPTURE_SCENARIOS=overview-dark,proxies-dark bash scripts/capture-nsh-pages.sh
+#   INFILTRATOR_NSH_CAPTURE_SIZE=720x480 bash scripts/capture-nsh-pages.sh
+#   INFILTRATOR_SKIP_BUILD=1 bash scripts/capture-nsh-pages.sh
 set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

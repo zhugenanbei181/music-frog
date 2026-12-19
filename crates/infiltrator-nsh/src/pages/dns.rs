@@ -17,6 +17,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::workspace_status;
+use crate::components::ui;
 use crate::store;
 
 #[path = "dns_editors.rs"]
@@ -49,7 +50,7 @@ pub(crate) fn dns() -> NavPage {
         scroll().test_id("dns-viewport").flex_1().child(
             view()
                 .flex_col()
-                .gap_2()
+                .gap_3()
                 .p_4()
                 .child(workspace_status::banner(
                     "dns-settings-observation",
@@ -59,35 +60,46 @@ pub(crate) fn dns() -> NavPage {
                 ))
                 .child(
                     when(config_ready, || {
-                        text(|| store::read(|s| summary_line(&store::locale(), s)))
-                            .text_color(|| theme().muted_foreground)
+                        ui::surface_card().p_3().child(
+                            text(|| store::read(|s| summary_line(&store::locale(), s)))
+                                .text_color(|| theme().muted_foreground),
+                        )
                     })
                     .otherwise(view),
                 )
                 .child(
-                    view().flex_row().flex_wrap().gap_2().child(
-                        button()
-                            .on_press(move || cache_actions.update(|actions| actions.show()))
-                            .disabled(move || cache_actions.with(|m| m.is_open()))
-                            .px_3()
-                            .py_2()
-                            .bg(|| theme().sidebar_accent)
-                            .rounded(|| theme().radius)
-                            .child(
-                                text(|| store::tr("dns_clear_cache_action"))
-                                    .text_color(|| theme().foreground),
+                    ui::surface_card()
+                        .gap_3()
+                        .p_4()
+                        .child(
+                            view().flex_row().flex_wrap().gap_2().child(
+                                button()
+                                    .on_press(move || {
+                                        cache_actions.update(|actions| actions.show())
+                                    })
+                                    .disabled(move || cache_actions.with(|m| m.is_open()))
+                                    .px_3()
+                                    .py_2()
+                                    .bg(|| theme().sidebar_accent)
+                                    .border_1()
+                                    .border_color(|| theme().border)
+                                    .rounded(|| theme().radius)
+                                    .child(
+                                        text(|| store::tr("dns_clear_cache_action"))
+                                            .text_color(|| theme().foreground),
+                                    ),
                             ),
-                    ),
+                        )
+                        .child(
+                            when(
+                                move || cache_actions.with(|m| m.is_open()),
+                                move || dynamic(move || panels::cache_panel(cache_actions, page)),
+                            )
+                            .otherwise(view),
+                        )
+                        .child(editors::query())
+                        .child(editors::hosts()),
                 )
-                .child(
-                    when(
-                        move || cache_actions.with(|m| m.is_open()),
-                        move || dynamic(move || panels::cache_panel(cache_actions, page)),
-                    )
-                    .otherwise(view),
-                )
-                .child(editors::query())
-                .child(editors::hosts())
                 .child(panels::leak_section())
                 .child(
                     when(config_ready, move || {

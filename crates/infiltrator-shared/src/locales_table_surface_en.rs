@@ -369,6 +369,10 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "palette_seed_apply" => "Apply Seed".into(),
         "palette_save_action" => "Save Palette".into(),
         "palette_cancel_action" => "Cancel Draft".into(),
+        "overview_cards_section_title" => "Card layout".into(),
+        "settings_language_label" => "Interface language".into(),
+        "settings_theme_label" => "Appearance theme".into(),
+        "settings_sidebar_label" => "Sidebar layout".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

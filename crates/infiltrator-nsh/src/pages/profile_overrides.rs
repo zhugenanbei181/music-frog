@@ -207,21 +207,24 @@ pub(super) fn section() -> impl IntoElement {
                             .py_1()
                             .rounded(move || theme().radius)
                             .bg(move || theme().sidebar_accent)
-                            .child(text({
-                                let value = id.clone();
-                                move || {
-                                    let bound = active_bindings.with(|bindings| {
-                                        bindings.iter().any(|(bound_id, enabled)| {
-                                            bound_id == &value && *enabled
-                                        })
-                                    });
-                                    format!(
-                                        "{} {}",
-                                        if bound { "✓" } else { "○" },
-                                        store::tr("profiles_named_override_bind")
-                                    )
-                                }
-                            })),
+                            .child(
+                                text({
+                                    let value = id.clone();
+                                    move || {
+                                        let bound = active_bindings.with(|bindings| {
+                                            bindings.iter().any(|(bound_id, enabled)| {
+                                                bound_id == &value && *enabled
+                                            })
+                                        });
+                                        format!(
+                                            "{} {}",
+                                            if bound { "✓" } else { "○" },
+                                            store::tr("profiles_named_override_bind")
+                                        )
+                                    }
+                                })
+                                .text_color(move || theme().foreground),
+                            ),
                     )
                     .child(
                         button()
@@ -238,7 +241,7 @@ pub(super) fn section() -> impl IntoElement {
                             .py_1()
                             .rounded(move || theme().radius)
                             .bg(move || theme().sidebar_accent)
-                            .child(text("↑")),
+                            .child(text("↑").text_color(move || theme().foreground)),
                     )
                     .child(
                         button()
@@ -255,7 +258,7 @@ pub(super) fn section() -> impl IntoElement {
                             .py_1()
                             .rounded(move || theme().radius)
                             .bg(move || theme().sidebar_accent)
-                            .child(text("↓")),
+                            .child(text("↓").text_color(move || theme().foreground)),
                     )
                     .child(
                         button()

@@ -14,6 +14,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::overview::{lifecycle_line, version_line};
+use crate::components::ui;
 use crate::{nav, route::Route, store};
 
 pub(super) fn entry() -> impl IntoElement {
@@ -53,13 +54,11 @@ pub(crate) fn runtime() -> NavPage {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(|| theme().foreground),
                         ),
-                        Row::Entry { label, detail } => view()
+                        Row::Entry { label, detail } => ui::row_card()
                             .flex_col()
                             .gap_1()
                             .px_3()
                             .py_2()
-                            .rounded(|| theme().radius)
-                            .bg(|| theme().card)
                             .child(text(label).text_color(|| theme().foreground))
                             .child(text(detail).text_color(|| theme().muted_foreground)),
                     },

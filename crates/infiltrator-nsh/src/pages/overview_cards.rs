@@ -68,7 +68,7 @@ fn toolbar(locked: Memo<bool>, customized: Memo<bool>, has_owner: Memo<bool>) ->
         .justify_between()
         .gap_2()
         .child(
-            text(|| Lang(&store::locale()).tr("卡片布局").into_owned())
+            text(|| store::tr("overview_cards_section_title"))
                 .text_size(ui::role_size(TextRole::Caption))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(|| theme().muted_foreground),

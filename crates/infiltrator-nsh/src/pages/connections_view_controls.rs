@@ -48,7 +48,17 @@ pub(super) fn connection_view_controls(paused: Memo<bool>) -> impl IntoElement {
                         .py_1()
                         .rounded(move || theme().radius)
                         .bg(move || theme().sidebar_accent)
-                        .child(text(store::tr("connection_view_mode_list"))),
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .child(text(store::tr("connection_view_mode_list")).text_color(
+                            move || {
+                                if paused.get() || preference.get().is_none() {
+                                    theme().muted_foreground
+                                } else {
+                                    theme().foreground
+                                }
+                            },
+                        )),
                 )
                 .child(
                     button()
@@ -65,7 +75,17 @@ pub(super) fn connection_view_controls(paused: Memo<bool>) -> impl IntoElement {
                         .py_1()
                         .rounded(move || theme().radius)
                         .bg(move || theme().sidebar_accent)
-                        .child(text(store::tr("connection_view_mode_table"))),
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .child(text(store::tr("connection_view_mode_table")).text_color(
+                            move || {
+                                if paused.get() || preference.get().is_none() {
+                                    theme().muted_foreground
+                                } else {
+                                    theme().foreground
+                                }
+                            },
+                        )),
                 ),
         )
         .child(
@@ -81,7 +101,17 @@ pub(super) fn connection_view_controls(paused: Memo<bool>) -> impl IntoElement {
                 .py_1()
                 .rounded(move || theme().radius)
                 .bg(move || theme().sidebar_accent)
-                .child(text(store::tr("connection_view_reset_columns"))),
+                .border_1()
+                .border_color(move || theme().border)
+                .child(
+                    text(store::tr("connection_view_reset_columns")).text_color(move || {
+                        if paused.get() || preference.get().is_none() {
+                            theme().muted_foreground
+                        } else {
+                            theme().foreground
+                        }
+                    }),
+                ),
         )
         .child(
             button()
@@ -98,21 +128,32 @@ pub(super) fn connection_view_controls(paused: Memo<bool>) -> impl IntoElement {
                 .py_1()
                 .rounded(move || theme().radius)
                 .bg(move || theme().sidebar_accent)
-                .child(text(move || {
-                    let suffix = preference
-                        .get()
-                        .map(|preference| {
-                            if preference
-                                .visible_columns
-                                .contains(ConnectionColumn::Status)
-                            {
-                                " ✓"
-                            } else {
-                                ""
-                            }
-                        })
-                        .unwrap_or_default();
-                    format!("{}{suffix}", store::tr("connection_column_status"))
-                })),
+                .border_1()
+                .border_color(move || theme().border)
+                .child(
+                    text(move || {
+                        let suffix = preference
+                            .get()
+                            .map(|preference| {
+                                if preference
+                                    .visible_columns
+                                    .contains(ConnectionColumn::Status)
+                                {
+                                    " ✓"
+                                } else {
+                                    ""
+                                }
+                            })
+                            .unwrap_or_default();
+                        format!("{}{suffix}", store::tr("connection_column_status"))
+                    })
+                    .text_color(move || {
+                        if paused.get() || preference.get().is_none() {
+                            theme().muted_foreground
+                        } else {
+                            theme().foreground
+                        }
+                    }),
+                ),
         )
 }

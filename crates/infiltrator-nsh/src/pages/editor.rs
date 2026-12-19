@@ -3,6 +3,7 @@
 use super::profiles::{action, filter};
 use super::sync::review::ReviewPanel;
 use super::sync::review::authority::HistorySource;
+use crate::components::ui;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::ProfileEditorSnapshot;
@@ -271,27 +272,32 @@ pub(crate) fn editor() -> NavPage {
         scroll().flex_1().child(
             view()
                 .flex_col()
-                .gap_2()
+                .gap_3()
                 .p_4()
-                .child(view().flex_row().flex_wrap().gap_2().child(each(
-                    move || picker.get(),
-                    |row: &PickerRow| row.id.clone(),
-                    move |row, _| {
-                        choice(
-                            move || row.get().selected,
-                            move || busy() && !row.get().selected,
-                            move || row.get().label,
-                            move || {
-                                let row = row.get();
-                                if !busy() || row.selected {
-                                    tab.set(Tab::Document);
-                                    load(Tab::Document, row.id);
-                                }
+                .child(
+                    ui::surface_card()
+                        .gap_2()
+                        .p_3()
+                        .child(view().flex_row().flex_wrap().gap_2().child(each(
+                            move || picker.get(),
+                            |row: &PickerRow| row.id.clone(),
+                            move |row, _| {
+                                choice(
+                                    move || row.get().selected,
+                                    move || busy() && !row.get().selected,
+                                    move || row.get().label,
+                                    move || {
+                                        let row = row.get();
+                                        if !busy() || row.selected {
+                                            tab.set(Tab::Document);
+                                            load(Tab::Document, row.id);
+                                        }
+                                    },
+                                )
                             },
-                        )
-                    },
-                )))
-                .child(tabs)
+                        )))
+                        .child(tabs),
+                )
                 .child(
                     text(move || {
                         let locale = store::locale();

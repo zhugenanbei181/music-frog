@@ -194,21 +194,6 @@ pub(crate) fn rule_type_tone(rule_type: &str) -> Tone {
     }
 }
 
-/// Decompose a rule line into `(type, payload, target)` purely for display.
-pub(crate) fn parse_rule_display(raw: &str) -> Option<(&str, &str, &str)> {
-    let mut parts = raw.split(',');
-    let kind = parts.next()?.trim();
-    if kind.is_empty() {
-        return None;
-    }
-    let second = parts.next()?.trim();
-    match parts.next() {
-        Some(target) => Some((kind, second, target.trim())),
-        None if kind.eq_ignore_ascii_case("MATCH") => Some((kind, "", second)),
-        None => None,
-    }
-}
-
 /// Semantic tone for log levels (presentation only).
 pub(crate) fn log_level_tone(level: &str) -> Tone {
     match level.trim().to_ascii_uppercase().as_str() {

@@ -105,7 +105,9 @@ fn controls(status: Memo<Status>) -> impl IntoElement {
             view()
                 .flex_col()
                 .gap_2()
-                .child(text(|| store::tr("encpkg_pass_placeholder")))
+                .child(
+                    text(|| store::tr("encpkg_pass_placeholder")).text_color(|| theme().foreground),
+                )
                 .child(
                     styled_input()
                         .test_id("sync-backup-passphrase")

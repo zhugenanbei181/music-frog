@@ -23,6 +23,8 @@ fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
         .py_2()
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
+        .border_1()
+        .border_color(|| theme().border)
         .child(text(move || store::tr(key)).text_color(|| theme().foreground))
 }
 
@@ -316,6 +318,8 @@ pub(super) fn query() -> impl IntoElement {
                 .py_2()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
+                .border_1()
+                .border_color(|| theme().border)
                 .child(text(|| store::tr("dns_query_open")).text_color(|| theme().foreground)),
         )
     })

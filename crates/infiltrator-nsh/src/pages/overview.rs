@@ -374,7 +374,10 @@ mod tests {
             },
         };
         s.vpn = VpnSurfaceObservation::from_android_owner(owner.clone());
-        assert_eq!(action_for(Some(&s), false).1, Some(CommandIntent::StartVpn));
+        assert_eq!(
+            action_for(Some(&s), false).1,
+            Some(CommandIntent::StartProxy)
+        );
         assert!(action_for(Some(&s), true).1.is_none());
         owner.vpn_state = VpnOwnerLifecycle::Starting;
         owner.readiness = VpnOwnerReadiness::AwaitingTunnel;
@@ -382,7 +385,10 @@ mod tests {
         assert!(action_for(Some(&s), false).1.is_none());
         owner.readiness = VpnOwnerReadiness::CleanupPending;
         s.vpn = VpnSurfaceObservation::from_android_owner(owner);
-        assert_eq!(action_for(Some(&s), false).1, Some(CommandIntent::StopVpn));
+        assert_eq!(
+            action_for(Some(&s), false).1,
+            Some(CommandIntent::StopProxy)
+        );
     }
 
     #[test]

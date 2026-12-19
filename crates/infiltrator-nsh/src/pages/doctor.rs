@@ -15,6 +15,7 @@ use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::components::ui;
 use crate::store;
 
 pub(crate) fn doctor() -> NavPage {
@@ -38,7 +39,7 @@ pub(crate) fn doctor() -> NavPage {
         scroll().test_id("doctor-viewport").flex_1().child(
             view()
                 .flex_col()
-                .gap_2()
+                .gap_3()
                 .p_4()
                 .child(
                     view()
@@ -75,24 +76,32 @@ pub(crate) fn doctor() -> NavPage {
                 )
                 .child(recovery_feedback(recovery))
                 .child(
-                    text(|| store::read(|s| summary_line(&store::locale(), s)))
-                        .text_color(move || theme().muted_foreground),
-                )
-                .child(
-                    text(store::tr("doctor_suite_title"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    text(|| {
-                        store::read(|s| {
-                            s.map(|s| {
-                                watchdog_status_text(&s.core.watchdog, &Lang(&store::locale()))
+                    ui::surface_card()
+                        .gap_2()
+                        .p_4()
+                        .child(
+                            text(|| store::read(|s| summary_line(&store::locale(), s)))
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            text(store::tr("doctor_suite_title"))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            text(|| {
+                                store::read(|s| {
+                                    s.map(|s| {
+                                        watchdog_status_text(
+                                            &s.core.watchdog,
+                                            &Lang(&store::locale()),
+                                        )
+                                    })
+                                    .unwrap_or_else(|| store::tr("shell_readout_unknown"))
+                                })
                             })
-                            .unwrap_or_else(|| store::tr("shell_readout_unknown"))
-                        })
-                    })
-                    .text_color(|| theme().muted_foreground),
+                            .text_color(|| theme().muted_foreground),
+                        ),
                 )
                 .child(each(
                     move || rows.get(),
@@ -136,10 +145,11 @@ fn check_row(
     detail: String,
     fix_available: bool,
 ) -> impl IntoElement {
-    let mut row = view()
+    let mut row = ui::row_card()
         .flex_row()
         .flex_wrap()
         .items_center()
+        .justify_between()
         .gap_3()
         .px_3()
         .py_2()
@@ -269,8 +279,11 @@ fn action_button(
         .disabled(move || recovery.busy() || !can_act(&allowed))
         .on_press(move || recovery.run(Some(action.clone())))
         .px_3()
-        .py_1()
+        .py_2()
         .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .border_1()
+        .border_color(|| theme().border)
         .child(text(move || store::tr(copy)).text_color(|| theme().foreground))
 }
 

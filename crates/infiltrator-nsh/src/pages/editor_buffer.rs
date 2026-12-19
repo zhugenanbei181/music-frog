@@ -2,6 +2,7 @@
 //! outlive individual tabs. A verified, unsent YAML draft can also outlive
 //! navigation, in this app's memory only.
 use super::super::profiles::action;
+use crate::components::ui;
 use crate::store::{self, OutputFailure};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::{
@@ -510,7 +511,7 @@ impl Buffer {
     }
 
     pub(super) fn panel(self) -> impl IntoElement {
-        let mut body = view().flex_col().gap_2();
+        let mut body = ui::surface_card().gap_2().p_4();
         let save_label = match self.target {
             ProfileEditReadTarget::Document => {
                 body = body.child(self.protection());
@@ -526,18 +527,26 @@ impl Buffer {
         };
         body.child(text(move || self.status()).text_color(move || theme().foreground))
             .child(
-                view().w_full().h(px(300.0)).child(
-                    nsh_base::editor()
-                        .value(move || SharedString::from(self.draft.get()))
-                        .read_only(move || !self.writable())
-                        .on_change(move |edited: &SharedString| {
-                            if self.writable() {
-                                self.edit(edited.to_string());
-                            }
-                        })
-                        .language("yaml")
-                        .size_full(),
-                ),
+                view()
+                    .w_full()
+                    .h(px(300.0))
+                    .rounded(|| theme().radius)
+                    .border_1()
+                    .border_color(|| theme().border)
+                    .bg(|| theme().card)
+                    .overflow_hidden()
+                    .child(
+                        nsh_base::editor()
+                            .value(move || SharedString::from(self.draft.get()))
+                            .read_only(move || !self.writable())
+                            .on_change(move |edited: &SharedString| {
+                                if self.writable() {
+                                    self.edit(edited.to_string());
+                                }
+                            })
+                            .language("yaml")
+                            .size_full(),
+                    ),
             )
             .child(
                 view()

@@ -2,9 +2,11 @@
 
 use infiltrator_contract::android_control::VpnOwnerLifecycle;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::core_control::{CoreControlAction, CoreControlLabel};
 use infiltrator_contract::shared_copy::SharedCopyKey;
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::lifecycle::CoreLifecycle;
@@ -103,6 +105,9 @@ impl Attempt {
             (CommandIntent::StopCore, None, None) => {
                 same_activation || (was.generation == now.generation && now.session_token.is_none())
             }
+            (CommandIntent::RestartCore, None, None) => {
+                same_activation || next_generation(was.generation.value(), now.generation.value())
+            }
             (
                 CommandIntent::StartProxy,
                 Some((owner, generation)),
@@ -130,6 +135,12 @@ impl Attempt {
     }
 
     fn confirmed(&self, observation: &Observation) -> bool {
+        if self.intent == CommandIntent::RestartCore {
+            return observation.status == Status::Running
+                && (observation.revision > self.observed.revision
+                    || observation.scope.generation > self.observed.scope.generation
+                    || observation.scope.session_token != self.observed.scope.session_token);
+        }
         matches!(
             (&self.intent, &observation.status),
             (
@@ -232,13 +243,31 @@ pub(super) fn controls() -> impl IntoElement {
             (label, intent)
         })
     });
-    let launch = move || {
+    let can_restart = computed(move || {
+        let busy = phase.with(Phase::busy);
+        !busy
+            && store::read(|s| {
+                let Some(s) = s else {
+                    return false;
+                };
+                s.surface != SurfaceKind::NshAndroid
+                    && Observation::read(Some(s)).is_some()
+                    && s.capabilities.supports(Capability::CoreLifecycle)
+                    && matches!(
+                        s.core.lifecycle,
+                        CoreLifecycle::Ready | CoreLifecycle::Running
+                    )
+            })
+    });
+    let dispatch = move |intent_override: Option<CommandIntent>| {
         if phase.with_untracked(Phase::busy) {
             return;
         }
-        let Some((observation, intent)) =
-            store::read(|s| Some((Observation::read(s)?, action_for(s, false).1?)))
-        else {
+        let Some((observation, intent)) = store::read(|s| {
+            let observation = Observation::read(s)?;
+            let intent = intent_override.or_else(|| action_for(s, false).1)?;
+            Some((observation, intent))
+        }) else {
             return;
         };
         let next = sequence.get_untracked().wrapping_add(1);
@@ -290,7 +319,7 @@ pub(super) fn controls() -> impl IntoElement {
                     button()
                         .test_id("overview-lifecycle")
                         .disabled(move || projected.with(|p| p.1.is_none()))
-                        .on_press(launch)
+                        .on_press(move || dispatch(None))
                         .px_4()
                         .py_2()
                         .rounded(|| theme().radius)
@@ -310,6 +339,29 @@ pub(super) fn controls() -> impl IntoElement {
                                 }
                             },
                         )),
+                )
+                .child(
+                    when(
+                        move || can_restart.get(),
+                        move || {
+                            button()
+                                .test_id("overview-restart")
+                                .on_press(move || {
+                                    dispatch(Some(CoreControlAction::Restart.intent()))
+                                })
+                                .px_3()
+                                .py_2()
+                                .rounded(|| theme().radius)
+                                .bg(|| theme().sidebar_accent)
+                                .border_1()
+                                .border_color(|| theme().border)
+                                .child(
+                                    text(|| store::tr(CoreControlLabel::Restart.key()))
+                                        .text_color(|| theme().foreground),
+                                )
+                        },
+                    )
+                    .otherwise(view),
                 )
                 .child(entry()),
         )

@@ -43,7 +43,7 @@ pub fn project_core_control(
         match core.lifecycle {
             CoreLifecycle::Stopped => (CoreControlLabel::Start, Some(CoreControlAction::Start)),
             CoreLifecycle::Running | CoreLifecycle::Ready => {
-                (CoreControlLabel::Restart, Some(CoreControlAction::Restart))
+                (CoreControlLabel::Stop, Some(CoreControlAction::Stop))
             }
             CoreLifecycle::Failed => (CoreControlLabel::Retry, Some(CoreControlAction::Start)),
             CoreLifecycle::Starting => (CoreControlLabel::Starting, None),

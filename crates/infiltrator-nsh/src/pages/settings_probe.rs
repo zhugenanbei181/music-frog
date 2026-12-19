@@ -76,7 +76,10 @@ pub(super) fn runtime_probe_settings() -> impl IntoElement {
                     view()
                         .flex_col()
                         .gap_2()
-                        .child(text(|| store::tr("runtime_probe_url_label")))
+                        .child(
+                            text(|| store::tr("runtime_probe_url_label"))
+                                .text_color(|| theme().foreground),
+                        )
                         .child(
                             styled_input()
                                 .test_id("settings-runtime-probe-url")
@@ -92,7 +95,10 @@ pub(super) fn runtime_probe_settings() -> impl IntoElement {
                                 .px_3()
                                 .py_2(),
                         )
-                        .child(text(|| store::tr("runtime_probe_timeout_label")))
+                        .child(
+                            text(|| store::tr("runtime_probe_timeout_label"))
+                                .text_color(|| theme().foreground),
+                        )
                         .child(
                             styled_input()
                                 .test_id("settings-runtime-probe-timeout")

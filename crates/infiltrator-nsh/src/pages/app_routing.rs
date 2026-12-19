@@ -22,6 +22,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::store;
 
 const MODES: [AppRoutingMode; 3] = [
@@ -51,14 +52,16 @@ pub(crate) fn app_routing() -> NavPage {
         scroll().flex_1().child(
             view()
                 .flex_col()
-                .gap_2()
+                .gap_3()
                 .p_4()
                 .child(
-                    text(move || {
-                        let locale = store::locale();
-                        store::read(|s| summary_line(&locale, s))
-                    })
-                    .text_color(move || theme().muted_foreground),
+                    ui::surface_card().p_4().child(
+                        text(move || {
+                            let locale = store::locale();
+                            store::read(|s| summary_line(&locale, s))
+                        })
+                        .text_color(move || theme().muted_foreground),
+                    ),
                 )
                 .child(
                     when(
@@ -185,7 +188,7 @@ fn app_row(row: ReadSignal<Row>) -> impl IntoElement {
                 ),
         );
     }
-    view()
+    ui::row_card()
         .flex_row()
         .flex_wrap()
         .items_center()

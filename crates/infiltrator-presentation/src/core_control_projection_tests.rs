@@ -18,13 +18,13 @@ fn lifecycle_controls_follow_real_transitions_and_never_admit_commands_while_bus
         ),
         (
             CoreLifecycle::Running,
-            CoreControlLabel::Restart,
-            Some(CoreControlAction::Restart),
+            CoreControlLabel::Stop,
+            Some(CoreControlAction::Stop),
         ),
         (
             CoreLifecycle::Ready,
-            CoreControlLabel::Restart,
-            Some(CoreControlAction::Restart),
+            CoreControlLabel::Stop,
+            Some(CoreControlAction::Stop),
         ),
         (
             CoreLifecycle::Failed,
