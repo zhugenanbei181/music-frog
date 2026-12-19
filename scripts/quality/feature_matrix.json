@@ -48,6 +48,11 @@
       "package": "infiltrator-nsh",
       "features": [
         {
+          "name": "capture-tools",
+          "kind": "capture",
+          "members": []
+        },
+        {
           "name": "static-openssl",
           "kind": "platform",
           "members": ["dep:openssl", "openssl/vendored"]

@@ -67,6 +67,10 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                         .gap_1()
                         .px_3()
                         .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().card)
+                        .border_1()
+                        .border_color(move || theme().border)
                         .child(line.child(unpack_button(label.clone())))
                         .child(refresh.row_feedback(label))
                 }
@@ -85,6 +89,10 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                     .gap_2()
                     .px_3()
                     .py_2()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().card)
+                    .border_1()
+                    .border_color(move || theme().border)
                     .child(
                         view()
                             .flex_col()

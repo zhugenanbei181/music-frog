@@ -307,7 +307,11 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
         .bg(|| theme().sidebar_accent)
         .rounded(|| theme().radius)
         .p_3()
-        .child(text(move || store::tr(label)).text_color(tint))
+        .child(
+            text(move || store::tr(label))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
         .child(
             when(has_chart, move || {
                 view()

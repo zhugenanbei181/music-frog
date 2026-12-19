@@ -120,10 +120,6 @@ pub(crate) fn profiles() -> NavPage {
                         )
                         .otherwise(view),
                     )
-                    .child(create_form())
-                    .child(protocol_panel())
-                    .child(aggregation::templates())
-                    .child(overrides::section())
                     .child(activation.status())
                     .child(catalog::search(query))
                     .child(catalog::search_feedback(query, rows))
@@ -135,7 +131,11 @@ pub(crate) fn profiles() -> NavPage {
                                 row, selection, rename, delete, restore, activation, refresh,
                             )
                         },
-                    )),
+                    ))
+                    .child(create_form())
+                    .child(protocol_panel())
+                    .child(aggregation::templates())
+                    .child(overrides::section()),
             ),
         )
         .child(when(move || importing.get(), move || import::modal(importing)).otherwise(view))

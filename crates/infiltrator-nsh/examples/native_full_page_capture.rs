@@ -2,7 +2,7 @@
 //! Mounts the exact production `infiltrator_nsh::App` with a rich read-only
 //! snapshot covering all 18 routes, zero network access, and zero Core process.
 //!
-//! Launch via `scripts/capture-nsh-matrix.sh` inside a private headless
+//! Launch via `scripts/capture-nsh-pages.sh` inside a private headless
 //! Wayland compositor (`weston --backend=headless` + `grim`).
 
 #[cfg(all(

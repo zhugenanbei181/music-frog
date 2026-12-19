@@ -361,7 +361,6 @@ fn connection_row(
         .bg(move || theme().card)
         .border_1()
         .border_color(move || theme().border)
-        .p_2()
         .child(
             view()
                 .flex_row()
@@ -369,8 +368,8 @@ fn connection_row(
                 .items_center()
                 .justify_between()
                 .gap_3()
-                .px_2()
-                .py_1()
+                .px_3()
+                .py_2()
                 .child(
                     button()
                         .selected(expanded)
@@ -386,10 +385,6 @@ fn connection_row(
                             });
                             selected.set(next);
                         })
-                        .px_3()
-                        .py_2()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
                         .child(
                             view()
                                 .flex_col()
