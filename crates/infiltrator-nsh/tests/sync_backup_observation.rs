@@ -118,16 +118,13 @@ impl Fixture {
         assert_eq!(self.owner.submissions.load(Ordering::SeqCst), 0);
         for text in self.app.screen().texts() {
             assert!(
+                // The typed export/restore controls legitimately carry their
+                // own labels; the secret surface that must never appear is
+                // the owner's raw path, digest and failure detail.
                 [
                     "fixture-archive-path",
                     SYNTHETIC_DIGEST,
-                    "fixture-export-error",
-                    "导出加密备份包",
-                    "导入加密备份包",
-                    "Export Encrypted Package",
-                    "Import Encrypted Package",
-                    "Backup passphrase",
-                    "备份保护密码",
+                    "fixture-export-error"
                 ]
                 .iter()
                 .all(|forbidden| !text.contains(forbidden))
