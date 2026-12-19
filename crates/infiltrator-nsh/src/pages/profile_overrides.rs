@@ -4,11 +4,12 @@
 //! gesture submits one typed intent; the list only changes when the owner
 //! republishes the catalog.
 
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::named_override::{NamedOverride, NamedOverrideCatalog};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 fn catalog(snapshot: Option<&SurfaceSnapshot>) -> Option<NamedOverrideCatalog> {
@@ -76,7 +77,7 @@ pub(super) fn section() -> impl IntoElement {
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .test_id("profile-override-name")
                         .value(move || create_name.get())
                         .placeholder(move || store::tr("profiles_named_override_name_ph"))
@@ -85,7 +86,7 @@ pub(super) fn section() -> impl IntoElement {
                         .py_2(),
                 )
                 .child(
-                    input()
+                    styled_input()
                         .test_id("profile-override-content")
                         .value(move || create_content.get())
                         .placeholder(move || store::tr("profiles_named_override_content_ph"))
@@ -125,7 +126,7 @@ pub(super) fn section() -> impl IntoElement {
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .test_id("profile-override-edit-content")
                         .value(move || edit_content.get())
                         .placeholder(move || store::tr("profiles_named_override_content_ph"))

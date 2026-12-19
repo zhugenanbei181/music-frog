@@ -32,6 +32,31 @@ fn native(registry: &mut Registry) {
     registry.register::<App>();
 }
 
+#[cfg(feature = "capture-tools")]
+use std::sync::Mutex;
+
+#[cfg(feature = "capture-tools")]
+static INITIAL_ROUTE: Mutex<Option<route::Route>> = Mutex::new(None);
+
+/// Queue a route to open immediately after the root mounts. Used exclusively
+/// by the `capture-tools` headless screenshot harness.
+#[cfg(feature = "capture-tools")]
+pub fn queue_initial_route(route: route::Route) {
+    if let Ok(mut slot) = INITIAL_ROUTE.lock() {
+        *slot = Some(route);
+    }
+}
+
+#[cfg(feature = "capture-tools")]
+fn install_queued_route() {
+    let queued = INITIAL_ROUTE.lock().ok().and_then(|mut slot| slot.take());
+    if let Some(route) = queued
+        && route != route::Route::Overview
+    {
+        nav::push(route);
+    }
+}
+
 /// The app's root: the whole surface, on the theme's background. On the
 /// desktops it renders in the window it declares; off them the root's view
 /// is the app's screen, as a phone's window is the app.
@@ -41,6 +66,8 @@ pub fn App() -> impl IntoElement {
     // thread where the signal lives, and its first snapshot is in flight
     // before the first frame settles.
     effect(store::install_queued_host);
+    #[cfg(feature = "capture-tools")]
+    effect(install_queued_route);
     effect(scrollbars::install);
     observe_review_origin();
     let content = || {

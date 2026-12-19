@@ -26,9 +26,10 @@ use infiltrator_presentation::rule_trace_actions::RuleTraceActions;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::components::field::styled_input;
 use crate::store;
 use rows::{bounded_window, provider_rows_for, render_rows, rule_rows_for};
 
@@ -279,7 +280,7 @@ fn search_bar(search: Signal<String>) -> impl IntoElement {
                 .items_center()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .test_id("rules-search")
                         .element_ref(&field)
                         .label(label)
@@ -567,12 +568,11 @@ fn reset_hits_button() -> impl IntoElement {
 
 /// One draft text field bound to its signal.
 fn draft_input(draft: Signal<String>, placeholder_key: &'static str) -> impl IntoElement {
-    input()
+    styled_input()
         .value(move || draft.get())
         .on_change(move |text: &str| draft.set(text.to_owned()))
         .placeholder(store::tr(placeholder_key))
-        .px_3()
-        .py_2()
+        .min_w(px(180.0))
 }
 
 /// The document's source hash binds a choice to a specific profile
@@ -633,13 +633,24 @@ fn add_form(
     view()
         .flex_col()
         .gap_2()
+        .p_3()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
         .child(
             text(|| store::tr("rules_add_custom_title"))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(|| theme().foreground),
         )
-        .child(draft_input(draft_type, "rules_type"))
-        .child(draft_input(draft_payload, "rules_payload"))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(draft_input(draft_type, "rules_type"))
+                .child(draft_input(draft_payload, "rules_payload")),
+        )
         .child(text(|| store::tr("rules_target")).text_color(|| theme().muted_foreground))
         .child(
             when(

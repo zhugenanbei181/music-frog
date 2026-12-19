@@ -1,6 +1,7 @@
 //! Both entry points bind to a real source revision through the shared
 //! filter editor. It owns validation, staleness and correlated receipts.
 use super::{Row, RowAction, action};
+use crate::components::field::styled_input;
 use crate::pages::workspace_status::ready;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
@@ -15,7 +16,7 @@ use infiltrator_presentation::subscription_filter_editor::{
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 use std::sync::{Arc, Weak};
 
@@ -294,7 +295,7 @@ fn controls_with(
         );
     for field in FilterField::ALL {
         form = form.child(
-            input()
+            styled_input()
                 .value(move || editor.with(|e| field.value(&e.draft).to_owned()))
                 .disabled(move || !editor.with(SubscriptionFilterEditor::can_edit))
                 .placeholder(move || store::tr(field_key(field)))

@@ -2,7 +2,8 @@
 #[cfg(test)]
 mod tests {
     use infiltrator_composition::concord::binary::ConcordBinary;
-    use infiltrator_core::doctor::{DoctorStatus, SelectedBinaryProbe};
+    use infiltrator_contract::doctor::DoctorStatus;
+    use infiltrator_ports::doctor::SelectedBinaryProbe;
     use std::fs::{create_dir_all, read, write};
 
     #[tokio::test]

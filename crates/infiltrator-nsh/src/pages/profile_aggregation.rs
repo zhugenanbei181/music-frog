@@ -1,6 +1,7 @@
 //! Profile aggregation: the owner computes the preview. Never derive a
 //! merged config here or submit an old preview after editing the wizard.
 use super::{action, operation_failure};
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport, AggregationTemplate};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
@@ -11,7 +12,7 @@ use infiltrator_presentation::aggregation_preview_projection::{
 use infiltrator_presentation::profile_preview::redact_profile_preview_bounded;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -294,7 +295,7 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
         .bg(move || theme().card)
         .child(text(move || store::tr("aggregator_desc")).text_color(move || theme().foreground))
         .child(
-            input()
+            styled_input()
                 .test_id("aggregation-target")
                 .value(move || draft.get().target_name)
                 .placeholder(move || store::tr("aggregator_name_placeholder"))
@@ -388,7 +389,7 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                                 .flex_wrap()
                                 .gap_2()
                                 .child(
-                                    input()
+                                    styled_input()
                                         .test_id("aggregation-template-name")
                                         .value(move || template_name.get())
                                         .placeholder(move || {

@@ -1,12 +1,13 @@
 //! The import dialog owns its draft and review, never the owner's catalog.
 use super::{action, import_intent};
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use lurker_core_contract::identity::CoreScope;
 use lurker_ui_presentation::copy::interpolate;
 use lurker_ui_presentation::failure_projection::{FailureLocalizationProjection, project_failure};
-use nsh_base::{button, dialog, input, theme};
+use nsh_base::{button, dialog, theme};
 use nsh_core::{Color, prelude::*};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -266,7 +267,7 @@ fn field(
                 .text_color(|| theme().card_foreground),
         )
         .child(
-            input()
+            styled_input()
                 .test_id(id)
                 .label(label)
                 .disabled(move || !editable())

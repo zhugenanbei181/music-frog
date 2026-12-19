@@ -9,10 +9,11 @@ use infiltrator_presentation::dns_query_projection::project_query;
 use infiltrator_shared::dns_observation::DnsObservationTone;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::panels::cache_result;
+use crate::components::field::styled_input;
 use crate::{nav, route::Route, store};
 
 fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
@@ -102,7 +103,7 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                             },
                         ))
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("dns-host-domain")
                                 .placeholder(|| store::tr("dns_hosts_domain"))
                                 .value(move || editor.with(|m| m.domain().to_owned()))
@@ -113,7 +114,7 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                                 .py_2(),
                         )
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("dns-host-address")
                                 .placeholder(|| store::tr("dns_hosts_address"))
                                 .value(move || editor.with(|m| m.address().to_owned()))
@@ -386,7 +387,7 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
         .rounded(|| theme().radius)
         .bg(|| theme().card)
         .child(
-            input()
+            styled_input()
                 .test_id("dns-query-name")
                 .placeholder(|| store::tr("dns_query_name"))
                 .value(move || panel.with(|m| m.actions.name.clone()))

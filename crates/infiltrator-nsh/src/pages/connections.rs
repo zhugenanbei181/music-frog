@@ -354,42 +354,54 @@ fn connection_row(
         return view();
     };
     let label_id = format!("connections-row-{connection_id}");
-    let mut column = view().flex_col().gap_1().child(
-        view()
-            .flex_row()
-            .flex_wrap()
-            .items_center()
-            .gap_3()
-            .px_3()
-            .py_2()
-            .child(
-                button()
-                    .selected(expanded)
-                    .disabled(move || close.paused())
-                    .on_press(move || {
-                        if close.paused() || !store::read(|snapshot| detail_key.observed(snapshot))
-                        {
-                            return;
-                        }
-                        let next = selected.with_untracked(|current| {
-                            toggled_selection(current.as_ref(), &detail_key)
-                        });
-                        selected.set(next);
-                    })
-                    .px_3()
-                    .py_1()
-                    .rounded(move || theme().radius)
-                    .bg(move || theme().sidebar_accent)
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_1()
-                            .child(highlight::headline(label, endpoint_marks).test_id(&label_id))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
-                    ),
-            )
-            .child(close.control(connection_id, target)),
-    );
+    let mut column = view()
+        .flex_col()
+        .gap_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
+        .p_2()
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .px_2()
+                .py_1()
+                .child(
+                    button()
+                        .selected(expanded)
+                        .disabled(move || close.paused())
+                        .on_press(move || {
+                            if close.paused()
+                                || !store::read(|snapshot| detail_key.observed(snapshot))
+                            {
+                                return;
+                            }
+                            let next = selected.with_untracked(|current| {
+                                toggled_selection(current.as_ref(), &detail_key)
+                            });
+                            selected.set(next);
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .child(
+                                    highlight::headline(label, endpoint_marks).test_id(&label_id),
+                                )
+                                .child(text(detail).text_color(move || theme().muted_foreground)),
+                        ),
+                )
+                .child(close.control(connection_id, target)),
+        );
     if expanded {
         let mut lines = view().flex_col().gap_1().px_3().py_1();
         for line in detail_lines {

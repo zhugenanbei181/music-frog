@@ -18,9 +18,10 @@ use infiltrator_presentation::routing_projection::{uwp_state_key, uwp_summary};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::components::field::styled_input;
 use crate::store;
 
 const MODES: [AppRoutingMode; 3] = [
@@ -322,7 +323,7 @@ fn search_controls(query: Signal<String>, systems: Signal<SystemRows>) -> impl I
         .flex_wrap()
         .gap_2()
         .child(
-            input()
+            styled_input()
                 .test_id("routing-search")
                 .flex_1()
                 .placeholder(move || store::tr("app_routing_search"))
@@ -395,7 +396,7 @@ fn package_controls() -> impl IntoElement {
         .flex_wrap()
         .gap_2()
         .child(
-            input()
+            styled_input()
                 .test_id("routing-package")
                 .flex_1()
                 .placeholder(move || store::tr("rule_trace_field_package_name"))
@@ -521,7 +522,7 @@ fn uwp_controls() -> impl IntoElement {
                         ),
                 )
                 .child(
-                    input()
+                    styled_input()
                         .placeholder(move || store::tr("uwp_search"))
                         .value(move || query.get())
                         .on_change(move |s: &str| query.set(s.to_owned()))

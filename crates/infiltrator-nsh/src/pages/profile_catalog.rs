@@ -1,13 +1,14 @@
 //! The catalog fold and the search field. Search only narrows what is
 //! rendered: the summary, current profile, and reorder bounds are owner facts.
 use super::{Row, profile_failure_message};
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::surface_snapshot::{ProfilesPageSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::active_name;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 /// A missing or failed read is not an empty list; do not offer mutations
@@ -68,7 +69,7 @@ pub(super) fn search(query: Signal<String>) -> impl IntoElement {
             .items_center()
             .gap_2()
             .child(
-                input()
+                styled_input()
                     .test_id("profiles-search")
                     .element_ref(&field)
                     .label(move || store::tr("profiles_catalog_search"))

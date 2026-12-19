@@ -17,6 +17,7 @@ required-features = ["desktop-backend"]
 
 [features]
 default = ["desktop-backend"]
+capture-tools = []
 static-openssl = ["dep:openssl", "openssl/vendored"]
 desktop-backend = [
     "dep:nsh-platform-linux",

@@ -231,28 +231,39 @@ fn member_entry(
             outbound_id.value()
         ))
         .min_w(px(0.))
-        .flex_row()
-        .flex_wrap()
+        .flex_col()
         .gap_2()
+        .p_3()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
         .child(select)
-        .child(favorite)
-        .child(details)
-        .child(dynamic(move || {
-            let Row::Member {
-                outbound_id,
-                probeable,
-                fence,
-                ..
-            } = row.get()
-            else {
-                unreachable!("a key cannot change row kind");
-            };
-            when(
-                move || probeable,
-                move || probe_button(outbound_id.clone(), fence.clone()),
-            )
-            .otherwise(view)
-        }))
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(favorite)
+                .child(details)
+                .child(dynamic(move || {
+                    let Row::Member {
+                        outbound_id,
+                        probeable,
+                        fence,
+                        ..
+                    } = row.get()
+                    else {
+                        unreachable!("a key cannot change row kind");
+                    };
+                    when(
+                        move || probeable,
+                        move || probe_button(outbound_id.clone(), fence.clone()),
+                    )
+                    .otherwise(view)
+                })),
+        )
 }
 
 /// The selection button survives the owner's fresh readback.

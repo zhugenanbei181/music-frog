@@ -5,10 +5,11 @@
 //! surface only translates keystrokes into editor edits and the apply press
 //! into the typed `SetRuntimeProbeSettings` intent.
 
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_presentation::runtime_probe_settings_editor::RuntimeProbeSettingsEditor;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 pub(super) fn runtime_probe_settings() -> impl IntoElement {
@@ -77,7 +78,7 @@ pub(super) fn runtime_probe_settings() -> impl IntoElement {
                         .gap_2()
                         .child(text(|| store::tr("runtime_probe_url_label")))
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("settings-runtime-probe-url")
                                 .value(move || {
                                     editor
@@ -93,7 +94,7 @@ pub(super) fn runtime_probe_settings() -> impl IntoElement {
                         )
                         .child(text(|| store::tr("runtime_probe_timeout_label")))
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("settings-runtime-probe-timeout")
                                 .value(move || {
                                     editor

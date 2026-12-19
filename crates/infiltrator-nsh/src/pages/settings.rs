@@ -107,10 +107,22 @@ pub(crate) fn settings() -> NavPage {
                     .child(section_title("settings_general_title"))
                     .child(language_switcher(current_language))
                     .child(
-                        text(move || {
-                            language_failure_line(&store::locale(), store::snapshot().as_ref())
-                        })
-                        .text_color(move || theme().muted_foreground),
+                        when(
+                            || {
+                                !language_failure_line(&store::locale(), store::snapshot().as_ref())
+                                    .is_empty()
+                            },
+                            || {
+                                text(move || {
+                                    language_failure_line(
+                                        &store::locale(),
+                                        store::snapshot().as_ref(),
+                                    )
+                                })
+                                .text_color(move || theme().muted_foreground)
+                            },
+                        )
+                        .otherwise(view),
                     )
                     .child(theme_switcher(current_theme))
                     .child(sidebar_switcher(current_sidebar))

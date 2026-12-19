@@ -31,34 +31,38 @@ pub(crate) fn about() -> NavPage {
         )
         .child(
             scroll().test_id("about-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_3()
-                    .p_4()
-                    .child(
-                        text(move || store::tr("about_version_label"))
-                            .text_color(move || theme().foreground),
-                    )
-                    .child(
-                        text(version_line(&store::locale())).text_color(move || theme().foreground),
-                    )
-                    .child(
-                        text(move || store::tr("app_description"))
-                            .text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        text(move || store::tr("about_brand_note"))
-                            .text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .gap_2()
-                            .child(link_button("nav_disclaimer", Route::Disclaimer))
-                            .child(link_button("nav_licenses", Route::Licenses))
-                            .child(link_button("nav_tools", Route::Tools)),
-                    ),
+                view().flex_col().gap_3().p_4().child(
+                    view()
+                        .flex_col()
+                        .gap_3()
+                        .p_4()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().card)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .child(
+                            text(version_line(&store::locale()))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(move || theme().foreground),
+                        )
+                        .child(
+                            text(move || store::tr("app_description"))
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            text(move || store::tr("about_brand_note"))
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(link_button("nav_disclaimer", Route::Disclaimer))
+                                .child(link_button("nav_licenses", Route::Licenses))
+                                .child(link_button("nav_tools", Route::Tools)),
+                        ),
+                ),
             ),
         )
 }

@@ -93,13 +93,14 @@ pub(super) fn card() -> impl IntoElement {
         .p_4()
         .rounded(|| theme().radius)
         .bg(|| theme().card)
+        .border_1()
+        .border_color(|| theme().border)
         .child(
             text(move || readback.with(|readback| routing_line(&store::locale(), readback)))
                 .test_id("routing-current")
                 .text_color(|| theme().foreground),
         )
-        .child(choices)
-        .child(action_when(
+        .child(choices.child(action_when(
             "routing-refresh",
             "refresh",
             move || !idle() || !observed.with(|s| s.read),
@@ -109,7 +110,7 @@ pub(super) fn card() -> impl IntoElement {
                     submit(owner, state, observed, attempt);
                 }
             },
-        ))
+        )))
         .child(when(
             move || idle() && observed.with(|o| o.unsupported),
             || {

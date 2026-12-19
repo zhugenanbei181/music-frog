@@ -1,9 +1,8 @@
 //! Resolve the product selection before using a host-bound optional asset probe.
 //! A malformed record or a different engine is not evidence about Mihomo.
-use super::{
-    ActiveProfileObservation, BinaryAvailability, DoctorCheckMeta, DoctorCheckResult, DoctorEnv,
-    DoctorStatus, SelectedBinaryProbe, checks,
-};
+use super::{ActiveProfileObservation, DoctorCheckMeta, DoctorCheckResult, DoctorEnv, checks};
+use infiltrator_contract::doctor::DoctorStatus;
+use infiltrator_ports::doctor::{BinaryAvailability, SelectedBinaryProbe};
 
 pub(super) async fn check(
     env: &DoctorEnv,

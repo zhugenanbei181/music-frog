@@ -7,10 +7,11 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::dns_settings_projection::{field_label_key, form_issue};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::{ready_configuration, workspace_status};
+use crate::components::field::styled_input;
 use crate::store;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -320,7 +321,7 @@ fn resolver_controls(
         form = form
             .child(text(move || store::tr(key)).text_color(|| theme().muted_foreground))
             .child(
-                input()
+                styled_input()
                     .test_id(key)
                     .value(move || draft.with(|f| f.raw(field).unwrap_or_default().to_owned()))
                     .readonly(move || !editable.get())

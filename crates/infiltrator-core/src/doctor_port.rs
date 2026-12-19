@@ -1,9 +1,7 @@
 //! Adapter from the concrete doctor implementation to the application port.
 
 use crate::bootstrap::ensure_bootstrap_at;
-use crate::doctor::{
-    DoctorEnv, SelectedBinaryProbe, explain_check, fix_with, list_checks, run_with_selected_binary,
-};
+use crate::doctor::{DoctorEnv, explain_check, fix_with, list_checks, run_with_selected_binary};
 use crate::error::CoreError;
 use crate::{bootstrap, doctor};
 use infiltrator_contract::doctor::{
@@ -11,7 +9,7 @@ use infiltrator_contract::doctor::{
     DoctorFixReport, DoctorReport,
 };
 use infiltrator_domain::error::DomainFailureCategory;
-use infiltrator_ports::doctor::DoctorPort;
+use infiltrator_ports::doctor::{DoctorPort, SelectedBinaryProbe};
 use lurker_core_ports::error::PortError;
 use std::io::ErrorKind;
 use std::path::PathBuf;

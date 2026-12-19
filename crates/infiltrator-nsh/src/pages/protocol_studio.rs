@@ -5,12 +5,13 @@
 //! are all typed intents. This page never computes a fidelity verdict, a
 //! share-link preview or a certificate-trust state locally.
 
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::protocol_fidelity::{ProtocolDraft, ProtocolStudioSnapshot};
 use infiltrator_contract::protocol_trust::TlsTrustParams;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 fn studio(snapshot: Option<&SurfaceSnapshot>) -> Option<ProtocolStudioSnapshot> {
@@ -32,6 +33,8 @@ pub(super) fn protocol_panel() -> impl IntoElement {
         .p_3()
         .rounded(move || theme().radius)
         .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
         .child(
             text(|| store::tr("custom_node_title"))
                 .font_weight(FontWeight::SEMIBOLD)
@@ -43,7 +46,7 @@ pub(super) fn protocol_panel() -> impl IntoElement {
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .test_id("protocol-studio-uri")
                         .value(move || uri.get())
                         .placeholder(move || store::tr("custom_node_uri_placeholder"))
@@ -128,17 +131,19 @@ pub(super) fn protocol_panel() -> impl IntoElement {
             .otherwise(view),
         )
         .child(
-            button()
-                .test_id("protocol-studio-scan-chains")
-                .on_press(|| dispatch(CommandIntent::ScanDialerChains))
-                .px_3()
-                .py_2()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(
-                    text(|| store::tr("protocol_form_scan_chains"))
-                        .text_color(|| theme().foreground),
-                ),
+            view().flex_row().gap_2().child(
+                button()
+                    .test_id("protocol-studio-scan-chains")
+                    .on_press(|| dispatch(CommandIntent::ScanDialerChains))
+                    .px_3()
+                    .py_2()
+                    .rounded(move || theme().radius)
+                    .bg(move || theme().sidebar_accent)
+                    .child(
+                        text(|| store::tr("protocol_form_scan_chains"))
+                            .text_color(|| theme().foreground),
+                    ),
+            ),
         )
         .child(
             text(move || {
@@ -286,7 +291,7 @@ fn field(
         .gap_1()
         .child(text(move || store::tr(label_key)).text_color(|| theme().muted_foreground))
         .child(
-            input()
+            styled_input()
                 .test_id(test_id)
                 .value(move || value.get())
                 .on_change(move |text: &str| {
@@ -316,69 +321,73 @@ pub(super) fn create_form() -> impl IntoElement {
         .p_3()
         .rounded(move || theme().radius)
         .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
         .child(
-            input()
-                .test_id("protocol-studio-name")
-                .value(move || name.get())
-                .placeholder(move || store::tr("custom_node_name"))
-                .on_change(move |value: &str| name.set(value.to_owned()))
-                .px_3()
-                .py_2(),
-        )
-        .child(
-            input()
-                .test_id("protocol-studio-server")
-                .value(move || server.get())
-                .placeholder(move || store::tr("custom_node_server"))
-                .on_change(move |value: &str| server.set(value.to_owned()))
-                .px_3()
-                .py_2(),
-        )
-        .child(
-            input()
-                .test_id("protocol-studio-type")
-                .value(move || node_type.get())
-                .placeholder(move || store::tr("custom_node_type"))
-                .on_change(move |value: &str| node_type.set(value.to_owned()))
-                .px_3()
-                .py_2(),
-        )
-        .child(
-            input()
-                .test_id("protocol-studio-port")
-                .value(move || port.get())
-                .placeholder(move || store::tr("custom_node_port"))
-                .on_change(move |value: &str| port.set(value.to_owned()))
-                .px_3()
-                .py_2(),
-        )
-        .child(
-            button()
-                .test_id("protocol-studio-prepare")
-                .disabled(move || {
-                    name.with(|value| value.trim().is_empty())
-                        || server.with(|value| value.trim().is_empty())
-                        || port.with(|value| value.parse::<u16>().is_err())
-                })
-                .on_press(move || {
-                    let Ok(port) = port.get_untracked().parse::<u16>() else {
-                        return;
-                    };
-                    let mut draft = ProtocolDraft::new(node_type.get_untracked());
-                    draft.name = name.get_untracked();
-                    draft.server = server.get_untracked();
-                    draft.port = port;
-                    dispatch(CommandIntent::PrepareCustomNodeDraft {
-                        draft: Box::new(draft),
-                    });
-                })
-                .px_3()
-                .py_2()
-                .rounded(move || theme().radius)
-                .bg(move || theme().primary)
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
                 .child(
-                    text(|| store::tr("protocol_form_prepare"))
-                        .text_color(move || theme().primary_foreground),
+                    styled_input()
+                        .test_id("protocol-studio-name")
+                        .value(move || name.get())
+                        .placeholder(move || store::tr("custom_node_name"))
+                        .on_change(move |value: &str| name.set(value.to_owned()))
+                        .min_w(px(160.0)),
+                )
+                .child(
+                    styled_input()
+                        .test_id("protocol-studio-server")
+                        .value(move || server.get())
+                        .placeholder(move || store::tr("custom_node_server"))
+                        .on_change(move |value: &str| server.set(value.to_owned()))
+                        .min_w(px(200.0)),
+                )
+                .child(
+                    styled_input()
+                        .test_id("protocol-studio-type")
+                        .value(move || node_type.get())
+                        .placeholder(move || store::tr("custom_node_type"))
+                        .on_change(move |value: &str| node_type.set(value.to_owned()))
+                        .min_w(px(110.0)),
+                )
+                .child(
+                    styled_input()
+                        .test_id("protocol-studio-port")
+                        .value(move || port.get())
+                        .placeholder(move || store::tr("custom_node_port"))
+                        .on_change(move |value: &str| port.set(value.to_owned()))
+                        .min_w(px(90.0)),
+                )
+                .child(
+                    button()
+                        .test_id("protocol-studio-prepare")
+                        .disabled(move || {
+                            name.with(|value| value.trim().is_empty())
+                                || server.with(|value| value.trim().is_empty())
+                                || port.with(|value| value.parse::<u16>().is_err())
+                        })
+                        .on_press(move || {
+                            let Ok(port) = port.get_untracked().parse::<u16>() else {
+                                return;
+                            };
+                            let mut draft = ProtocolDraft::new(node_type.get_untracked());
+                            draft.name = name.get_untracked();
+                            draft.server = server.get_untracked();
+                            draft.port = port;
+                            dispatch(CommandIntent::PrepareCustomNodeDraft {
+                                draft: Box::new(draft),
+                            });
+                        })
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().primary)
+                        .child(
+                            text(|| store::tr("protocol_form_prepare"))
+                                .text_color(move || theme().primary_foreground),
+                        ),
                 ),
         )
 }

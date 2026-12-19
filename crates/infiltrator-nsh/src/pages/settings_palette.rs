@@ -1,5 +1,6 @@
 //! Palette draft and save/cancel controls over the owner's revision.
 use super::dispatch_intent;
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::palette_preference::{
@@ -8,7 +9,7 @@ use infiltrator_contract::palette_preference::{
 };
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::palette_preference_projection::project_palette_preference;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 /// The draft text of a seed source: empty for follow-theme, the
@@ -116,7 +117,7 @@ pub(super) fn palette_editor(
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .value(move || draft_seed.get())
                         .on_change(move |text: &str| draft_seed.set(text.to_owned()))
                         .placeholder(move || {

@@ -118,6 +118,8 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
         .p_4()
         .rounded(|| theme().radius)
         .bg(|| theme().card)
+        .border_1()
+        .border_color(|| theme().border)
         .child(
             view()
                 .flex_row()

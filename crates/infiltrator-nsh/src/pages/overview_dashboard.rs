@@ -250,14 +250,6 @@ pub(super) fn traffic_cards() -> impl IntoElement {
     view()
         .flex_col()
         .gap_3()
-        .p_4()
-        .bg(|| theme().card)
-        .rounded(|| theme().radius)
-        .child(
-            text(|| store::tr("overview_traffic"))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(|| theme().foreground),
-        )
         .child(
             text(|| store::read(|s| rates_line(&store::locale(), s)))
                 .test_id("overview-live-traffic")

@@ -39,7 +39,7 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use infiltrator_contract::doctor::DoctorStatus;
-use infiltrator_ports::doctor::{BinaryAvailability, SelectedBinaryProbe};
+use infiltrator_ports::doctor::SelectedBinaryProbe;
 
 /// Result of one executed check.
 #[derive(Debug, Clone, Serialize)]

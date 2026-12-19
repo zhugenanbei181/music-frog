@@ -2,6 +2,7 @@
 //! Completion acknowledges the command; the catalog confirms the saved name.
 
 use super::{RowAction, operation_failure, rename_intent, toggled_editing};
+use crate::components::field::styled_input;
 use crate::store;
 use crate::store::local;
 use infiltrator_contract::command::CommandResult;
@@ -10,7 +11,7 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::interpolate;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -287,7 +288,7 @@ impl Rename {
                     .flex_wrap()
                     .gap_2()
                     .child(
-                        input()
+                        styled_input()
                             .test_id(&format!("profiles-rename-input-{id}"))
                             .label(move || store::tr("profiles_rename_name"))
                             .flex_1()

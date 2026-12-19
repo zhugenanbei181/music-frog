@@ -183,9 +183,16 @@ pub(crate) fn proxies() -> NavPage {
                             .py_2(),
                     )
                     .child(sort_switcher(current_sort))
-                    .child(health_toggle(current_health))
-                    .child(layout::toggle(current_layout))
-                    .child(hidden_toggle(current_show_hidden))
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(health_toggle(current_health))
+                            .child(layout::toggle(current_layout))
+                            .child(hidden_toggle(current_show_hidden)),
+                    )
                     .child(
                         text(move || {
                             let snapshot = store::snapshot();

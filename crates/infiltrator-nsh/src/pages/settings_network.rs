@@ -1,6 +1,7 @@
 //! Controller writes use the owner revision and only policy handles. No
 //! control can read or write secret material. Probe results and PAC state
 //! are displayed from the host independently of in-flight actions.
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -24,7 +25,7 @@ use lurker_core_contract::capability::Capability;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::TextCatalog;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 #[path = "settings_probe.rs"]
@@ -168,7 +169,7 @@ pub(super) fn controller() -> impl IntoElement {
                             .text_color(|| theme().foreground),
                         )
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("controller-port")
                                 .value(move || port.get())
                                 .on_change(move |v: &str| {
@@ -609,7 +610,7 @@ pub(super) fn pac_editor() -> impl IntoElement {
                                 .text_color(|| theme().muted_foreground),
                         )
                         .child(
-                            input()
+                            styled_input()
                                 .test_id("pac-bypass")
                                 .value(move || domains.get())
                                 .on_change(move |v: &str| domains.set(v.to_owned()))

@@ -1,6 +1,7 @@
 //! Read-only local archive observation, separate from sync and profile history.
 
 use super::dispatch_intent;
+use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::backup_restore::{
     BackupDeliveryTarget, BackupExportIntent, BackupOperationReceipt, BackupOwnerObservation,
@@ -11,7 +12,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::backup_restore_projection::{
     canonical_export_destination, canonical_restore_source,
 };
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -106,7 +107,7 @@ fn controls(status: Memo<Status>) -> impl IntoElement {
                 .gap_2()
                 .child(text(|| store::tr("encpkg_pass_placeholder")))
                 .child(
-                    input()
+                    styled_input()
                         .test_id("sync-backup-passphrase")
                         .masked(true)
                         .value(move || passphrase.get())

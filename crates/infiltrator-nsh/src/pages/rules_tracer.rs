@@ -16,9 +16,10 @@ use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_ports::error::PortError;
 use lurker_ui_presentation::copy::interpolate;
-use nsh_base::{button, input, theme};
+use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
+use crate::components::field::styled_input;
 use crate::store;
 
 /// Fold one dispatch result into the unit result the shared trace
@@ -121,7 +122,7 @@ pub(super) fn tracer_panel(
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .value(move || trace_query.get())
                         .on_change(move |text: &str| trace_query.set(text.to_owned()))
                         .placeholder(store::tr("rule_tracer_placeholder"))
@@ -226,7 +227,7 @@ fn override_section(
                 .flex_wrap()
                 .gap_2()
                 .child(
-                    input()
+                    styled_input()
                         .value(move || override_target.get())
                         .on_change(move |text: &str| override_target.set(text.to_owned()))
                         .placeholder(store::tr("tracer_override_placeholder"))
