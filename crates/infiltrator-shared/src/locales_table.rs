@@ -375,6 +375,7 @@ fn translate_zh_cn_primary(key: &str) -> Cow<'static, str> {
         "error_label" => "错误: {0}".into(),
         "start_core" => "启动内核".into(),
         "stop_core" => "停止内核".into(),
+        "core_control_restart" => "重启内核服务".into(),
         "pause_core" => "暂停内核".into(),
         "proxy_start" => "启动代理".into(),
         "proxy_pause" => "暂停代理".into(),

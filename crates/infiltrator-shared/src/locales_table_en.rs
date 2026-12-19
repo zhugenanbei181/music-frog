@@ -380,6 +380,7 @@ fn translate_en_primary(key: &str) -> Cow<'static, str> {
         "error_label" => "Error: {0}".into(),
         "start_core" => "Start Core".into(),
         "stop_core" => "Stop Core".into(),
+        "core_control_restart" => "Restart Core Service".into(),
         "pause_core" => "Pause Core".into(),
         "proxy_start" => "Start Proxy".into(),
         "proxy_pause" => "Pause Proxy".into(),

@@ -7,12 +7,14 @@ use serde::{Deserialize, Serialize};
 pub enum CoreControlAction {
     Start,
     Stop,
+    Restart,
 }
 impl CoreControlAction {
     pub fn intent(self) -> CommandIntent {
         match self {
             Self::Start => CommandIntent::StartCore,
             Self::Stop => CommandIntent::StopCore,
+            Self::Restart => CommandIntent::RestartCore,
         }
     }
 }
@@ -21,6 +23,7 @@ impl CoreControlAction {
 pub enum CoreControlLabel {
     Start,
     Stop,
+    Restart,
     Retry,
     Starting,
     Stopping,
@@ -33,6 +36,7 @@ impl CoreControlLabel {
         match self {
             Self::Start => "start_core",
             Self::Stop => "stop_core",
+            Self::Restart => "core_control_restart",
             Self::Retry => "core_control_retry",
             Self::Starting => "core_control_starting",
             Self::Stopping => "core_control_stopping",

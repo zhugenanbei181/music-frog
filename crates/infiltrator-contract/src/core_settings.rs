@@ -121,8 +121,12 @@ mod tests {
             sync_on_startup: false,
         };
         let json = serde_json::to_string(&receipt).expect("serialize receipt");
-        assert!(!json.contains("password"), "{json}");
-        assert!(json.contains("password_present"), "{json}");
+        // The receipt may carry the boolean `password_present`, but never the
+        // secret itself. Check the serialized field set, not the substring.
+        let fields: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&json).expect("receipt is an object");
+        assert!(!fields.contains_key("password"), "{json}");
+        assert!(fields.contains_key("password_present"), "{json}");
     }
 
     #[test]
