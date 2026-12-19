@@ -124,6 +124,7 @@ pub(crate) fn settings() -> NavPage {
                         move |row, _| setting_row(row, rows),
                     ))
                     .child(network::controller())
+                    .child(network::runtime_probe_settings())
                     .child(network::network())
                     .child(network::recovery())
                     .child(network::pac_editor())

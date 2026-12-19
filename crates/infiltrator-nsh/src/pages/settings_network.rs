@@ -27,6 +27,13 @@ use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
 
+#[path = "settings_probe.rs"]
+mod probe;
+
+pub(super) fn runtime_probe_settings() -> impl IntoElement {
+    probe::runtime_probe_settings()
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct ControllerSeed {
     scope: CoreScope,
