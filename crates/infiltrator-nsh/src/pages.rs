@@ -11,6 +11,7 @@ pub(crate) mod licenses;
 pub(crate) mod logs;
 pub(crate) mod overview;
 pub(crate) mod profiles;
+pub(crate) mod protocol_studio;
 pub(crate) mod proxies;
 pub(crate) mod rules;
 pub(crate) mod runtime;

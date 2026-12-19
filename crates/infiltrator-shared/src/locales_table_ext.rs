@@ -791,6 +791,11 @@ pub(super) fn translate_zh_cn_ext(key: &str) -> Cow<'static, str> {
         "custom_node_tls" => "TLS".into(),
         "mini_hud_empty_exit" => "未选择出口节点".into(),
         "protocol_form_no_feedback" => "宿主命令通道不提供终态回执，未提交操作".into(),
+        "protocol_form_prepare" => "准备草稿".into(),
+        "protocol_form_save" => "保存节点".into(),
+        "protocol_form_scan_chains" => "扫描前置链路".into(),
+        "protocol_form_resolve_ca" => "解析证书信任".into(),
+        "protocol_form_uri_input" => "分享链接".into(),
         // The log view's wrap switch: the two modes the switch names.
         "logs_wrap_soft" => "自动换行".into(),
         "logs_wrap_single" => "单行显示".into(),

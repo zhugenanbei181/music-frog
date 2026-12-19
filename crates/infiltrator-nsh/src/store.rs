@@ -389,6 +389,12 @@ fn retired_host() -> PortError {
 mod host_reply;
 pub use host_reply::{received_owner_result, unconfirmed_owner_result};
 
+/// The only custom-node draft fields a surface may submit. The application
+/// owner refuses every other key; keeping the same closed set here prevents
+/// a surface from offering a write the owner cannot accept.
+pub const EDITABLE_PROTOCOL_FIELDS: [&str; 4] =
+    ["dialer-proxy", "ca-path", "ca-str", "ca-fingerprint"];
+
 mod local;
 pub(crate) use local::{dispatch_local, dispatch_local_receipt};
 

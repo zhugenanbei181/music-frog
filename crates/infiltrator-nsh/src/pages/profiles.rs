@@ -7,6 +7,7 @@
 //! editor, and a native import dialog for URL, local file or the
 //! owner's system clipboard.
 
+use super::protocol_studio::{create_form, protocol_panel};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
 #[path = "profile_activation.rs"]
@@ -119,6 +120,8 @@ pub(crate) fn profiles() -> NavPage {
                         )
                         .otherwise(view),
                     )
+                    .child(create_form())
+                    .child(protocol_panel())
                     .child(aggregation::templates())
                     .child(overrides::section())
                     .child(activation.status())

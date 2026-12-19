@@ -779,6 +779,11 @@ pub(super) fn translate_en_ext(key: &str) -> Cow<'static, str> {
         "custom_node_tls" => "TLS".into(),
         "mini_hud_empty_exit" => "No exit node selected".into(),
         "protocol_form_no_feedback" => "The host does not provide terminal acknowledgments; operation was not submitted".into(),
+        "protocol_form_prepare" => "Prepare draft".into(),
+        "protocol_form_save" => "Save node".into(),
+        "protocol_form_scan_chains" => "Scan dialer chains".into(),
+        "protocol_form_resolve_ca" => "Resolve certificate trust".into(),
+        "protocol_form_uri_input" => "Share link".into(),
         // The log view's wrap switch: the two modes the switch names.
         "logs_wrap_soft" => "Soft wrap".into(),
         "logs_wrap_single" => "Single line".into(),
