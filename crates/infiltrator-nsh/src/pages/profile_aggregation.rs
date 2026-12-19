@@ -2,7 +2,7 @@
 //! merged config here or submit an old preview after editing the wizard.
 use super::{action, operation_failure};
 use crate::store;
-use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport};
+use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport, AggregationTemplate};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::aggregation_preview_projection::{
@@ -198,6 +198,15 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
     let catalog = computed(move || store::read(sources));
     let draft = signal(initial(&catalog.get()));
     let state = signal(State::Editing);
+    let template_name = signal(String::new());
+    let templates_available = computed(|| {
+        store::read(|snapshot| {
+            snapshot
+                .and_then(|snapshot| snapshot.pages.profiles.data.as_ref())
+                .map(|page| page.aggregation_templates_available)
+                .unwrap_or(false)
+        })
+    });
     let request = computed(move || request(&draft.get(), &catalog.get()));
     let approved = computed(move || {
         let locale = store::locale();
@@ -372,12 +381,186 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                 )
                 .child(
                     when(
+                        move || templates_available.get() && request.with(Option::is_some),
+                        move || {
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .gap_2()
+                                .child(
+                                    input()
+                                        .test_id("aggregation-template-name")
+                                        .value(move || template_name.get())
+                                        .placeholder(move || {
+                                            store::tr("aggregator_template_name_ph")
+                                        })
+                                        .on_change(move |value: &str| {
+                                            template_name.set(value.to_owned())
+                                        })
+                                        .px_3()
+                                        .py_2(),
+                                )
+                                .child(
+                                    button()
+                                        .test_id("aggregation-template-save")
+                                        .disabled(move || {
+                                            state.get() == State::Busy
+                                                || template_name.with(|name| name.trim().is_empty())
+                                        })
+                                        .on_press(move || {
+                                            save_template(request.get(), template_name.get());
+                                        })
+                                        .px_3()
+                                        .py_2()
+                                        .rounded(|| theme().radius)
+                                        .bg(|| theme().sidebar_accent)
+                                        .child(
+                                            text(|| store::tr("aggregator_template_save"))
+                                                .text_color(|| theme().foreground),
+                                        ),
+                                )
+                        },
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
                         move || state.get() != State::Busy,
                         move || action("btn_cancel", move || open.set(false)),
                     )
                     .otherwise(view),
                 ),
         )
+}
+
+fn save_template(draft: Option<AggregationDraft>, name: String) {
+    let name = name.trim().to_owned();
+    let Some(draft) = draft.filter(|_| !name.is_empty()) else {
+        return;
+    };
+    let intent = CommandIntent::SaveAggregationTemplate { name, draft };
+    spawn(async move {
+        let _ = store::dispatch(intent).await;
+    });
+}
+
+/// The owner's saved aggregation templates: each row's name comes from the
+/// published catalog, and re-aggregation is submitted only from that name.
+pub(super) fn templates() -> impl IntoElement {
+    let page = computed(|| {
+        store::read(|snapshot| snapshot.and_then(|snapshot| snapshot.pages.profiles.data.clone()))
+    });
+    view()
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .child(
+            text(|| store::tr("aggregator_template_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            when(
+                move || {
+                    page.with(|page| {
+                        page.as_ref()
+                            .is_some_and(|page| page.aggregation_templates_available)
+                    })
+                },
+                move || {
+                    let rows = computed(move || {
+                        page.with(|page| {
+                            page.as_ref()
+                                .map(|page| page.aggregation_templates.clone())
+                                .unwrap_or_default()
+                        })
+                    });
+                    when(
+                        move || rows.with(Vec::is_empty),
+                        || {
+                            text(|| store::tr("aggregator_template_empty"))
+                                .text_color(|| theme().muted_foreground)
+                        },
+                    )
+                    .otherwise(move || {
+                        view().flex_col().gap_2().child(each(
+                            move || rows.get(),
+                            |row: &AggregationTemplate| row.name.clone(),
+                            move |row, _| {
+                                let name = row.with(|row| row.name.clone());
+                                let updated = row.with(|row| row.updated_at.clone());
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(text(name.clone()).text_color(|| theme().foreground))
+                                    .child(text(updated).text_color(|| theme().muted_foreground))
+                                    .child(
+                                        button()
+                                            .test_id(&format!(
+                                                "aggregation-template-reaggregate-{name}"
+                                            ))
+                                            .on_press({
+                                                let name = name.clone();
+                                                move || {
+                                                    dispatch_template(
+                                                        CommandIntent::ReAggregateProfile {
+                                                            template_name: name.clone(),
+                                                        },
+                                                    );
+                                                }
+                                            })
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(|| theme().radius)
+                                            .bg(|| theme().sidebar_accent)
+                                            .child(
+                                                text(|| {
+                                                    store::tr("aggregator_template_reaggregate")
+                                                })
+                                                .text_color(|| theme().foreground),
+                                            ),
+                                    )
+                                    .child(
+                                        button()
+                                            .test_id(&format!("aggregation-template-delete-{name}"))
+                                            .on_press({
+                                                let name = name.clone();
+                                                move || {
+                                                    dispatch_template(
+                                                        CommandIntent::DeleteAggregationTemplate {
+                                                            name: name.clone(),
+                                                        },
+                                                    );
+                                                }
+                                            })
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(|| theme().radius)
+                                            .bg(|| theme().sidebar_accent)
+                                            .child(
+                                                text(|| store::tr("aggregator_template_delete"))
+                                                    .text_color(|| theme().foreground),
+                                            ),
+                                    )
+                            },
+                        ))
+                    })
+                },
+            )
+            .otherwise(|| {
+                text(|| store::tr("shell_readout_unknown")).text_color(|| theme().muted_foreground)
+            }),
+        )
+}
+
+fn dispatch_template(intent: CommandIntent) {
+    spawn(async move {
+        let _ = store::dispatch(intent).await;
+    });
 }
 
 #[cfg(test)]

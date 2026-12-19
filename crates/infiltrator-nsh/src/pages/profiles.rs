@@ -117,6 +117,7 @@ pub(crate) fn profiles() -> NavPage {
                         )
                         .otherwise(view),
                     )
+                    .child(aggregation::templates())
                     .child(activation.status())
                     .child(catalog::search(query))
                     .child(catalog::search_feedback(query, rows))
