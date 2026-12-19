@@ -159,13 +159,13 @@ fn action_for(
                 matches!(resource.state, VpnOwnerResourceState::CleanupPending { .. })
             })
         {
-            return ("vpn_stop", Some(CommandIntent::StopVpn));
+            return ("vpn_stop", Some(CommandIntent::StopProxy));
         }
         return match &owner.vpn_state {
             VpnOwnerLifecycle::PermissionRequired
             | VpnOwnerLifecycle::Stopped
             | VpnOwnerLifecycle::Revoked
-            | VpnOwnerLifecycle::Failed { .. } => ("vpn_start", Some(CommandIntent::StartVpn)),
+            | VpnOwnerLifecycle::Failed { .. } => ("proxy_start", Some(CommandIntent::StartProxy)),
             VpnOwnerLifecycle::Unavailable { .. } => ("core_control_unavailable_hint", None),
             _ => ("core_control_pending", None),
         };

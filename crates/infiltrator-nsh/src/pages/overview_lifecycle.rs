@@ -37,7 +37,11 @@ impl Observation {
         let scope = s.core.scope()?;
         if s.surface == SurfaceKind::NshAndroid {
             let owner = s.vpn.android_owner().ok()?;
-            let status = if owner.is_running() {
+            let status = if owner.is_running()
+                && matches!(
+                    s.core.lifecycle,
+                    CoreLifecycle::Ready | CoreLifecycle::Running
+                ) {
                 Status::Running
             } else if owner.is_stopped() {
                 Status::Stopped
@@ -99,7 +103,18 @@ impl Attempt {
                 same_activation || (was.generation == now.generation && now.session_token.is_none())
             }
             (
-                CommandIntent::StartVpn | CommandIntent::StopVpn,
+                CommandIntent::StartProxy,
+                Some((owner, generation)),
+                Some((next_owner, next_generation_id)),
+            ) => {
+                owner == next_owner
+                    && (same_activation
+                        || next_generation(was.generation.value(), now.generation.value()))
+                    && (generation == next_generation_id
+                        || next_generation(*generation, *next_generation_id))
+            }
+            (
+                CommandIntent::StartVpn | CommandIntent::StopVpn | CommandIntent::StopProxy,
                 Some((owner, generation)),
                 Some((next_owner, next_generation_id)),
             ) => {
@@ -117,10 +132,10 @@ impl Attempt {
         matches!(
             (&self.intent, &observation.status),
             (
-                CommandIntent::StartCore | CommandIntent::StartVpn,
+                CommandIntent::StartCore | CommandIntent::StartVpn | CommandIntent::StartProxy,
                 Status::Running
             ) | (
-                CommandIntent::StopCore | CommandIntent::StopVpn,
+                CommandIntent::StopCore | CommandIntent::StopVpn | CommandIntent::StopProxy,
                 Status::Stopped
             )
         )
@@ -184,6 +199,7 @@ pub(super) fn controls() -> impl IntoElement {
     let phase = signal(Phase::Idle);
     let sequence = signal(0_u64);
     let refreshing = signal(false);
+    let product_busy = signal(false);
     let observed = computed(|| store::read(Observation::read));
     effect(move || {
         let current = observed.get();
@@ -296,6 +312,7 @@ pub(super) fn controls() -> impl IntoElement {
                 )
                 .child(entry()),
         )
+        .child(kernel_controls(product_busy, phase))
         .child(
             when(
                 move || phase.with(|p| p != &Phase::Idle),
@@ -362,4 +379,205 @@ pub(super) fn controls() -> impl IntoElement {
             )
             .otherwise(view),
         )
+}
+
+/// Android product-level kernel controls. These are core-lifecycle
+/// operations distinct from the proxy toggle: resume starts only the Core,
+/// pause stops VPN then Core, restart restarts Core with VPN stopped. Each
+/// press submits one typed intent with the rendered scope; success is only
+/// ever shown from the owner's next snapshot.
+fn kernel_controls(product_busy: Signal<bool>, phase: Signal<Phase>) -> impl IntoElement {
+    let core_running = computed(|| {
+        store::read(|snapshot| {
+            let snapshot = snapshot?;
+            (snapshot.surface == SurfaceKind::NshAndroid).then_some(matches!(
+                snapshot.core.lifecycle,
+                CoreLifecycle::Ready | CoreLifecycle::Running
+            ))
+        })
+    });
+    let busy = computed(move || product_busy.get() || phase.with(Phase::busy));
+    when(
+        move || core_running.get().is_some(),
+        move || {
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    button()
+                        .test_id("overview-kernel-resume")
+                        .disabled(move || busy.get() || core_running.get() == Some(true))
+                        .on_press(move || {
+                            store::run_once(product_busy, CommandIntent::ResumeKernel)
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(|| store::tr("start_core")).text_color(move || theme().foreground),
+                        ),
+                )
+                .child(
+                    button()
+                        .test_id("overview-kernel-pause")
+                        .disabled(move || busy.get() || core_running.get() != Some(true))
+                        .on_press(move || store::run_once(product_busy, CommandIntent::PauseKernel))
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(|| store::tr("pause_core")).text_color(move || theme().foreground),
+                        ),
+                )
+                .child(
+                    button()
+                        .test_id("overview-kernel-restart")
+                        .disabled(move || busy.get() || core_running.get() != Some(true))
+                        .on_press(move || {
+                            store::run_once(product_busy, CommandIntent::RestartKernel)
+                        })
+                        .px_3()
+                        .py_1()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().sidebar_accent)
+                        .child(
+                            text(|| store::tr("core_control_restart"))
+                                .text_color(move || theme().foreground),
+                        ),
+                )
+        },
+    )
+    .otherwise(view)
+}
+
+#[cfg(test)]
+mod android_product_lifecycle_tests {
+    use super::super::action_for;
+    use super::*;
+    use infiltrator_contract::android_control::{
+        VpnOwnerCoreReadback, VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceFact,
+        VpnOwnerResourceKind, VpnOwnerResourceState, VpnOwnerSnapshot,
+    };
+    use infiltrator_contract::surface::HostKind;
+    use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
+    use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
+    use lurker_core_contract::session::SessionToken;
+
+    fn snapshot() -> SurfaceSnapshot {
+        let mut snapshot = SurfaceSnapshot::unavailable(
+            SurfaceKind::NshAndroid,
+            HostKind::Android,
+            Failure::unsupported("test"),
+        );
+        snapshot.core.identity = Some(CoreIdentity::new(
+            EngineId::mihomo(),
+            CoreInstanceId::new("android-product-test").unwrap(),
+            None,
+        ));
+        snapshot.core.lifecycle = CoreLifecycle::Running;
+        snapshot.core.generation = 3;
+        snapshot.core.session_token = Some(SessionToken::new(9));
+        snapshot.core.failure = None;
+        snapshot
+    }
+
+    fn owner(running: bool, generation: u64, revision: u64) -> VpnOwnerSnapshot {
+        VpnOwnerSnapshot {
+            owner_session_id: "android-product-owner".into(),
+            revision,
+            vpn_generation: VpnGeneration::new(generation),
+            vpn_state: if running {
+                VpnOwnerLifecycle::Running
+            } else {
+                VpnOwnerLifecycle::Stopped
+            },
+            readiness: if running {
+                VpnOwnerReadiness::Ready
+            } else {
+                VpnOwnerReadiness::Stopped
+            },
+            resources: [
+                VpnOwnerResourceKind::PreparedConfiguration,
+                VpnOwnerResourceKind::Worker,
+                VpnOwnerResourceKind::TunnelDescriptor,
+                VpnOwnerResourceKind::RoutingLease,
+            ]
+            .into_iter()
+            .map(|kind| VpnOwnerResourceFact {
+                kind,
+                state: if running {
+                    VpnOwnerResourceState::Held { generation }
+                } else {
+                    VpnOwnerResourceState::Absent
+                },
+            })
+            .collect(),
+            foreground: running,
+            mtu: None,
+            route_count: u32::from(running),
+            dns_servers: Vec::new(),
+            ipv6: false,
+            core: VpnOwnerCoreReadback::Unavailable {
+                failure_message: "not exercised".into(),
+            },
+        }
+    }
+
+    #[test]
+    fn the_main_toggle_uses_product_proxy_intents() {
+        let mut snapshot = snapshot();
+        snapshot.vpn = VpnSurfaceObservation::from_android_owner(owner(false, 8, 4));
+        assert_eq!(
+            action_for(Some(&snapshot), false).1,
+            Some(CommandIntent::StartProxy)
+        );
+        assert!(action_for(Some(&snapshot), true).1.is_none());
+        snapshot.vpn = VpnSurfaceObservation::from_android_owner(owner(true, 8, 5));
+        assert_eq!(
+            action_for(Some(&snapshot), false).1,
+            Some(CommandIntent::StopProxy)
+        );
+    }
+
+    #[test]
+    fn product_proxy_confirmation_requires_the_android_owner_readback() {
+        let mut before = snapshot();
+        before.vpn = VpnSurfaceObservation::from_android_owner(owner(false, 8, 4));
+        let attempt = Attempt {
+            sequence: 1,
+            intent: CommandIntent::StartProxy,
+            observed: Observation::read(Some(&before)).unwrap(),
+        };
+        let mut after = snapshot();
+        after.vpn = VpnSurfaceObservation::from_android_owner(owner(true, 9, 5));
+        let observed = Observation::read(Some(&after)).unwrap();
+        assert!(attempt.owner_matches(&observed));
+        assert!(attempt.confirmed(&observed));
+
+        let stopped = Observation::read(Some(&before)).unwrap();
+        assert!(!attempt.confirmed(&stopped));
+    }
+
+    #[test]
+    fn a_stop_proxy_attempt_keeps_the_same_activation() {
+        let mut before = snapshot();
+        before.vpn = VpnSurfaceObservation::from_android_owner(owner(true, 8, 4));
+        let attempt = Attempt {
+            sequence: 1,
+            intent: CommandIntent::StopProxy,
+            observed: Observation::read(Some(&before)).unwrap(),
+        };
+        let mut after = snapshot();
+        after.vpn = VpnSurfaceObservation::from_android_owner(owner(false, 8, 5));
+        let observed = Observation::read(Some(&after)).unwrap();
+        assert!(attempt.owner_matches(&observed));
+        assert!(attempt.confirmed(&observed));
+
+        after.core.generation = 4;
+        let advanced = Observation::read(Some(&after)).unwrap();
+        assert!(!attempt.owner_matches(&advanced));
+    }
 }
