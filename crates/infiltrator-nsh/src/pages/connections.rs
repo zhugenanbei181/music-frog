@@ -44,6 +44,8 @@ mod close;
 mod details;
 #[path = "connections_highlight.rs"]
 mod highlight;
+#[path = "connections_view_controls.rs"]
+mod view_controls;
 use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
 use details::DetailKey;
@@ -202,6 +204,7 @@ pub(crate) fn connections() -> NavPage {
                     )
                     .child(sort_switcher(sort_key, paused))
                     .child(grouping_switcher(grouping, paused))
+                    .child(view_controls::connection_view_controls(paused))
                     .child(
                         when(
                             move || has_closed.get() && !paused.get(),
@@ -416,7 +419,7 @@ fn delete_closed_intent(id: &str) -> Option<CommandIntent> {
         .map(|id| CommandIntent::DeleteClosedConnection { id })
 }
 
-fn dispatch_intent(intent: CommandIntent) {
+pub(super) fn dispatch_intent(intent: CommandIntent) {
     let command = store::dispatch(intent);
     spawn(async move {
         if let Err(error) = command.await {
