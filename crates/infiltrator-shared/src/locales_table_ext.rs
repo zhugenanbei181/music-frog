@@ -266,6 +266,13 @@ pub(super) fn translate_zh_cn_ext(key: &str) -> Cow<'static, str> {
         "aggregator_template_use" => "复用".into(),
         "aggregator_template_reaggregate" => "重新聚合".into(),
         "aggregator_template_delete" => "删除".into(),
+        "profiles_named_overrides_title" => "命名覆盖".into(),
+        "profiles_named_override_name_ph" => "覆盖名称".into(),
+        "profiles_named_override_content_ph" => "覆盖内容".into(),
+        "profiles_named_override_create" => "新建覆盖".into(),
+        "profiles_named_override_edit" => "编辑".into(),
+        "profiles_named_override_save" => "保存覆盖".into(),
+        "profiles_named_override_bind" => "绑定当前配置".into(),
 
         // Category 4: Connection Grouping & Quick-Rule Generator
         "conn_grouping_mode" => "连接聚合模式".into(),

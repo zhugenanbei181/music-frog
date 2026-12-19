@@ -21,6 +21,8 @@ mod delete;
 pub(super) mod filter;
 #[path = "profile_import.rs"]
 mod import;
+#[path = "profile_overrides.rs"]
+mod overrides;
 #[path = "profile_refresh.rs"]
 mod refresh;
 #[path = "profile_rename.rs"]
@@ -118,6 +120,7 @@ pub(crate) fn profiles() -> NavPage {
                         .otherwise(view),
                     )
                     .child(aggregation::templates())
+                    .child(overrides::section())
                     .child(activation.status())
                     .child(catalog::search(query))
                     .child(catalog::search_feedback(query, rows))

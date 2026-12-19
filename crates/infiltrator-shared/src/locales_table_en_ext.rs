@@ -258,6 +258,13 @@ pub(super) fn translate_en_ext(key: &str) -> Cow<'static, str> {
         "aggregator_template_use" => "Use".into(),
         "aggregator_template_reaggregate" => "Re-aggregate".into(),
         "aggregator_template_delete" => "Delete".into(),
+        "profiles_named_overrides_title" => "Named overrides".into(),
+        "profiles_named_override_name_ph" => "Override name".into(),
+        "profiles_named_override_content_ph" => "Override content (YAML)".into(),
+        "profiles_named_override_create" => "Create override".into(),
+        "profiles_named_override_edit" => "Edit".into(),
+        "profiles_named_override_save" => "Save override".into(),
+        "profiles_named_override_bind" => "Bind active profile".into(),
 
         // Category 4: Connection Grouping & Quick-Rule Generator
         "conn_grouping_mode" => "Connection Grouping".into(),
