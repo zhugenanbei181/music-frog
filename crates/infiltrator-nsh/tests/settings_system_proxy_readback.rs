@@ -153,6 +153,8 @@ fn owner() -> Arc<FixtureOwner> {
         tray_icon_color_mode: Default::default(),
         sidebar_expansion: Default::default(),
         connection_view: Default::default(),
+        core_channel_selection: None,
+        webdav_credentials: None,
     });
     publish_readback(&mut snapshot, SystemProxyStatus::Disabled);
     Arc::new(FixtureOwner {

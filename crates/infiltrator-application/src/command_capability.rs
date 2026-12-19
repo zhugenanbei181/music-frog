@@ -77,6 +77,12 @@ pub fn terminal_scope_policy(intent: &CommandIntent) -> CoreTerminalScopePolicy 
         | CommandIntent::CancelSpeedtestRun { .. }
         | CommandIntent::SetRuntimeProbeSettings { .. }
         | CommandIntent::SetAutostart { .. }
+        | CommandIntent::SetCoreChannel { .. }
+        | CommandIntent::SetWebDavCredentials { .. }
+        | CommandIntent::ApplyFieldMerge { .. }
+        | CommandIntent::InstallCoreVersion { .. }
+        | CommandIntent::ActivateCoreVersion { .. }
+        | CommandIntent::UninstallCoreVersion { .. }
         | CommandIntent::ReorderOverviewCards { .. }
         | CommandIntent::MoveOverviewCard { .. }
         | CommandIntent::ResetOverviewCardOrder
@@ -459,6 +465,23 @@ pub fn classify_command(intent: &CommandIntent) -> CommandCapabilityRoute {
             HostOnly(Capability::SystemProxy)
         }
         CommandIntent::SetAutostart { .. } => HostOnly(Capability::Autostart),
+        // These fields are persisted by the settings / WebDAV owners,
+        // not by a Core engine capability.
+        CommandIntent::SetCoreChannel { .. }
+        | CommandIntent::SetWebDavCredentials { .. }
+        | CommandIntent::ApplyFieldMerge { .. } => LocalOnly,
+        CommandIntent::InstallCoreVersion { .. } => CoreBackend(CoreCapabilityRequirement::new(
+            Version(VersionOperation::Install),
+            Write,
+        )),
+        CommandIntent::ActivateCoreVersion { .. } => CoreBackend(CoreCapabilityRequirement::new(
+            Version(VersionOperation::Activate),
+            Write,
+        )),
+        CommandIntent::UninstallCoreVersion { .. } => CoreBackend(CoreCapabilityRequirement::new(
+            Version(VersionOperation::Uninstall),
+            Write,
+        )),
         CommandIntent::ScanUwpApps
         | CommandIntent::SetUwpAppExemption { .. }
         | CommandIntent::SetAllUwpExemptions { .. } => HostOnly(Capability::UwpLoopback),

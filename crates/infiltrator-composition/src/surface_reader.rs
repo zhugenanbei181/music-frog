@@ -19,6 +19,7 @@ use infiltrator_application::core_capability_application::{
     CoreCapabilityApplication, CoreCapabilityGateFailure, CoreCapabilityLookup,
     CoreCapabilityRequirement, CoreCommandEffect,
 };
+use infiltrator_application::core_settings_application::CoreSettingsApplication;
 use infiltrator_application::dns_cache_application::DnsCacheApplication;
 use infiltrator_application::dns_latency_application::DnsLatencyApplication;
 use infiltrator_application::dns_leak_application::DnsLeakApplication;
@@ -173,6 +174,8 @@ pub struct ProductSurfaceReader {
     overview_layout: Option<OverviewLayoutApplication>,
     /// The host-owned launch-at-login owner (CORE-098).
     autostart: Option<AutostartApplication>,
+    /// Typed Core-channel and WebDAV settings owner (CORE-099).
+    core_settings: Option<CoreSettingsApplication>,
     resources: Option<ResourceApplication>,
     offline_startup: Option<OfflineStartupApplication>,
     mtu: Option<MtuApplication>,
@@ -648,6 +651,14 @@ impl SurfaceReader for ProductSurfaceReader {
             pac,
             &controller_endpoint,
             autostart,
+            match self.core_settings.as_ref() {
+                Some(owner) => owner.channel().await.ok().flatten(),
+                None => None,
+            },
+            match self.core_settings.as_ref() {
+                Some(owner) => owner.webdav().await.ok(),
+                None => None,
+            },
         );
 
         let navigation_capability = navigation_capability_readback(
@@ -826,3 +837,7 @@ mod overview_layout_tests;
 #[cfg(test)]
 #[path = "surface_reader_autostart_tests.rs"]
 mod autostart_tests;
+
+#[cfg(test)]
+#[path = "surface_reader_core_settings_tests.rs"]
+mod core_settings_tests;

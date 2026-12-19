@@ -3,11 +3,15 @@ use super::MihomoRuntime;
 use crate::composition::{DesktopCommandServices, desktop_command_application};
 use crate::log_export::DesktopLogExportPort;
 use crate::storage::{app_routing_store, settings_store, subscription_source, sync};
+use infiltrator_application::core_settings_application::{
+    CoreSettingsApplication, FieldMergeApplication,
+};
 use infiltrator_application::log_export_application::LogExportApplication;
 use infiltrator_application::outbound_application::OutboundApplication;
 use infiltrator_application::routing_application::RoutingApplication;
 use infiltrator_application::settings_application::SettingsApplication;
 use infiltrator_application::sync_application::SyncApplication;
+use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_ports::endpoint::EndpointSource;
 use infiltrator_ports::host_runtime::HostRuntime;
 use std::sync::Arc;
@@ -54,6 +58,11 @@ impl MihomoRuntime {
         .with_outbound_ui_preferences(self.application.outbound_ui_preferences_application())
         .with_profile_reference_applier(self.clone())
         .with_settings(SettingsApplication::new(settings_store().await?))
+        .with_core_settings(CoreSettingsApplication::new(
+            settings_store().await?,
+            Arc::new(DefaultCredentialStore::default()),
+        ))
+        .with_field_merge(FieldMergeApplication::new())
         .with_doctor(self.doctor.clone())
         .with_routing(RoutingApplication::new(Arc::new(app_routing_store()?)))
         .with_sync(SyncApplication::new(Arc::new(sync()?)))

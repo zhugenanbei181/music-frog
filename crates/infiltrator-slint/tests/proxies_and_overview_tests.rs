@@ -264,6 +264,8 @@ fn default_settings_snapshot() -> SettingsPageSnapshot {
         tray_icon_color_mode: TrayIconColorMode::default(),
         sidebar_expansion: Default::default(),
         connection_view: Default::default(),
+        core_channel_selection: None,
+        webdav_credentials: None,
     }
 }
 

@@ -118,6 +118,8 @@ fn settings_page_publishes_the_controller_port_from_the_shared_observation() {
         Default::default(),
         &observation,
         Some(true),
+        None,
+        None,
     );
     let page = page.data.expect("settings page");
     assert_eq!(page.controller_port, Some(9090));

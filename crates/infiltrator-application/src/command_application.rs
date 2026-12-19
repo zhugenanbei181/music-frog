@@ -15,6 +15,7 @@ use crate::configuration_application::ConfigurationApplication;
 use crate::connection_application::ConnectionApplication;
 use crate::controller_endpoint_application::ControllerEndpointApplication;
 use crate::core_capability_application::CoreCapabilityApplication;
+use crate::core_settings_application::{CoreSettingsApplication, FieldMergeApplication};
 use crate::dns_cache_application::DnsCacheApplication;
 use crate::dns_latency_application::DnsLatencyApplication;
 use crate::dns_leak_application::{DnsLeakApplication, NO_ECHO_PORT_REASON};
@@ -145,6 +146,10 @@ pub struct CommandApplication {
     overview_layout: Option<OverviewLayoutApplication>,
     /// The host-owned launch-at-login owner (CORE-098).
     autostart: Option<AutostartApplication>,
+    /// Typed settings owners for Core channel and WebDAV (CORE-099).
+    core_settings: Option<CoreSettingsApplication>,
+    /// The field-level merge owner (CORE-099).
+    field_merge: Option<FieldMergeApplication>,
     settings: Option<SettingsApplication>,
     backup_restore: Option<BackupRestoreApplication>,
     snapshots: Option<SnapshotApplication>,
@@ -725,6 +730,20 @@ impl CommandApplication {
             .ok_or_else(|| missing("snapshot application"))
     }
 
+    /// The typed Core-channel and WebDAV settings owner (CORE-099).
+    fn core_settings(&self) -> Result<CoreSettingsApplication, Failure> {
+        self.core_settings
+            .clone()
+            .ok_or_else(|| missing("typed core settings owner"))
+    }
+
+    /// The field-level merge owner (CORE-099).
+    fn field_merge(&self) -> Result<FieldMergeApplication, Failure> {
+        self.field_merge
+            .clone()
+            .ok_or_else(|| missing("field-level merge owner"))
+    }
+
     fn versions(&self) -> Result<VersionApplication, Failure> {
         self.versions
             .clone()
@@ -882,3 +901,7 @@ mod ip_quality_command_tests;
 #[cfg(test)]
 #[path = "command_application_autostart_tests.rs"]
 mod command_application_autostart_tests;
+
+#[cfg(test)]
+#[path = "command_application_core_settings_tests.rs"]
+mod command_application_core_settings_tests;

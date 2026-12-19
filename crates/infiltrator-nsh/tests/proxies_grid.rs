@@ -172,6 +172,8 @@ impl Owner {
             tray_icon_color_mode: Default::default(),
             sidebar_expansion: SidebarExpansionPreference::Collapsed,
             connection_view: Default::default(),
+            core_channel_selection: None,
+            webdav_credentials: None,
         });
         snapshot.revision += 1;
     }

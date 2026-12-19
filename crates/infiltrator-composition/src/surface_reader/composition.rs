@@ -32,6 +32,7 @@ impl ProductSurfaceReader {
             port_conflicts: None,
             overview_layout,
             autostart: None,
+            core_settings: None,
             resources: None,
             offline_startup: None,
             mtu: None,
@@ -120,6 +121,12 @@ impl ProductSurfaceReader {
     /// publishes what the host confirmed instead of a local guess.
     pub fn with_autostart(mut self, autostart: AutostartApplication) -> Self {
         self.autostart = Some(autostart);
+        self
+    }
+
+    /// The typed Core-channel and WebDAV settings owner (CORE-099).
+    pub fn with_core_settings(mut self, owner: CoreSettingsApplication) -> Self {
+        self.core_settings = Some(owner);
         self
     }
 

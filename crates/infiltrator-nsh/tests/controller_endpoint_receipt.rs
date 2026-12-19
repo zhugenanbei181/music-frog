@@ -136,6 +136,8 @@ fn settings() -> SettingsPageSnapshot {
         tray_icon_color_mode: Default::default(),
         sidebar_expansion: Default::default(),
         connection_view: Default::default(),
+        core_channel_selection: None,
+        webdav_credentials: None,
     }
 }
 

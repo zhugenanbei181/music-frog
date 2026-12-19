@@ -16,6 +16,7 @@ use crate::connection::ConnectionRateObservation;
 use crate::connection_view_preference::ConnectionViewPreference;
 use crate::controller::ControllerAuthSnapshot;
 use crate::core_capabilities::CoreCapabilitySnapshot;
+use crate::core_settings::WebDavCredentialReadback;
 use crate::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsFallbackPolicy, DnsServerTag,
     FakeIpMappingPool,
@@ -90,7 +91,7 @@ use crate::traffic_topology::TrafficTopologySnapshot;
 use crate::traffic_waveform::TrafficWaveformSnapshot;
 use crate::tray_status::TrayIconColorMode;
 use crate::uwp::UwpLoopbackSnapshot;
-use crate::version::CoreVersionSnapshot;
+use crate::version::{CoreVersionSnapshot, ReleaseChannelId};
 use crate::vpn::VpnSurfaceObservation;
 use crate::yaml_ast_diff::YamlAstDiffSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -590,6 +591,14 @@ pub struct SettingsPageSnapshot {
     /// persisted readback and never keep a second mode/column truth.
     #[serde(default)]
     pub connection_view: ConnectionViewPreference,
+    /// The Core release channel the settings owner validated
+    /// (CORE-099). `None` means the owner never published one.
+    #[serde(default)]
+    pub core_channel_selection: Option<ReleaseChannelId>,
+    /// The public WebDAV credential facts (CORE-099). The password
+    /// itself is never projected into a surface snapshot.
+    #[serde(default)]
+    pub webdav_credentials: Option<WebDavCredentialReadback>,
 }
 
 fn default_language_code() -> String {

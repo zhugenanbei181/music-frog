@@ -45,6 +45,7 @@ pub mod core_capability_test_support;
 pub mod core_owner_shutdown_application;
 #[cfg(test)]
 mod core_product_control_tests;
+pub mod core_settings_application;
 pub mod core_version_management_application;
 pub mod dialer_chain_application;
 pub mod dns_cache_application;

@@ -2646,3 +2646,16 @@ planted 负例 5 → 14 项（新增字面量口令、secret 门缺失/滞后、
 ④ **两表面消费**：NSH Settings 的自启动行按压下发 `SetAutostart`（未观测时不可按）；Slint 的「开机自启」动作改走 typed 命令，不再由 UI 直接调用平台接口；Slint 投影优先取 typed 读回。
 ⑤ **证据（L）**：`infiltrator-application` 侧 3 条 owner 测试（写入/回读/拒绝）、`infiltrator-composition` 侧 2 条 reader 测试（已注册 = `Some(true)`、宿主不应答 = `None`）、`infiltrator-nsh` 侧 3 条无头行为测试（关闭态下发开启、开启态下发关闭、未观测不可按），全部与同一候选 SHA 同批运行。
 ⑥ **诚实边界**：本条只交付自启动一条读写链路；`CORE-099` 的内核通道切换、内核安装/激活/卸载、WebDAV 凭证与字段级合并仍在现在佛，未取得真实平台回执前不得宣称全平台等价。
+
+## 12.166 契约缺位裁决与 typed owner 接线（1条待统一批次销账；b408 实现）
+
+| `CORE-099` | `Integrated` / P2 | 3 | `crates/infiltrator-contract` + `crates/infiltrator-application` + `crates/infiltrator-composition` + `crates/infiltrator-desktop`（内核通道切换、内核安装/激活/卸载、WebDAV 凭证编辑与字段级三方合并的 typed 读回/意图/回执与 owner 接线） | `NSH-002`  [release: 0.72] [surface: core] [class: architecture] [arch-by: 0.72] |
+
+**b408 交付（L）**：契约缺位不是 UI 可以自己猜的字段。每一条都先在 contract 定 typed 事实，再由 owner 写入后回读宿主确认值，surface 只消费回执。
+
+① **内核通道切换**：`CommandIntent::SetCoreChannel` 携带 `ReleaseChannelId`，`CommandOutput::CoreChannelApplied` 回读 owner 实际写入的通道；`CoreSettingsApplication` 校验 ID 后写入、再读回，设置页发布 `core_channel_selection` typed 观察。
+② **版本安装/激活/卸载**：`InstallCoreVersion` / `ActivateCoreVersion` / `UninstallCoreVersion` 分别路由到 `CoreBackend(Version(Install|Activate|Uninstall), Write)`；owner 通过既有 `VersionPort` 操作，并以 `CoreVersionApplied` 回读已安装版本与默认版本作为回执。
+③ **WebDAV 凭证**：`SetWebDavCredentials` 携带公开字段与密码，密码仅写宿主 `SecureStore`，`WebDavCredentialsApplied` 回执只含公开字段与 `password_present`，快照只发布 `WebDavCredentialReadback`；无 URL 且启用时拒绝写入。
+④ **字段级合并**：`ApplyFieldMerge` 经 `FieldMergeApplication` 逐字段裁决，`FieldMergeApplied` 回读已应用决策；重复字段名或空字段名拒绝。
+⑤ **证据（L）**：application 侧 8 条 typed 测试 + composition 侧 1 条 reader 测试；六包 nextest 1320/1320（11 skipped）、Android nsh-ui 210/210（2 skipped）、clippy 在只豁免基线既有三条 lint 后 RC=0，line/i18n/shared-copy/version/ci-trigger/lock-sync 全绿。
+⑥ **诚实边界**：`HOST-031` 的本地代码腿已成立，但标准/紧凑双视口像素回执属外部 E-2，未取得前不宣称完成；E-1～E-5 的安装/签名/真机回执仍未取得，不建发布分支、不打标签、不发版。

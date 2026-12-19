@@ -49,6 +49,7 @@ pub mod controller_policy;
 pub mod core_capabilities;
 pub mod core_control;
 pub mod core_identity;
+pub mod core_settings;
 pub mod design_resources;
 pub mod design_tokens;
 pub mod dialer_chain;

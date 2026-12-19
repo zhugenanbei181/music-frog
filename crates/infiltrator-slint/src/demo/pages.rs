@@ -54,6 +54,8 @@ pub(super) fn settings_page(
         tray_icon_color_mode: TrayIconColorMode::default(),
         sidebar_expansion,
         connection_view: Default::default(),
+        core_channel_selection: None,
+        webdav_credentials: None,
     }
 }
 

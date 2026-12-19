@@ -18,6 +18,7 @@ use infiltrator_application::runtime_configuration_application::RuntimeConfigura
 use infiltrator_application::stun_probe_application::StunProbeApplication;
 use infiltrator_contract::apply_transaction::ApplyTransactionSnapshot;
 use infiltrator_contract::controller_policy::ControllerEndpointObservation;
+use infiltrator_contract::core_settings::WebDavCredentialReadback;
 use infiltrator_contract::dns::DnsEnhancedMode;
 use infiltrator_contract::pac::PacSnapshot;
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
@@ -28,6 +29,7 @@ use infiltrator_contract::sync_snapshot::{SnapshotItemSnapshot, SyncPageSnapshot
 use infiltrator_contract::system_proxy::SystemProxySnapshot;
 use infiltrator_contract::tray_status::TrayIconColorMode;
 use infiltrator_contract::uwp::UwpLoopbackSnapshot;
+use infiltrator_contract::version::ReleaseChannelId;
 use infiltrator_domain::app_routing::AppRoutingConfig;
 use infiltrator_domain::profiles::ProfileInfo;
 use infiltrator_domain::settings::AppSettings;
@@ -195,6 +197,7 @@ pub(super) async fn build_sync_page(
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_settings_page_with_controller(
     settings: Option<&Result<AppSettings, Failure>>,
     observed: &RuntimeControlSnapshot,
@@ -202,6 +205,8 @@ pub(super) fn build_settings_page_with_controller(
     pac: PacSnapshot,
     controller: &ControllerEndpointObservation,
     autostart: Option<bool>,
+    core_channel: Option<ReleaseChannelId>,
+    webdav: Option<WebDavCredentialReadback>,
 ) -> PageData<surface_snapshot::SettingsPageSnapshot> {
     let settings = match settings {
         Some(Ok(settings)) => settings,
@@ -220,6 +225,8 @@ pub(super) fn build_settings_page_with_controller(
         language: settings.language.clone(),
         theme: settings.theme.clone(),
         autostart,
+        core_channel_selection: core_channel,
+        webdav_credentials: webdav,
         system_proxy: system_proxy.is_enabled(),
         // The LAN sharing configuration is one owner readback: the page
         // publishes it whole or not at all, so a consumer can tell "sharing
@@ -262,6 +269,8 @@ pub(super) fn build_settings_page(
         system_proxy,
         pac,
         &Default::default(),
+        None,
+        None,
         None,
     )
 }

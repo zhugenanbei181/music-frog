@@ -85,6 +85,8 @@ fn fixture(autostart: Option<bool>) -> Arc<Owner> {
         tray_icon_color_mode: Default::default(),
         sidebar_expansion: Default::default(),
         connection_view: Default::default(),
+        core_channel_selection: None,
+        webdav_credentials: None,
     });
     Arc::new(Owner {
         snapshot: Mutex::new(snapshot),

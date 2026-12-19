@@ -8,8 +8,11 @@ use crate::core_capability_application::CoreCapabilityGateFailure;
 use crate::routing_intent_application::RoutingIntentApplication;
 use crate::settings_application::SettingsApplication;
 use crate::traffic_audit_application::TrafficAuditApplication;
+use crate::version_application::QuietVersionProgress;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
+use infiltrator_contract::command_output::{
+    CommandOutput, CoreVersionOperation, SubscriptionBackupRestoreOutcome,
+};
 use infiltrator_contract::palette_preference::PalettePreferenceMutationReceipt;
 use infiltrator_contract::profile_document::DocumentInspection;
 use infiltrator_contract::profile_document::ProfileDocumentSaved;
@@ -28,6 +31,7 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
+use std::sync::Arc;
 
 impl CommandApplication {
     pub async fn execute_output(&self, intent: CommandIntent) -> Result<CommandOutput, Failure> {
@@ -365,6 +369,52 @@ impl CommandApplication {
                 Ok(CommandOutput::OverviewLayoutApplied(
                     mutation.snapshot().clone(),
                 ))
+            }
+            CommandIntent::SetCoreChannel { request } => self
+                .core_settings()?
+                .set_channel(&request)
+                .await
+                .map(|channel_id| CommandOutput::CoreChannelApplied { channel_id }),
+            CommandIntent::SetWebDavCredentials { request } => self
+                .core_settings()?
+                .set_webdav(&request)
+                .await
+                .map(CommandOutput::WebDavCredentialsApplied),
+            CommandIntent::ApplyFieldMerge { request } => self
+                .field_merge()?
+                .apply(&request)
+                .map(CommandOutput::FieldMergeApplied),
+            CommandIntent::InstallCoreVersion { version } => {
+                let versions = self.versions()?;
+                versions
+                    .install(version.clone(), Arc::new(QuietVersionProgress))
+                    .await?;
+                let installed = versions.list_installed().await?;
+                Ok(CommandOutput::CoreVersionApplied {
+                    operation: CoreVersionOperation::Install,
+                    version,
+                    installed,
+                })
+            }
+            CommandIntent::ActivateCoreVersion { version } => {
+                let versions = self.versions()?;
+                versions.activate(&version).await?;
+                let installed = versions.list_installed().await?;
+                Ok(CommandOutput::CoreVersionApplied {
+                    operation: CoreVersionOperation::Activate,
+                    version,
+                    installed,
+                })
+            }
+            CommandIntent::UninstallCoreVersion { version } => {
+                let versions = self.versions()?;
+                versions.uninstall(&version).await?;
+                let installed = versions.list_installed().await?;
+                Ok(CommandOutput::CoreVersionApplied {
+                    operation: CoreVersionOperation::Uninstall,
+                    version,
+                    installed,
+                })
             }
             CommandIntent::SetAutostart { enabled } => {
                 let app = self.autostart()?;

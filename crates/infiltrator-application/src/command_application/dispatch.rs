@@ -797,6 +797,14 @@ impl CommandApplication {
             CommandIntent::SetAutostart { .. } => {
                 unreachable!("typed autostart output is handled before unit dispatch")
             }
+            CommandIntent::SetCoreChannel { .. }
+            | CommandIntent::SetWebDavCredentials { .. }
+            | CommandIntent::ApplyFieldMerge { .. }
+            | CommandIntent::InstallCoreVersion { .. }
+            | CommandIntent::ActivateCoreVersion { .. }
+            | CommandIntent::UninstallCoreVersion { .. } => {
+                unreachable!("typed CORE-099 output is handled before unit dispatch")
+            }
             CommandIntent::ApplyControllerEndpoint { .. } => {
                 unreachable!("typed controller output is handled before unit dispatch")
             }

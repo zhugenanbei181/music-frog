@@ -4,6 +4,7 @@ use crate::backup_restore::{BackupExportIntent, BackupRestoreIntent};
 use crate::command_output::CommandOutput;
 use crate::connection_view_preference::ConnectionViewIntent;
 use crate::controller_policy::ControllerEndpointIntent;
+use crate::core_settings::{ApplyFieldMerge, SetCoreChannel, SetWebDavCredentials};
 use crate::dns::DnsSettingsPatch;
 use crate::dns_cache::DnsCacheOperationId;
 use crate::dns_query::{DnsQueryOperationId, DnsQueryRequest};
@@ -565,6 +566,35 @@ pub enum CommandIntent {
         app_id: String,
         rule: AppRoutingRule,
     },
+    /// Ask the settings owner to validate and persist a Core release channel
+    /// selection (CORE-099). `CheckUpdates` only reads this value; surfaces
+    /// never write the free-form settings string themselves.
+    SetCoreChannel {
+        request: Box<SetCoreChannel>,
+    },
+    /// Ask the WebDAV owner to validate and persist credentials (CORE-099).
+    /// The password is a secret and never appears in a surface snapshot.
+    SetWebDavCredentials {
+        request: Box<SetWebDavCredentials>,
+    },
+    /// Apply field-level choices to the owner's pending sync conflict
+    /// (CORE-099). This is deliberately distinct from the whole-file
+    /// `ResolveConflictKeepLocal` / `ResolveConflictTakeRemote` choices.
+    ApplyFieldMerge {
+        request: ApplyFieldMerge,
+    },
+    /// Install, activate or uninstall a Core version through the typed
+    /// version owner (CORE-099). The host advertises each operation in its
+    /// Core capability matrix; an unadvertised operation is refused.
+    InstallCoreVersion {
+        version: String,
+    },
+    ActivateCoreVersion {
+        version: String,
+    },
+    UninstallCoreVersion {
+        version: String,
+    },
     SyncNow,
     CreateBackupSnapshot {
         profile: Option<String>,
@@ -864,10 +894,16 @@ impl CommandIntent {
             | Self::ApplyConnectionViewPreference { .. }
             | Self::SetLanguage { .. }
             | Self::UpdateSetting { .. }
+            | Self::SetCoreChannel { .. }
+            | Self::SetWebDavCredentials { .. }
+            | Self::InstallCoreVersion { .. }
+            | Self::ActivateCoreVersion { .. }
+            | Self::UninstallCoreVersion { .. }
             | Self::UpdatePalettePreferenceDraft { .. }
             | Self::SavePalettePreference { .. }
             | Self::CancelPalettePreferenceDraft
             | Self::CheckUpdates => CommandKind::Update,
+            Self::ApplyFieldMerge { .. } => CommandKind::Sync,
         }
     }
 }

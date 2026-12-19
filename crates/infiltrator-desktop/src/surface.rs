@@ -19,6 +19,7 @@ use infiltrator_application::backup_restore_application::BackupRestoreApplicatio
 use infiltrator_application::configuration_application::ConfigurationApplication;
 use infiltrator_application::controller_endpoint_application::ControllerEndpointApplication;
 use infiltrator_application::core_application::CoreApplication;
+use infiltrator_application::core_settings_application::CoreSettingsApplication;
 use infiltrator_application::dns_cache_application::DnsCacheApplication;
 use infiltrator_application::dns_latency_application::DnsLatencyApplication;
 use infiltrator_application::dns_leak_application::DnsLeakApplication;
@@ -55,6 +56,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_core::ip_quality_io::{HttpIpQualityProbe, IpQualityEndpoint};
 use infiltrator_core::settings_io::app_config_manager;
 use infiltrator_core::version_port::MihomoVersionPort;
+use infiltrator_platform::defaults::DefaultCredentialStore;
 use infiltrator_ports::connection::ConnectionPort;
 use infiltrator_ports::network_roaming::NetworkRoamingPort;
 use infiltrator_ports::resources::CoreResourcePort;
@@ -177,6 +179,10 @@ pub async fn product_surface_reader(
     let config_dir = profile.config_dir();
     let configuration = engines.configuration;
     let settings_store = settings_store().await?;
+    let typed_settings = CoreSettingsApplication::new(
+        settings_store.clone(),
+        Arc::new(DefaultCredentialStore::default()),
+    );
     let settings = SettingsApplication::new(settings_store);
     let routing = RoutingApplication::new(Arc::new(app_routing_store()?));
     let version_factory = version_factory()?;
@@ -232,6 +238,7 @@ pub async fn product_surface_reader(
         .with_doctor(engines.doctor)
         .with_routing(routing)
         .with_settings(settings)
+        .with_core_settings(typed_settings)
         .with_backup_restore(backup_restore)
         .with_snapshots(engines.snapshots)
         .with_versions(versions)

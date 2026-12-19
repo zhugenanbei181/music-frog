@@ -18,6 +18,7 @@ use crate::autostart_application::AutostartApplication;
 use crate::backup_restore_application::BackupRestoreApplication;
 use crate::closed_connections_application::ClosedConnectionsApplication;
 use crate::controller_endpoint_application::ControllerEndpointApplication;
+use crate::core_settings_application::{CoreSettingsApplication, FieldMergeApplication};
 use crate::ip_quality_application::IpQualityApplication;
 use crate::palette_preference_application::PalettePreferenceApplication;
 use crate::public_ip_probe_application::PublicIpProbeApplication;
@@ -187,6 +188,18 @@ impl CommandApplication {
     /// the state the host confirmed.
     pub fn with_autostart(mut self, application: AutostartApplication) -> Self {
         self.autostart = Some(application);
+        self
+    }
+
+    /// Install the typed Core-channel and WebDAV settings owner (CORE-099).
+    pub fn with_core_settings(mut self, application: CoreSettingsApplication) -> Self {
+        self.core_settings = Some(application);
+        self
+    }
+
+    /// Install the field-level merge owner (CORE-099).
+    pub fn with_field_merge(mut self, application: FieldMergeApplication) -> Self {
+        self.field_merge = Some(application);
         self
     }
 
