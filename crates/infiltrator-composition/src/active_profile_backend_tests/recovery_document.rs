@@ -7,6 +7,7 @@ use singbox_api::controller_endpoint::SingBoxControllerPolicy;
 use singbox_config::profile_document_codec::SingBoxProfileConfigurationCodec;
 use std::sync::mpsc;
 use tokio::sync::oneshot;
+use tokio::time::timeout;
 
 // The desktop really prepares a controller policy from these bytes. Both
 // configurations are valid loopback-only inputs; neither endpoint is contacted.
@@ -146,7 +147,7 @@ async fn exercise(edit: EditAt) {
         }
         EditAt::AfterPreflightRead => {
             let attempt = start();
-            tokio::time::timeout(Duration::from_secs(15), reached)
+            timeout(Duration::from_secs(15), reached)
                 .await
                 .expect("preflight boundary")
                 .unwrap();

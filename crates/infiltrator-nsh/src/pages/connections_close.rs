@@ -19,6 +19,7 @@ use std::collections::HashMap;
 
 use super::FeedPhase;
 use crate::store;
+use crate::store::local;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CloseTarget {
@@ -215,7 +216,7 @@ impl CloseActions {
                 },
             );
         });
-        let command = store::dispatch_local(target.scope.clone(), target.intent());
+        let command = local::dispatch_local(target.scope.clone(), target.intent());
         self.owner.run(|| {
             spawn(async move {
                 // Recheck the last published row after scheduling, before

@@ -32,10 +32,21 @@ impl Attempt {
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
+enum Phase {
+    #[default]
+    Idle,
+    Pending(Attempt),
+    Failed {
+        scope: CoreScope,
+        revision: SnapshotRevision,
+        failure: Failure,
+    },
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
 struct State {
     next_ticket: u64,
-    pending: Option<Attempt>,
-    failure: Option<(CoreScope, SnapshotRevision, Failure)>,
+    phase: Phase,
 }
 
 fn current_scope() -> Option<CoreScope> {
@@ -64,27 +75,25 @@ fn start(state: Signal<State>) {
     let mut ticket = None;
     // This is deliberately at the gesture, before dispatch can yield.
     state.update(|state| {
-        if state
-            .pending
-            .as_ref()
-            .is_some_and(|pending| pending.blocks(&scope, revision))
-            || state
-                .failure
-                .as_ref()
-                .is_some_and(|(owner, failed_at, failure)| {
-                    owner == &scope && *failed_at == revision && !failure.retryable
-                })
-        {
+        let blocked = match &state.phase {
+            Phase::Idle => false,
+            Phase::Pending(pending) => pending.blocks(&scope, revision),
+            Phase::Failed {
+                scope: owner,
+                revision: failed_at,
+                failure,
+            } => owner == &scope && *failed_at == revision && !failure.retryable,
+        };
+        if blocked {
             return;
         }
         state.next_ticket = state.next_ticket.wrapping_add(1);
         ticket = Some(state.next_ticket);
-        state.pending = Some(Attempt {
+        state.phase = Phase::Pending(Attempt {
             ticket: state.next_ticket,
             scope: scope.clone(),
             readback_revision: None,
         });
-        state.failure = None;
     });
     let Some(ticket) = ticket else {
         return;
@@ -107,15 +116,14 @@ fn start(state: Signal<State>) {
             let same_owner = current_scope().as_ref() == Some(&scope);
             let mut read = false;
             state.update(|state| {
-                let Some(pending) = state
-                    .pending
-                    .as_mut()
-                    .filter(|pending| pending.ticket == ticket)
-                else {
+                let Phase::Pending(pending) = &mut state.phase else {
                     return;
                 };
+                if pending.ticket != ticket {
+                    return;
+                }
                 if !same_owner {
-                    state.pending = None;
+                    state.phase = Phase::Idle;
                     return;
                 }
                 match result {
@@ -124,8 +132,11 @@ fn start(state: Signal<State>) {
                         read = true;
                     }
                     Err(failure) => {
-                        state.pending = None;
-                        state.failure = Some((scope, revision, failure));
+                        state.phase = Phase::Failed {
+                            scope,
+                            revision,
+                            failure,
+                        };
                     }
                 }
             });
@@ -146,10 +157,12 @@ enum Progress {
 fn progress(state: Signal<State>) -> Option<Progress> {
     let (scope, revision) = published()?;
     state.with(|state| {
-        let pending = state
-            .pending
-            .as_ref()
-            .filter(|pending| pending.blocks(&scope, revision))?;
+        let Phase::Pending(pending) = &state.phase else {
+            return None;
+        };
+        if !pending.blocks(&scope, revision) {
+            return None;
+        }
         if pending.readback_revision.is_some() {
             Some(Progress::AwaitingReadback)
         } else {
@@ -160,12 +173,13 @@ fn progress(state: Signal<State>) -> Option<Progress> {
 
 fn failure(state: Signal<State>) -> Option<Failure> {
     let (scope, revision) = published()?;
-    state.with(|state| {
-        state
-            .failure
-            .as_ref()
-            .filter(|(owner, failed_at, _)| *owner == scope && *failed_at == revision)
-            .map(|(_, _, failure)| failure.clone())
+    state.with(|state| match &state.phase {
+        Phase::Failed {
+            scope: owner,
+            revision: failed_at,
+            failure,
+        } if *owner == scope && *failed_at == revision => Some(failure.clone()),
+        Phase::Idle | Phase::Pending(_) | Phase::Failed { .. } => None,
     })
 }
 

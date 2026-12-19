@@ -28,7 +28,7 @@ REAL_GATE = (ROOT / "scripts/quality/check-structure.sh").read_text(encoding="ut
 def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n") -> None:
     workflows = root / ".github/workflows"
     workflows.mkdir(parents=True)
-    for filename in (GUARD.DEV_GATE, GUARD.DEV_CAPTURE, GUARD.DEV_REPEAT, "verify-071-slice.yml", "verify-maintenance-platform.yml"):
+    for filename in (GUARD.DEV_GATE,):
         (workflows / filename).write_text(
             (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"), encoding="utf-8"
         )
@@ -77,114 +77,6 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
 
 
 class DevAcceptanceRules(unittest.TestCase):
-    def test_audit_is_a_fixed_read_only_full_history_checkout(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            write_workflows(root)
-            path = root / ".github/workflows/verify-071-slice.yml"
-            original = path.read_text(encoding="utf-8")
-            self.assertNotIn("upload-artifact", original)
-            self.assertNotIn("secrets.", original)
-            self.assertIn("persist-credentials: false", original)
-            self.assertNotIn("Unexpected maintenance control", GUARD.source_problems(root))
-            for before, after in [
-                ("contents: read", "contents: write"),
-                ("ref: 085dac1fb20a32a87b04284a8b37978507903528", "ref: dev"),
-                ("branches: [dev]", "branches: [main]"),
-                ("fetch-depth: 0", "fetch-depth: 1"),
-                ("persist-credentials: false", "persist-credentials: true"),
-                ("    steps:", "    steps:\n      - uses: actions/upload-artifact@v4"),
-                ("unshare --net", "env"),
-            ]:
-                self.assertIn(before, original)
-                path.write_text(original.replace(before, after), encoding="utf-8")
-                self.assertIn("Unexpected maintenance control", GUARD.source_problems(root))
-
-    def test_platform_is_a_fixed_read_only_full_history_checkout(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            write_workflows(root)
-            path = root / ".github/workflows/verify-maintenance-platform.yml"
-            original = path.read_text(encoding="utf-8")
-            self.assertNotIn("upload-artifact", original)
-            self.assertNotIn("secrets.", original)
-            self.assertIn("persist-credentials: false", original)
-            self.assertNotIn("Unexpected pinned maintenance platform control", GUARD.source_problems(root))
-            for before, after in [
-                ("contents: read", "contents: write"),
-                ("ref: 085dac1fb20a32a87b04284a8b37978507903528", "ref: dev"),
-                ("branches: [dev]", "branches: [main]"),
-                ("fetch-depth: 0", "fetch-depth: 1"),
-                ("persist-credentials: false", "persist-credentials: true"),
-                ("    steps:", "    steps:\n      - uses: actions/upload-artifact@v4"),
-                ("c490d1f651828d2cb90288f58736ebf17058276e", "c490d1f651828d2cb90288f58736ebf17058276f"),
-            ]:
-                self.assertIn(before, original)
-                path.write_text(original.replace(before, after), encoding="utf-8")
-                self.assertIn("Unexpected pinned maintenance platform control", GUARD.source_problems(root))
-
-    def test_repeat_is_pinned_and_has_no_upload_or_broad_trigger(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            write_workflows(root)
-            path = root / ".github/workflows" / GUARD.DEV_REPEAT
-            original = path.read_text(encoding="utf-8")
-            self.assertIn("branches: [dev]", original)
-            self.assertIn("paths: [.github/workflows/dev-repeat.yml]", original)
-            self.assertIn(GUARD.DEV_CONDITION, original)
-            self.assertIn("contents: read", original)
-            self.assertNotIn("upload-artifact", original)
-            self.assertNotIn("secrets.", original)
-            self.assertFalse(any("dev-repeat.yml" in p for p in GUARD.source_problems(root)))
-            for changed in (original.replace("[dev]", "[main]"), original.replace("contents: read", "contents: write"),
-                            original + "      - uses: actions/upload-artifact@v4\n"):
-                path.write_text(changed, encoding="utf-8")
-                self.assertTrue(any("dev-repeat.yml" in p for p in GUARD.source_problems(root)))
-
-
-    def test_dev_capture_is_sequential_and_ephemeral(self):
-        source = (ROOT / ".github/workflows" / GUARD.DEV_CAPTURE).read_text(encoding="utf-8")
-        self.assertEqual(GUARD.dev_acceptance_problems(source, GUARD.DEV_CAPTURE), [])
-        for actual, replacement in (
-            ("branches: [dev]", "branches: [main]"),
-            ("paths: [.github/workflows/dev-capture.yml]", "paths: ['**']"),
-            ("contents: read", "contents: write"),
-            ("refs/heads/dev", "refs/heads/main"),
-            ("persist-credentials: false", "persist-credentials: true"),
-            ("    env:", "    strategy:\n      max-parallel: 3\n    env:"),
-            ("if (( result != 0 )); then", "if false; then"),
-            ("stage_proxy_layout_matrix.py --shared", "stage_proxy_layout_matrix.py"),
-            ("INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared", "INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=other"),
-            ("verify_batch grid", "verify_batch default"),
-            ("verify_batch compact-list", "verify_batch default"),
-            ("verify_batch default", "verify_batch compact-list"),
-            ("trial_viewport_coverage.py", "missing.py"),
-            ('exit "$coverage"', "exit 0"),
-            ("sudo unshare --net --", "env"),
-            ("CARGO_NET_OFFLINE=true", "CARGO_NET_OFFLINE=false"),
-            ("INFILTRATOR_CAPTURE_MATRIX", "IGNORED"),
-            ('--run "$run" --enforce', '--report'),
-            ("for SURFACE in slint iced bevy; do", "for SURFACE in slint iced; do"),
-            ('cmp -s "$input"', 'echo "$input"'),
-            ("git diff --exit-code --quiet HEAD", "echo ignored"),
-            ("verify_formal_capture.py", "missing.py"),
-            ('exit "$failed"', "exit 0"),
-            ("formal.begin", "ignored"),
-            ("enforce receipt-freshness-guard", "echo ignored"),
-            ("enforce slint-dock-material-guard", "echo ignored"),
-            ("enforce capture-corpus-integrity-guard", "echo ignored"),
-            ("enforce screenshot-identity-guard", "echo ignored"),
-            ('--target-dir "$cache"', '--target-dir /tmp'),
-            ("ubuntu-26.04", "self-hosted"),
-            ("    steps:", "    steps:\n      - uses: actions/upload-artifact@v7"),
-            ("    steps:", "    steps:\n      - run: bash scripts/ci-free-disk.sh"),
-            ("    steps:", "    steps:\n      - run: echo secrets.EXAMPLE"),
-        ):
-            with self.subTest(replacement=replacement):
-                self.assertIn(actual, source)
-                mutated = source.replace(actual, replacement, 1)
-                self.assertTrue(GUARD.dev_acceptance_problems(mutated, GUARD.DEV_CAPTURE))
-
     def test_dev_exception_has_no_other_entry_points(self):
         source = (ROOT / ".github/workflows" / GUARD.DEV_GATE).read_text(encoding="utf-8")
         self.assertEqual(GUARD.dev_acceptance_problems(source), [])

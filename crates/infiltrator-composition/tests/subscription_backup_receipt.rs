@@ -20,9 +20,12 @@ use infiltrator_test_support::memory_credential_store::MemoryCredentialStore;
 use lurker_core_contract::active_profile_reference::{
     ActiveProfileReferenceTarget, ActiveProfileReferenceWriteAuthorization,
 };
+use lurker_core_contract::error::ErrorCode;
 use lurker_core_contract::identity::{CoreScope, CoreVersion, EngineId};
 use lurker_core_contract::profile_document_identity::ProfileId;
 use mihomo_config::manager::ConfigManager;
+use std::fs;
+use std::io::ErrorKind;
 use std::sync::Arc;
 use tempfile::TempDir;
 
@@ -142,16 +145,13 @@ impl Fixture {
     fn assert_bytes(&self, profile: &str, current: &str, backup: Option<&str>) {
         let root = self.manager.config_dir();
         assert_eq!(
-            std::fs::read(root.join(format!("{profile}.yaml"))).unwrap(),
+            fs::read(root.join(format!("{profile}.yaml"))).unwrap(),
             current.as_bytes()
         );
         let bak = root.join(format!("{profile}.yaml.bak"));
         match backup {
-            Some(content) => assert_eq!(std::fs::read(bak).unwrap(), content.as_bytes()),
-            None => assert_eq!(
-                std::fs::metadata(bak).unwrap_err().kind(),
-                std::io::ErrorKind::NotFound
-            ),
+            Some(content) => assert_eq!(fs::read(bak).unwrap(), content.as_bytes()),
+            None => assert_eq!(fs::metadata(bak).unwrap_err().kind(), ErrorKind::NotFound),
         }
     }
 }
@@ -208,7 +208,7 @@ async fn legacy_restore_must_not_report_completion_when_the_backup_does_not_exis
     f.assert_bytes("retained", ORIGINAL, Some(ORIGINAL));
     let missing = f.execute(command("missing")).await;
     assert!(
-        matches!(&missing, CommandResult::Rejected { failure, .. } if failure.code == lurker_core_contract::error::ErrorCode::NotReady && !failure.retryable),
+        matches!(&missing, CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::NotReady && !failure.retryable),
         "backend returned false but command returned {missing:?}"
     );
     f.assert_bytes("missing", ORIGINAL, None);
@@ -334,7 +334,7 @@ async fn a_current_scope_for_a_different_engine_cannot_restore_this_store() {
         })
         .await;
     assert!(
-        matches!(terminal, CommandResult::Rejected { failure, .. } if failure.code == lurker_core_contract::error::ErrorCode::NotReady)
+        matches!(terminal, CommandResult::Rejected { failure, .. } if failure.code == ErrorCode::NotReady)
     );
     f.assert_bytes("retained", EDITED, Some(ORIGINAL));
     assert_eq!(f.process.start_count(), 0);

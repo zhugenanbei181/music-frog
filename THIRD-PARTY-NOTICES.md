@@ -132,7 +132,7 @@ its own license at `crates/infiltrator-slint/lumen-source/material-1.1.0/LICENSE
 ## 7. Native Shell UI framework (NSH)
 
 The [NSH](https://github.com/longbridge/nsh) family of native UI crates
-(`nsh-core` 0.9.0, `nsh-base` 0.9.0 and the matching platform hosts)
+(`nsh-core` 0.10.1, `nsh-base` 0.10.1 and the matching platform hosts)
 is used under Apache-2.0. Android builds stage the upstream Java runtime
 from the pinned crate; see [Android packaging](android/docs/README.md).
 Older Bevy / Iced packages and their notices remain in the 0.71 history;

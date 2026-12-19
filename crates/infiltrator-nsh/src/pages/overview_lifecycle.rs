@@ -14,6 +14,7 @@ use nsh_core::prelude::*;
 
 use super::{action_for, entry};
 use crate::store;
+use crate::store::local;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Status {
@@ -247,7 +248,7 @@ pub(super) fn controls() -> impl IntoElement {
             intent,
             observed: observation,
         };
-        let command = store::dispatch_local(attempt.observed.scope.clone(), attempt.intent.clone());
+        let command = local::dispatch_local(attempt.observed.scope.clone(), attempt.intent.clone());
         phase.set(Phase::Sending(attempt.clone()));
         owner.run(|| {
             spawn(async move {

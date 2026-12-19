@@ -3,6 +3,7 @@
 //! transient status or a command acknowledgment.
 use super::{catalog, operation_failure};
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
@@ -146,7 +147,7 @@ impl Activation {
         self.seq.set(token);
         let pending = Phase::Submitting(attempt.clone());
         self.phase.set(pending.clone());
-        let command = store::dispatch_local(
+        let command = local::dispatch_local(
             attempt.scope.clone(),
             CommandIntent::SwitchProfile {
                 profile_id: attempt.id.clone(),

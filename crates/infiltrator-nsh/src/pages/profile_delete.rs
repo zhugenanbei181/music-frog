@@ -3,6 +3,7 @@
 
 use super::{Row, RowAction, delete_intent, operation_failure};
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -221,7 +222,7 @@ impl Delete {
             return;
         };
         review.phase = Phase::Sending;
-        let command = store::dispatch_local(review.target.scope.clone(), delete_intent(id));
+        let command = local::dispatch_local(review.target.scope.clone(), delete_intent(id));
         self.review.set(Some(review.clone()));
         self.owner.run(|| {
             spawn(async move {

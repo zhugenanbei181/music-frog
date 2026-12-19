@@ -3,6 +3,7 @@
 
 use super::{RowAction, operation_failure, rename_intent, toggled_editing};
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -206,7 +207,7 @@ impl Rename {
         draft.ticket = ticket;
         draft.phase = Phase::Sending;
         self.draft.set(Some(draft.clone()));
-        let command = store::dispatch_local(draft.scope.clone(), intent);
+        let command = local::dispatch_local(draft.scope.clone(), intent);
         self.owner.run(|| {
             spawn(async move {
                 let result = command.await;

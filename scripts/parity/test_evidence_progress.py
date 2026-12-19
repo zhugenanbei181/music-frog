@@ -15,7 +15,7 @@ class ProgressTests(unittest.TestCase):
                 run = root / name
                 run.mkdir()
                 (run / 'acceptance.json').write_text(json.dumps({
-                    'product_line':'0.80','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':cells}))
+                    'product_line':'0.81','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':cells}))
             manifest = [{'feature_id':'confirm','surface':surface,'status':'implemented'} for surface in ['nsh','slint']]
             evidence = [{'level':level,'status':'anchored'} for level in ['contract','scenario'] for _ in range(2)]
             report = {'acceptance_scope':'baseline-coverage','aligned':[],'release_complete':False}
@@ -32,9 +32,9 @@ class ProgressTests(unittest.TestCase):
             root = Path(directory)
             for number, report in enumerate([
                 {'product_line':'0.71','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','slint']]},
-                {'product_line':'0.80','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','nsh'],['confirm','nsh'],['foreign','slint']]},
+                {'product_line':'0.81','status':'pass','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','nsh'],['confirm','nsh'],['foreign','slint']]},
                 {'status':'fail','registry_verified':True,'discovery_verified':True,'aligned':[['confirm','slint']]},
-                {'product_line':'0.80','status':'pass','registry_verified':False,'discovery_verified':False,'aligned':[['confirm','slint']]}]):
+                {'product_line':'0.81','status':'pass','registry_verified':False,'discovery_verified':False,'aligned':[['confirm','slint']]}]):
                 run = root / str(number); run.mkdir()
                 (run / 'acceptance.json').write_text(json.dumps(report))
             result = historical_coverage(root, {'confirm'})

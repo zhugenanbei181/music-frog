@@ -1,5 +1,6 @@
 //! test-intent: behavior
 use super::*;
+use tokio::time::timeout;
 
 enum WriteAt {
     BeforeRelease,
@@ -86,7 +87,7 @@ async fn exercise(write_at: WriteAt) {
                 resume.send(()).unwrap();
                 c
             };
-            let (result, c) = tokio::time::timeout(Duration::from_secs(10), async {
+            let (result, c) = timeout(Duration::from_secs(10), async {
                 tokio::join!(retry, writer)
             })
             .await

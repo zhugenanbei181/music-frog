@@ -51,7 +51,7 @@ class ManifestReferenceExportTest(unittest.TestCase):
         if not include_standard:
             corpus_rows.pop(0)
         write_tsv(
-            root / ".evidence/corpora/0.80/nsh/manifest.tsv",
+            root / ".evidence/corpora/0.81/nsh/manifest.tsv",
             ("scenario", "sha256", "status"),
             corpus_rows,
         )

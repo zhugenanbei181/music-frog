@@ -12,8 +12,8 @@ mod owner_command;
 
 #[cfg(not(test))]
 fn main() {
-    use host_reply::received_owner_result as receive;
-    use infiltrator_contract::android_control::AndroidProductCommandOutcome as Wire;
+    use host_reply::received_owner_result;
+    use infiltrator_contract::android_control::AndroidProductCommandOutcome;
     use infiltrator_contract::command::{CommandResult, RequestId};
     use infiltrator_contract::command_output::CommandOutput;
     use infiltrator_contract::core_identity::CoreCommandOutcome;
@@ -28,11 +28,11 @@ fn main() {
     let desktop = |result| {
         let (sender, receiver) = channel();
         sender.send(envelope(result)).unwrap();
-        receive(receiver.recv())
+        received_owner_result(receiver.recv())
     };
-    let android = |reply: &str| receive(owner_command::decode_owner_result(reply));
+    let android = |reply: &str| received_owner_result(owner_command::decode_owner_result(reply));
     let android_terminal = |result| {
-        let wire = Wire::Terminal(Box::new(envelope(result)));
+        let wire = AndroidProductCommandOutcome::Terminal(Box::new(envelope(result)));
         android(&serde_json::to_string(&wire).unwrap())
     };
     let unknown = |r| {
@@ -44,13 +44,13 @@ fn main() {
 
     let (sender, receiver) = channel::<CoreCommandOutcome>();
     drop(sender);
-    unknown(receive(receiver.recv()));
+    unknown(received_owner_result(receiver.recv()));
     println!("1. Closed desktop receiver: no owner refusal.");
 
     unknown(android("{"));
     println!("2. Incomplete Android envelope: no owner refusal.");
 
-    let no_terminal = Wire::Unavailable {
+    let no_terminal = AndroidProductCommandOutcome::Unavailable {
         scope: None,
         failure: Failure::new(ErrorCode::NotReady, "synthetic IPC timeout", true),
     };

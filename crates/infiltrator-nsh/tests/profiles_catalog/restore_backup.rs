@@ -3,9 +3,7 @@
 //! records every attempt before checking scope, and settles receipts on request.
 
 use super::*;
-use infiltrator_contract::command_output::{
-    CommandOutput, SubscriptionBackupRestoreOutcome as Outcome,
-};
+use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
 
 const OPEN: &str = "text:还原安全备份";
 const CONFIRM: &str = "text:确认恢复";
@@ -197,7 +195,12 @@ fn inline_backup_restore_uncertain_transport_only_rechecks_and_survives_filterin
     assert_quiet(&mut app, &owner, &requests, 1);
 }
 
-fn send_typed(req: Request, id: &str, scope: Option<CoreScope>, outcome: Outcome) {
+fn send_typed(
+    req: Request,
+    id: &str,
+    scope: Option<CoreScope>,
+    outcome: SubscriptionBackupRestoreOutcome,
+) {
     req.reply
         .send(Ok(CommandResult::Produced {
             request_id: RequestId(1),
@@ -212,7 +215,12 @@ fn send_typed(req: Request, id: &str, scope: Option<CoreScope>, outcome: Outcome
 
 fn restored(req: Request) {
     let scope = req.scope.clone();
-    send_typed(req, SECOND, Some(scope), Outcome::Restored);
+    send_typed(
+        req,
+        SECOND,
+        Some(scope),
+        SubscriptionBackupRestoreOutcome::Restored,
+    );
 }
 
 #[test]
@@ -280,7 +288,12 @@ fn retained_backup_no_backup_is_not_restored_even_if_an_old_flag_was_true() {
         src.pages.profiles.data.as_mut().unwrap().profiles[1].has_backup = false;
         src.revision += 1;
     }
-    send_typed(call, SECOND, Some(scope), Outcome::NoBackup);
+    send_typed(
+        call,
+        SECOND,
+        Some(scope),
+        SubscriptionBackupRestoreOutcome::NoBackup,
+    );
     app.wait_for(MISSING).unwrap();
     assert!(!app.screen().matches(RESTORED).unwrap());
     app.wait_for_gone(OPEN, WAIT).unwrap();
@@ -298,12 +311,27 @@ fn retained_backup_untyped_completed_or_mismatched_receipts_cannot_claim_success
         let scope = req.scope.clone();
         match which {
             0 => req.completed(),
-            1 => send_typed(req, FIRST, Some(scope), Outcome::Restored),
-            2 => send_typed(req, SECOND, None, Outcome::Restored),
+            1 => send_typed(
+                req,
+                FIRST,
+                Some(scope),
+                SubscriptionBackupRestoreOutcome::Restored,
+            ),
+            2 => send_typed(
+                req,
+                SECOND,
+                None,
+                SubscriptionBackupRestoreOutcome::Restored,
+            ),
             _ => {
                 let mut wrong = scope;
                 wrong.generation = (u64::from(wrong.generation) + 1).into();
-                send_typed(req, SECOND, Some(wrong), Outcome::Restored);
+                send_typed(
+                    req,
+                    SECOND,
+                    Some(wrong),
+                    SubscriptionBackupRestoreOutcome::Restored,
+                );
             }
         }
         app.wait_for(UNKNOWN).unwrap();

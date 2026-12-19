@@ -7,6 +7,7 @@ use lurker_core_contract::active_profile_reference::{
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document_identity::ProfileId;
 use serde_json::Value;
+use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -84,7 +85,7 @@ impl Fixture {
             cmd.env(key, &self.home);
         }
         #[cfg(windows)]
-        if let Some(sys) = std::env::var_os("SystemRoot") {
+        if let Some(sys) = env::var_os("SystemRoot") {
             cmd.env("SystemRoot", sys);
         }
         Ok(cmd.env("INFILTRATOR_CONFIGS_DIR", &self.root).output()?)

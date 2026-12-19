@@ -12,7 +12,7 @@ use nsh_engine::{Clock, EngineConfig, Root};
 use nsh_testing::Headless;
 use std::slice::from_ref;
 use std::sync::Arc;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 
 const WORKSPACE: &str = "id:shell-workspace";
 const SEARCH: &str = "id:profiles-search";
@@ -211,7 +211,7 @@ fn changed_origin(change: OriginChange) {
         .filter_map(|(id, command)| matches!(command, Command::Focus).then_some(*id))
         .collect();
     app.press_key("Enter").unwrap();
-    app.wait(std::time::Duration::from_millis(650)).unwrap();
+    app.wait(Duration::from_millis(650)).unwrap();
     owner.assert_loads(from_ref(&first));
     assert!(
         app.screen().matches(CATALOG).unwrap(),

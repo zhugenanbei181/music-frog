@@ -3,11 +3,11 @@ use ActiveProfileReferenceLease;
 use lurker_core_ports::engine_switch::{
     EngineOwnerLease, EngineOwnerSwitchLease, EngineSwitchJournal,
 };
-use tokio::sync;
+use tokio::sync::{self, oneshot};
 
 struct CandidateReleasePause {
-    reached: sync::oneshot::Sender<ActiveProfileReferenceState>,
-    resume: sync::oneshot::Receiver<()>,
+    reached: oneshot::Sender<ActiveProfileReferenceState>,
+    resume: oneshot::Receiver<()>,
 }
 
 pub(crate) struct MemoryReferenceStore {
@@ -82,11 +82,11 @@ impl MemoryReferenceStore {
     pub(crate) fn pause_after_candidate_release(
         &self,
     ) -> (
-        sync::oneshot::Receiver<ActiveProfileReferenceState>,
-        sync::oneshot::Sender<()>,
+        oneshot::Receiver<ActiveProfileReferenceState>,
+        oneshot::Sender<()>,
     ) {
-        let (reached, selected) = sync::oneshot::channel();
-        let (resume, wait) = sync::oneshot::channel();
+        let (reached, selected) = oneshot::channel();
+        let (resume, wait) = oneshot::channel();
         *self.candidate_release_pause.lock().unwrap() = Some(CandidateReleasePause {
             reached,
             resume: wait,

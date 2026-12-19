@@ -19,7 +19,7 @@ use nsh_core::platform::ColorScheme;
 use nsh_core::prelude::{Size, px};
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::Headless;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
@@ -48,7 +48,7 @@ struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     calls: Sender<Request>,
     destructive_attempts: AtomicUsize,
-    refuse_reads: std::sync::atomic::AtomicBool,
+    refuse_reads: AtomicBool,
 }
 
 #[async_trait::async_trait]
@@ -187,7 +187,7 @@ fn start(
         snapshot: Mutex::new(snapshot),
         calls,
         destructive_attempts: AtomicUsize::new(0),
-        refuse_reads: std::sync::atomic::AtomicBool::new(false),
+        refuse_reads: AtomicBool::new(false),
     });
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());

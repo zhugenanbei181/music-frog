@@ -3508,7 +3508,7 @@
     "tools/ui-preview/Cargo.lock": {
       "path": "tools/ui-preview/Cargo.lock",
       "bytes": 222473,
-      "sha256": "e1c2ca112c05ebf11880a6523e40e810c0af42d4d8470c01acb3ffa0a3e39deb",
+      "sha256": "0ba5859cd655c13fdd5111d1888518c6af7a2f1dc526f1af5ef5c4a14e1fade8",
       "original_bytes": 194035,
       "original_sha256": "7169a66cc7ed0b0789f5ef588a20455e7f39db02c8bdb62f1ae18fc803541211",
       "patched": true,

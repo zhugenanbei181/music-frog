@@ -2,6 +2,7 @@
 //! Bind a typed outcome and a fresh catalog observation to one reviewed attempt.
 
 use super::{Row, RowAction, operation_failure};
+use crate::store::local;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
@@ -315,7 +316,7 @@ impl Restore {
         let intent = CommandIntent::RestoreSubscriptionBackupWithReceipt {
             profile_id: id.to_owned(),
         };
-        let command = store::dispatch_local_receipt(review.target.scope.clone(), intent.clone());
+        let command = local::dispatch_local_receipt(review.target.scope.clone(), intent.clone());
         self.update(id, ticket, Phase::Sending);
         let id = id.to_owned();
         self.owner.run(|| {

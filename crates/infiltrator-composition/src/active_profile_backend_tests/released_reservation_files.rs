@@ -5,6 +5,7 @@ use infiltrator_test_support::memory_credential_store::MemoryCredentialStore;
 use lurker_profile_store::store::ProfileDocumentExtension;
 use mihomo_config::manager::ConfigManager;
 use singbox_config::profile_document_codec::SingBoxProfileConfigurationCodec;
+use std::fs;
 use std::path::Path;
 
 #[path = "released_reservation_writer.rs"]
@@ -35,7 +36,7 @@ fn selected(id: &str, revision: ActiveProfileReferenceRevision) -> ActiveProfile
 
 fn on_disk(root: &Path) -> ActiveProfileReferenceState {
     let wire: serde_json::Value =
-        serde_json::from_slice(&std::fs::read(root.join("active-profile-reference.json")).unwrap())
+        serde_json::from_slice(&fs::read(root.join("active-profile-reference.json")).unwrap())
             .unwrap();
     serde_json::from_value(wire["selection"].clone()).unwrap()
 }

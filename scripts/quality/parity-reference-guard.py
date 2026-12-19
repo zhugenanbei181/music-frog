@@ -130,7 +130,7 @@ class GuardSelfTest(unittest.TestCase):
     ) -> tuple[Path, Path]:
         directory = Path(tempfile.mkdtemp(prefix="parity-reference-guard-"))
         self.addCleanup(shutil.rmtree, directory, True)
-        corpus = directory / ".evidence/corpora/0.80/nsh/manifest.tsv"
+        corpus = directory / ".evidence/corpora/0.81/nsh/manifest.tsv"
         corpus_rows = []
         if standard_row:
             corpus_rows.append({

@@ -2,6 +2,7 @@
 //! of the selected owner row, never from the active profile by accident.
 use super::action;
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::subscription_import::SubscriptionScheduleDraft;
 use infiltrator_contract::surface_snapshot::ProfileSnapshot;
@@ -146,7 +147,7 @@ fn save_button(
             }
             if let Some(request) = build_intent() {
                 phase.set(Submission::Saving);
-                let command = store::dispatch_local(scope.clone(), request);
+                let command = local::dispatch_local(scope.clone(), request);
                 spawn(async move {
                     let result = command.await;
                     if phase.try_get().is_none() || core_scope().as_ref() != Some(&scope) {

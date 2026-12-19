@@ -8,6 +8,7 @@ use lurker_core_contract::active_profile_reference::{
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document_identity::ProfileId;
 use std::fs;
+use std::io::ErrorKind;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -51,7 +52,7 @@ fn select(home: &Path, engine: Option<&str>) -> anyhow::Result<()> {
 fn check(home: &Path, exit: i32) -> anyhow::Result<DoctorCheckResult> {
     let before = match fs::read(reference(home)) {
         Ok(data) => Some(data),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => return Err(error.into()),
     };
     let result = cli(home, &["doctor", "run", "--only", CHECK, "--json"])?;

@@ -2,6 +2,7 @@
 //! The host still owns download, retry/backoff and the subscription facts.
 use super::{Row, catalog, operation_failure, update_all_intent, update_intent};
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::CommandResult;
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
@@ -232,7 +233,7 @@ impl Refresh {
             );
         });
 
-        let command = store::dispatch_local(
+        let command = local::dispatch_local(
             scope,
             match &target {
                 Target::One(id) => update_intent(id),

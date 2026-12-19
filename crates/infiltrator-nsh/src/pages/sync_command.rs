@@ -3,6 +3,7 @@
 
 use super::ready_page;
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync::SyncStatus;
@@ -153,7 +154,7 @@ impl ManualSync {
         let Some(attempt) = request else {
             return;
         };
-        let command = store::dispatch_local(
+        let command = local::dispatch_local(
             attempt.observation.account.scope.clone(),
             CommandIntent::SyncNow,
         );

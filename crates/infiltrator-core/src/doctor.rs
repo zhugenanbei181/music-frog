@@ -38,10 +38,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-/// The public doctor status and optional read-only probe types are shared by
-/// CLI and desktop composition. Keep the original core import paths available.
-pub use infiltrator_contract::doctor::DoctorStatus;
-pub use infiltrator_ports::doctor::{BinaryAvailability, SelectedBinaryProbe};
+use infiltrator_contract::doctor::DoctorStatus;
+use infiltrator_ports::doctor::{BinaryAvailability, SelectedBinaryProbe};
 
 /// Result of one executed check.
 #[derive(Debug, Clone, Serialize)]

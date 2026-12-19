@@ -386,8 +386,7 @@ fn retired_host() -> PortError {
     ))
 }
 
-mod host_reply;
-pub use host_reply::{received_owner_result, unconfirmed_owner_result};
+pub mod host_reply;
 
 /// The only custom-node draft fields a surface may submit. The application
 /// owner refuses every other key; keeping the same closed set here prevents
@@ -395,8 +394,7 @@ pub use host_reply::{received_owner_result, unconfirmed_owner_result};
 pub const EDITABLE_PROTOCOL_FIELDS: [&str; 4] =
     ["dialer-proxy", "ca-path", "ca-str", "ca-fingerprint"];
 
-mod local;
-pub(crate) use local::{dispatch_local, dispatch_local_receipt};
+pub(crate) mod local;
 
 /// Acknowledgments are not typed outputs. Validate a page-owned receipt
 /// against the original reviewed intent before allowing it to drive the UI.
@@ -404,7 +402,7 @@ pub(crate) fn dispatch_local_output(
     scope: CoreScope,
     intent: CommandIntent,
 ) -> impl Future<Output = Result<CommandOutput, Failure>> {
-    let command = dispatch_local(scope, intent.clone());
+    let command = local::dispatch_local(scope, intent.clone());
     async move { validated_output(command.await?, &intent) }
 }
 

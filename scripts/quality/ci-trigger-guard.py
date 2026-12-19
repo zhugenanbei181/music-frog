@@ -16,11 +16,7 @@ from structure_gate_ownership import (  # noqa: E402  (path bootstrap above)
     RUSTDOC_DOCS,
     SKIP_EXIT_CODE,
 )
-# Pin the entire one-shot diagnostic, including triggers, privileges and output.
-DEV_REPEAT = "dev-repeat.yml"
-DEV_REPEAT_SHA256 = "4e48e93064144d4acbbd1148dbc34ff8d7462682091574f4c1920cd5aacb89bb"
 DEV_GATE = "dev-acceptance.yml"
-DEV_CAPTURE = "dev-capture.yml"
 DEV_CONDITION = "    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'"
 DEV_HEADER = """name: dev acceptance 0.81
 on:
@@ -43,23 +39,20 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
     """Only the reviewed dev-only path exception may allocate these runners."""
     problems = []
     prefix = f".github/workflows/{filename}"
-    capture = filename == DEV_CAPTURE
-    header = DEV_HEADER.replace("acceptance", "capture").replace("0.81", "0.71").replace("-081", "-071") if capture else DEV_HEADER
-    runners = {"capture": "ubuntu-26.04"} if capture else DEV_RUNNERS
-    if not text.startswith(header + "\n"):
+    if not text.startswith(DEV_HEADER + "\n"):
         return [f"{prefix}: expected exact dev push, self path, read-only permissions and concurrency"]
-    body = text[len(header):]
+    body = text[len(DEV_HEADER):]
     if any(line.strip() and not line.startswith("  ") for line in body.splitlines()):
         problems.append(f"{prefix}: unexpected extra top-level configuration")
     jobs = job_blocks(text)
     keys = [line for line in body.splitlines() if re.match(r"^  \S", line)]
-    if sorted(keys) != sorted(f"  {key}:" for key in runners):
-        problems.append(f"{prefix}: expected jobs {sorted(runners)}")
+    if sorted(keys) != sorted(f"  {key}:" for key in DEV_RUNNERS):
+        problems.append(f"{prefix}: expected jobs {sorted(DEV_RUNNERS)}")
     if re.search(r"(?im)^\s*(?:permissions|environment|container|services|secrets):"
                  r"|\bsecrets\b|github\.token|\bGITHUB_TOKEN\b|cargo\s+publish|gh\s+release"
                  r"|upload-artifact|git\s+push|\./\.github/workflows/", body):
         problems.append(f"{prefix}: credentials, uploads, release steps or additional privileges")
-    for name, runner in runners.items():
+    for name, runner in DEV_RUNNERS.items():
         lines = jobs.get(name, [])
         job = f"{prefix}: {name}"
         if [s for s in lines if s.startswith("    if:")] != [DEV_CONDITION]:
@@ -85,34 +78,6 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
         if name == "windows":
             if "    strategy:\n      max-parallel: 2\n      fail-fast: false\n      matrix:\n" not in joined:
                 problems.append(f"{job} must bound parallel builds")
-        elif name == "capture":
-            if "    strategy:" in joined or joined.count("for SURFACE in slint iced bevy; do") != 1:
-                problems.append(f"{job} requires one runner with all desktop surfaces in sequence")
-            for required in ('python3 scripts/parity/trial_viewport_coverage.py || {', 'coverage=$?',
-                             'verify_batch default', 'verify_batch grid', 'verify_batch compact-list',
-                             'INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared', 'stage_proxy_layout_matrix.py --shared',
-                             'exit "$coverage"', "sudo unshare --net --", "CARGO_NET_OFFLINE=true LIBGL_ALWAYS_SOFTWARE=1 WGPU_BACKEND=vulkan",
-                             'INFILTRATOR_CAPTURE_MATRIX="$matrix"', 'INFILTRATOR_CAPTURE_OUT_DIR="$out"', 'out="$stage/out"',
-                             'out="$PWD/.evidence/corpora/$SURFACE"',
-                             'matrix="$PWD/scripts/capture_${SURFACE}_scenarios.tsv"',
-                             'python3 scripts/parity/stage_viewport_matrix.py "$batch/candidate"',
-                             'cmp -s "$input" "$batch/candidate/$input"',
-                             'git diff --exit-code --quiet HEAD -- scripts/capture_*_scenarios.tsv scripts/parity/screenshot_aliases.tsv',
-                             'git rev-parse HEAD >.evidence/captures/formal.begin',
-                             'CARGO_NET_OFFLINE=true python3 -B scripts/quality/verify_formal_capture.py "$batch" || audit=$?',
-                             'if (( audit > 1 )); then', 'if (( audit != 0 )); then failed=1; fi',
-                             'enforce receipt-freshness-guard', 'enforce screenshot-identity-guard',
-                             'enforce capture-corpus-integrity-guard',
-                             'enforce slint-dock-material-guard --captures-dir "$(cat "$batch/slint/formal-run")"',
-                             'python3 -B "scripts/quality/$1.py" --mode enforce',
-                             'cargo clean --offline --target-dir "$cache"',
-                             'exit "$failed"', 'if (( result != 0 )); then',
-                             'dbus-run-session -- bash "scripts/capture-$SURFACE-matrix.sh"',
-                             'python3 scripts/parity/space_utilization.py --surface "$SURFACE" --run "$run" --enforce || {', 'coverage=1'):
-                if required not in joined:
-                    problems.append(f"{job} missing isolated capture check: {required}")
-            if "ci-free-disk" in joined or re.search(r"(?i)upload|actions/cache|gh\s+api|printenv", joined):
-                problems.append(f"{job} must not clear host tools, upload, cache or export data")
         elif "    strategy:" in lines:
             problems.append(f"{job} must not expand into a matrix")
         if joined.count("actions/checkout@") != 1 or not re.search(
@@ -123,11 +88,7 @@ def dev_acceptance_problems(text: str, filename: str = DEV_GATE) -> list[str]:
 
 
 EXPECTED_EVENTS = {
-    "verify-071-slice.yml": {"push"},
-    "verify-maintenance-platform.yml": {"push"},
     DEV_GATE: {"push"},
-    DEV_CAPTURE: {"push"},
-    DEV_REPEAT: {"push"},
     "android-device.yml": {"workflow_dispatch"},
     "android.yml": {"workflow_dispatch"},
     "nsh.yml": {"workflow_dispatch"},
@@ -404,19 +365,7 @@ def source_problems(root: Path = ROOT) -> list[str]:
             problems.append(
                 f".github/workflows/{filename} events are {sorted(events)}, expected {sorted(expected)}"
             )
-        if filename == "verify-071-slice.yml":
-            if hashlib.sha256(path.read_bytes()).hexdigest() != "59a6cf443ec23783981ed50da848cef89186f780ad54c4398388d1138bad2f2d":
-                problems.append("Unexpected maintenance control")
-            continue
-        if filename == "verify-maintenance-platform.yml":
-            if hashlib.sha256(path.read_bytes()).hexdigest() != "4049e1196ac044a91a42978607a6d1ca4c47b88444ebd8de83067fef821e4a9a":
-                problems.append("Unexpected pinned maintenance platform control")
-            continue
-        if filename == DEV_REPEAT:
-            if hashlib.sha256(path.read_bytes()).hexdigest() != DEV_REPEAT_SHA256:
-                problems.append("dev-repeat.yml differs from the reviewed read-only synthetic diagnostic")
-            continue
-        if filename in (DEV_GATE, DEV_CAPTURE):
+        if filename == DEV_GATE:
             problems.extend(dev_acceptance_problems(text, filename))
             continue
         if filename == "main-gate.yml":

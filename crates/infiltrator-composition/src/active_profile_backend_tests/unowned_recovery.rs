@@ -1,4 +1,5 @@
 use super::*;
+use std::future::ready;
 
 enum OfflineWriter {
     KeepOther,
@@ -44,7 +45,7 @@ async fn race_offline_selection(writer: OfflineWriter) {
     tokio::select! {
         biased;
         _ = &mut attempt => panic!("recovery completed before taking the provider gate"),
-        () = std::future::ready(()) => {}
+        () = ready(()) => {}
     }
     let b = refs.read().await.unwrap();
     assert_eq!(b, reference("sing-box", "requested", 2));

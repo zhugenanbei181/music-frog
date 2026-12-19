@@ -5,6 +5,7 @@
 mod legacy_json;
 
 use infiltrator_contract::doctor::{DoctorCheckMeta, DoctorFixReport, DoctorReport, DoctorStatus};
+use std::env;
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -37,7 +38,7 @@ fn doctor(home: &Path, args: &[&str]) -> io::Result<Output> {
         command.env(name, home);
     }
     #[cfg(windows)]
-    if let Some(root) = std::env::var_os("SystemRoot") {
+    if let Some(root) = env::var_os("SystemRoot") {
         command.env("SystemRoot", root);
     }
     command.output()

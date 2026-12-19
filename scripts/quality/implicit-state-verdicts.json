@@ -47,6 +47,18 @@
       ],
       "verdict": "legitimate",
       "reason": "The material effect stage is a typed enum (`SidebarMaterialKind`). `reduce_transparency_active` and `window_focused` are independent binary facts reflecting OS accessibility preference and window focus."
+    },
+    {
+      "key": "crates/infiltrator-nsh/tests/pilot_data.rs::State::multi-bool",
+      "file": "crates/infiltrator-nsh/tests/pilot_data.rs",
+      "type": "State",
+      "kind": "multi-bool",
+      "fields": [
+        "refuse_refresh_once",
+        "refuse_create"
+      ],
+      "verdict": "legitimate",
+      "reason": "Test double fault-injection flags for two independent operations (profile refresh vs. profile create); neither encodes a lifecycle stage or transition."
     }
   ]
 }

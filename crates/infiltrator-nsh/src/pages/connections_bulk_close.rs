@@ -4,6 +4,7 @@
 use super::close::{Phase, can_close, observed_rows, same_activation};
 use super::{FeedPhase, close_all_intent};
 use crate::store;
+use crate::store::local;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -194,7 +195,7 @@ impl CloseAll {
             return;
         };
 
-        let command = store::dispatch_local(scope.clone(), close_all_intent());
+        let command = local::dispatch_local(scope.clone(), close_all_intent());
         let state = self.state;
         let feed = self.feed;
         Owner::detached().run(|| {

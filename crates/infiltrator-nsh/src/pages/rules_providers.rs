@@ -24,6 +24,7 @@ use nsh_core::prelude::*;
 
 use super::{refresh_all_intent, refresh_one_intent};
 use crate::store;
+use crate::store::local;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct Provider {
@@ -260,7 +261,7 @@ impl Flow {
         }
         let sequence = self.sequence.get_untracked().wrapping_add(1);
         self.sequence.set(sequence);
-        let command = store::dispatch_local(target.scope().clone(), target.intent());
+        let command = local::dispatch_local(target.scope().clone(), target.intent());
         let attempt = Attempt { sequence, target };
         self.state.set(Refresh::Running(attempt.clone()));
         self.owner.run(|| {

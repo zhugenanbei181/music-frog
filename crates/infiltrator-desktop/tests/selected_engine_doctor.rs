@@ -21,7 +21,7 @@ use lurker_core_contract::profile_document_identity::ProfileId;
 use std::os::unix::fs::PermissionsExt;
 use std::{
     env, fs,
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     sync::Arc,
 };
@@ -164,7 +164,7 @@ async fn shared_desktop_doctor_reads_the_same_selected_asset() -> anyhow::Result
     )?;
     let concord = ConcordBinary::new(home.to_owned()).path()?;
     assert!(!concord.try_exists()?);
-    let cli = env::var_os("MUSICFROG_TEST_CLI").map(std::path::PathBuf::from);
+    let cli = env::var_os("MUSICFROG_TEST_CLI").map(PathBuf::from);
     if let Some(exe) = &cli {
         assert!(
             exe.is_absolute() && exe.file_name().is_some_and(|n| n == "infiltrator"),
