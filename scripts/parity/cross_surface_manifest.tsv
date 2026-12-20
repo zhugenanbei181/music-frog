@@ -41,7 +41,7 @@ profiles-delete-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standa
 profiles-delete-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-delete-confirm-standard	profiles-delete-confirm-compact
 profiles-subscription-error	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
 profiles-subscription-error	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
-profiles-filter-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
+profiles-filter-editor	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
 profiles-filter-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
 profiles-aggregator-wizard	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
 profiles-aggregator-wizard	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact

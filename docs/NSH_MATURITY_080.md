@@ -754,3 +754,21 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=207**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 32 格与全量 36 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：Profiles 订阅过滤编辑器
+
+本批不改生产源码，新增 1 个挂载行为测试文件（3 条用例），把 Profiles 订阅过滤编辑器登记进 parity 注册表。NSH 场景锚点由 **28/60 推进到 29/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **25/60 implemented 推进到 26/60**（全量 manifest implemented 84→85、pending 36→35）。`profiles-filter-editor` 覆盖 success/cancel/error：在挂载的 Profiles 页打开订阅过滤编辑器，应用携带精确 workspace 身份与草稿的 typed `SaveSubscriptionFilter` 意图并读取 owner 的 `SubscriptionFilterApplied` 报告；取消丢弃脏草稿而不向 owner 写入任何命令；owner 的 typed 拒绝到达编辑器状态行，失败编辑器保持挂载并保留重试入口。测试只消费 contract typed 意图与共享快照/投影/回执校验，用合成 owner，不开网络、不写真实订阅或配置。
+
+12 个场景锚点测试二进制的统一批次 **70/70 通过，0 跳过**，Nextest `78ffdc2b-4f06-472c-99c8-3b482e344280`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=208**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 31 格与全量 35 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
