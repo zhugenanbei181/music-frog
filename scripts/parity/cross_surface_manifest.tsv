@@ -3,7 +3,7 @@ lifecycle-recovery-panel	nsh	implemented	NSH headless scenario anchored; fresh 0
 lifecycle-recovery-panel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	lifecycle-recovery-panel-standard	lifecycle-recovery-panel-compact
 core-version-rollback-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	core-version-rollback-confirm-standard	core-version-rollback-confirm-compact
 core-version-rollback-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	core-version-rollback-confirm-standard	core-version-rollback-confirm-compact
-settings-permission-panel	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	settings-permission-panel-standard	settings-permission-panel-compact
+settings-permission-panel	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	settings-permission-panel-standard	settings-permission-panel-compact
 settings-permission-panel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-permission-panel-standard	settings-permission-panel-compact
 settings-port-conflict-repair	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	settings-port-conflict-repair-standard	settings-port-conflict-repair-compact
 settings-port-conflict-repair	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-port-conflict-repair-standard	settings-port-conflict-repair-compact
@@ -85,7 +85,7 @@ logs-search-highlight	nsh	implemented	NSH scenario anchored; fresh 0.80 standard
 logs-search-highlight	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-search-highlight-standard	logs-search-highlight-compact
 sync-conflict-resolver	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	sync-conflict-resolver-standard	sync-conflict-resolver-compact
 sync-conflict-resolver	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	sync-conflict-resolver-standard	sync-conflict-resolver-compact
-sync-restore-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	sync-restore-confirm-standard	sync-restore-confirm-compact
+sync-restore-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	sync-restore-confirm-standard	sync-restore-confirm-compact
 sync-restore-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	sync-restore-confirm-standard	sync-restore-confirm-compact
 doctor-failure-recovery	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	doctor-failure-recovery-standard	doctor-failure-recovery-compact
 doctor-failure-recovery	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	doctor-failure-recovery-standard	doctor-failure-recovery-compact

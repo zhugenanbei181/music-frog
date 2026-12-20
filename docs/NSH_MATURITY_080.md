@@ -737,3 +737,20 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=205**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 34 格与全量 38 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：Settings TUN/VPN 权限面板与 Sync 快照恢复确认
+
+本批不改生产源码，把 `settings-permission-panel` 复用既有挂载回归、`sync-restore-confirm` 新增挂载行为测试登记进 parity 注册表。NSH 场景锚点由 **26/60 推进到 28/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **23/60 implemented 推进到 25/60**（全量 manifest implemented 82→84、pending 38→36）。`settings-permission-panel` 覆盖 success/error/unsupported：挂载的 Settings TUN/VPN 权限面板在无命令时打开评审，只在确认后派发 `CheckVpnAuthorization`，渲染 owner 的已授权或被拒终态，遇不支持的 owner 时退役，并在非 Android 宿主上禁用控件（复用 `pilot_controls` 两条既有挂载回归）。`sync-restore-confirm` 覆盖 success/cancel/error：挂载的 Sync 快照恢复评审从快照行准备共享评审，确认携带精确身份提交 `ConfirmSnapshotRestore` 并渲染 owner 的 committed 回执，取消通过 `CancelSnapshotRestore` 释放评审，可重试的拒绝保留评审并在重试时使用同一身份。测试只消费 contract typed 意图与共享快照/投影/回执校验，用合成 owner，不开网络、不写真实快照或同步传输。
+
+11 个场景锚点测试二进制的统一批次 **67/67 通过，0 跳过**，Nextest `1eb7c388-21a7-4428-905c-43e47a7529ba`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=207**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 32 格与全量 36 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
