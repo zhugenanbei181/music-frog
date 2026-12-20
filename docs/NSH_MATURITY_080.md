@@ -720,3 +720,20 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=203**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，40 格仍为 gap。另记录两处边界：NSH lib 有 4 条先有 clippy lint（`chunks_exact`、`large_enum_variant`、`collapsible_if`，非本批新增），默认特性 clippy 另被先有 `infiltrator-desktop` lint 阻断，本批测试目标本身无 clippy 发现；默认特性下挂载等待在高负载机上偶发超时，故统一证据用 `--no-default-features`。
+
+### NSH 场景锚点推进：Rules 页 tracer 抽屉与反向覆盖编辑器
+
+本批不改生产源码，新增 2 个挂载行为测试文件（6 条用例），把 Rules 页 tracer 抽屉与反向覆盖编辑器登记进 parity 注册表。NSH 场景锚点由 **24/60 推进到 26/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **21/60 implemented 推进到 23/60**（全量 manifest implemented 80→82、pending 40→38）。`rules-tracer-drawer` 覆盖 success/close/error：在挂载的 Rules Tracer 标签输入查询并提交 `SimulateRuleTrace`，渲染 owner 发布的决策链（匹配标题、本次模拟结果来源、规则求值阶段）；离开 tracer 标签关闭面板且不派发任何 owner 命令；owner 的 typed 拒绝到达状态行并保留查询草稿。`rules-override-editor` 覆盖 success/cancel/error：共享确认行由反向覆盖准备控件打开，`ApplyTracerRuleOverride` 携带精确的 rule_index、目标、原规则与来源栅栏到达 owner 并在成功后关闭确认，取消不写入任何命令，owner 拒绝后失败信息留在可重试的确认行上。测试只消费 contract typed 意图与共享快照/投影（决策链复用 contract `demo_fixture`），用合成 owner，不开网络、不写真实配置。
+
+10 个场景锚点测试二进制的统一批次 **64/64 通过，0 跳过**，Nextest `791c51ef-7212-4f40-a79d-d4be9e1f7842`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=205**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 34 格与全量 38 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。

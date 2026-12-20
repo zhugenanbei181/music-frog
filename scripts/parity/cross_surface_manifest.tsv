@@ -59,9 +59,9 @@ editor-large-document-window	nsh	pending	NSH scenario coverage and 0.80 standard
 editor-large-document-window	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact
 rules-search-highlight	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-search-highlight-standard	rules-search-highlight-compact
 rules-search-highlight	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-search-highlight-standard	rules-search-highlight-compact
-rules-tracer-drawer	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-tracer-drawer-standard	rules-tracer-drawer-compact
+rules-tracer-drawer	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	rules-tracer-drawer-standard	rules-tracer-drawer-compact
 rules-tracer-drawer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-tracer-drawer-standard	rules-tracer-drawer-compact
-rules-override-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-override-editor-standard	rules-override-editor-compact
+rules-override-editor	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	rules-override-editor-standard	rules-override-editor-compact
 rules-override-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-override-editor-standard	rules-override-editor-compact
 rules-provider-refresh-error	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	rules-provider-refresh-error-standard	rules-provider-refresh-error-compact
 rules-provider-refresh-error	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-provider-refresh-error-standard	rules-provider-refresh-error-compact
