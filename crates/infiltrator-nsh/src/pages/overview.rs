@@ -51,7 +51,7 @@ pub(crate) fn overview() -> NavPage {
             view()
                 .flex_col()
                 .gap_3()
-                .p_4()
+                .p(ui::page_padding())
                 .child(
                     ui::surface_card()
                         .gap_3()

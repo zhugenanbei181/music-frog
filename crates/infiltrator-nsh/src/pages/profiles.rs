@@ -35,6 +35,7 @@ mod restore;
 #[path = "profile_settings.rs"]
 mod settings;
 use infiltrator_contract::profile_import::ProfileImportNetworkPolicy;
+use infiltrator_contract::responsive_viewport::{ProfileGridForm, profile_columns};
 #[path = "profile_row.rs"]
 mod row;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
@@ -73,6 +74,14 @@ pub(crate) fn profiles() -> NavPage {
     // Typing re-runs only the shared filter, not the quota and schedule
     // formatting for profiles that do not change.
     let rows = computed(move || catalog_rows.with(|rows| filtered_rows(rows, &query.get())));
+    let body_width = signal(0_u16);
+    let columns = move || {
+        profile_columns(
+            ProfileGridForm::of_tier(ui::viewport_tier()),
+            body_width.get(),
+            ui::card_spacing_u16(),
+        )
+    };
     nav_page()
         .title(heading.clone())
         .child(
@@ -80,7 +89,7 @@ pub(crate) fn profiles() -> NavPage {
                 view()
                     .flex_col()
                     .gap_2()
-                    .p_4()
+                    .p(ui::page_padding())
                     .child(
                         text(move || {
                             let locale = store::locale();
@@ -122,15 +131,30 @@ pub(crate) fn profiles() -> NavPage {
                     .child(activation.status())
                     .child(catalog::search(query))
                     .child(catalog::search_feedback(query, rows))
-                    .child(view().flex_row().flex_wrap().gap_3().child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        move |row, _depth| {
-                            row::profile_row(
-                                row, selection, rename, delete, restore, activation, refresh,
-                            )
-                        },
-                    )))
+                    .child(
+                        view()
+                            .w_full()
+                            .min_w(px(0.0))
+                            .on_layout(move |bounds: &Bounds<Points>| {
+                                let width = bounds.size.width.0.max(0.0) as u16;
+                                if body_width.get_untracked() != width {
+                                    body_width.set(width);
+                                }
+                            })
+                            .grid()
+                            .grid_cols(columns)
+                            .gap(ui::card_spacing)
+                            .child(each(
+                                move || rows.get(),
+                                |row: &Row| row.key(),
+                                move |row, _depth| {
+                                    row::profile_row(
+                                        row, selection, rename, delete, restore, activation,
+                                        refresh,
+                                    )
+                                },
+                            )),
+                    )
                     .child(create_form())
                     .child(protocol_panel())
                     .child(aggregation::templates())

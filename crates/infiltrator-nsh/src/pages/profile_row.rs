@@ -133,8 +133,7 @@ pub(super) fn profile_row(
     let close = move || action("btn_cancel", move || selection.set(RowAction::Closed));
     let usage_fraction = move || row.with(|r| r.usage_pct.map(|pct| f32::from(pct) / 100.0));
     view()
-        .flex_1()
-        .min_w(px(330.0))
+        .min_w(px(0.0))
         .flex_col()
         .gap_2()
         .p_4()

@@ -80,6 +80,8 @@ pub(super) fn band() -> impl IntoElement {
         .flex_row()
         .flex_wrap()
         .items_center()
+        .max_w(relative(1.0))
+        .min_w(px(0.0))
         .gap_2()
         .child(
             text(|| store::tr("speedtest_title"))

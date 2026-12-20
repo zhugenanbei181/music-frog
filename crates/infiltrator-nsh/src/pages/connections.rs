@@ -411,6 +411,9 @@ fn connection_row(
                 .py_2()
                 .child(
                     button()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .max_w(relative(1.0))
                         .selected(expanded)
                         .disabled(move || close.paused())
                         .on_press(move || {
@@ -427,6 +430,8 @@ fn connection_row(
                         .child(
                             view()
                                 .flex_col()
+                                .w_full()
+                                .min_w(px(0.0))
                                 .gap_1()
                                 .child(
                                     highlight::headline(label, endpoint_marks).test_id(&label_id),

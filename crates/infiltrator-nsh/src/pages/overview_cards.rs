@@ -49,7 +49,7 @@ pub(super) fn band() -> impl IntoElement {
                 .test_id("overview-cards-band")
                 .flex_row()
                 .flex_wrap()
-                .gap_3()
+                .gap(ui::card_spacing)
                 .child(each(
                     move || slots.get(),
                     |slot: &CardSlot| slot.kind.as_str(),
@@ -142,10 +142,10 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
     let kind = slot.get_untracked().kind;
     let can_up = move || slot.get().can_move_up;
     let can_down = move || slot.get().can_move_down;
-    let min_w = if kind == OverviewCardKind::Traffic {
-        px(540.0)
+    let preferred_min_w = if kind == OverviewCardKind::Traffic {
+        540.0
     } else {
-        px(280.0)
+        280.0
     };
     let card_icon = match kind {
         OverviewCardKind::Traffic => IconSemantic::Activity,
@@ -160,7 +160,7 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
     ui::surface_card()
         .test_id(&format!("overview-card-{}", kind.as_str()))
         .flex_1()
-        .min_w(min_w)
+        .min_w(move || ui::clamped_min_w(preferred_min_w))
         .gap_3()
         .child(
             view()

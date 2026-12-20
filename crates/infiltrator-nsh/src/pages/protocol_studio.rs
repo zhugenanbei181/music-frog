@@ -6,6 +6,7 @@
 //! share-link preview or a certificate-trust state locally.
 
 use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::protocol_fidelity::{ProtocolDraft, ProtocolStudioSnapshot};
@@ -334,7 +335,8 @@ pub(super) fn create_form() -> impl IntoElement {
                         .value(move || name.get())
                         .placeholder(move || store::tr("custom_node_name"))
                         .on_change(move |value: &str| name.set(value.to_owned()))
-                        .min_w(px(160.0)),
+                        .flex_1()
+                        .min_w(move || ui::clamped_min_w_inset(160.0, 32.0)),
                 )
                 .child(
                     styled_input()
@@ -342,7 +344,8 @@ pub(super) fn create_form() -> impl IntoElement {
                         .value(move || server.get())
                         .placeholder(move || store::tr("custom_node_server"))
                         .on_change(move |value: &str| server.set(value.to_owned()))
-                        .min_w(px(200.0)),
+                        .flex_1()
+                        .min_w(move || ui::clamped_min_w_inset(200.0, 32.0)),
                 )
                 .child(
                     styled_input()
@@ -350,7 +353,8 @@ pub(super) fn create_form() -> impl IntoElement {
                         .value(move || node_type.get())
                         .placeholder(move || store::tr("custom_node_type"))
                         .on_change(move |value: &str| node_type.set(value.to_owned()))
-                        .min_w(px(110.0)),
+                        .flex_1()
+                        .min_w(move || ui::clamped_min_w_inset(110.0, 32.0)),
                 )
                 .child(
                     styled_input()
@@ -358,7 +362,8 @@ pub(super) fn create_form() -> impl IntoElement {
                         .value(move || port.get())
                         .placeholder(move || store::tr("custom_node_port"))
                         .on_change(move |value: &str| port.set(value.to_owned()))
-                        .min_w(px(90.0)),
+                        .flex_1()
+                        .min_w(move || ui::clamped_min_w_inset(90.0, 32.0)),
                 )
                 .child(
                     button()

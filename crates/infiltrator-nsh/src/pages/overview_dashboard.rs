@@ -235,7 +235,7 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
     value: F,
 ) -> impl IntoElement + use<L, F> {
     ui::sub_card()
-        .min_w(px(140.0))
+        .min_w(move || ui::clamped_min_w_inset(140.0, 32.0))
         .flex_1()
         .child(
             text(label)
@@ -374,7 +374,7 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
     let has_chart = move || observed.with(|data| !data[index].points.is_empty());
     ui::sub_card()
         .flex_1()
-        .min_w(px(200.0))
+        .min_w(move || ui::clamped_min_w_inset(200.0, 32.0))
         .gap_2()
         .child(
             view()

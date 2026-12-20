@@ -128,7 +128,13 @@ pub(crate) fn proxies() -> NavPage {
                                 .items_center()
                                 .gap_2()
                                 .child(dynamic(move || {
-                                    let row = view().flex_row().flex_wrap().items_center().gap_2();
+                                    let row = view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .max_w(relative(1.0))
+                                        .min_w(px(0.0))
+                                        .gap_2();
                                     if let Some(fence) = batch.get() {
                                         row.child(
                                             button()

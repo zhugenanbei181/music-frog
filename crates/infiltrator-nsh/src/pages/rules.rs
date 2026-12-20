@@ -382,8 +382,10 @@ fn move_button(index: usize, direction: RuleMoveDirection) -> impl IntoElement {
     };
     button()
         .on_press(move || dispatch_intent(move_intent(index, direction)))
-        .w(px(26.0))
-        .h(px(26.0))
+        .min_w(move || ui::scaled_pt(26.0))
+        .min_h(move || ui::scaled_pt(26.0))
+        .px(px(4.0))
+        .py(px(4.0))
         .items_center()
         .justify_center()
         .rounded(|| theme().radius)
@@ -569,7 +571,8 @@ fn draft_input(draft: Signal<String>, placeholder_key: &'static str) -> impl Int
         .value(move || draft.get())
         .on_change(move |text: &str| draft.set(text.to_owned()))
         .placeholder(store::tr(placeholder_key))
-        .min_w(px(180.0))
+        .flex_1()
+        .min_w(move || ui::clamped_min_w_inset(180.0, 32.0))
 }
 
 /// The document's source hash binds a choice to a specific profile

@@ -25,7 +25,8 @@ pub(super) fn desktop_title_bar(
 ) -> impl IntoElement {
     let show_rates = move || form.get().shows_labels();
     title_bar()
-        .h(px(42.0))
+        .min_h(px(42.0))
+        .py(px(4.0))
         .bg(|| theme().sidebar)
         .border_b_1()
         .border_b_color(|| theme().sidebar_border)

@@ -156,7 +156,11 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
             }
         });
     if form == SidebarForm::BottomNav {
-        row = row.flex_col().flex_1();
+        row = row
+            .flex_col()
+            .flex_1()
+            .min_h(move || ui::scaled_pt(48.0))
+            .py(px(4.0));
     } else if form.shows_labels() {
         row = row.flex_row().px_2().gap_2().child(
             view()

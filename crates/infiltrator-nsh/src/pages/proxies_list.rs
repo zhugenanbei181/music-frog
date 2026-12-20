@@ -396,8 +396,9 @@ fn focusable_select(
                 .child(
                     when(selected, || {
                         view()
-                            .w(px(18.0))
-                            .h(px(18.0))
+                            .min_w(move || ui::scaled_pt(18.0))
+                            .min_h(move || ui::scaled_pt(18.0))
+                            .px(px(2.0))
                             .rounded(px(999.0))
                             .items_center()
                             .justify_center()
