@@ -45,6 +45,8 @@ use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, input, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 use fence::{
     InventoryFence, node_probe_intent, observed_details, observed_inventory, observed_preferences,
@@ -116,65 +118,77 @@ pub(crate) fn proxies() -> NavPage {
                 .gap_2()
                 .p(px(f32::from(PAGE_PADDING_PX)))
                 .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
+                    ui::surface_card()
                         .gap_2()
-                        .child(dynamic(move || {
-                            let row = view().flex_row().flex_wrap().items_center().gap_2();
-                            if let Some(fence) = batch.get() {
-                                row.child(
-                                    button()
-                                        .test_id("proxies-probe-all")
-                                        .px_3()
-                                        .py_1()
-                                        .rounded(move || theme().radius)
-                                        .on_press(move || {
-                                            dispatch_inventory_intent(&fence, |snapshot| {
-                                                probe_all_intent(snapshot, &fence)
-                                            });
-                                        })
-                                        .child(
-                                            text(|| store::tr("runtime_delay_test_all"))
-                                                .text_color(move || theme().foreground),
-                                        ),
-                                )
-                            } else {
-                                row
-                            }
-                        }))
-                        .child(speedtest::band()),
-                )
-                .child(
-                    input()
-                        .test_id("proxies-search")
-                        .label(|| store::tr("proxies_search_placeholder"))
-                        .value(move || query.get())
-                        .on_change(move |text: &str| query.set(text.to_owned()))
-                        .placeholder(|| store::tr("proxies_search_placeholder"))
-                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                        .bg(|| theme().card)
-                        .text_color(|| theme().card_foreground)
-                        .border_1()
-                        .border_color(|| theme().muted_foreground)
-                        .rounded(|| theme().radius)
-                        .focus_visible(|style| {
-                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
-                        })
-                        .px_3()
-                        .py_2(),
-                )
-                .child(sort_switcher(current_sort))
-                .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(health_toggle(current_health))
-                        .child(layout::toggle(current_layout))
-                        .child(hidden_toggle(current_show_hidden)),
+                        .p_3()
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(dynamic(move || {
+                                    let row = view().flex_row().flex_wrap().items_center().gap_2();
+                                    if let Some(fence) = batch.get() {
+                                        row.child(
+                                            button()
+                                                .test_id("proxies-probe-all")
+                                                .px_3()
+                                                .py(px(5.0))
+                                                .rounded(px(999.0))
+                                                .bg(|| theme().primary)
+                                                .on_press(move || {
+                                                    dispatch_inventory_intent(&fence, |snapshot| {
+                                                        probe_all_intent(snapshot, &fence)
+                                                    });
+                                                })
+                                                .child(
+                                                    text(|| store::tr("runtime_delay_test_all"))
+                                                        .text_color(|| theme().primary_foreground),
+                                                ),
+                                        )
+                                    } else {
+                                        row
+                                    }
+                                }))
+                                .child(speedtest::band()),
+                        )
+                        .child(ui_widgets::search_capsule(
+                            input()
+                                .test_id("proxies-search")
+                                .label(|| store::tr("proxies_search_placeholder"))
+                                .value(move || query.get())
+                                .on_change(move |text: &str| query.set(text.to_owned()))
+                                .placeholder(|| store::tr("proxies_search_placeholder"))
+                                .style_with(|style| {
+                                    style.placeholder_color(|| theme().muted_foreground)
+                                })
+                                .bg(|| theme().card)
+                                .text_color(|| theme().foreground)
+                                .focus_visible(|style| {
+                                    style.ring(px(2.0)).ring_color(|| theme().ring)
+                                })
+                                .py_2(),
+                        ))
+                        .child(
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .justify_between()
+                                .gap_2()
+                                .child(sort_switcher(current_sort))
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(health_toggle(current_health))
+                                        .child(layout::toggle(current_layout))
+                                        .child(hidden_toggle(current_show_hidden)),
+                                ),
+                        ),
                 )
                 .child(
                     text(move || {
@@ -256,26 +270,21 @@ const SORT_LABEL_KEYS: [&str; 5] = [
 /// The sort choices; the owner's published order is selected and a
 /// press writes exactly that order back as a preference intent.
 fn sort_switcher(current_sort: Memo<Option<OutboundSortOrder>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
+    let mut switcher = ui_widgets::segmented_track();
     for (index, order) in PROXY_SORT_OPTIONS.iter().copied().enumerate() {
         let key = SORT_LABEL_KEYS[index];
-        switcher = switcher.child(
-            button()
-                .selected(move || current_sort.get() == Some(order))
-                .disabled(move || current_sort.get().is_none())
-                .on_press(move || {
-                    let snapshot = store::snapshot();
-                    let Some(intent) = snapshot.as_ref().and_then(|s| sort_intent(s, order)) else {
-                        return;
-                    };
-                    dispatch_intent(intent);
-                })
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(move || store::tr(key)).text_color(move || theme().foreground)),
-        );
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(key),
+            move || current_sort.get() == Some(order),
+            move || current_sort.get().is_none(),
+            move || {
+                let snapshot = store::snapshot();
+                let Some(intent) = snapshot.as_ref().and_then(|s| sort_intent(s, order)) else {
+                    return;
+                };
+                dispatch_intent(intent);
+            },
+        ));
     }
     switcher
 }

@@ -1,7 +1,8 @@
 //! The catalog fold and the search field. Search only narrows what is
 //! rendered: the summary, current profile, and reorder bounds are owner facts.
 use super::{Row, profile_failure_message};
-use crate::components::field::styled_input;
+use crate::components::field::bare_input;
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::surface_snapshot::{ProfilesPageSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::active_name;
@@ -68,27 +69,17 @@ pub(super) fn search(query: Signal<String>) -> impl IntoElement {
             .flex_row()
             .items_center()
             .gap_2()
-            .child(
-                styled_input()
+            .child(ui_widgets::search_capsule(
+                bare_input()
                     .test_id("profiles-search")
                     .element_ref(&field)
                     .label(move || store::tr("profiles_catalog_search"))
                     .value(move || query.get())
                     .on_change(move |value: &str| query.set(value.to_owned()))
                     .placeholder(move || store::tr("profiles_catalog_search"))
-                    // Use the same adaptive foreground and card background
-                    // for the prompt and the value instead of the faint fallback.
-                    .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                    .bg(move || theme().card)
-                    .text_color(move || theme().card_foreground)
-                    .border_1()
-                    .border_color(move || theme().border)
-                    .rounded(move || theme().radius)
                     .min_w(px(0.0))
-                    .flex_1()
-                    .px_3()
                     .py_2(),
-            )
+            ))
             .child(
                 when(
                     move || query.with(|s| !s.is_empty()),

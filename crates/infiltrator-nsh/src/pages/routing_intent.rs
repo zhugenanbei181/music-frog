@@ -19,7 +19,10 @@ use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::routing_line;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::{nav, route::Route, store};
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 
 #[path = "routing_intent_state.rs"]
 mod state;
@@ -32,7 +35,7 @@ pub(super) fn card() -> impl IntoElement {
     let readback = computed(move || state.with(|s| s.readback(&observed.get())));
     let panel = computed(move || state.with(|s| s.panel(&observed.get())));
     let idle = move || panel.with(|p| p == &Panel::Idle);
-    let mut choices = view().flex_row().flex_wrap().gap_2();
+    let mut choices = ui_widgets::segmented_track();
     for (id, target) in [
         ("routing-mode-rules", RoutingIntent::FollowRules),
         ("routing-mode-global", RoutingIntent::RouteAllThroughProxy),
@@ -43,38 +46,25 @@ pub(super) fn card() -> impl IntoElement {
             let target = target.clone();
             move || readback.with(|s| s.is_drawable() && s.current.as_ref() == Some(&target))
         });
-        let intent = target.clone();
-        let blocked = move || {
-            !idle()
-                || !observed.with(|o| o.write)
-                || !readback.with(|s| s.is_intent_selectable(&intent))
-                || selected.get()
-        };
+        let blocked = computed({
+            let intent = target.clone();
+            move || {
+                !idle()
+                    || !observed.with(|o| o.write)
+                    || !readback.with(|s| s.is_intent_selectable(&intent))
+                    || selected.get()
+            }
+        });
         choices = choices.child(
-            button()
-                .test_id(id)
-                .selected(move || selected.get())
-                .disabled(blocked)
-                .on_press(move || {
+            ui_widgets::segmented_item(
+                move || store::tr(label),
+                move || selected.get(),
+                move || blocked.get(),
+                move || {
                     state.update(|s| s.review(&observed.get(), target.clone()));
-                })
-                .rounded(|| theme().radius)
-                .px_3()
-                .py_2()
-                .bg(move || {
-                    if selected.get() {
-                        theme().primary
-                    } else {
-                        theme().sidebar_accent
-                    }
-                })
-                .child(text(move || store::tr(label)).text_color(move || {
-                    if selected.get() {
-                        theme().primary_foreground
-                    } else {
-                        theme().foreground
-                    }
-                })),
+                },
+            )
+            .test_id(id),
         );
     }
 
@@ -87,30 +77,55 @@ pub(super) fn card() -> impl IntoElement {
         }
     });
 
-    view()
-        .flex_col()
+    ui::surface_card()
         .gap_3()
-        .p_4()
-        .rounded(|| theme().radius)
-        .bg(|| theme().card)
-        .border_1()
-        .border_color(|| theme().border)
         .child(
-            text(move || readback.with(|readback| routing_line(&store::locale(), readback)))
-                .test_id("routing-current")
-                .text_color(|| theme().foreground),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_3()
+                        .child(ui_widgets::icon_tile(
+                            IconSemantic::Target,
+                            Tone::Accent,
+                            32.0,
+                        ))
+                        .child(
+                            text(move || {
+                                readback.with(|readback| routing_line(&store::locale(), readback))
+                            })
+                            .test_id("routing-current")
+                            .text_size(ui::role_size(TextRole::BodyStrong))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(|| theme().foreground),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(choices)
+                        .child(action_when(
+                            "routing-refresh",
+                            "refresh",
+                            move || !idle() || !observed.with(|s| s.read),
+                            move || {
+                                let attempt = state.with_untracked(|s| s.refresh(&observed.get()));
+                                if let Some(attempt) = attempt {
+                                    submit(owner, state, observed, attempt);
+                                }
+                            },
+                        )),
+                ),
         )
-        .child(choices.child(action_when(
-            "routing-refresh",
-            "refresh",
-            move || !idle() || !observed.with(|s| s.read),
-            move || {
-                let attempt = state.with_untracked(|s| s.refresh(&observed.get()));
-                if let Some(attempt) = attempt {
-                    submit(owner, state, observed, attempt);
-                }
-            },
-        )))
         .child(when(
             move || idle() && observed.with(|o| o.unsupported),
             || {

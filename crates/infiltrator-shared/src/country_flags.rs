@@ -19,6 +19,46 @@ pub fn node_plate_label(name: &str) -> &'static str {
     NodeRegion::classify(name).plate_label()
 }
 
+/// Embedded canonical rectangular flag SVG for common proxy region ISO codes.
+pub fn country_flag_svg(code: &str) -> Option<&'static [u8]> {
+    Some(match code.trim().to_ascii_uppercase().as_str() {
+        "HK" => include_bytes!("../assets/flags/hk.svg"),
+        "TW" => include_bytes!("../assets/flags/tw.svg"),
+        "MO" => include_bytes!("../assets/flags/mo.svg"),
+        "CN" => include_bytes!("../assets/flags/cn.svg"),
+        "JP" => include_bytes!("../assets/flags/jp.svg"),
+        "SG" => include_bytes!("../assets/flags/sg.svg"),
+        "KR" => include_bytes!("../assets/flags/kr.svg"),
+        "US" => include_bytes!("../assets/flags/us.svg"),
+        "GB" => include_bytes!("../assets/flags/gb.svg"),
+        "DE" => include_bytes!("../assets/flags/de.svg"),
+        "FR" => include_bytes!("../assets/flags/fr.svg"),
+        "NL" => include_bytes!("../assets/flags/nl.svg"),
+        "CH" => include_bytes!("../assets/flags/ch.svg"),
+        "CA" => include_bytes!("../assets/flags/ca.svg"),
+        "AU" => include_bytes!("../assets/flags/au.svg"),
+        "NZ" => include_bytes!("../assets/flags/nz.svg"),
+        "RU" => include_bytes!("../assets/flags/ru.svg"),
+        "UA" => include_bytes!("../assets/flags/ua.svg"),
+        "IN" => include_bytes!("../assets/flags/in.svg"),
+        "VN" => include_bytes!("../assets/flags/vn.svg"),
+        "TH" => include_bytes!("../assets/flags/th.svg"),
+        "MY" => include_bytes!("../assets/flags/my.svg"),
+        "ID" => include_bytes!("../assets/flags/id.svg"),
+        "PH" => include_bytes!("../assets/flags/ph.svg"),
+        "TR" => include_bytes!("../assets/flags/tr.svg"),
+        "BR" => include_bytes!("../assets/flags/br.svg"),
+        "SE" => include_bytes!("../assets/flags/se.svg"),
+        "FI" => include_bytes!("../assets/flags/fi.svg"),
+        "NO" => include_bytes!("../assets/flags/no.svg"),
+        "PL" => include_bytes!("../assets/flags/pl.svg"),
+        "IT" => include_bytes!("../assets/flags/it.svg"),
+        "ES" => include_bytes!("../assets/flags/es.svg"),
+        "IE" => include_bytes!("../assets/flags/ie.svg"),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

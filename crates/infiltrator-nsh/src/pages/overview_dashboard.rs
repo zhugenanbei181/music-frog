@@ -1,105 +1,141 @@
 //! Home dashboard cards drawn from the same hero and traffic models as Lumen.
+//! Uses smooth Bézier SVG area sparklines, flag plates, and crisp numeric hierarchy.
 
+use super::rates_line;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
+use crate::store;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::ip_quality::IpQualityStatus;
 use infiltrator_contract::public_ip::PublicIpProbeStatus;
+use infiltrator_contract::shell_readout::ShellObservation;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::dashboard_hero_projection::{
     DashboardHeroProjection, QualityObservation, TrafficWaveformProjection,
 };
+use infiltrator_presentation::shell_readout::rate_copy;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
 use nsh_base::{button, theme};
-use nsh_core::prelude::*;
-
-use super::rates_line;
-use crate::components::ui::{self, Tone};
-use crate::store;
+use nsh_core::{element::ImageSrc, prelude::*};
 
 const UNKNOWN: &str = "—";
 
 pub(super) fn hero_facts() -> impl IntoElement {
     let hero = computed(|| store::read(|s| s.map(DashboardHeroProjection::from_snapshot)));
+    let flag_code = computed(|| {
+        store::read(|s| {
+            s.and_then(|s| s.public_ip.country_code.clone())
+                .filter(|c| !c.trim().is_empty())
+        })
+    });
     view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
+        .flex_col()
         .gap_3()
-        .child(fact(
-            "overview-hero-egress",
-            || store::tr("overview_current_ip"),
-            move || {
-                hero.with(|h| {
-                    h.as_ref().map_or_else(
-                        || UNKNOWN.to_owned(),
-                        |h| {
-                            if h.exit_country_code.is_empty() {
-                                h.exit_ip.clone()
-                            } else {
-                                format!("{} · {}", h.exit_ip, h.exit_country_code)
-                            }
-                        },
-                    )
-                })
-            },
-        ))
-        .child(fact(
-            "overview-hero-uptime",
-            || Lang(&store::locale()).tr("运行时长").into_owned(),
-            move || {
-                hero.with(|h| {
-                    h.as_ref()
-                        .map_or(UNKNOWN, |h| h.fact_row.uptime.value.text())
-                        .to_owned()
-                })
-            },
-        ))
-        .child(fact(
-            "overview-hero-organization",
-            || Lang(&store::locale()).tr("组织").into_owned(),
-            move || {
-                hero.with(|h| {
-                    h.as_ref()
-                        .map_or(UNKNOWN, |h| h.fact_row.organization.value.text())
-                        .to_owned()
-                })
-            },
-        ))
         .child(
-            when(
-                move || {
-                    hero.with(|h| {
-                        h.as_ref()
-                            .is_some_and(|h| matches!(h.quality, QualityObservation::Observed(_)))
-                    })
-                },
-                move || {
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .child(
                     view()
-                        .test_id("overview-hero-ip-quality")
-                        .px_3()
-                        .py_1()
-                        .rounded(px(999.0))
-                        .bg(|| ui::tint(Tone::Success))
-                        .border_1()
-                        .border_color(|| ui::tone_border(Tone::Success))
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_3()
+                        .child(dynamic(move || {
+                            let code = flag_code.get();
+                            let plate = code.as_deref().unwrap_or(UNKNOWN);
+                            ui_widgets::flag_plate(code.as_deref(), plate, 28.0, 20.0)
+                        }))
                         .child(
                             text(move || {
                                 hero.with(|h| {
-                                    h.as_ref()
-                                        .map(|h| store::tr(h.quality.copy_key()))
-                                        .unwrap_or_default()
+                                    h.as_ref().map_or_else(
+                                        || UNKNOWN.to_owned(),
+                                        |h| {
+                                            if h.exit_country_code.is_empty() {
+                                                h.exit_ip.clone()
+                                            } else {
+                                                format!("{} · {}", h.exit_ip, h.exit_country_code)
+                                            }
+                                        },
+                                    )
                                 })
                             })
-                            .text_size(ui::role_size(TextRole::Caption))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(|| ui::tone_ink(Tone::Success)),
+                            .test_id("overview-hero-egress")
+                            .text_size(ui::role_size(TextRole::Display))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(|| theme().foreground),
                         )
-                },
-            )
-            .otherwise(view),
+                        .child(
+                            when(
+                                move || {
+                                    hero.with(|h| {
+                                        h.as_ref().is_some_and(|h| {
+                                            matches!(h.quality, QualityObservation::Observed(_))
+                                        })
+                                    })
+                                },
+                                move || {
+                                    view()
+                                        .test_id("overview-hero-ip-quality")
+                                        .px_3()
+                                        .py(px(3.0))
+                                        .rounded(px(999.0))
+                                        .bg(|| ui::tint(Tone::Success))
+                                        .border_1()
+                                        .border_color(|| ui::tone_border(Tone::Success))
+                                        .child(
+                                            text(move || {
+                                                hero.with(|h| {
+                                                    h.as_ref()
+                                                        .map(|h| store::tr(h.quality.copy_key()))
+                                                        .unwrap_or_default()
+                                                })
+                                            })
+                                            .text_size(ui::role_size(TextRole::Caption))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(|| ui::tone_ink(Tone::Success)),
+                                        )
+                                },
+                            )
+                            .otherwise(view),
+                        ),
+                )
+                .child(probe_controls()),
         )
-        .child(probe_controls())
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_3()
+                .child(fact(
+                    "overview-hero-uptime",
+                    || Lang(&store::locale()).tr("运行时长").into_owned(),
+                    move || {
+                        hero.with(|h| {
+                            h.as_ref()
+                                .map_or(UNKNOWN, |h| h.fact_row.uptime.value.text())
+                                .to_owned()
+                        })
+                    },
+                ))
+                .child(fact(
+                    "overview-hero-organization",
+                    || Lang(&store::locale()).tr("组织").into_owned(),
+                    move || {
+                        hero.with(|h| {
+                            h.as_ref()
+                                .map_or(UNKNOWN, |h| h.fact_row.organization.value.text())
+                                .to_owned()
+                        })
+                    },
+                )),
+        )
 }
 
 fn probe_controls() -> impl IntoElement {
@@ -146,11 +182,23 @@ fn probe_controls() -> impl IntoElement {
                         store::run_once(ip_busy, CommandIntent::RefreshPublicIpProbe);
                     }
                 })
+                .flex_row()
+                .items_center()
+                .gap_1()
                 .px_3()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(|| store::tr("traffic_probe_btn")).text_color(|| theme().foreground)),
+                .py(px(5.0))
+                .rounded(px(999.0))
+                .bg(|| theme().card)
+                .border_1()
+                .border_color(|| theme().border)
+                .child(ui_widgets::icon_svg(IconSemantic::Globe, 13.0, || {
+                    theme().muted_foreground
+                }))
+                .child(
+                    text(|| store::tr("traffic_probe_btn"))
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(|| theme().foreground),
+                ),
         )
         .child(
             button()
@@ -161,11 +209,23 @@ fn probe_controls() -> impl IntoElement {
                         store::run_once(quality_busy, CommandIntent::RefreshIpQuality { ip: None });
                     }
                 })
+                .flex_row()
+                .items_center()
+                .gap_1()
                 .px_3()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(quality_label).text_color(|| theme().foreground)),
+                .py(px(5.0))
+                .rounded(px(999.0))
+                .bg(|| theme().card)
+                .border_1()
+                .border_color(|| theme().border)
+                .child(ui_widgets::icon_svg(IconSemantic::Refresh, 13.0, || {
+                    theme().muted_foreground
+                }))
+                .child(
+                    text(quality_label)
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(|| theme().foreground),
+                ),
         )
 }
 
@@ -175,7 +235,7 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
     value: F,
 ) -> impl IntoElement + use<L, F> {
     ui::sub_card()
-        .min_w(px(120.0))
+        .min_w(px(140.0))
         .flex_1()
         .child(
             text(label)
@@ -193,6 +253,7 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
 
 #[derive(Clone, Debug, PartialEq)]
 struct Series {
+    live_rate: String,
     peak: String,
     total: String,
     points: Vec<f32>,
@@ -201,6 +262,7 @@ struct Series {
 impl Default for Series {
     fn default() -> Self {
         Self {
+            live_rate: UNKNOWN.into(),
             peak: UNKNOWN.into(),
             total: UNKNOWN.into(),
             points: Vec::new(),
@@ -208,32 +270,43 @@ impl Default for Series {
     }
 }
 
-fn series(snapshot: Option<&SurfaceSnapshot>) -> [Series; 2] {
+fn series(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> [Series; 2] {
     let Some(s) = snapshot else {
         return [Series::default(), Series::default()];
     };
+    let lang = Lang(locale);
     let projection = TrafficWaveformProjection::from_snapshot(s);
     let window = &s.traffic_waveform;
     let current = window.generation == s.core.generation && !window.samples.is_empty();
-    let result = |peak: String, total: String, points: Vec<f32>, valid: bool| Series {
-        peak: if current && valid {
-            peak
-        } else {
-            UNKNOWN.into()
-        },
-        total: if s.traffic_history.today_has_data {
-            total
-        } else {
-            UNKNOWN.into()
-        },
-        points: if current && valid && window.is_drawable() {
-            points
-        } else {
-            vec![]
-        },
+    let live = (s.shell_readout.generation == s.core.generation
+        && s.shell_readout.session_token == s.core.session_token)
+        .then_some(&s.shell_readout);
+    let rate_text = |obs: Option<&ShellObservation<f64>>| {
+        obs.filter(|r| r.value().is_some())
+            .map_or_else(|| UNKNOWN.into(), |r| rate_copy(r, &lang))
     };
+    let result =
+        |live_rate: String, peak: String, total: String, points: Vec<f32>, valid: bool| Series {
+            live_rate,
+            peak: if current && valid {
+                peak
+            } else {
+                UNKNOWN.into()
+            },
+            total: if s.traffic_history.today_has_data {
+                total
+            } else {
+                UNKNOWN.into()
+            },
+            points: if current && valid && window.is_drawable() {
+                points
+            } else {
+                vec![]
+            },
+        };
     [
         result(
+            rate_text(live.map(|r| &r.upload_bps)),
             projection.peak_up_formatted,
             projection.total_up_formatted,
             projection.normalized_up_points,
@@ -243,6 +316,7 @@ fn series(snapshot: Option<&SurfaceSnapshot>) -> [Series; 2] {
                 .all(|n| n.upload_bps.is_finite() && n.upload_bps >= 0.0),
         ),
         result(
+            rate_text(live.map(|r| &r.download_bps)),
             projection.peak_down_formatted,
             projection.total_down_formatted,
             projection.normalized_down_points,
@@ -255,13 +329,14 @@ fn series(snapshot: Option<&SurfaceSnapshot>) -> [Series; 2] {
 }
 
 pub(super) fn traffic_cards() -> impl IntoElement {
-    let observed = computed(|| store::read(series));
+    let observed = computed(|| store::read(|s| series(&store::locale(), s)));
     view()
         .flex_col()
         .gap_3()
         .child(
             text(|| store::read(|s| rates_line(&store::locale(), s)))
                 .test_id("overview-live-traffic")
+                .text_size(ui::role_size(TextRole::Caption))
                 .text_color(|| theme().muted_foreground),
         )
         .child(
@@ -275,12 +350,15 @@ pub(super) fn traffic_cards() -> impl IntoElement {
 }
 
 fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement {
-    let (index, label, figure, meta) = if upload {
+    let (index, label, figure, meta, tone, grad_id, arrow) = if upload {
         (
             0,
             "overview_upload",
             "overview-wave-up",
             "overview-traffic-up-meta",
+            Tone::Accent,
+            "mf-wave-up",
+            "↑",
         )
     } else {
         (
@@ -288,36 +366,16 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
             "overview_download",
             "overview-wave-down",
             "overview-traffic-down-meta",
+            Tone::Success,
+            "mf-wave-down",
+            "↓",
         )
     };
     let has_chart = move || observed.with(|data| !data[index].points.is_empty());
-    let slots = computed(move || {
-        observed.with(|data| {
-            data[index]
-                .points
-                .iter()
-                .copied()
-                .enumerate()
-                .collect::<Vec<_>>()
-        })
-    });
-    let tint = move || {
-        if upload {
-            theme().chart_1
-        } else {
-            theme().chart_2
-        }
-    };
-    view()
+    ui::sub_card()
         .flex_1()
-        .min_w(px(140.0))
-        .flex_col()
+        .min_w(px(200.0))
         .gap_2()
-        .bg(|| theme().background)
-        .border_1()
-        .border_color(|| theme().border)
-        .rounded(|| theme().radius)
-        .p_3()
         .child(
             view()
                 .flex_row()
@@ -325,38 +383,70 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
                 .justify_between()
                 .gap_2()
                 .child(
-                    text(move || store::tr(label))
-                        .text_size(ui::role_size(TextRole::Caption))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(|| theme().foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            text(arrow)
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(move || ui::tone_ink(tone)),
+                        )
+                        .child(
+                            text(move || store::tr(label))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(|| theme().muted_foreground),
+                        ),
                 )
-                .child(view().w(px(8.0)).h(px(8.0)).rounded(px(999.0)).bg(tint)),
+                .child(
+                    text(move || {
+                        observed.with(|data| {
+                            store::tr("峰值 {value}").replace("{value}", &data[index].peak)
+                        })
+                    })
+                    .text_size(ui::role_size(TextRole::Micro))
+                    .text_color(|| theme().muted_foreground),
+                ),
+        )
+        .child(
+            text(move || observed.with(|data| data[index].live_rate.clone()))
+                .text_size(ui::role_size(TextRole::NumericLarge))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || {
+                    if upload {
+                        theme().foreground
+                    } else {
+                        ui::tone_ink(tone)
+                    }
+                }),
         )
         .child(
             when(has_chart, move || {
                 view()
                     .test_id(figure)
-                    .flex_row()
-                    .items_end()
-                    .gap(px(1.0))
-                    .h(px(44.0))
-                    .bg(|| theme().muted)
-                    .child(each(
-                        move || slots.get(),
-                        |slot: &(usize, f32)| slot.0,
-                        move |slot, _| {
-                            view()
-                                .flex_1()
-                                .h(move || relative(slot.get().1.clamp(0.0, 1.0)))
-                                .bg(tint)
-                        },
-                    ))
+                    .w_full()
+                    .h(px(62.0))
+                    .child(dynamic(move || {
+                        let stroke = ui::tone_hex(tone);
+                        let markup = observed.with(|data| {
+                            ui_widgets::sparkline_area(
+                                &data[index].points,
+                                &stroke,
+                                grad_id,
+                                280.0,
+                                62.0,
+                            )
+                        });
+                        svg(ImageSrc::svg_markup(&markup)).w_full().h(px(62.0))
+                    }))
             })
             .otherwise(|| {
                 view()
-                    .h(px(44.0))
+                    .h(px(62.0))
                     .items_center()
                     .justify_center()
+                    .rounded(|| theme().radius)
                     .bg(|| theme().muted)
                     .child(text(UNKNOWN).text_color(|| theme().muted_foreground))
             }),
@@ -371,6 +461,7 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
                 })
             })
             .test_id(meta)
+            .text_size(ui::role_size(TextRole::Micro))
             .text_color(|| theme().muted_foreground),
         )
 }

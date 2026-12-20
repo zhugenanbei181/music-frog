@@ -28,9 +28,11 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::nav;
 use crate::route::Route;
 use crate::store;
+use infiltrator_contract::design_resources::IconSemantic;
 
 #[path = "settings_palette.rs"]
 mod palette;
@@ -89,6 +91,7 @@ pub(crate) fn settings() -> NavPage {
                 ))
                 .child(
                     ui::surface_card()
+                        .gap_1()
                         .child(section_title("settings_workspace_title"))
                         .child(index_links()),
                 )
@@ -174,24 +177,97 @@ fn field_label(key: &'static str) -> impl IntoElement {
 }
 
 fn index_links() -> impl IntoElement {
-    let mut links = view().flex_row().flex_wrap().gap_2().child(entry());
+    let mut links = view().flex_col().gap(px(2.0)).child(entry());
     for IndexRow { label_key, route } in index_rows() {
         let opener = element_ref();
-        links = links.child(
+        let (icon, tone, sub_key) = route_meta(route);
+        links = links.child(ui_widgets::hairline()).child(
             button()
                 .test_id(&format!("settings-link-{label_key}"))
                 .element_ref(&opener)
                 .on_press(move || {
                     nav::push_from(route, opener);
                 })
-                .px_3()
-                .py_2()
+                .w_full()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_3()
+                .px_2()
+                .py(px(10.0))
                 .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(move || store::tr(label_key)).text_color(|| theme().foreground)),
+                .focus_visible(|style| {
+                    style
+                        .bg(|| theme().sidebar_accent)
+                        .ring(px(2.0))
+                        .ring_color(|| theme().ring)
+                })
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_3()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(ui_widgets::icon_tile(icon, tone, 34.0))
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .flex_1()
+                                .min_w(px(0.0))
+                                .child(
+                                    text(move || store::tr(label_key))
+                                        .text_size(ui::role_size(TextRole::Body))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(|| theme().foreground),
+                                )
+                                .child(
+                                    text(move || store::tr(sub_key))
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(|| theme().muted_foreground),
+                                ),
+                        ),
+                )
+                .child(ui_widgets::icon_svg(
+                    IconSemantic::ChevronRight,
+                    16.0,
+                    || theme().muted_foreground,
+                )),
         );
     }
     links
+}
+
+fn route_meta(route: Route) -> (IconSemantic, Tone, &'static str) {
+    match route {
+        Route::Dns => (IconSemantic::Globe, Tone::Accent, "settings_sub_dns"),
+        Route::Doctor => (IconSemantic::Activity, Tone::Success, "settings_sub_doctor"),
+        Route::AppRouting => (
+            IconSemantic::Network,
+            Tone::Warning,
+            "settings_sub_app_routing",
+        ),
+        Route::Sync => (IconSemantic::Refresh, Tone::Accent, "settings_sub_sync"),
+        Route::Tools => (IconSemantic::Code2, Tone::Warning, "settings_sub_tools"),
+        Route::About => (IconSemantic::Shield, Tone::Neutral, "settings_sub_about"),
+        Route::Disclaimer => (
+            IconSemantic::FileText,
+            Tone::Neutral,
+            "settings_sub_disclaimer",
+        ),
+        Route::Licenses => (
+            IconSemantic::ListChecks,
+            Tone::Neutral,
+            "settings_sub_licenses",
+        ),
+        Route::Runtime => (IconSemantic::Server, Tone::Accent, "settings_sub_runtime"),
+        _ => (
+            IconSemantic::Settings,
+            Tone::Neutral,
+            "settings_sub_default",
+        ),
+    }
 }
 
 /// One entry in the folded-destination index below the switches.
@@ -276,14 +352,21 @@ impl Row {
 fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
     let busy = signal(false);
     let actionable = computed(move || row.with(|row| row.intent().is_some()));
-    view()
+    let checked = move || row.with(|r| r.observed == Some(true));
+    ui::row_card()
         .flex_row()
         .flex_wrap()
         .items_center()
+        .justify_between()
         .gap_3()
         .px_3()
-        .py_2()
-        .child(text(move || row.with(|row| row.label.clone())).text_color(|| theme().foreground))
+        .py(px(10.0))
+        .child(
+            text(move || row.with(|row| row.label.clone()))
+                .text_size(ui::role_size(TextRole::Body))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(|| theme().foreground),
+        )
         .child(
             button()
                 .test_id(&format!("setting-{}", row.get_untracked().key))
@@ -301,30 +384,25 @@ fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
                         store::run_once(busy, intent);
                     }
                 })
-                .px_3()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .px_2()
                 .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
+                .rounded(px(999.0))
                 .group()
                 .focus_visible(|style| {
                     style
-                        .bg(|| theme().primary)
+                        .bg(|| theme().sidebar_accent)
                         .ring(px(2.))
                         .ring_color(|| theme().ring)
                 })
                 .child(
                     text(move || row.with(|row| row.detail.clone()))
-                        .text_color(move || {
-                            if actionable.get() {
-                                theme().foreground
-                            } else {
-                                theme().muted_foreground
-                            }
-                        })
-                        .group_focus_visible(|style| {
-                            style.text_color(|| theme().primary_foreground)
-                        }),
-                ),
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(|| theme().muted_foreground),
+                )
+                .child(ui_widgets::switch_track(checked, move || actionable.get())),
         )
 }
 
@@ -395,52 +473,27 @@ fn language_intent(
 /// preference is selected.
 fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl IntoElement {
     let busy = signal(false);
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
+    let mut switcher = ui_widgets::segmented_track();
     for choice in LanguagePreference::ALL {
         let label_key = choice.label_key();
-        switcher = switcher.child(
-            button()
-                .selected(move || current_language.get() == Some(choice))
-                .disabled(move || {
-                    busy.get()
-                        || current_language.get().is_none()
-                        || current_language.get() == Some(choice)
-                        || !store::read(|s| s.is_some_and(|s| s.language_settings.can_persist))
-                })
-                .on_press(move || {
-                    let snapshot = store::snapshot();
-                    let Some(intent) = snapshot.as_ref().and_then(|s| language_intent(s, choice))
-                    else {
-                        return;
-                    };
-                    store::run_once(busy, intent);
-                })
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || {
-                    if current_language.get() == Some(choice) {
-                        ui::tint(Tone::Accent)
-                    } else {
-                        theme().background
-                    }
-                })
-                .border_1()
-                .border_color(move || {
-                    if current_language.get() == Some(choice) {
-                        ui::tone_border(Tone::Accent)
-                    } else {
-                        theme().border
-                    }
-                })
-                .child(text(move || store::tr(label_key)).text_color(move || {
-                    if current_language.get() == Some(choice) {
-                        ui::tone_ink(Tone::Accent)
-                    } else {
-                        theme().foreground
-                    }
-                })),
-        );
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || current_language.get() == Some(choice),
+            move || {
+                busy.get()
+                    || current_language.get().is_none()
+                    || current_language.get() == Some(choice)
+                    || !store::read(|s| s.is_some_and(|s| s.language_settings.can_persist))
+            },
+            move || {
+                let snapshot = store::snapshot();
+                let Some(intent) = snapshot.as_ref().and_then(|s| language_intent(s, choice))
+                else {
+                    return;
+                };
+                store::run_once(busy, intent);
+            },
+        ));
     }
     switcher
 }
@@ -478,42 +531,15 @@ fn theme_intent(choice: ThemePreference) -> CommandIntent {
 /// The five shared theme choices; the owner's published
 /// preference from the theme readback is selected.
 fn theme_switcher(current_theme: Memo<Option<ThemePreference>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
+    let mut switcher = ui_widgets::segmented_track();
     for choice in ThemePreference::ALL {
         let label_key = choice.label_key();
-        switcher = switcher.child(
-            button()
-                .selected(move || current_theme.get() == Some(choice))
-                .disabled(move || {
-                    current_theme.get().is_none() || current_theme.get() == Some(choice)
-                })
-                .on_press(move || dispatch_intent(theme_intent(choice)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || {
-                    if current_theme.get() == Some(choice) {
-                        ui::tint(Tone::Accent)
-                    } else {
-                        theme().background
-                    }
-                })
-                .border_1()
-                .border_color(move || {
-                    if current_theme.get() == Some(choice) {
-                        ui::tone_border(Tone::Accent)
-                    } else {
-                        theme().border
-                    }
-                })
-                .child(text(move || store::tr(label_key)).text_color(move || {
-                    if current_theme.get() == Some(choice) {
-                        ui::tone_ink(Tone::Accent)
-                    } else {
-                        theme().foreground
-                    }
-                })),
-        );
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || current_theme.get() == Some(choice),
+            move || current_theme.get().is_none() || current_theme.get() == Some(choice),
+            move || dispatch_intent(theme_intent(choice)),
+        ));
     }
     switcher
 }
@@ -534,45 +560,18 @@ fn sidebar_intent(choice: SidebarExpansionPreference) -> CommandIntent {
 /// The two shared sidebar-expansion choices; the owner's published
 /// preference is selected.
 fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
+    let mut switcher = ui_widgets::segmented_track();
     for choice in SidebarExpansionPreference::ALL {
         let label_key = match choice {
             SidebarExpansionPreference::Expanded => "nav_sidebar_toggle_expand",
             SidebarExpansionPreference::Collapsed => "nav_sidebar_toggle_collapse",
         };
-        switcher = switcher.child(
-            button()
-                .selected(move || current_sidebar.get() == Some(choice))
-                .disabled(move || {
-                    current_sidebar.get().is_none() || current_sidebar.get() == Some(choice)
-                })
-                .on_press(move || dispatch_intent(sidebar_intent(choice)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || {
-                    if current_sidebar.get() == Some(choice) {
-                        ui::tint(Tone::Accent)
-                    } else {
-                        theme().background
-                    }
-                })
-                .border_1()
-                .border_color(move || {
-                    if current_sidebar.get() == Some(choice) {
-                        ui::tone_border(Tone::Accent)
-                    } else {
-                        theme().border
-                    }
-                })
-                .child(text(move || store::tr(label_key)).text_color(move || {
-                    if current_sidebar.get() == Some(choice) {
-                        ui::tone_ink(Tone::Accent)
-                    } else {
-                        theme().foreground
-                    }
-                })),
-        );
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || current_sidebar.get() == Some(choice),
+            move || current_sidebar.get().is_none() || current_sidebar.get() == Some(choice),
+            move || dispatch_intent(sidebar_intent(choice)),
+        ));
     }
     switcher
 }

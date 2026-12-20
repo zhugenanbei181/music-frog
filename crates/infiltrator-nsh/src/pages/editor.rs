@@ -4,6 +4,7 @@ use super::profiles::{action, filter};
 use super::sync::review::ReviewPanel;
 use super::sync::review::authority::HistorySource;
 use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::ProfileEditorSnapshot;
@@ -238,7 +239,7 @@ pub(crate) fn editor() -> NavPage {
     };
     let review = ReviewPanel::new(HistorySource::Editor);
     let script = script::model();
-    let mut tabs = view().flex_row().flex_wrap().gap_2();
+    let mut tabs = ui_widgets::segmented_track();
     for pane in [
         Tab::Document,
         Tab::Mixin,
@@ -246,10 +247,10 @@ pub(crate) fn editor() -> NavPage {
         Tab::History,
         Tab::Script,
     ] {
-        tabs = tabs.child(choice(
+        tabs = tabs.child(ui_widgets::segmented_item(
+            move || store::tr(pane.key()),
             move || tab.get() == pane,
             move || pane != Tab::Script && editor.with(selected_id).is_none(),
-            move || store::tr(pane.key()),
             move || {
                 tab.set(pane);
                 if let Some(id) = editor.with(selected_id) {
@@ -312,45 +313,31 @@ pub(crate) fn editor() -> NavPage {
                     .text_color(move || theme().muted_foreground),
                 )
                 .child(review.panel())
-                .child(
-                    when(
-                        move || tab.get() == Tab::Script,
-                        move || script::panel(script),
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(move || tab.get() == Tab::Document, move || document.panel())
-                        .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || matches!(tab.get(), Tab::Mixin | Tab::Filter),
-                        move || {
-                            action("profiles_mixin_reload_action", move || {
-                                if let Some(id) = editor.with(selected_id) {
-                                    load(Tab::Mixin, id);
-                                }
-                            })
-                        },
-                    )
-                    .otherwise(view),
-                )
-                .child(when(move || tab.get() == Tab::Mixin, move || mixin.panel()).otherwise(view))
-                .child(
-                    when(
-                        move || tab.get() == Tab::Filter,
-                        move || filter::controls(filter),
-                    )
-                    .otherwise(view),
-                )
-                .child(
-                    when(
-                        move || tab.get() == Tab::History,
-                        move || history_panel(editor, review),
-                    )
-                    .otherwise(view),
-                ),
+                .child(dynamic(move || match tab.get() {
+                    Tab::Script => script::panel(script).into_element(),
+                    Tab::Document => document.panel().into_element(),
+                    Tab::Mixin => view()
+                        .flex_col()
+                        .gap_2()
+                        .child(action("profiles_mixin_reload_action", move || {
+                            if let Some(id) = editor.with(selected_id) {
+                                load(Tab::Mixin, id);
+                            }
+                        }))
+                        .child(mixin.panel())
+                        .into_element(),
+                    Tab::Filter => view()
+                        .flex_col()
+                        .gap_2()
+                        .child(action("profiles_mixin_reload_action", move || {
+                            if let Some(id) = editor.with(selected_id) {
+                                load(Tab::Mixin, id);
+                            }
+                        }))
+                        .child(filter::controls(filter))
+                        .into_element(),
+                    Tab::History => history_panel(editor, review).into_element(),
+                })),
         ),
     )
 }

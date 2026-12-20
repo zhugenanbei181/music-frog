@@ -8,7 +8,9 @@
 //! owner's system clipboard.
 
 use super::protocol_studio::{create_form, protocol_panel};
+use crate::components::ui;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
 #[path = "profile_activation.rs"]
 mod activation;
@@ -91,11 +93,23 @@ pub(crate) fn profiles() -> NavPage {
                         view()
                             .flex_row()
                             .flex_wrap()
+                            .items_center()
                             .gap_2()
                             .child(refresh.all())
-                            .child(action("profiles_import_channels_title", move || {
-                                importing.set(true)
-                            }))
+                            .child(
+                                button()
+                                    .on_press(move || importing.set(true))
+                                    .px_3()
+                                    .py(px(4.0))
+                                    .rounded(px(999.0))
+                                    .bg(|| theme().primary)
+                                    .child(
+                                        text(|| store::tr("profiles_import_channels_title"))
+                                            .text_size(ui::role_size(TextRole::Caption))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(|| theme().primary_foreground),
+                                    ),
+                            )
                             .child(action("aggregator_title", move || aggregating.set(true))),
                     )
                     .child(
@@ -108,7 +122,7 @@ pub(crate) fn profiles() -> NavPage {
                     .child(activation.status())
                     .child(catalog::search(query))
                     .child(catalog::search_feedback(query, rows))
-                    .child(each(
+                    .child(view().flex_row().flex_wrap().gap_3().child(each(
                         move || rows.get(),
                         |row: &Row| row.key(),
                         move |row, _depth| {
@@ -116,7 +130,7 @@ pub(crate) fn profiles() -> NavPage {
                                 row, selection, rename, delete, restore, activation, refresh,
                             )
                         },
-                    ))
+                    )))
                     .child(create_form())
                     .child(protocol_panel())
                     .child(aggregation::templates())
@@ -162,6 +176,7 @@ struct Row {
     can_move_down: bool,
     is_editing: bool,
     has_backup: bool,
+    usage_pct: Option<u8>,
 }
 
 impl Row {
@@ -188,11 +203,15 @@ fn filtered_rows(rows: &[Row], query: &str) -> Vec<Row> {
 pub(super) fn action(label: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
     button()
         .on_press(press)
-        .px_3()
-        .py_2()
+        .px_2()
+        .py(px(4.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label)).text_color(move || theme().foreground))
+        .child(
+            text(move || store::tr(label))
+                .text_size(ui::role_size(TextRole::Caption))
+                .text_color(move || theme().foreground),
+        )
 }
 
 /// The typed intent that deletes exactly this catalog row.
@@ -367,6 +386,11 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
                 can_move_down: index < last_index,
                 is_editing: editing == Some(profile.id.as_str()),
                 has_backup: profile.has_backup,
+                usage_pct: profile.total_bytes.filter(|total| *total > 0).map(|total| {
+                    let used =
+                        profile.upload_bytes.unwrap_or(0) + profile.download_bytes.unwrap_or(0);
+                    ((used as f64 / total as f64).clamp(0.0, 1.0) * 100.0).round() as u8
+                }),
             }
         })
         .collect()

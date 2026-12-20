@@ -7,9 +7,10 @@ use infiltrator_contract::command::{CommandIntent, CoreLogLevel};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::tun::TunStack;
 use lurker_ui_presentation::copy::interpolate;
-use nsh_base::{button, theme};
+use nsh_base::theme;
 use nsh_core::prelude::*;
 
+use crate::components::ui_widgets;
 use crate::store;
 
 /// The owner's published raw core log level from the settings
@@ -27,25 +28,20 @@ pub(super) fn log_level_intent(level: CoreLogLevel) -> CommandIntent {
 /// selected, and the current-value line shows the parsed level
 /// uppercased, the raw readback, or unobserved.
 pub(super) fn log_level_switcher(current_level: Memo<Option<String>>) -> impl IntoElement {
-    let mut buttons = view().flex_row().flex_wrap().gap_2();
+    let mut buttons = ui_widgets::segmented_track();
     for level in CoreLogLevel::ALL {
-        buttons = buttons.child(
-            button()
-                .selected(move || {
-                    current_level
-                        .get()
-                        .as_deref()
-                        .and_then(CoreLogLevel::from_key)
-                        == Some(level)
-                })
-                .disabled(move || current_level.with(Option::is_none))
-                .on_press(move || super::dispatch_intent(log_level_intent(level)))
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(level.as_key().to_uppercase()).text_color(move || theme().foreground)),
-        );
+        buttons = buttons.child(ui_widgets::segmented_item(
+            move || level.as_key().to_uppercase(),
+            move || {
+                current_level
+                    .get()
+                    .as_deref()
+                    .and_then(CoreLogLevel::from_key)
+                    == Some(level)
+            },
+            move || current_level.with(Option::is_none),
+            move || super::dispatch_intent(log_level_intent(level)),
+        ));
     }
     view()
         .flex_col()
@@ -95,24 +91,19 @@ pub(super) fn tun_stack_intent(stack: TunStack) -> CommandIntent {
 /// renders inert: selected when the readback names it, but never
 /// pressable, so this surface can never send it to the core.
 pub(super) fn tun_stack_switcher(current_stack: Memo<Option<String>>) -> impl IntoElement {
-    let mut buttons = view().flex_row().flex_wrap().gap_2();
+    let mut buttons = ui_widgets::segmented_track();
     for choice in TunStack::choices() {
         let stack = choice.stack;
-        let mut entry = button()
-            .selected(move || {
-                current_stack.get().as_deref().and_then(TunStack::parse) == Some(stack)
-            })
-            .px_3()
-            .py_1()
-            .rounded(move || theme().radius)
-            .bg(move || theme().sidebar_accent)
-            .child(text(stack.label()).text_color(move || theme().foreground));
-        if choice.selectable {
-            entry = entry
-                .disabled(move || current_stack.with(Option::is_none))
-                .on_press(move || super::dispatch_intent(tun_stack_intent(stack)));
-        }
-        buttons = buttons.child(entry);
+        buttons = buttons.child(ui_widgets::segmented_item(
+            move || stack.label().to_owned(),
+            move || current_stack.get().as_deref().and_then(TunStack::parse) == Some(stack),
+            move || !choice.selectable || current_stack.with(Option::is_none),
+            move || {
+                if choice.selectable {
+                    super::dispatch_intent(tun_stack_intent(stack));
+                }
+            },
+        ));
     }
     view()
         .flex_col()

@@ -7,6 +7,7 @@ use super::rename::Rename;
 use super::restore::Restore;
 use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::nav;
 use crate::route::Route;
 use crate::store::{self, NshHost};
@@ -94,8 +95,8 @@ pub(super) fn profile_row(
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap_2()
-        .px_2()
+        .gap_1()
+        .px_1()
         .child(refresh.row(row))
         .child(edit)
         .child(action("profiles_rename_action", move || {
@@ -130,10 +131,13 @@ pub(super) fn profile_row(
             .otherwise(view),
         );
     let close = move || action("btn_cancel", move || selection.set(RowAction::Closed));
+    let usage_fraction = move || row.with(|r| r.usage_pct.map(|pct| f32::from(pct) / 100.0));
     view()
+        .flex_1()
+        .min_w(px(330.0))
         .flex_col()
         .gap_2()
-        .p_3()
+        .p_4()
         .rounded(move || theme().radius)
         .bg(move || {
             if row.get().is_active {
@@ -151,6 +155,20 @@ pub(super) fn profile_row(
             }
         })
         .child(card)
+        .child(
+            when(
+                move || usage_fraction().is_some(),
+                move || {
+                    ui_widgets::progress_bar(
+                        move || usage_fraction().unwrap_or(0.0),
+                        Tone::Accent,
+                        5.0,
+                    )
+                },
+            )
+            .otherwise(view),
+        )
+        .child(ui_widgets::hairline())
         .child(line)
         .child(
             when(
@@ -206,11 +224,12 @@ fn clear_active_button(profile_id: String) -> impl IntoElement {
             dispatch_intent(CommandIntent::ClearActiveProfile);
         })
         .px_2()
-        .py_1()
+        .py(px(4.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(
             text(move || Lang(&store::locale()).tr("取消当前配置").into_owned())
+                .text_size(ui::role_size(TextRole::Caption))
                 .text_color(move || theme().foreground),
         )
 }
@@ -294,10 +313,14 @@ fn edit_button(row: ReadSignal<Row>) -> impl IntoElement {
                     }
                 });
             })
-            .px_3()
-            .py_2()
+            .px_2()
+            .py(px(4.0))
             .rounded(move || theme().radius)
             .bg(move || theme().sidebar_accent)
-            .child(text(move || store::tr("edit")).text_color(move || theme().foreground))
+            .child(
+                text(move || store::tr("edit"))
+                    .text_size(ui::role_size(TextRole::Caption))
+                    .text_color(move || theme().foreground),
+            )
     })
 }

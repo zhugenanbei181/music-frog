@@ -14,22 +14,24 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::overview::{lifecycle_line, version_line};
-use crate::components::ui;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::{nav, route::Route, store};
+use infiltrator_contract::design_resources::IconSemantic;
 
 pub(super) fn entry() -> impl IntoElement {
     let opener = element_ref();
-    button()
-        .test_id("workspace-open-runtime")
-        .element_ref(&opener)
-        .on_press(move || {
+    ui_widgets::nav_row(
+        "workspace-open-runtime",
+        opener,
+        IconSemantic::Server,
+        Tone::Accent,
+        || store::tr("settings_kernel_mgmt"),
+        || store::tr("settings_sub_runtime"),
+        move || {
             nav::push_from(Route::Runtime, opener);
-        })
-        .px_3()
-        .py_2()
-        .rounded(|| theme().radius)
-        .bg(|| theme().sidebar_accent)
-        .child(text(|| store::tr("settings_kernel_mgmt")).text_color(|| theme().foreground))
+        },
+    )
 }
 
 pub(crate) fn runtime() -> NavPage {

@@ -43,6 +43,12 @@ pub(crate) fn shell() -> impl IntoElement {
         .flex_1()
         .child(when(|| store::notice_line().is_some(), notice).otherwise(view))
         .child(
+            when(is_desktop, move || {
+                navigation_bar::desktop_title_bar(form, preview, search_opener)
+            })
+            .otherwise(view),
+        )
+        .child(
             view()
                 .flex_row()
                 .flex_1()

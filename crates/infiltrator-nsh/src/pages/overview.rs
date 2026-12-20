@@ -32,6 +32,7 @@ use nsh_core::{element::NavPage, prelude::*};
 use super::runtime::entry;
 use crate::components::sidebar::shortcuts;
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::shell::navigation_form;
 use crate::store;
 
@@ -95,14 +96,24 @@ pub(crate) fn overview() -> NavPage {
                                             text(|| {
                                                 store::read(|s| version_line(&store::locale(), s))
                                             })
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(|| theme().foreground),
+                                            .text_size(ui::role_size(TextRole::Caption))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(|| theme().muted_foreground),
                                         ),
                                 )
-                                .child(lifecycle::controls()),
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_3()
+                                        .child(lifecycle::controls())
+                                        .child(ui_widgets::mascot_emblem(44.0)),
+                                ),
                         )
                         .child(reconnect_status())
-                        .child(dashboard::hero_facts()),
+                        .child(dashboard::hero_facts())
+                        .child(ui_widgets::hairline())
+                        .child(entry()),
                 )
                 .child(routing_intent::card())
                 .child(cards::band())

@@ -17,7 +17,11 @@ pub mod store;
 
 use infiltrator_contract::surface::SurfaceKind;
 use nsh_base::theme;
-use nsh_core::{element::desktop::window, prelude::*};
+use nsh_core::{
+    desktop::{TitleBarControls, TitleBarOptions, TitleBarStyle, WindowAttributes},
+    element::desktop::window,
+    prelude::*,
+};
 use pages::sync::review::authority::observe_review_origin;
 
 /// The host and the view must agree on the owner-authored snapshot identity.
@@ -78,5 +82,16 @@ pub fn App() -> impl IntoElement {
     };
     // One declaration everywhere: off the desktops `window()` shows its
     // content in the app's one surface.
-    window().id("main").content(content)
+    let win = window().id("main").content(content);
+    if cfg!(any(target_os = "android", target_os = "ios")) {
+        win
+    } else {
+        let mut bar = TitleBarOptions::default();
+        bar.style = TitleBarStyle::Hidden;
+        bar.height = Some(px(42.0));
+        bar.controls = TitleBarControls::System;
+        let mut attrs = WindowAttributes::default();
+        attrs.title_bar = Some(bar);
+        win.attributes(attrs)
+    }
 }

@@ -1,0 +1,476 @@
+//! Higher-level cross-page NSH UI primitives built over `theme()`, `ui::Tone`,
+//! and canonical `infiltrator_shared` assets (Lucide SVGs, flags, mascot).
+//! No business state lives here; every interactive widget forwards intents.
+
+use crate::components::ui::{self, Tone};
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
+use infiltrator_shared::assets::mascot_hero_png;
+use infiltrator_shared::country_flags::country_flag_svg;
+use infiltrator_shared::effect_assets::canonical_icon_source;
+use nsh_base::{ButtonElement, button, theme};
+use nsh_core::{AccessibilityState, Checked, element::ImageSrc, prelude::*};
+use std::fmt::Write;
+use std::str::from_utf8;
+use std::sync::OnceLock;
+
+/// Render a canonical Lucide SVG icon sized in points and tinted by `color`.
+pub(crate) fn icon_svg(
+    semantic: IconSemantic,
+    size_px: f32,
+    color: impl Fn() -> AdaptiveColor + 'static,
+) -> impl IntoElement {
+    let markup = canonical_icon_source(semantic.canonical_name())
+        .and_then(|bytes| from_utf8(bytes).ok())
+        .unwrap_or("");
+    svg(ImageSrc::svg_markup(markup))
+        .w(px(size_px))
+        .h(px(size_px))
+        .text_color(color)
+}
+
+/// Compact rounded-square icon tile used in Settings lists and KPI headers.
+pub(crate) fn icon_tile(semantic: IconSemantic, tone: Tone, size_px: f32) -> impl IntoElement {
+    let icon_size = (size_px * 0.52).round();
+    view()
+        .w(px(size_px))
+        .h(px(size_px))
+        .rounded(px(9.0))
+        .items_center()
+        .justify_center()
+        .bg(move || ui::tint(tone))
+        .border_1()
+        .border_color(move || ui::tone_border(tone))
+        .child(icon_svg(semantic, icon_size, move || ui::tone_ink(tone)))
+}
+
+/// Reusable visual pill switch track & thumb (reactive across all 4 skins).
+pub(crate) fn switch_track(
+    checked: impl Fn() -> bool + Copy + 'static,
+    enabled: impl Fn() -> bool + Copy + 'static,
+) -> impl IntoElement {
+    view()
+        .w(px(38.0))
+        .h(px(21.0))
+        .p(px(2.0))
+        .flex_row()
+        .items_center()
+        .pl(move || if checked() { px(19.0) } else { px(2.0) })
+        .rounded(px(999.0))
+        .border_1()
+        .border_color(move || {
+            if checked() {
+                ui::tone_border(Tone::Accent)
+            } else {
+                theme().border
+            }
+        })
+        .bg(move || {
+            if checked() {
+                theme().primary
+            } else {
+                theme().muted
+            }
+        })
+        .child(
+            view()
+                .w(px(15.0))
+                .h(px(15.0))
+                .rounded(px(999.0))
+                .bg(move || {
+                    if checked() {
+                        theme().primary_foreground
+                    } else if enabled() {
+                        theme().foreground
+                    } else {
+                        theme().muted_foreground
+                    }
+                }),
+        )
+}
+
+/// Pill-shaped toggle switch with theme-adaptive track and crisp sliding thumb.
+#[allow(dead_code)]
+pub(crate) fn toggle_switch(
+    test_id: &str,
+    checked: impl Fn() -> bool + Copy + 'static,
+    disabled: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .role(AccessibilityRole::Switch)
+        .disabled(disabled)
+        .accessibility_state(move || AccessibilityState {
+            checked: Some(if checked() {
+                Checked::True
+            } else {
+                Checked::False
+            }),
+            ..AccessibilityState::default()
+        })
+        .on_press(on_press)
+        .rounded(px(999.0))
+        .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring))
+        .child(switch_track(checked, move || !disabled()))
+}
+
+/// Compact linear progress bar (0.0..=1.0) painted with semantic tokens.
+pub(crate) fn progress_bar(
+    fraction: impl Fn() -> f32 + 'static,
+    tone: Tone,
+    height_px: f32,
+) -> impl IntoElement {
+    view()
+        .w_full()
+        .h(px(height_px))
+        .rounded(px(999.0))
+        .bg(|| theme().muted)
+        .overflow_hidden()
+        .child(
+            view()
+                .h_full()
+                .w(move || {
+                    let v = fraction();
+                    let clamped = if v.is_finite() {
+                        v.clamp(0.0, 1.0)
+                    } else {
+                        0.0
+                    };
+                    relative(clamped)
+                })
+                .rounded(px(999.0))
+                .bg(move || ui::tone_ink(tone)),
+        )
+}
+
+/// Recessed rounded capsule track that groups mutually exclusive segmented options.
+pub(crate) fn segmented_track() -> View {
+    view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap(px(2.0))
+        .p(px(3.0))
+        .rounded(px(999.0))
+        .bg(|| theme().background)
+        .border_1()
+        .border_color(|| theme().border)
+}
+
+/// One pill option inside a [`segmented_track`].
+pub(crate) fn segmented_item(
+    label: impl Fn() -> String + 'static,
+    active: impl Fn() -> bool + Copy + 'static,
+    disabled: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> ButtonElement {
+    button()
+        .selected(active)
+        .disabled(disabled)
+        .on_press(on_press)
+        .px_3()
+        .py(px(4.0))
+        .rounded(px(999.0))
+        .border_1()
+        .border_color(move || {
+            if active() {
+                ui::tone_border(Tone::Accent)
+            } else {
+                transparent_black().into()
+            }
+        })
+        .bg(move || {
+            if active() {
+                ui::active_nav_bg()
+            } else {
+                transparent_black().into()
+            }
+        })
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        })
+        .child(
+            text(label)
+                .text_size(ui::role_size(TextRole::Caption))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || {
+                    if active() {
+                        ui::tone_ink(Tone::Accent)
+                    } else if disabled() {
+                        theme().muted_foreground
+                    } else {
+                        theme().foreground
+                    }
+                }),
+        )
+}
+
+/// Rounded country flag SVG plate, falling back to a neat neutral code plate.
+pub(crate) fn flag_plate(code: Option<&str>, plate_label: &str, width: f32, height: f32) -> View {
+    if let Some(code) = code
+        && let Some(markup) = country_flag_svg(code).and_then(|bytes| from_utf8(bytes).ok())
+    {
+        return view()
+            .w(px(width))
+            .h(px(height))
+            .rounded(px(3.0))
+            .overflow_hidden()
+            .border_1()
+            .border_color(|| theme().border)
+            .child(svg(ImageSrc::svg_markup(markup)).w(px(width)).h(px(height)));
+    }
+    let label = plate_label.to_owned();
+    view()
+        .min_w(px(width))
+        .h(px(height))
+        .px(px(3.0))
+        .rounded(px(3.0))
+        .items_center()
+        .justify_center()
+        .bg(|| theme().muted)
+        .border_1()
+        .border_color(|| theme().border)
+        .child(
+            text(label)
+                .text_size(ui::role_size(TextRole::Micro))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(|| theme().muted_foreground),
+        )
+}
+
+/// Smooth cubic-Bézier SVG area sparkline rendered crisply across all backends.
+pub(crate) fn sparkline_area(
+    points: &[f32],
+    stroke_hex: &str,
+    grad_id: &str,
+    width: f32,
+    height: f32,
+) -> String {
+    let w = width.max(20.0);
+    let h = height.max(16.0);
+    let pad_top = 3.0_f32;
+    let pad_bot = 1.0_f32;
+    let usable_h = (h - pad_top - pad_bot).max(4.0);
+    let count = points.len();
+    let mut coords: Vec<(f32, f32)> = Vec::with_capacity(count.max(2));
+    if count == 0 {
+        let y = h - pad_bot;
+        coords.push((0.0, y));
+        coords.push((w, y));
+    } else if count == 1 {
+        let y = pad_top + (1.0 - points[0].clamp(0.0, 1.0)) * usable_h;
+        coords.push((0.0, y));
+        coords.push((w, y));
+    } else {
+        let step = w / ((count - 1) as f32);
+        for (i, value) in points.iter().enumerate() {
+            let v = if value.is_finite() {
+                value.clamp(0.0, 1.0)
+            } else {
+                0.0
+            };
+            coords.push((i as f32 * step, pad_top + (1.0 - v) * usable_h));
+        }
+    }
+    let mut line = String::with_capacity(coords.len() * 24);
+    let _ = write!(line, "M {:.2} {:.2}", coords[0].0, coords[0].1);
+    for pair in coords.windows(2) {
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        let mx = (x0 + x1) * 0.5;
+        let _ = write!(line, " C {mx:.2} {y0:.2}, {mx:.2} {y1:.2}, {x1:.2} {y1:.2}");
+    }
+    let last_x = coords.last().map_or(w, |p| p.0);
+    let area = format!("{line} L {last_x:.2} {h:.2} L 0 {h:.2} Z");
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w:.0} {h:.0}\" preserveAspectRatio=\"none\">\
+         <defs><linearGradient id=\"{grad_id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\
+         <stop offset=\"0%\" stop-color=\"{stroke_hex}\" stop-opacity=\"0.38\"/>\
+         <stop offset=\"100%\" stop-color=\"{stroke_hex}\" stop-opacity=\"0.02\"/>\
+         </linearGradient></defs>\
+         <path d=\"{area}\" fill=\"url(#{grad_id})\"/>\
+         <path d=\"{line}\" fill=\"none\" stroke=\"{stroke_hex}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\
+         </svg>"
+    )
+}
+
+/// Slint-style grouped navigation list row with icon tile, title, subtitle and chevron.
+pub(crate) fn nav_row(
+    test_id: &str,
+    opener: ElementRef,
+    semantic: IconSemantic,
+    tone: Tone,
+    title: impl Fn() -> String + 'static,
+    subtitle: impl Fn() -> String + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .element_ref(&opener)
+        .on_press(on_press)
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .px_2()
+        .py(px(10.0))
+        .rounded(|| theme().radius)
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        })
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_3()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(icon_tile(semantic, tone, 34.0))
+                .child(
+                    view()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .child(
+                            text(title)
+                                .text_size(ui::role_size(TextRole::Body))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(|| theme().foreground),
+                        )
+                        .child(
+                            text(subtitle)
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(|| theme().muted_foreground),
+                        ),
+                ),
+        )
+        .child(icon_svg(IconSemantic::ChevronRight, 16.0, || {
+            theme().muted_foreground
+        }))
+}
+
+/// Rounded capsule search shell with leading magnifier icon around any styled input.
+pub(crate) fn search_capsule(input_child: impl IntoElement) -> impl IntoElement {
+    view()
+        .flex_1()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .px_3()
+        .rounded(px(999.0))
+        .bg(|| theme().card)
+        .border_1()
+        .border_color(|| theme().border)
+        .child(icon_svg(IconSemantic::Search, 15.0, || {
+            theme().muted_foreground
+        }))
+        .child(view().flex_1().min_w(px(0.0)).child(input_child))
+}
+
+/// Canonical MusicFrog hero mascot PNG encoded once into a `data:` URI.
+fn mascot_data_uri() -> &'static str {
+    static URI: OnceLock<String> = OnceLock::new();
+    URI.get_or_init(|| {
+        let bytes = mascot_hero_png();
+        let mut out = String::with_capacity(22 + bytes.len().div_ceil(3) * 4);
+        out.push_str("data:image/png;base64,");
+        encode_base64(bytes, &mut out);
+        out
+    })
+}
+
+fn encode_base64(input: &[u8], out: &mut String) {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut chunks = input.chunks_exact(3);
+    for chunk in &mut chunks {
+        let n = ((chunk[0] as u32) << 16) | ((chunk[1] as u32) << 8) | (chunk[2] as u32);
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        out.push(TABLE[(n & 0x3f) as usize] as char);
+    }
+    let rem = chunks.remainder();
+    if rem.len() == 1 {
+        let n = (rem[0] as u32) << 16;
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push('=');
+        out.push('=');
+    } else if rem.len() == 2 {
+        let n = ((rem[0] as u32) << 16) | ((rem[1] as u32) << 8);
+        out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
+        out.push(TABLE[((n >> 6) & 0x3f) as usize] as char);
+        out.push('=');
+    }
+}
+
+/// Circular MusicFrog mascot emblem with an accent border ring.
+pub(crate) fn mascot_emblem(size_px: f32) -> impl IntoElement {
+    view()
+        .w(px(size_px))
+        .h(px(size_px))
+        .rounded(px(999.0))
+        .overflow_hidden()
+        .border_1()
+        .border_color(|| ui::tone_border(Tone::Accent))
+        .bg(|| ui::tint(Tone::Accent))
+        .child(
+            image(ImageSrc::from(mascot_data_uri()))
+                .w(px(size_px))
+                .h(px(size_px)),
+        )
+}
+
+/// Subtle horizontal hairline divider inside grouped cards.
+pub(crate) fn hairline() -> impl IntoElement {
+    view().w_full().h(px(1.0)).bg(|| theme().border)
+}
+
+/// Collapsible section toggle button with trailing chevron.
+pub(crate) fn disclosure_header(
+    test_id: &str,
+    label: impl Fn() -> String + 'static,
+    expanded: impl Fn() -> bool + Copy + 'static,
+    on_press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .on_press(on_press)
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_2()
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(|| theme().card)
+        .border_1()
+        .border_color(|| theme().border)
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        })
+        .child(
+            text(label)
+                .text_size(ui::role_size(TextRole::Caption))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(|| theme().foreground),
+        )
+        .child(
+            when(expanded, || {
+                icon_svg(IconSemantic::ChevronUp, 14.0, || theme().muted_foreground)
+            })
+            .otherwise(|| icon_svg(IconSemantic::ChevronDown, 14.0, || theme().muted_foreground)),
+        )
+}

@@ -14,7 +14,7 @@ use lurker_core_contract::redact::redact_line;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
-use super::{action_for, entry};
+use super::action_for;
 use crate::store;
 use crate::store::local;
 
@@ -362,8 +362,7 @@ pub(super) fn controls() -> impl IntoElement {
                         },
                     )
                     .otherwise(view),
-                )
-                .child(entry()),
+                ),
         )
         .child(kernel_controls(product_busy, phase))
         .child(

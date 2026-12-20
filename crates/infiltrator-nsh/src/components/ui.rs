@@ -81,6 +81,22 @@ pub(crate) fn tone_ink(tone: Tone) -> AdaptiveColor {
     }
 }
 
+/// `#RRGGBB` hex string for a semantic tone (used inside inline vector charts).
+pub(crate) fn tone_hex(tone: Tone) -> String {
+    let (core, _) = core_and_dark();
+    let token = match tone {
+        Tone::Neutral => core.ink_dim,
+        _ => tone_token(core, tone),
+    };
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+    format!(
+        "#{:02x}{:02x}{:02x}",
+        byte(token.r),
+        byte(token.g),
+        byte(token.b)
+    )
+}
+
 /// Calm translucent fill for active sidebar and selected navigation rows.
 pub(crate) fn active_nav_bg() -> AdaptiveColor {
     let (core, is_dark) = core_and_dark();

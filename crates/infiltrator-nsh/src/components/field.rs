@@ -18,3 +18,12 @@ pub(crate) fn styled_input() -> Input {
         .px_3()
         .py_2()
 }
+
+/// Create a borderless transparent input for composite shells such as search capsules.
+pub(crate) fn bare_input() -> Input {
+    input()
+        .bg(transparent_black())
+        .text_color(move || theme().foreground)
+        .style_with(|style| style.placeholder_color(move || theme().muted_foreground))
+        .focus_visible(|style| style.ring(px(2.0)).ring_color(move || theme().ring))
+}

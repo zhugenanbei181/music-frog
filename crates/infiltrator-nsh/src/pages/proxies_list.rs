@@ -10,8 +10,11 @@ use super::{
     selection_intent,
 };
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, proxy_node_columns};
+use infiltrator_shared::country_flags::{node_flag_code, node_plate_label};
 use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 use nsh_base::{button, theme};
@@ -235,7 +238,8 @@ fn member_entry(
         .min_w(px(0.))
         .flex_col()
         .gap_2()
-        .p_3()
+        .px_3()
+        .py_2()
         .rounded(move || theme().radius)
         .bg(move || {
             if is_selected() {
@@ -336,29 +340,77 @@ fn focusable_select(
                 selection_intent(snapshot, &fence, &collection_id, &outbound_id)
             });
         })
-        .px_2()
+        .px_1()
         .py_1()
         .rounded(|| theme().radius)
         .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
         .child(
-            text(move || {
-                row.with(|row| match row {
-                    Row::Member { label, .. } => label.clone(),
-                    _ => unreachable!("a key cannot change row kind"),
-                })
-            })
-            .min_w(px(0.))
-            .truncate()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(move || {
-                if selected() {
-                    ui::tone_ink(Tone::Accent)
-                } else if rendered.with(Option::is_none) {
-                    theme().muted_foreground
-                } else {
-                    theme().foreground
-                }
-            }),
+            view()
+                .flex_row()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .min_w(px(0.))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .child(dynamic(move || {
+                            let label = row.with(|r| match r {
+                                Row::Member { label, .. } => label.clone(),
+                                _ => unreachable!("a key cannot change row kind"),
+                            });
+                            ui_widgets::flag_plate(
+                                node_flag_code(&label),
+                                node_plate_label(&label),
+                                22.0,
+                                15.0,
+                            )
+                        }))
+                        .child(
+                            text(move || {
+                                row.with(|row| match row {
+                                    Row::Member { label, .. } => label.clone(),
+                                    _ => unreachable!("a key cannot change row kind"),
+                                })
+                            })
+                            .flex_1()
+                            .min_w(px(0.))
+                            .truncate()
+                            .text_size(ui::role_size(TextRole::Caption))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(move || {
+                                if selected() {
+                                    ui::tone_ink(Tone::Accent)
+                                } else if rendered.with(Option::is_none) {
+                                    theme().muted_foreground
+                                } else {
+                                    theme().foreground
+                                }
+                            }),
+                        ),
+                )
+                .child(
+                    when(selected, || {
+                        view()
+                            .w(px(18.0))
+                            .h(px(18.0))
+                            .rounded(px(999.0))
+                            .items_center()
+                            .justify_center()
+                            .bg(|| theme().primary)
+                            .child(
+                                text("✓")
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .text_color(|| theme().primary_foreground)
+                                    .font_weight(FontWeight::SEMIBOLD),
+                            )
+                    })
+                    .otherwise(view),
+                ),
         )
 }
 
@@ -394,8 +446,8 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                 selection_intent(snapshot, &fence, &collection_id, &outbound_id)
             });
         })
-        .px_3()
-        .py_2()
+        .px_2()
+        .py_1()
         .rounded(move || theme().radius)
         .bg(move || {
             if selected {
@@ -404,15 +456,35 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                 theme().sidebar_accent
             }
         })
-        .child(text(label).min_w(px(0.)).truncate().text_color(move || {
-            if selected {
-                theme().primary_foreground
-            } else if !selectable {
-                theme().muted_foreground
-            } else {
-                theme().foreground
-            }
-        }))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_2()
+                .min_w(px(0.))
+                .child(ui_widgets::flag_plate(
+                    node_flag_code(&label),
+                    node_plate_label(&label),
+                    22.0,
+                    15.0,
+                ))
+                .child(
+                    text(label)
+                        .flex_1()
+                        .min_w(px(0.))
+                        .truncate()
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(move || {
+                            if selected {
+                                theme().primary_foreground
+                            } else if !selectable {
+                                theme().muted_foreground
+                            } else {
+                                theme().foreground
+                            }
+                        }),
+                ),
+        )
 }
 
 /// One group's expand/collapse toggle; its word states the move the
@@ -600,7 +672,7 @@ fn focusable_details(
                 toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence);
             }
         })
-        .px_2()
+        .px_1()
         .py_1()
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)

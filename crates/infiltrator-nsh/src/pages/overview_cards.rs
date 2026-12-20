@@ -9,10 +9,12 @@ use infiltrator_contract::overview_layout::{
     OverviewCardKind, OverviewCardMoveDirection, OverviewLayoutSnapshot,
 };
 use infiltrator_contract::public_ip::PublicIpProbeStatus;
+use infiltrator_contract::resources::{CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::settings_status_projection::format_core_resources;
 use infiltrator_presentation::subscription_quota_projection::project_quota;
 use infiltrator_presentation::traffic_topology_projection::status_label;
+use infiltrator_shared::country_flags::{node_flag_code, node_plate_label};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
@@ -20,8 +22,10 @@ use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
 use super::dashboard::traffic_cards;
-use crate::components::ui;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
+use infiltrator_contract::design_resources::IconSemantic;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CardSlot {
@@ -43,7 +47,8 @@ pub(super) fn band() -> impl IntoElement {
         .child(
             view()
                 .test_id("overview-cards-band")
-                .flex_col()
+                .flex_row()
+                .flex_wrap()
                 .gap_3()
                 .child(each(
                     move || slots.get(),
@@ -137,27 +142,55 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
     let kind = slot.get_untracked().kind;
     let can_up = move || slot.get().can_move_up;
     let can_down = move || slot.get().can_move_down;
-    view()
+    let min_w = if kind == OverviewCardKind::Traffic {
+        px(540.0)
+    } else {
+        px(280.0)
+    };
+    let card_icon = match kind {
+        OverviewCardKind::Traffic => IconSemantic::Activity,
+        OverviewCardKind::Metrics => IconSemantic::Server,
+        OverviewCardKind::ActiveExit => IconSemantic::Zap,
+        OverviewCardKind::PublicIp => IconSemantic::Globe,
+        OverviewCardKind::Topology => IconSemantic::Network,
+        OverviewCardKind::Quota => IconSemantic::FileText,
+        OverviewCardKind::RoutingIntentSegment => IconSemantic::Target,
+        OverviewCardKind::MasterSwitches => IconSemantic::Shield,
+    };
+    ui::surface_card()
         .test_id(&format!("overview-card-{}", kind.as_str()))
-        .flex_col()
-        .gap_2()
-        .p_4()
-        .rounded(|| theme().radius)
-        .bg(|| theme().card)
-        .border_1()
-        .border_color(|| theme().border)
+        .flex_1()
+        .min_w(min_w)
+        .gap_3()
         .child(
             view()
                 .flex_row()
                 .items_center()
+                .justify_between()
                 .gap_2()
                 .child(
-                    text(move || card_title(kind))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(|| theme().foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(ui_widgets::icon_svg(card_icon, 15.0, || {
+                            ui::tone_ink(Tone::Accent)
+                        }))
+                        .child(
+                            text(move || card_title(kind))
+                                .text_size(ui::role_size(TextRole::BodyStrong))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(|| theme().foreground),
+                        ),
                 )
-                .child(move_button(kind, true, can_up))
-                .child(move_button(kind, false, can_down)),
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(move_button(kind, true, can_up))
+                        .child(move_button(kind, false, can_down)),
+                ),
         )
         .child(body(kind))
 }
@@ -201,18 +234,76 @@ fn body(kind: OverviewCardKind) -> impl IntoElement {
     match kind {
         OverviewCardKind::Traffic => traffic_cards().into_element(),
         OverviewCardKind::Metrics => metrics_body().into_element(),
-        OverviewCardKind::ActiveExit => {
-            line_body("overview-active-exit", active_exit_line).into_element()
-        }
-        OverviewCardKind::PublicIp => {
-            line_body("overview-public-ip", public_ip_line).into_element()
-        }
+        OverviewCardKind::ActiveExit => active_exit_body().into_element(),
+        OverviewCardKind::PublicIp => public_ip_body().into_element(),
         OverviewCardKind::Topology => line_body("overview-topology", topology_line).into_element(),
-        OverviewCardKind::Quota => line_body("overview-quota", quota_line).into_element(),
+        OverviewCardKind::Quota => quota_body().into_element(),
         OverviewCardKind::RoutingIntentSegment | OverviewCardKind::MasterSwitches => {
             view().into_element()
         }
     }
+}
+
+fn active_exit_body() -> impl IntoElement {
+    let flag = computed(|| store::read(|s| s.and_then(|s| s.active_exit.name.clone())));
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(dynamic(move || {
+            let name = flag.get().unwrap_or_default();
+            ui_widgets::flag_plate(node_flag_code(&name), node_plate_label(&name), 22.0, 15.0)
+        }))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(line_body("overview-active-exit", active_exit_line)),
+        )
+}
+
+fn public_ip_body() -> impl IntoElement {
+    let code = computed(|| {
+        store::read(|s| {
+            s.and_then(|s| s.public_ip.country_code.clone())
+                .filter(|c| !c.trim().is_empty())
+        })
+    });
+    view()
+        .flex_row()
+        .items_center()
+        .gap_2()
+        .child(dynamic(move || {
+            let code = code.get();
+            let plate = code.as_deref().unwrap_or("—");
+            ui_widgets::flag_plate(code.as_deref(), plate, 22.0, 15.0)
+        }))
+        .child(
+            view()
+                .flex_1()
+                .min_w(px(0.0))
+                .child(line_body("overview-public-ip", public_ip_line)),
+        )
+}
+
+fn quota_body() -> impl IntoElement {
+    let frac = computed(|| {
+        store::read(|s| {
+            let q = &s?.subscription_quota;
+            let used = q.used_bytes? as f32;
+            let total = q.total_bytes.filter(|t| *t > 0)? as f32;
+            Some((used / total).clamp(0.0, 1.0))
+        })
+    });
+    view()
+        .flex_col()
+        .gap_2()
+        .child(ui_widgets::progress_bar(
+            move || frac.get().unwrap_or(0.0),
+            Tone::Success,
+            6.0,
+        ))
+        .child(line_body("overview-quota", quota_line))
 }
 
 fn line_body(
@@ -228,12 +319,104 @@ fn line_body(
 }
 
 fn metrics_body() -> impl IntoElement {
-    text(|| {
-        let locale = store::locale();
-        store::read(|s| metrics_line(&locale, s))
-    })
-    .test_id("overview-metrics-resources")
-    .text_color(|| theme().muted_foreground)
+    let stats = computed(|| {
+        store::read(|s| match s.map(|s| &s.resources) {
+            Some(CoreResourceSnapshot::Observed {
+                memory,
+                cpu_percent,
+                memory_soft_limit_bytes,
+                ..
+            }) => {
+                let (ram_frac, ram_label) = match memory {
+                    ResourceAvailability::Available(bytes) if *memory_soft_limit_bytes > 0 => {
+                        let used = *bytes as f32 / (1024.0 * 1024.0);
+                        let limit = *memory_soft_limit_bytes as f32 / (1024.0 * 1024.0);
+                        (
+                            (*bytes as f32 / *memory_soft_limit_bytes as f32).clamp(0.0, 1.0),
+                            format!("{used:.1} / {limit:.0} MiB"),
+                        )
+                    }
+                    _ => (0.0, "—".to_owned()),
+                };
+                let (cpu_frac, cpu_label) = match cpu_percent {
+                    ResourceAvailability::Available(pct) if pct.is_finite() => {
+                        ((*pct / 100.0).clamp(0.0, 1.0), format!("{pct:.1}%"))
+                    }
+                    _ => (0.0, "—".to_owned()),
+                };
+                (ram_frac, ram_label, cpu_frac, cpu_label)
+            }
+            Some(CoreResourceSnapshot::NotObserved) | None => {
+                (0.0, "—".to_owned(), 0.0, "—".to_owned())
+            }
+        })
+    });
+    view()
+        .flex_col()
+        .gap_2()
+        .child(
+            view()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            text(|| store::tr("overview_memory"))
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .text_color(|| theme().muted_foreground),
+                        )
+                        .child(
+                            text(move || stats.with(|s| s.1.clone()))
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(|| theme().foreground),
+                        ),
+                )
+                .child(ui_widgets::progress_bar(
+                    move || stats.with(|s| s.0),
+                    Tone::Accent,
+                    6.0,
+                )),
+        )
+        .child(
+            view()
+                .flex_col()
+                .gap(px(4.0))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            text(|| store::tr("overview_cpu"))
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .text_color(|| theme().muted_foreground),
+                        )
+                        .child(
+                            text(move || stats.with(|s| s.3.clone()))
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(|| theme().foreground),
+                        ),
+                )
+                .child(ui_widgets::progress_bar(
+                    move || stats.with(|s| s.2),
+                    Tone::Success,
+                    4.0,
+                )),
+        )
+        .child(
+            text(|| {
+                let locale = store::locale();
+                store::read(|s| metrics_line(&locale, s))
+            })
+            .test_id("overview-metrics-resources")
+            .text_size(ui::role_size(TextRole::Micro))
+            .text_color(|| theme().muted_foreground),
+        )
 }
 
 /// The shared card title of one Overview card, as the product catalog names it.

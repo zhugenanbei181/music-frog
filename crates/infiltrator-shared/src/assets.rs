@@ -182,6 +182,11 @@ pub fn product_icon_ico() -> &'static [u8] {
     include_bytes!("../assets/product/icon.ico")
 }
 
+/// Embedded canonical MusicFrog hero mascot PNG (512px).
+pub fn mascot_hero_png() -> &'static [u8] {
+    include_bytes!("../assets/mascot/musicfrog-hero-512.png")
+}
+
 /// Complete redistribution agreement that must accompany the embedded CJK
 /// face. Product UIs also show its required copyright attribution.
 pub fn harmonyos_font_license_text() -> &'static str {

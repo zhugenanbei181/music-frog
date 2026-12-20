@@ -19,22 +19,21 @@ use infiltrator_contract::traffic_history::ClosedConnectionSnapshot;
 use infiltrator_domain::connection_view::{
     ConnectionGroupingMode, ConnectionSortKey, connection_host, process_display_name,
 };
-use infiltrator_presentation::connection_grouping::{grouping_label_key, sort_label_key};
-use infiltrator_presentation::connection_page_model::{
-    CONNECTION_SORT_OPTIONS, ConnectionsPageModel,
-};
+use infiltrator_presentation::connection_page_model::ConnectionsPageModel;
 use infiltrator_presentation::connection_search::ConnectionSearchRow;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::components::ui::{self, Tone};
 use crate::store;
+use infiltrator_contract::design_resources::TextRole;
 
 #[path = "connections_bulk_close.rs"]
 mod bulk_close;
@@ -100,96 +99,151 @@ pub(crate) fn connections() -> NavPage {
                             .flex_row()
                             .flex_wrap()
                             .items_center()
-                            .gap_2()
-                            .child(close_all.control())
+                            .justify_between()
+                            .gap_3()
                             .child(
-                                when(
-                                    move || paused.get() || has_data.get(),
-                                    move || {
-                                        button()
-                                            .test_id("connections-feed-toggle")
-                                            .selected(move || paused.get())
-                                            .on_press(move || {
-                                                let locale = store::locale();
+                                view()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .child(
+                                        text(move || match phase.get() {
+                                            FeedPhase::Paused { summary, .. } => summary,
+                                            FeedPhase::Live => {
                                                 let snapshot = store::snapshot();
-                                                let live_rows = rows_for(
-                                                    &locale,
-                                                    snapshot.as_ref(),
-                                                    &query.get(),
-                                                    selected.get().as_ref(),
-                                                    sort_key.get(),
-                                                    grouping.get(),
-                                                );
-                                                let next = toggled_phase(
-                                                    &phase.get(),
-                                                    live_rows,
-                                                    summary_line(&locale, snapshot.as_ref()),
-                                                    traffic_line(&locale, snapshot.as_ref()),
-                                                    search_summary_line(
-                                                        &locale,
-                                                        snapshot.as_ref(),
-                                                        &query.get(),
-                                                    ),
-                                                );
-                                                phase.set(next);
-                                            })
-                                            .px_3()
-                                            .py_1()
-                                            .rounded(move || theme().radius)
-                                            .bg(move || theme().sidebar_accent)
-                                            .child(
-                                                text(move || {
-                                                    store::tr(if paused.get() {
-                                                        "connections_resume_action"
-                                                    } else {
-                                                        "connections_pause_action"
+                                                summary_line(&store::locale(), snapshot.as_ref())
+                                            }
+                                        })
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(move || theme().muted_foreground),
+                                    )
+                                    .child(
+                                        text(move || match phase.get() {
+                                            FeedPhase::Paused { traffic, .. } => traffic,
+                                            FeedPhase::Live => {
+                                                let snapshot = store::snapshot();
+                                                traffic_line(&store::locale(), snapshot.as_ref())
+                                            }
+                                        })
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(move || theme().muted_foreground),
+                                    ),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(close_all.control())
+                                    .child(
+                                        when(
+                                            move || paused.get() || has_data.get(),
+                                            move || {
+                                                button()
+                                                    .test_id("connections-feed-toggle")
+                                                    .selected(move || paused.get())
+                                                    .on_press(move || {
+                                                        let locale = store::locale();
+                                                        let snapshot = store::snapshot();
+                                                        let live_rows = rows_for(
+                                                            &locale,
+                                                            snapshot.as_ref(),
+                                                            &query.get(),
+                                                            selected.get().as_ref(),
+                                                            sort_key.get(),
+                                                            grouping.get(),
+                                                        );
+                                                        let next = toggled_phase(
+                                                            &phase.get(),
+                                                            live_rows,
+                                                            summary_line(
+                                                                &locale,
+                                                                snapshot.as_ref(),
+                                                            ),
+                                                            traffic_line(
+                                                                &locale,
+                                                                snapshot.as_ref(),
+                                                            ),
+                                                            search_summary_line(
+                                                                &locale,
+                                                                snapshot.as_ref(),
+                                                                &query.get(),
+                                                            ),
+                                                        );
+                                                        phase.set(next);
                                                     })
-                                                })
-                                                .text_color(move || theme().foreground),
-                                            )
-                                    },
-                                )
-                                .otherwise(view),
+                                                    .px_3()
+                                                    .py(px(5.0))
+                                                    .rounded(px(999.0))
+                                                    .bg(move || {
+                                                        if paused.get() {
+                                                            ui::tint(Tone::Warning)
+                                                        } else {
+                                                            theme().card
+                                                        }
+                                                    })
+                                                    .border_1()
+                                                    .border_color(move || {
+                                                        if paused.get() {
+                                                            ui::tone_border(Tone::Warning)
+                                                        } else {
+                                                            theme().border
+                                                        }
+                                                    })
+                                                    .child(
+                                                        text(move || {
+                                                            store::tr(if paused.get() {
+                                                                "connections_resume_action"
+                                                            } else {
+                                                                "connections_pause_action"
+                                                            })
+                                                        })
+                                                        .text_size(ui::role_size(TextRole::Caption))
+                                                        .text_color(move || {
+                                                            if paused.get() {
+                                                                ui::tone_ink(Tone::Warning)
+                                                            } else {
+                                                                theme().foreground
+                                                            }
+                                                        }),
+                                                    )
+                                            },
+                                        )
+                                        .otherwise(view),
+                                    ),
                             ),
                     )
                     .child(close_all.feedback())
                     .child(
-                        text(move || match phase.get() {
-                            FeedPhase::Paused { summary, .. } => summary,
-                            FeedPhase::Live => {
-                                let snapshot = store::snapshot();
-                                summary_line(&store::locale(), snapshot.as_ref())
-                            }
-                        })
-                        .text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        text(move || match phase.get() {
-                            FeedPhase::Paused { traffic, .. } => traffic,
-                            FeedPhase::Live => {
-                                let snapshot = store::snapshot();
-                                traffic_line(&store::locale(), snapshot.as_ref())
-                            }
-                        })
-                        .text_color(move || theme().muted_foreground),
-                    )
-                    .child(search_control(query, paused))
-                    .child(
-                        text(move || match phase.get() {
-                            FeedPhase::Paused { search, .. } => search,
-                            FeedPhase::Live => {
-                                let locale = store::locale();
-                                let query = query.get();
-                                store::read(|snapshot| {
-                                    search_summary_line(&locale, snapshot, &query)
+                        ui::surface_card()
+                            .gap_2()
+                            .p_3()
+                            .child(view_controls::search_control(query, paused))
+                            .child(
+                                text(move || match phase.get() {
+                                    FeedPhase::Paused { search, .. } => search,
+                                    FeedPhase::Live => {
+                                        let locale = store::locale();
+                                        let query = query.get();
+                                        store::read(|snapshot| {
+                                            search_summary_line(&locale, snapshot, &query)
+                                        })
+                                    }
                                 })
-                            }
-                        })
-                        .text_color(move || theme().muted_foreground),
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(move || theme().muted_foreground),
+                            )
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(view_controls::sort_switcher(sort_key, paused))
+                                    .child(view_controls::grouping_switcher(grouping, paused)),
+                            )
+                            .child(view_controls::connection_view_controls(paused)),
                     )
-                    .child(sort_switcher(sort_key, paused))
-                    .child(grouping_switcher(grouping, paused))
-                    .child(view_controls::connection_view_controls(paused))
                     .child(
                         when(
                             move || has_closed.get() && !paused.get(),
@@ -239,7 +293,7 @@ pub(crate) fn connections() -> NavPage {
                                     .child(
                                         text(detail).text_color(move || theme().muted_foreground),
                                     ),
-                                Row::Closed { id, label, detail } => view()
+                                Row::Closed { id, label, detail } => ui::row_card()
                                     .flex_row()
                                     .flex_wrap()
                                     .items_center()
@@ -502,38 +556,6 @@ fn folded_search(
     model
 }
 
-/// Keep a visible and accessible name distinct from the existing input hint.
-fn search_control(query: Signal<String>, paused: Memo<bool>) -> impl IntoElement {
-    let label = || store::tr("connections_search_input_label");
-    view()
-        .flex_col()
-        .gap_1()
-        .min_w(px(0.0))
-        .child(
-            text(label)
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(|| theme().foreground),
-        )
-        .child(
-            input()
-                .test_id("connections-search")
-                .label(label)
-                .value(move || query.get())
-                .readonly(move || paused.get())
-                .on_change(move |text: &str| query.set(text.to_owned()))
-                .placeholder(|| store::tr("connections_search_placeholder"))
-                .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                .bg(|| theme().card)
-                .text_color(|| theme().card_foreground)
-                .border_1()
-                .border_color(|| theme().muted_foreground)
-                .rounded(|| theme().radius)
-                .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().card_foreground))
-                .px_3()
-                .py_2(),
-        )
-}
-
 /// The search match-count line; an empty query renders nothing.
 fn search_summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: &str) -> String {
     let lang = Lang(locale);
@@ -554,51 +576,6 @@ fn search_summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: 
             ("total", &model.source_count().to_string()),
         ],
     )
-}
-
-/// The six shared sort choices; the selected key is the surface's
-/// own selection signal, exactly as the other surfaces select it.
-fn sort_switcher(sort_key: Signal<ConnectionSortKey>, paused: Memo<bool>) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
-    for option in CONNECTION_SORT_OPTIONS {
-        let label_key = sort_label_key(option);
-        switcher = switcher.child(
-            button()
-                .disabled(move || paused.get())
-                .selected(move || sort_key.get() == option)
-                .on_press(move || sort_key.set(option))
-                .px_2()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
-        );
-    }
-    switcher
-}
-
-/// The three shared grouping choices; the selected mode is the
-/// surface's own selection signal, exactly as the sort key is.
-fn grouping_switcher(
-    grouping: Signal<ConnectionGroupingMode>,
-    paused: Memo<bool>,
-) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
-    for mode in ConnectionGroupingMode::ALL {
-        let label_key = grouping_label_key(mode);
-        switcher = switcher.child(
-            button()
-                .disabled(move || paused.get())
-                .selected(move || grouping.get() == mode)
-                .on_press(move || grouping.set(mode))
-                .px_2()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(move || store::tr(label_key)).text_color(move || theme().foreground)),
-        );
-    }
-    switcher
 }
 
 fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {

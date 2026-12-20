@@ -2,9 +2,11 @@
 //! The page never substitutes the current row for that reviewed target.
 
 use super::{Row, RowAction, delete_intent, operation_failure};
+use crate::components::ui;
 use crate::store;
 use crate::store::local;
 use infiltrator_contract::command::CommandResult;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
@@ -360,9 +362,13 @@ fn review_button(
         .test_id(&id)
         .disabled(disabled)
         .on_press(press)
-        .px_3()
-        .py_2()
+        .px_2()
+        .py(px(4.0))
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
-        .child(text(move || store::tr(label)).text_color(|| theme().foreground))
+        .child(
+            text(move || store::tr(label))
+                .text_size(ui::role_size(TextRole::Caption))
+                .text_color(|| theme().foreground),
+        )
 }

@@ -2,9 +2,11 @@
 //! filter editor. It owns validation, staleness and correlated receipts.
 use super::{Row, RowAction, action};
 use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::pages::workspace_status::ready;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::subscription_filter_form::{FilterField, FilterObservation};
 use infiltrator_contract::subscription_filter_result::SubscriptionFilterApplied;
 use infiltrator_contract::subscription_import::SubscriptionFilterDedup;
@@ -121,11 +123,15 @@ pub(super) fn trigger(row: ReadSignal<Row>, selection: Signal<RowAction>) -> imp
                 scope,
             }));
         })
-        .px_3()
-        .py_2()
+        .px_2()
+        .py(px(4.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr("editor_pane_filter")).text_color(move || theme().foreground))
+        .child(
+            text(move || store::tr("editor_pane_filter"))
+                .text_size(ui::role_size(TextRole::Caption))
+                .text_color(move || theme().foreground),
+        )
 }
 
 pub(super) fn inline_panel(profile: String, selection: Signal<RowAction>) -> impl IntoElement {

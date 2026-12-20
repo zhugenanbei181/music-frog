@@ -17,14 +17,18 @@ mod linux {
     use infiltrator_contract::language::LanguagePreference;
     use infiltrator_contract::overview_layout::OverviewLayoutSnapshot;
     use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
+    use infiltrator_contract::resources::{
+        CORE_MEMORY_SOFT_LIMIT_BYTES, CoreGcStatus, CoreResourceSnapshot, ResourceAvailability,
+    };
     use infiltrator_contract::rule_snapshot::RuleSnapshot;
     use infiltrator_contract::shell_readout::{ShellObservation, ShellProfile};
+    use infiltrator_contract::snapshot::CoreSessionObservation;
     use infiltrator_contract::subscription_quota::SubscriptionQuotaSnapshot;
     use infiltrator_contract::surface::HostKind;
     use infiltrator_contract::surface_snapshot::{
         ConnectionSnapshot, ConnectionsPageSnapshot, LogSnapshot, LogsPageSnapshot,
         OverviewPageSnapshot, ProfileSnapshot, ProfilesPageSnapshot, RulesPageSnapshot,
-        SurfaceSnapshot,
+        SettingsPageSnapshot, SurfaceSnapshot,
     };
     use infiltrator_contract::theme::{
         AppearanceMode, SystemAppearance, ThemePreference, ThemeSkin,
@@ -233,8 +237,56 @@ mod linux {
         state.core.generation = 1;
         state.core.lifecycle = CoreLifecycle::Running;
         state.core.session_token = Some(token);
+        state.core.session = CoreSessionObservation::Active {
+            started_at_epoch_ms: 1_741_289_000_000,
+            elapsed_ms: 11_089_000,
+        };
         state.core.failure = None;
         state.failure = None;
+        state.resources = CoreResourceSnapshot::Observed {
+            scope: Box::new(scope.clone()),
+            memory: ResourceAvailability::Available(208 * 1024 * 1024),
+            cpu_percent: ResourceAvailability::Available(24.6),
+            memory_soft_limit_bytes: CORE_MEMORY_SOFT_LIMIT_BYTES,
+            gc: Box::new(CoreGcStatus::NotNeeded),
+        };
+        state.pages.settings = PageData::ready(SettingsPageSnapshot {
+            close_to_tray: Some(true),
+            notifications_enabled: Some(true),
+            language: if lang == LanguagePreference::English {
+                "en-US".into()
+            } else {
+                "zh-CN".into()
+            },
+            theme: match skin {
+                ThemeSkin::Dark => "dark".into(),
+                ThemeSkin::Light => "light".into(),
+                ThemeSkin::Forest => "forest".into(),
+                ThemeSkin::Amoled => "amoled".into(),
+            },
+            autostart: Some(false),
+            system_proxy: true,
+            lan_sharing: None,
+            lan_security: None,
+            ipv6_routing: None,
+            pac: Default::default(),
+            tun_enabled: Some(false),
+            tun_stack: Some("gvisor".into()),
+            tun_auto_route: Some(true),
+            tun_strict_route: Some(false),
+            controller_port: Some(9090),
+            controller_revision: 1,
+            log_level: Some("info".into()),
+            core_channel: "stable".into(),
+            mini_hud: Default::default(),
+            refresh_current_profile_on_start: true,
+            custom_accent_color: None,
+            tray_icon_color_mode: Default::default(),
+            sidebar_expansion: Default::default(),
+            connection_view: Default::default(),
+            core_channel_selection: None,
+            webdav_credentials: None,
+        });
         state.language_settings.preference = Some(lang);
         let appearance = if skin.is_dark() {
             AppearanceMode::Dark

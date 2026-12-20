@@ -5,13 +5,83 @@
 //! snapshot before repainting.
 
 use super::dispatch_intent;
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::connection_view_preference::{
     ConnectionColumn, ConnectionViewIntent, ConnectionViewMode,
 };
-use nsh_base::{button, theme};
+use infiltrator_domain::connection_view::{ConnectionGroupingMode, ConnectionSortKey};
+use infiltrator_presentation::connection_grouping::{grouping_label_key, sort_label_key};
+use infiltrator_presentation::connection_page_model::CONNECTION_SORT_OPTIONS;
+use nsh_base::{button, input, theme};
 use nsh_core::prelude::*;
+
+/// Keep a visible and accessible name distinct from the existing input hint.
+pub(super) fn search_control(query: Signal<String>, paused: Memo<bool>) -> impl IntoElement {
+    let label = || store::tr("connections_search_input_label");
+    view()
+        .flex_col()
+        .gap_1()
+        .min_w(px(0.0))
+        .child(
+            text(label)
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
+        .child(ui_widgets::search_capsule(
+            input()
+                .test_id("connections-search")
+                .label(label)
+                .value(move || query.get())
+                .readonly(move || paused.get())
+                .on_change(move |text: &str| query.set(text.to_owned()))
+                .placeholder(|| store::tr("connections_search_placeholder"))
+                .style_with(|style| style.placeholder_color(|| theme().muted_foreground))
+                .bg(|| theme().card)
+                .text_color(|| theme().foreground)
+                .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring))
+                .py_2(),
+        ))
+}
+
+/// The six shared sort choices; the selected key is the surface's
+/// own selection signal, exactly as the other surfaces select it.
+pub(super) fn sort_switcher(
+    sort_key: Signal<ConnectionSortKey>,
+    paused: Memo<bool>,
+) -> impl IntoElement {
+    let mut switcher = ui_widgets::segmented_track();
+    for option in CONNECTION_SORT_OPTIONS {
+        let label_key = sort_label_key(option);
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || sort_key.get() == option,
+            move || paused.get(),
+            move || sort_key.set(option),
+        ));
+    }
+    switcher
+}
+
+/// The three shared grouping choices; the selected mode is the
+/// surface's own selection signal, exactly as the sort key is.
+pub(super) fn grouping_switcher(
+    grouping: Signal<ConnectionGroupingMode>,
+    paused: Memo<bool>,
+) -> impl IntoElement {
+    let mut switcher = ui_widgets::segmented_track();
+    for mode in ConnectionGroupingMode::ALL {
+        let label_key = grouping_label_key(mode);
+        switcher = switcher.child(ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || grouping.get() == mode,
+            move || paused.get(),
+            move || grouping.set(mode),
+        ));
+    }
+    switcher
+}
 
 /// Typed connection-view controls. The mode and the selected columns come
 /// only from the owner's persisted readback; a press sends a typed intent and

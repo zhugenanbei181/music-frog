@@ -29,8 +29,11 @@ use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
-use crate::components::field::styled_input;
+use crate::components::field::{bare_input, styled_input};
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use rows::{bounded_window, provider_rows_for, render_rows, rule_rows_for};
 
 #[path = "rules_providers.rs"]
@@ -49,6 +52,7 @@ pub(crate) fn rules() -> NavPage {
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(None::<RuleChoice>);
+    let add_form_open = signal(false);
     let trace_actions = signal(RuleTraceActions::default());
     let trace_query = signal(String::new());
     let override_target = signal(String::new());
@@ -129,11 +133,29 @@ pub(crate) fn rules() -> NavPage {
                                                         .otherwise(view),
                                                     )
                                                     .child(commit_button(editor))
-                                                    .child(add_form(
-                                                        draft_type,
-                                                        draft_payload,
-                                                        draft_target,
+                                                    .child(ui_widgets::disclosure_header(
+                                                        "rules-editor-toggle",
+                                                        || store::tr("rules_editor_toggle"),
+                                                        move || add_form_open.get(),
+                                                        move || {
+                                                            add_form_open.update(|open| {
+                                                                *open = !*open;
+                                                            })
+                                                        },
                                                     ))
+                                                    .child(
+                                                        when(
+                                                            move || add_form_open.get(),
+                                                            move || {
+                                                                add_form(
+                                                                    draft_type,
+                                                                    draft_payload,
+                                                                    draft_target,
+                                                                )
+                                                            },
+                                                        )
+                                                        .otherwise(view),
+                                                    )
                                             },
                                         )
                                         .otherwise(view),
@@ -204,43 +226,27 @@ fn pane(id: &str, content: impl IntoElement) -> impl IntoElement {
 }
 
 fn section_switcher(tab: Signal<RulesTab>) -> impl IntoElement {
-    let mut row = view().flex_row().flex_wrap().gap_2().px_4().py_2();
+    let mut row = ui_widgets::segmented_track();
     for (section, id) in [
         (RulesTab::List, "rules-tab-list"),
         (RulesTab::Providers, "rules-tab-providers"),
         (RulesTab::Tracer, "rules-tab-tracer"),
     ] {
         row = row.child(
-            button()
-                .test_id(id)
-                .selected(move || tab.get() == section)
-                .on_press(move || {
+            ui_widgets::segmented_item(
+                move || store::tr(section.i18n_key()),
+                move || tab.get() == section,
+                || false,
+                move || {
                     if tab.get_untracked() != section {
                         tab.set(section);
                     }
-                })
-                .bg(move || {
-                    if tab.get() == section {
-                        theme().primary
-                    } else {
-                        theme().sidebar_accent
-                    }
-                })
-                .px_3()
-                .py_2()
-                .rounded(|| theme().radius)
-                .child(
-                    text(move || store::tr(section.i18n_key())).text_color(move || {
-                        if tab.get() == section {
-                            theme().primary_foreground
-                        } else {
-                            theme().foreground
-                        }
-                    }),
-                ),
+                },
+            )
+            .test_id(id),
         );
     }
-    row
+    view().px_4().py_2().child(row)
 }
 
 fn search_bar(search: Signal<String>) -> impl IntoElement {
@@ -262,28 +268,16 @@ fn search_bar(search: Signal<String>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(
-                    styled_input()
+                .child(ui_widgets::search_capsule(
+                    bare_input()
                         .test_id("rules-search")
                         .element_ref(&field)
                         .label(label)
                         .placeholder(|| store::tr("rules_filter_placeholder"))
                         .value(move || search.get())
                         .on_change(move |query: &str| search.set(query.to_owned()))
-                        .style_with(|style| style.placeholder_color(|| theme().card_foreground))
-                        .bg(|| theme().card)
-                        .text_color(|| theme().card_foreground)
-                        .border_1()
-                        .border_color(|| theme().muted_foreground)
-                        .rounded(|| theme().radius)
-                        .focus_visible(|style| {
-                            style.ring(px(2.0)).ring_color(|| theme().card_foreground)
-                        })
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .px_3()
                         .py_2(),
-                )
+                ))
                 .child(
                     button()
                         .test_id("rules-search-clear")
@@ -349,34 +343,54 @@ fn dispatch_intent(intent: CommandIntent) {
 /// reports the rule enabled, and its word names the press's effect.
 fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
     let key = if enabled {
-        "overview_toggle_disable"
+        "overview_toggle_enabled"
     } else {
-        "overview_toggle_enable"
+        "overview_toggle_disabled"
+    };
+    let tone = if enabled {
+        Tone::Success
+    } else {
+        Tone::Neutral
     };
     button()
         .test_id(&format!("rules-toggle-{index}"))
         .selected(enabled)
         .on_press(move || dispatch_intent(toggle_intent(index)))
+        .flex_row()
+        .items_center()
+        .gap(px(5.0))
         .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+        .py(px(3.0))
+        .rounded(px(999.0))
+        .bg(move || ui::tint(tone))
+        .border_1()
+        .border_color(move || ui::tone_border(tone))
+        .child(ui::status_dot(move || tone))
+        .child(
+            text(move || store::tr(key))
+                .text_size(ui::role_size(TextRole::Micro))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || ui::tone_ink(tone)),
+        )
 }
 
 /// One rule's one-step move button in the given direction.
 fn move_button(index: usize, direction: RuleMoveDirection) -> impl IntoElement {
-    let glyph = match direction {
-        RuleMoveDirection::Up => "↑",
-        RuleMoveDirection::Down => "↓",
+    let icon = match direction {
+        RuleMoveDirection::Up => IconSemantic::ArrowUp,
+        RuleMoveDirection::Down => IconSemantic::ArrowDown,
     };
     button()
         .on_press(move || dispatch_intent(move_intent(index, direction)))
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(glyph).text_color(move || theme().foreground))
+        .w(px(26.0))
+        .h(px(26.0))
+        .items_center()
+        .justify_center()
+        .rounded(|| theme().radius)
+        .bg(|| theme().background)
+        .border_1()
+        .border_color(|| theme().border)
+        .child(ui_widgets::icon_svg(icon, 13.0, || theme().foreground))
 }
 
 /// The typed refresh-all intent for the page head.

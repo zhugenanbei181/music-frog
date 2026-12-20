@@ -24,8 +24,9 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 use std::collections::HashSet;
 
-use crate::components::field::styled_input;
+use crate::components::field::bare_input;
 use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 
 #[path = "logs_export.rs"]
@@ -90,14 +91,17 @@ pub(crate) fn logs() -> NavPage {
                                         follow_tail(viewport, follow);
                                     })
                                     .px_3()
-                                    .py_1()
-                                    .rounded(move || theme().radius)
-                                    .bg(move || theme().sidebar_accent)
+                                    .py(px(5.0))
+                                    .rounded(px(999.0))
+                                    .bg(|| theme().card)
+                                    .border_1()
+                                    .border_color(|| theme().border)
                                     .child(
                                         text(move || {
                                             store::tr(follow.with(LogFollowState::label_key))
                                         })
-                                        .text_color(move || theme().foreground),
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(|| theme().foreground),
                                     ),
                             )
                             .child(export.control())
@@ -105,12 +109,15 @@ pub(crate) fn logs() -> NavPage {
                                 button()
                                     .on_press(|| dispatch_intent(clear_intent()))
                                     .px_3()
-                                    .py_1()
-                                    .rounded(move || theme().radius)
-                                    .bg(move || theme().sidebar_accent)
+                                    .py(px(5.0))
+                                    .rounded(px(999.0))
+                                    .bg(|| ui::tint(ui::Tone::Danger))
+                                    .border_1()
+                                    .border_color(|| ui::tone_border(ui::Tone::Danger))
                                     .child(
                                         text(move || store::tr("logs_clear_buffer"))
-                                            .text_color(move || theme().foreground),
+                                            .text_size(ui::role_size(TextRole::Caption))
+                                            .text_color(|| ui::tone_ink(ui::Tone::Danger)),
                                     ),
                             )
                     },
@@ -206,16 +213,16 @@ fn search_controls(query: Signal<String>) -> impl IntoElement {
                 .flex_row()
                 .items_center()
                 .gap_2()
-                .child(
-                    styled_input()
+                .child(ui_widgets::search_capsule(
+                    bare_input()
                         .element_ref(&field)
                         .label(label)
                         .value(move || query.get())
                         .on_change(move |text: &str| query.set(text.to_owned()))
                         .placeholder(|| store::tr("logs_regex_placeholder"))
-                        .flex_1()
-                        .min_w(px(0.0)),
-                )
+                        .min_w(px(0.0))
+                        .py_2(),
+                ))
                 .child(when(
                     move || query.with(|value| !value.is_empty()),
                     move || {
@@ -259,7 +266,7 @@ impl Row {
 /// a press writes exactly that choice back as a typed intent.
 /// "All" is the absence of a level, never a guessed one.
 fn level_switcher(current_level: Memo<Option<LogLevel>>) -> impl IntoElement {
-    let mut switcher = view().flex_row().flex_wrap().gap_2();
+    let mut switcher = ui_widgets::segmented_track();
     switcher = switcher.child(level_button(None, current_level));
     for level in LogLevel::ALL {
         switcher = switcher.child(level_button(Some(level), current_level));
@@ -271,20 +278,15 @@ fn level_button(
     choice: Option<LogLevel>,
     current_level: Memo<Option<LogLevel>>,
 ) -> impl IntoElement {
-    button()
-        .selected(move || current_level.get() == choice)
-        .on_press(move || dispatch_intent(level_intent(choice)))
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || match choice {
-                Some(level) => level.label().to_owned(),
-                None => store::tr("logs_level_all"),
-            })
-            .text_color(move || theme().foreground),
-        )
+    ui_widgets::segmented_item(
+        move || match choice {
+            Some(level) => level.label().to_owned(),
+            None => store::tr("logs_level_all"),
+        },
+        move || current_level.get() == choice,
+        || false,
+        move || dispatch_intent(level_intent(choice)),
+    )
 }
 
 fn dispatch_intent(intent: CommandIntent) {
