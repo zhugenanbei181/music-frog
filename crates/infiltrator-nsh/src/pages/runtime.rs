@@ -17,7 +17,48 @@ use super::overview::{lifecycle_line, version_line};
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::{nav, route::Route, store};
-use infiltrator_contract::design_resources::IconSemantic;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
+
+/// Compact pill entry for the Overview hero header so runtime stays one tap away
+/// without expanding vertical chrome above the fold.
+pub(super) fn compact_entry() -> impl IntoElement {
+    let opener = element_ref();
+    button()
+        .test_id("workspace-open-runtime")
+        .element_ref(&opener)
+        .on_press(move || {
+            nav::push_from(Route::Runtime, opener);
+        })
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .px_2()
+        .py(px(3.0))
+        .rounded(px(999.0))
+        .bg(|| theme().background)
+        .border_1()
+        .border_color(|| theme().border)
+        .focus_visible(|style| {
+            style
+                .bg(|| theme().sidebar_accent)
+                .ring(px(2.0))
+                .ring_color(|| theme().ring)
+        })
+        .child(ui_widgets::icon_svg(IconSemantic::Server, 12.0, || {
+            ui::tone_ink(Tone::Accent)
+        }))
+        .child(
+            text(|| store::tr("settings_kernel_mgmt"))
+                .text_size(ui::role_size(TextRole::Micro))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(|| theme().foreground),
+        )
+        .child(ui_widgets::icon_svg(
+            IconSemantic::ChevronRight,
+            12.0,
+            || theme().muted_foreground,
+        ))
+}
 
 pub(super) fn entry() -> impl IntoElement {
     let opener = element_ref();

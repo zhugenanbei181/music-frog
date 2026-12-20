@@ -29,7 +29,7 @@ use lurker_ui_presentation::core_status_projection::{failure_copy, lifecycle_cop
 use nsh_base::{nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
-use super::runtime::entry;
+use super::runtime::compact_entry;
 use crate::components::sidebar::shortcuts;
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
@@ -54,8 +54,8 @@ pub(crate) fn overview() -> NavPage {
                 .p(ui::page_padding())
                 .child(
                     ui::surface_card()
-                        .gap_3()
-                        .p_4()
+                        .gap_2()
+                        .p_3()
                         .child(
                             view()
                                 .flex_row()
@@ -68,6 +68,8 @@ pub(crate) fn overview() -> NavPage {
                                         .flex_row()
                                         .flex_wrap()
                                         .items_center()
+                                        .max_w(relative(1.0))
+                                        .min_w(px(0.0))
                                         .gap_2()
                                         .child(
                                             view()
@@ -99,21 +101,21 @@ pub(crate) fn overview() -> NavPage {
                                             .text_size(ui::role_size(TextRole::Caption))
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(|| theme().muted_foreground),
-                                        ),
+                                        )
+                                        .child(compact_entry()),
                                 )
                                 .child(
                                     view()
                                         .flex_row()
+                                        .flex_wrap()
                                         .items_center()
                                         .gap_3()
                                         .child(lifecycle::controls())
-                                        .child(ui_widgets::mascot_emblem(44.0)),
+                                        .child(ui_widgets::mascot_emblem(60.0)),
                                 ),
                         )
                         .child(reconnect_status())
-                        .child(dashboard::hero_facts())
-                        .child(ui_widgets::hairline())
-                        .child(entry()),
+                        .child(dashboard::hero_facts()),
                 )
                 .child(routing_intent::card())
                 .child(cards::band())

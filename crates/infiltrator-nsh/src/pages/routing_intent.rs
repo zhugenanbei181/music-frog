@@ -78,7 +78,9 @@ pub(super) fn card() -> impl IntoElement {
     });
 
     ui::surface_card()
-        .gap_3()
+        .px_4()
+        .py_2()
+        .gap_2()
         .child(
             view()
                 .flex_row()

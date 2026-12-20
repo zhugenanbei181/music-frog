@@ -43,9 +43,13 @@ mod linux {
     use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreScope, EngineId};
     use lurker_core_contract::lifecycle::CoreLifecycle;
     use lurker_core_contract::outbound::details::{
-        OutboundDetailsSnapshot, OutboundDetailsState, OutboundSnapshot,
+        OutboundDetail, OutboundDetailsSnapshot, OutboundDetailsState, OutboundHealthObservation,
+        OutboundObservation, OutboundProbeAvailability, OutboundProtocolObservation,
+        OutboundSnapshot, OutboundUdpSupport,
     };
-    use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+    use lurker_core_contract::outbound::identity::{
+        OutboundId, OutboundProtocolId, SnapshotRevision,
+    };
     use lurker_core_contract::outbound::inventory::{
         OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
         OutboundSelectionState, SelectionAvailability,
@@ -193,15 +197,18 @@ mod linux {
         url: &str,
         is_active: bool,
         has_backup: bool,
+        upload_bytes: u64,
+        download_bytes: u64,
+        total_bytes: u64,
     ) -> ProfileSnapshot {
         ProfileSnapshot {
             id: id.into(),
             name: name.into(),
             url: url.into(),
-            updated_at: "2026-12-19T09:00:00Z".into(),
-            upload_bytes: Some(128 * 1024 * 1024),
-            download_bytes: Some(1024 * 1024 * 1024),
-            total_bytes: Some(100 * 1024 * 1024 * 1024),
+            updated_at: "2026-12-19 09:00".into(),
+            upload_bytes: Some(upload_bytes),
+            download_bytes: Some(download_bytes),
+            total_bytes: Some(total_bytes),
             is_active,
             user_agent: String::new(),
             has_backup,
@@ -431,7 +438,36 @@ mod linux {
         let details = OutboundDetailsSnapshot::new(
             scope.clone(),
             SnapshotRevision::new(1),
-            OutboundDetailsState::Unknown,
+            OutboundDetailsState::Ready {
+                details: [
+                    ("hk-01", "shadowsocks", "Shadowsocks", 38),
+                    ("jp-02", "vmess", "VMess", 62),
+                    ("sg-03", "trojan", "Trojan", 75),
+                    ("us-04", "hysteria2", "Hysteria2", 158),
+                ]
+                .into_iter()
+                .map(|(id, proto_id, proto_name, delay_ms)| OutboundDetail {
+                    id: outbound_id(id),
+                    protocol: OutboundProtocolObservation::Reported(
+                        OutboundProtocolId::new(EngineId::concord(), proto_id)
+                            .expect("valid synthetic protocol id"),
+                    ),
+                    protocol_display_name: Some(proto_name.into()),
+                    cipher: OutboundObservation::Unknown,
+                    cipher_display_name: None,
+                    collection_kind: OutboundObservation::Unknown,
+                    features: OutboundObservation::Unknown,
+                    endpoint: OutboundObservation::Unknown,
+                    udp: OutboundUdpSupport::Supported,
+                    health: OutboundHealthObservation::Healthy,
+                    current_latency_ms: OutboundObservation::Observed(delay_ms),
+                    latency_history: OutboundObservation::Unknown,
+                    rtt: OutboundObservation::Unknown,
+                    historical_egress: OutboundObservation::Unknown,
+                    probe_availability: OutboundProbeAvailability::Supported,
+                })
+                .collect(),
+            },
         )
         .expect("valid synthetic details");
         let prefs = OutboundUiPreferencesSnapshot::new(
@@ -456,8 +492,20 @@ mod linux {
                     "https://example.invalid/main.yaml",
                     true,
                     true,
+                    6_240_000_000,
+                    37_000_000_000,
+                    173_470_000_000,
                 ),
-                profile("backup-home", "备用配置 · 家庭", "", false, false),
+                profile(
+                    "backup-home",
+                    "备用配置 · 家庭",
+                    "",
+                    false,
+                    false,
+                    2_600_000_000,
+                    16_000_000_000,
+                    64_000_000_000,
+                ),
             ],
             auto_update_interval_hours: 24,
             updating: false,

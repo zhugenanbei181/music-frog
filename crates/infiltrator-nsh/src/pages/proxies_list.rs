@@ -3,19 +3,19 @@
 //! press keeps the activation and revision of the rendered row; a newer
 //! owner reusing the same proxy IDs never receives a queued old press.
 
-use super::fence::{FavoriteFence, SelectionHold};
-use super::{
-    DetailTarget, Disclosure, InventoryFence, Row, dispatch_intent, dispatch_inventory_intent,
-    favorite_intent, group_expansion_intent, group_move_intent, node_probe_intent,
-    selection_intent,
+use super::fence::SelectionHold;
+use super::row_actions::{
+    detail_toggle_button, favorite_button, focusable_details, focusable_favorite,
+    group_move_button, group_toggle_button, probe_button,
 };
+use super::{Disclosure, InventoryFence, Row, dispatch_inventory_intent, selection_intent};
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::responsive_viewport::{ProxyGridForm, ViewportTier, proxy_node_columns};
 use infiltrator_shared::country_flags::{node_flag_code, node_plate_label};
-use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::identity::OutboundId;
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 use nsh_base::{button, theme};
 use nsh_core::platform::Os;
@@ -147,6 +147,19 @@ pub(super) fn row_list(
     ))
 }
 
+fn latency_tone(ms: Option<u32>) -> Tone {
+    match ms {
+        Some(0..=119) => Tone::Success,
+        Some(120..=299) => Tone::Warning,
+        Some(_) => Tone::Danger,
+        None => Tone::Neutral,
+    }
+}
+
+fn latency_label(ms: Option<u32>) -> String {
+    ms.map_or_else(|| "—".to_owned(), |value| format!("{value} ms"))
+}
+
 fn member_entry(
     row: ReadSignal<Row>,
     collection_id: OutboundId,
@@ -163,7 +176,9 @@ fn member_entry(
             let Row::Member {
                 collection_id,
                 outbound_id,
-                label,
+                name,
+                protocol_chip,
+                latency_ms,
                 selected,
                 selectable,
                 fence,
@@ -175,7 +190,9 @@ fn member_entry(
             member_row(MemberRowProps {
                 collection_id,
                 outbound_id,
-                label,
+                name,
+                protocol_chip,
+                latency_ms,
                 selected,
                 selectable,
                 fence,
@@ -257,12 +274,13 @@ fn member_entry(
             }
         })
         .child(select)
+        .child(ui_widgets::hairline())
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
                 .items_center()
-                .gap_2()
+                .gap_1()
                 .child(favorite)
                 .child(details)
                 .child(dynamic(move || {
@@ -346,71 +364,121 @@ fn focusable_select(
         .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
         .child(
             view()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_2()
+                .flex_col()
+                .w_full()
+                .gap(px(6.0))
                 .min_w(px(0.))
                 .child(
                     view()
                         .flex_row()
                         .items_center()
+                        .justify_between()
                         .gap_2()
-                        .flex_1()
                         .min_w(px(0.))
-                        .child(dynamic(move || {
-                            let label = row.with(|r| match r {
-                                Row::Member { label, .. } => label.clone(),
-                                _ => unreachable!("a key cannot change row kind"),
-                            });
-                            ui_widgets::flag_plate(
-                                node_flag_code(&label),
-                                node_plate_label(&label),
-                                22.0,
-                                15.0,
-                            )
-                        }))
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(dynamic(move || {
+                                    let name = row.with(|r| match r {
+                                        Row::Member { name, .. } => name.clone(),
+                                        _ => unreachable!("a key cannot change row kind"),
+                                    });
+                                    ui_widgets::flag_plate(
+                                        node_flag_code(&name),
+                                        node_plate_label(&name),
+                                        22.0,
+                                        15.0,
+                                    )
+                                }))
+                                .child(
+                                    text(move || {
+                                        row.with(|row| match row {
+                                            Row::Member { name, .. } => name.clone(),
+                                            _ => unreachable!("a key cannot change row kind"),
+                                        })
+                                    })
+                                    .flex_1()
+                                    .min_w(px(0.))
+                                    .truncate()
+                                    .text_size(ui::role_size(TextRole::Caption))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || {
+                                        if selected() {
+                                            ui::tone_ink(Tone::Accent)
+                                        } else if rendered.with(Option::is_none) {
+                                            theme().muted_foreground
+                                        } else {
+                                            theme().foreground
+                                        }
+                                    }),
+                                ),
+                        )
+                        .child(
+                            when(selected, || {
+                                view()
+                                    .min_w(move || ui::scaled_pt(18.0))
+                                    .min_h(move || ui::scaled_pt(18.0))
+                                    .px(px(2.0))
+                                    .rounded(px(999.0))
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(|| theme().primary)
+                                    .child(
+                                        text("✓")
+                                            .text_size(ui::role_size(TextRole::Micro))
+                                            .text_color(|| theme().primary_foreground)
+                                            .font_weight(FontWeight::SEMIBOLD),
+                                    )
+                            })
+                            .otherwise(view),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .min_w(px(0.))
                         .child(
                             text(move || {
-                                row.with(|row| match row {
-                                    Row::Member { label, .. } => label.clone(),
+                                row.with(|r| match r {
+                                    Row::Member { protocol_chip, .. } => protocol_chip.clone(),
                                     _ => unreachable!("a key cannot change row kind"),
                                 })
                             })
                             .flex_1()
                             .min_w(px(0.))
                             .truncate()
-                            .text_size(ui::role_size(TextRole::Caption))
+                            .text_size(ui::role_size(TextRole::Micro))
+                            .text_color(|| theme().muted_foreground),
+                        )
+                        .child(
+                            text(move || {
+                                let ms = row.with(|r| match r {
+                                    Row::Member { latency_ms, .. } => *latency_ms,
+                                    _ => unreachable!("a key cannot change row kind"),
+                                });
+                                latency_label(ms)
+                            })
+                            .text_size(ui::role_size(TextRole::Micro))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(move || {
-                                if selected() {
-                                    ui::tone_ink(Tone::Accent)
-                                } else if rendered.with(Option::is_none) {
+                                let ms = row.with(|r| match r {
+                                    Row::Member { latency_ms, .. } => *latency_ms,
+                                    _ => unreachable!("a key cannot change row kind"),
+                                });
+                                if ms.is_none() {
                                     theme().muted_foreground
                                 } else {
-                                    theme().foreground
+                                    ui::tone_ink(latency_tone(ms))
                                 }
                             }),
                         ),
-                )
-                .child(
-                    when(selected, || {
-                        view()
-                            .min_w(move || ui::scaled_pt(18.0))
-                            .min_h(move || ui::scaled_pt(18.0))
-                            .px(px(2.0))
-                            .rounded(px(999.0))
-                            .items_center()
-                            .justify_center()
-                            .bg(|| theme().primary)
-                            .child(
-                                text("✓")
-                                    .text_size(ui::role_size(TextRole::Micro))
-                                    .text_color(|| theme().primary_foreground)
-                                    .font_weight(FontWeight::SEMIBOLD),
-                            )
-                    })
-                    .otherwise(view),
                 ),
         )
 }
@@ -418,7 +486,9 @@ fn focusable_select(
 struct MemberRowProps {
     collection_id: OutboundId,
     outbound_id: OutboundId,
-    label: String,
+    name: String,
+    protocol_chip: String,
+    latency_ms: Option<u32>,
     selected: bool,
     selectable: bool,
     fence: InventoryFence,
@@ -428,11 +498,15 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
     let MemberRowProps {
         collection_id,
         outbound_id,
-        label,
+        name,
+        protocol_chip,
+        latency_ms,
         selected,
         selectable,
         fence,
     } = props;
+    let delay_text = latency_label(latency_ms);
+    let delay_tone = latency_tone(latency_ms);
     button()
         .test_id(&format!(
             "proxies-select-{}-{}",
@@ -447,312 +521,100 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                 selection_intent(snapshot, &fence, &collection_id, &outbound_id)
             });
         })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || {
-            if selected {
-                theme().primary
-            } else {
-                theme().sidebar_accent
-            }
-        })
-        .child(
-            view()
-                .flex_row()
-                .items_center()
-                .gap_2()
-                .min_w(px(0.))
-                .child(ui_widgets::flag_plate(
-                    node_flag_code(&label),
-                    node_plate_label(&label),
-                    22.0,
-                    15.0,
-                ))
-                .child(
-                    text(label)
-                        .flex_1()
-                        .min_w(px(0.))
-                        .truncate()
-                        .text_size(ui::role_size(TextRole::Caption))
-                        .text_color(move || {
-                            if selected {
-                                theme().primary_foreground
-                            } else if !selectable {
-                                theme().muted_foreground
-                            } else {
-                                theme().foreground
-                            }
-                        }),
-                ),
-        )
-}
-
-/// One group's expand/collapse toggle; its word states the move the
-/// press makes from the rendered expansion.
-fn group_toggle_button(
-    group_id: OutboundId,
-    expanded: bool,
-    preferences_available: bool,
-    fence: InventoryFence,
-) -> impl IntoElement {
-    let key = if expanded {
-        "rules_collapse"
-    } else {
-        "rules_expand"
-    };
-    button()
-        .disabled(!preferences_available)
-        .on_press(move || {
-            dispatch_inventory_intent(&fence, |snapshot| {
-                group_expansion_intent(snapshot, &group_id)
-            });
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
-}
-
-/// One member's probe button, fenced to the inventory revision its
-/// row rendered.
-fn probe_button(outbound_id: OutboundId, fence: InventoryFence) -> impl IntoElement {
-    button()
-        .on_press(move || {
-            dispatch_inventory_intent(&fence, |snapshot| {
-                node_probe_intent(snapshot, &fence, &outbound_id)
-            });
-        })
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("runtime_delay_test_one"))
-                .text_color(move || theme().foreground),
-        )
-}
-
-/// Keep the GTK favorite button on the keyed member while a confirmed
-/// favorite moves it to a different grid/list position. Never move focus.
-fn focusable_favorite(
-    row: ReadSignal<Row>,
-    collection_id: OutboundId,
-    outbound_id: OutboundId,
-) -> impl IntoElement {
-    let mounted = store::observed_host_scope();
-    let rendered = computed(move || {
-        let (owner, Some(scope)) = mounted.as_ref()? else {
-            return None;
-        };
-        let (live_host, Some(live_scope)) = store::observed_host_scope()? else {
-            return None;
-        };
-        if !owner.ptr_eq(&live_host) || scope != &live_scope {
-            return None;
-        }
-        row.with(|row| match row {
-            Row::Member {
-                favorite,
-                preferences_revision: Some(revision),
-                fence,
-                ..
-            } if fence.scope() == scope => {
-                Some(FavoriteFence::rendered(fence, *revision, *favorite))
-            }
-            _ => None,
-        })
-    });
-    let held = signal(None::<FavoriteFence>);
-    effect(move || {
-        let current = rendered.get();
-        if held.with_untracked(|pressed| pressed.is_some() && pressed != &current) {
-            held.set(None);
-        }
-    });
-    button()
-        .selected(move || row.with(|item| matches!(item, Row::Member { favorite: true, .. })))
-        .disabled(move || rendered.with(Option::is_none))
-        .on_press_down(move || held.set(rendered.get_untracked()))
-        .on_press(move || {
-            let began = held.get_untracked();
-            held.set(None);
-            let Some(fence) =
-                began.and_then(|down| down.release(rendered.get_untracked().as_ref()))
-            else {
-                return;
-            };
-            if let Some(intent) =
-                store::read(|snapshot| fence.intent(snapshot?, &collection_id, &outbound_id))
-            {
-                dispatch_intent(intent);
-            }
-        })
-        .px_3()
-        .py_2()
-        .rounded(|| theme().radius)
-        .bg(|| theme().sidebar_accent)
-        .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
-        .child(text(|| store::tr("proxies_favorite")).text_color(|| theme().foreground))
-}
-
-/// One member's favourite pin; selected exactly while the owner's
-/// snapshot lists the node as a favourite.
-fn favorite_button(
-    outbound_id: OutboundId,
-    favorite: bool,
-    preferences_available: bool,
-    fence: InventoryFence,
-) -> impl IntoElement {
-    button()
-        .selected(favorite)
-        .disabled(!preferences_available)
-        .on_press(move || {
-            dispatch_inventory_intent(&fence, |snapshot| favorite_intent(snapshot, &outbound_id));
-        })
-        .px_3()
-        .py_2()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr("proxies_favorite")).text_color(move || theme().foreground))
-}
-
-/// A GTK disclosure is part of the retained member, not part of the
-/// recreated detail contents. Never request focus as those contents change.
-fn focusable_details(
-    row: ReadSignal<Row>,
-    collection_id: OutboundId,
-    outbound_id: OutboundId,
-    expanded_detail: Signal<Disclosure>,
-) -> impl IntoElement {
-    let mounted = store::observed_host_scope();
-    let rendered = computed(move || {
-        let (owner, Some(scope)) = mounted.as_ref()? else {
-            return None;
-        };
-        let (current_host, Some(current_scope)) = store::observed_host_scope()? else {
-            return None;
-        };
-        if !owner.ptr_eq(&current_host) || scope != &current_scope {
-            return None;
-        }
-        row.with(|row| match row {
-            Row::Member { fence, .. } if fence.scope() == scope => Some(fence.clone()),
-            _ => None,
-        })
-    });
-    let held = signal(SelectionHold::default());
-    effect(move || {
-        let current = rendered.get();
-        let mut old = held.get_untracked();
-        if old.invalidate(current.as_ref()) {
-            held.set(old);
-        }
-    });
-    let expanded = move || {
-        row.with(|item| {
-            matches!(
-                item,
-                Row::Member {
-                    detail_expanded: true,
-                    ..
-                }
-            )
-        })
-    };
-    button()
-        .selected(expanded)
-        .expanded(move || Some(expanded()))
-        .disabled(move || rendered.with(Option::is_none))
-        .on_press_down(move || held.set(SelectionHold::begin(rendered.get_untracked())))
-        .on_press(move || {
-            let began = held.get_untracked();
-            held.set(SelectionHold::default());
-            if let Some(fence) = began.release(rendered.get_untracked().as_ref()) {
-                toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence);
-            }
-        })
         .px_1()
         .py_1()
-        .rounded(|| theme().radius)
-        .bg(|| theme().sidebar_accent)
-        .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
+        .rounded(move || theme().radius)
         .child(
-            text(move || {
-                store::tr(if expanded() {
-                    "rules_collapse"
-                } else {
-                    "rules_expand"
-                })
-            })
-            .text_color(|| theme().foreground),
+            view()
+                .flex_col()
+                .w_full()
+                .gap(px(6.0))
+                .min_w(px(0.))
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .min_w(px(0.))
+                        .child(
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .flex_1()
+                                .min_w(px(0.))
+                                .child(ui_widgets::flag_plate(
+                                    node_flag_code(&name),
+                                    node_plate_label(&name),
+                                    22.0,
+                                    15.0,
+                                ))
+                                .child(
+                                    text(name)
+                                        .flex_1()
+                                        .min_w(px(0.))
+                                        .truncate()
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || {
+                                            if selected {
+                                                ui::tone_ink(Tone::Accent)
+                                            } else if !selectable {
+                                                theme().muted_foreground
+                                            } else {
+                                                theme().foreground
+                                            }
+                                        }),
+                                ),
+                        )
+                        .child(
+                            when(selected, || {
+                                view()
+                                    .min_w(move || ui::scaled_pt(18.0))
+                                    .min_h(move || ui::scaled_pt(18.0))
+                                    .px(px(2.0))
+                                    .rounded(px(999.0))
+                                    .items_center()
+                                    .justify_center()
+                                    .bg(|| theme().primary)
+                                    .child(
+                                        text("✓")
+                                            .text_size(ui::role_size(TextRole::Micro))
+                                            .text_color(|| theme().primary_foreground)
+                                            .font_weight(FontWeight::SEMIBOLD),
+                                    )
+                            })
+                            .otherwise(view),
+                        ),
+                )
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .min_w(px(0.))
+                        .child(
+                            text(protocol_chip)
+                                .flex_1()
+                                .min_w(px(0.))
+                                .truncate()
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .text_color(|| theme().muted_foreground),
+                        )
+                        .child(
+                            text(delay_text)
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(move || {
+                                    if latency_ms.is_none() {
+                                        theme().muted_foreground
+                                    } else {
+                                        ui::tone_ink(delay_tone)
+                                    }
+                                }),
+                        ),
+                ),
         )
-}
-
-/// One member's detail-lines toggle; its word states the move the
-/// press makes from the rendered expansion, like the group toggle.
-fn detail_toggle_button(
-    collection_id: OutboundId,
-    outbound_id: OutboundId,
-    expanded: bool,
-    expanded_detail: Signal<Disclosure>,
-    fence: InventoryFence,
-) -> impl IntoElement {
-    let key = if expanded {
-        "rules_collapse"
-    } else {
-        "rules_expand"
-    };
-    button()
-        .selected(expanded)
-        .on_press(move || {
-            toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence)
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(key)).text_color(move || theme().foreground))
-}
-
-fn toggle_member_detail(
-    collection_id: &OutboundId,
-    outbound_id: &OutboundId,
-    expanded_detail: Signal<Disclosure>,
-    fence: &InventoryFence,
-) {
-    if !store::read(|snapshot| snapshot.is_some_and(|snapshot| fence.current(snapshot).is_some())) {
-        return;
-    }
-    expanded_detail.update(|open| {
-        open.toggle(DetailTarget {
-            scope: fence.scope().clone(),
-            collection: collection_id.clone(),
-            member: outbound_id.clone(),
-        })
-    });
-}
-
-/// One group header's one-step move button in the given direction.
-fn group_move_button(
-    group_id: OutboundId,
-    up: bool,
-    revision: SnapshotRevision,
-    fence: InventoryFence,
-) -> impl IntoElement {
-    let direction = if up { "up" } else { "down" };
-    let glyph = if up { "\u{2191}" } else { "\u{2193}" };
-    button()
-        .test_id(&format!("proxies-group-{direction}-{}", group_id.value()))
-        .on_press(move || {
-            dispatch_inventory_intent(&fence, |snapshot| {
-                group_move_intent(snapshot, &group_id, up, revision)
-            });
-        })
-        .px_2()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(text(glyph).text_color(move || theme().foreground))
 }

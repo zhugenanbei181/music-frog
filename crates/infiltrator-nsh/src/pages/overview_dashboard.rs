@@ -32,7 +32,7 @@ pub(super) fn hero_facts() -> impl IntoElement {
     });
     view()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .child(
             view()
                 .flex_row()
@@ -237,6 +237,9 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
     ui::sub_card()
         .min_w(move || ui::clamped_min_w_inset(140.0, 32.0))
         .flex_1()
+        .px_3()
+        .py(px(6.0))
+        .gap(px(2.0))
         .child(
             text(label)
                 .text_size(ui::role_size(TextRole::Micro))
@@ -332,7 +335,7 @@ pub(super) fn traffic_cards() -> impl IntoElement {
     let observed = computed(|| store::read(|s| series(&store::locale(), s)));
     view()
         .flex_col()
-        .gap_3()
+        .gap_2()
         .child(
             text(|| store::read(|s| rates_line(&store::locale(), s)))
                 .test_id("overview-live-traffic")
@@ -375,38 +378,23 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
     ui::sub_card()
         .flex_1()
         .min_w(move || ui::clamped_min_w_inset(200.0, 32.0))
-        .gap_2()
+        .p_3()
+        .gap_1()
         .child(
             view()
                 .flex_row()
                 .items_center()
-                .justify_between()
-                .gap_2()
+                .gap_1()
                 .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_1()
-                        .child(
-                            text(arrow)
-                                .text_size(ui::role_size(TextRole::Caption))
-                                .text_color(move || ui::tone_ink(tone)),
-                        )
-                        .child(
-                            text(move || store::tr(label))
-                                .text_size(ui::role_size(TextRole::Caption))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(|| theme().muted_foreground),
-                        ),
+                    text(arrow)
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(move || ui::tone_ink(tone)),
                 )
                 .child(
-                    text(move || {
-                        observed.with(|data| {
-                            store::tr("峰值 {value}").replace("{value}", &data[index].peak)
-                        })
-                    })
-                    .text_size(ui::role_size(TextRole::Micro))
-                    .text_color(|| theme().muted_foreground),
+                    text(move || store::tr(label))
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(|| theme().muted_foreground),
                 ),
         )
         .child(

@@ -41,55 +41,52 @@ pub(super) fn profile_row(
             let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
             activation.request(&profile, scope.as_ref());
         })
-        .px_3()
-        .py_2()
+        .w_full()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap_3()
+        .py_1()
         .rounded(move || theme().radius)
+        .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring))
         .child(
             view()
-                .flex_col()
-                .gap_1()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .flex_1()
+                .min_w(px(0.0))
                 .child(
-                    view()
-                        .flex_row()
-                        .flex_wrap()
-                        .items_center()
-                        .gap_2()
-                        .child(
-                            text(move || row.get().label)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
-                        )
-                        .child(
-                            when(
-                                move || row.with(|r| r.is_active || r.scope.is_some()),
-                                move || {
-                                    ui::reactive_badge(
-                                        move || {
-                                            store::tr(if row.with(|r| r.is_active) {
-                                                "profiles_catalog_current"
-                                            } else {
-                                                "profiles_catalog_activate"
-                                            })
-                                        },
-                                        move || {
-                                            if row.with(|r| r.is_active) {
-                                                Tone::Success
-                                            } else {
-                                                Tone::Neutral
-                                            }
-                                        },
-                                    )
-                                },
-                            )
-                            .otherwise(view),
-                        ),
+                    text(move || row.get().label)
+                        .text_size(ui::role_size(TextRole::BodyStrong))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || theme().foreground),
                 )
                 .child(
-                    text(move || row.get().detail)
-                        .text_size(ui::role_size(TextRole::Caption))
-                        .text_color(move || theme().muted_foreground),
+                    when(
+                        move || row.with(|r| r.is_active),
+                        move || {
+                            ui::reactive_badge(
+                                || store::tr("profiles_catalog_current"),
+                                || Tone::Success,
+                            )
+                        },
+                    )
+                    .otherwise(view),
                 ),
-        );
+        )
+        .child(ui_widgets::switch_track(
+            move || row.with(|r| r.is_active),
+            move || {
+                row.with(|r| {
+                    r.is_active || (r.scope.is_some() && !activation.blocked(&r.profile_id))
+                })
+            },
+        ));
+    let detail = text(move || row.get().detail)
+        .text_size(ui::role_size(TextRole::Micro))
+        .text_color(move || theme().muted_foreground);
     let edit = edit_button(row);
     let line = view()
         .flex_row()
@@ -154,6 +151,7 @@ pub(super) fn profile_row(
             }
         })
         .child(card)
+        .child(detail)
         .child(
             when(
                 move || usage_fraction().is_some(),

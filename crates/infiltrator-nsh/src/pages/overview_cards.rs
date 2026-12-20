@@ -161,7 +161,8 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
         .test_id(&format!("overview-card-{}", kind.as_str()))
         .flex_1()
         .min_w(move || ui::clamped_min_w(preferred_min_w))
-        .gap_3()
+        .p_3()
+        .gap_2()
         .child(
             view()
                 .flex_row()

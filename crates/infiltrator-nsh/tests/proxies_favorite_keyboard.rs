@@ -381,8 +381,7 @@ fn mounted_proxy_favorite_never_follows_new_owner_or_a_member_excluded_by_the_ac
     let (mut app, owner, _) = mounted();
     tab_to_birch_favorite(&mut app);
     owner.publish_member_label(42, 7, "Birch replacement fixture");
-    app.wait_for("text:Birch replacement fixture · — · —")
-        .unwrap();
+    app.wait_for("text:Birch replacement fixture").unwrap();
     app.wait_for(FAVORITE).unwrap();
     app.press_key("Enter").unwrap();
     app.run_for(Duration::from_millis(160)).unwrap();
@@ -398,7 +397,7 @@ fn mounted_proxy_favorite_never_follows_new_owner_or_a_member_excluded_by_the_ac
     assert_eq!(app.screen().input_text(SEARCH).unwrap(), Some(QUERY));
     assert_eq!(drawn_members(app.screen()), ["alder", "willow"]);
     owner.publish_member_label(42, 9, "Birch returned fixture");
-    app.wait_for("text:Birch returned fixture · — · —").unwrap();
+    app.wait_for("text:Birch returned fixture").unwrap();
     app.wait_for(FAVORITE).unwrap();
     assert_eq!(app.screen().input_text(SEARCH).unwrap(), Some(QUERY));
     app.press_key("Enter").unwrap();

@@ -60,6 +60,9 @@ mod layout;
 #[path = "proxies_list.rs"]
 mod list;
 
+#[path = "proxies_row_actions.rs"]
+mod row_actions;
+
 #[path = "proxies_speedtest.rs"]
 mod speedtest;
 
@@ -226,6 +229,9 @@ enum Row {
         collection_id: OutboundId,
         outbound_id: OutboundId,
         label: String,
+        name: String,
+        protocol_chip: String,
+        latency_ms: Option<u32>,
         selected: bool,
         selectable: bool,
         favorite: bool,
@@ -621,7 +627,8 @@ fn rows_for(
                 },
                 None => "—".to_owned(),
             };
-            let latency = match facts.latency_ms {
+            let latency_ms = facts.latency_ms;
+            let latency = match latency_ms {
                 Some(ms) => format!("{ms} ms"),
                 None => "—".to_owned(),
             };
@@ -642,6 +649,9 @@ fn rows_for(
                     collection_id: collection.id.clone(),
                     outbound_id: member_id.clone(),
                     label: format!("{} · {chip} · {latency}", name_of(member_id)),
+                    name: name_of(member_id),
+                    protocol_chip: chip,
+                    latency_ms,
                     selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),
                     selectable,
                     favorite,

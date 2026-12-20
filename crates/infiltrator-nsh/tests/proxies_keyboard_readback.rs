@@ -272,7 +272,7 @@ fn mounted_proxy_keyboard_does_not_follow_a_replaced_owner_or_a_removed_member()
     // first member's focus across an owner epoch would now select a different
     // owner on Enter, which must require a fresh explicit focus instead.
     owner.publish(42, 7, Some(REPLACEMENT_NAME));
-    app.wait_for("text:Birch replacement · — · —").unwrap();
+    app.wait_for("text:Birch replacement").unwrap();
     app.press_key("Enter").unwrap();
     app.run_for(Duration::from_millis(160)).unwrap();
     assert!(owner.selected.lock().unwrap().is_empty());
@@ -283,7 +283,7 @@ fn mounted_proxy_keyboard_does_not_follow_a_replaced_owner_or_a_removed_member()
     app.wait_for_gone(BIRCH, WAIT).unwrap();
     app.wait_for("text:No matching nodes").unwrap();
     owner.publish(42, 9, Some(RETURNED_NAME));
-    app.wait_for("text:Birch returned · — · —").unwrap();
+    app.wait_for("text:Birch returned").unwrap();
     app.press_key("Enter").unwrap();
     app.run_for(Duration::from_millis(160)).unwrap();
     assert!(owner.selected.lock().unwrap().is_empty());
@@ -352,7 +352,7 @@ fn mounted_proxy_detail_focus_does_not_transfer_when_the_open_members_scope_or_r
     // The previous activation's open details must not give the new row its
     // focus, even if the newly rendered member is also named Birch.
     owner.publish(42, 7, Some(REPLACEMENT_NAME));
-    app.wait_for("text:Birch replacement · — · —").unwrap();
+    app.wait_for("text:Birch replacement").unwrap();
     app.wait_for(EXPAND).unwrap();
     app.wait_for_gone("text:Protocol", WAIT).unwrap();
     app.press_key("Enter").unwrap();
@@ -367,7 +367,7 @@ fn mounted_proxy_detail_focus_does_not_transfer_when_the_open_members_scope_or_r
     app.wait_for("text:No matching nodes").unwrap();
     app.wait_for_gone("text:Protocol", WAIT).unwrap();
     owner.publish(42, 9, Some(RETURNED_NAME));
-    app.wait_for("text:Birch returned · — · —").unwrap();
+    app.wait_for("text:Birch returned").unwrap();
     app.wait_until(
         "the returned local disclosure is rendered coherently",
         WAIT,
