@@ -24,7 +24,7 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-17 0.80 开发分支，不发版）
+## 当前状态（2026-12-21 0.80 开发分支，不发版）
 
 按固定源码逐项记录 [NSH 和 Slint 已验路径](NSH_MATURITY_080.md) 与[非图形证据](BACKEND_VERIFICATION_080.md)。历史记录只适用于对应候选；下面的本地证据不是当前头的完整交付验收。
 
@@ -33,24 +33,24 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 24/60，仍缺双视口像素回执 |
 | 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
 | 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，真实提供者、其他系统和真机仍需目标测试 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；不声称全范围检查完成 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 24/60 anchored、manifest NSH 21/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；本批新增 NSH 挂载测试只消费 typed 意图与快照，不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] Linux x86_64 执行过锁定 Concord 的原生回环；Android 历史交叉检查不是 Linux aarch64 构建。目标工具链、系统依赖与产物仍分开验。
-2. [L] Linux 编译和合成 Debian 包身份有证据，原 ELF 兼容门仍在。macOS 的合成路径和模板不是 DMG；不从 Linux 包或脚本推断 Windows 或 Apple 系统通过。
-3. [L] [Android ARM64 静态收据](../android/docs/NSH_ARM64_VALIDATION.md) 中，离线实构并重验的 `b8c72acd` 调试 APK 晚于 `ad886002`，两者都是历史候选而非当前分支头，未安装或验证设备 VPN。iOS 宿主拒绝路径不是 Apple Packet Tunnel。
-4. [L] 旧 Slint Profiles/Settings 空页已在 [1180×780 和 720×480 的固定 Linux 窗口](evidence/slint-native-navigation-080.json) 观察到修复后的正文；延迟读回焦点的受限复验也见 [NSH/Slint 路径收据](NSH_MATURITY_080.md#slint-对照等待-owner-回读不会丢键盘焦点)。NSH 相应的 [原生查询和导入字段](evidence/nsh-native-import-080.json) 只验证指定输入与使其可读的像素，不冒称两端全量相同。
-5. [L] 共享快照恢复 owner 对显式取消返回精确身份；释放审阅或确认该 ID 本就不存在与待处理状态区分，NSH/Slint 用既有回执鉴别机制。
-5a. [L] 没有修改设计资源标准或现有视觉通过门；已通过的小范围窗口验证没有填补正式业务像素矩阵。
-6. [L] 合成的当前/替代会话、Busy、错误回执和显式取消有本地证据；不按真实恢复、不写实际配置，也没有验证设备、真实流量或所有流程。
-7. [L] 恢复回执由共同应用 owner 决定，界面不能把未知结果当成获准，确认与取消仍受现有宿主和作用域边界约束。
-8. [L] 本批只在固定树离线复跑并记录摘要，不签名发行、不新增工作流。缓存和自动化效率未做全面验收，发行清单校验仍按 [记录的边界](BACKEND_VERIFICATION_080.md) 保持现状。
+1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（6 项复用既有挂载回归 + 4 项新增挂载行为测试）与对应 TSV 注册表；Linux x86_64 无头挂载复跑通过，aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批仅在固定树离线复跑 NSH 受影响测试与结构门；Windows/macOS 无同提交目标运行回执，也不从 Linux 无头结果推断其通过，结论保持「部分」。
+3. [L] 本批不涉及移动端；Android 仅有此前的历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
+4. [L] NSH 新增 3 个挂载测试文件（9 条用例）覆盖 Settings LAN 安全、端口冲突修复、Runtime 回滚确认与 DNS 泄漏交叉探测；Slint 证据未变，NSh 仍缺 standard/compact 双视口像素回执。
+5. [L] 新测试只消费 contract typed 意图（`SetLanSecurity`、`RepairPortConflicts`、`RollbackCore`、`TestDnsLeak`）与共享快照/投影，不新增私有业务真源、复制格式化或自行推导业务事实。
+5a. [L] 本批不触碰设计资源标准、字重、图标或主题资产，未新增视觉身份，正式业务像素覆盖仍为 0/120，不改动现有视觉通过门。
+6. [L] parity 注册表 NSH 场景锚点 14→24，manifest NSH implemented 11→21；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass，剩余 gap 与像素回执仍未关闭，结论「部分」。
+7. [L] 新增 3 个独立集成测试文件（各 <400 非注释行）沿用既有 NshHost fake fixture 模式；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
+8. [L] 本批不签名发行、不新增工作流或触发器，未改缓存策略；定向 nextest 与结构门离线可复跑，`cargo fmt` 通过，发行清单校验保持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）
 

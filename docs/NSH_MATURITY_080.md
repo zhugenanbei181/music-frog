@@ -704,3 +704,19 @@ This exercises the page's history predicate and row projection with synthetic sn
 ```sh
 cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 1 --test traffic_clear_scope
 ```
+
+### NSH 场景锚点推进：6 项既有回归 + 4 项新增挂载行为测试
+
+本批不改生产源码，只把已存在或有明确挂载行为的 NSH 场景登记进 parity 注册表，并新增挂载行为测试。NSH 场景锚点由 **14/60 推进到 24/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **11/60 implemented** 推进到 **21/60**。已登记的既有挂载回归覆盖：overview-reconnect-mask（`overview_watchdog`）、profiles-delete-confirm（`profiles_catalog`）、connections-details-drawer（`pilot_connections`）、logs-search-highlight（`logs_workbench`）、doctor-failure-recovery 与 doctor-repair-progress（`pilot_controls::lifecycle_recovery_panel_retries_the_same_repair_and_reads_the_owner_report`）。新增的 4 项由 3 个测试文件、9 条用例覆盖：`settings-lan-security`（LAN 安全行取反与 owner 回读 / owner 拒绝不翻转已发布策略）、`settings-port-conflict-repair`（共享修复意图与回读 / 拒绝保留已观测冲突）、`core-version-rollback-confirm`（Runtime 回滚武装确认、取消无写入、owner 拒绝到达通知并保留候选）、`dns-leak-alert`（共享一致结论渲染与探测派发、owner 拒绝保留既有事实、typed Unsupported 移除探测动作）。这些测试只消费 contract typed 意图（`SetLanSecurity`、`RepairPortConflicts`、`RollbackCore`、`TestDnsLeak`）与共享快照/投影，用合成 owner，不开网络、不写真实配置。
+
+受影响 8 个测试二进制的统一批次 **58/58 通过，0 跳过**，Nextest `7ffc7781-fcca-45a5-8d3e-4bc3bb4ad5b8`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=203**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，40 格仍为 gap。另记录两处边界：NSH lib 有 4 条先有 clippy lint（`chunks_exact`、`large_enum_variant`、`collapsible_if`，非本批新增），默认特性 clippy 另被先有 `infiltrator-desktop` lint 阻断，本批测试目标本身无 clippy 发现；默认特性下挂载等待在高负载机上偶发超时，故统一证据用 `--no-default-features`。
