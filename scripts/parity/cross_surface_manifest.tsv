@@ -101,7 +101,7 @@ settings-language-choice	nsh	implemented	NSH scenario anchored; fresh 0.80 stand
 settings-language-choice	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-language-choice-standard	settings-language-choice-compact
 app-routing-policy-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	app-routing-policy-editor-standard	app-routing-policy-editor-compact
 app-routing-policy-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	app-routing-policy-editor-standard	app-routing-policy-editor-compact
-rules-list-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-list-editor-standard	rules-list-editor-compact
+rules-list-editor	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	rules-list-editor-standard	rules-list-editor-compact
 rules-list-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-list-editor-standard	rules-list-editor-compact
 shell-routing-intent-control	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	shell-routing-intent-control-standard	shell-routing-intent-control-compact
 shell-routing-intent-control	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	shell-routing-intent-control-standard	shell-routing-intent-control-compact

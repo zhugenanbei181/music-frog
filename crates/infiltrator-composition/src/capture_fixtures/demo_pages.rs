@@ -9,7 +9,9 @@ use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::lan::LanSharingSnapshot;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::logs::LogStreamState;
+use infiltrator_contract::rule_document::{RuleDefinition, RuleDocumentSnapshot};
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
+use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
 use infiltrator_contract::surface_snapshot::{
     ConnectionSnapshot, ConnectionsPageSnapshot, LogSnapshot, LogsPageSnapshot,
@@ -327,7 +329,28 @@ pub fn connections_page() -> ConnectionsPageSnapshot {
 /// The routing rules the rules page lists, with hit counts and raw text.
 pub fn rules_page() -> RulesPageSnapshot {
     RulesPageSnapshot {
-        document: None,
+        document: Some(RuleDocumentSnapshot {
+            source: RuleSourceIdentity {
+                profile: "profile-1".into(),
+                document_hash: "demo-rules-document".into(),
+            },
+            rules: vec![
+                RuleDefinition {
+                    rule: "DOMAIN-SUFFIX,github.com,PROXIES".into(),
+                    enabled: true,
+                },
+                RuleDefinition {
+                    rule: "GEOIP,CN,DIRECT".into(),
+                    enabled: true,
+                },
+                RuleDefinition {
+                    rule: "MATCH,PROXIES".into(),
+                    enabled: true,
+                },
+            ],
+            sub_rules: Default::default(),
+            targets: vec!["PROXIES".into(), "DIRECT".into()],
+        }),
         total_rules: 3,
         default_action: "DIRECT".into(),
         providers: Vec::new(),

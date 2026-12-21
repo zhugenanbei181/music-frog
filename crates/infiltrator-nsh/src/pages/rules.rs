@@ -14,7 +14,7 @@
 
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_capabilities::{CoreOperation, GeoOperation};
-use infiltrator_contract::rule_document::RuleListCommit;
+use infiltrator_contract::rule_document::RuleRowId;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::rule_provider_snapshot::RuleProviderControllerReference;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
@@ -36,6 +36,8 @@ use crate::store;
 use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use rows::{bounded_window, provider_rows_for, render_rows, rule_rows_for};
 
+#[path = "rules_list_editor.rs"]
+mod list_editor;
 #[path = "rules_providers.rs"]
 mod providers;
 #[path = "rules_rows.rs"]
@@ -80,7 +82,7 @@ pub(crate) fn rules() -> NavPage {
     let rule_rows = computed(move || {
         let locale = store::locale();
         let query = search.get();
-        store::read(|snapshot| rule_rows_for(&locale, snapshot, &query))
+        editor.with(|model| store::read(|snapshot| rule_rows_for(&locale, snapshot, &query, model)))
     });
     let geo_upgrade_available = computed(|| {
         store::read(|snapshot| {
@@ -132,7 +134,7 @@ pub(crate) fn rules() -> NavPage {
                                                         )
                                                         .otherwise(view),
                                                     )
-                                                    .child(commit_button(editor))
+                                                    .child(list_editor::review(editor))
                                                     .child(ui_widgets::disclosure_header(
                                                         "rules-editor-toggle",
                                                         || store::tr("rules_editor_toggle"),
@@ -160,7 +162,7 @@ pub(crate) fn rules() -> NavPage {
                                         )
                                         .otherwise(view),
                                     )
-                                    .child(render_rows(rule_rows, refresh)),
+                                    .child(render_rows(rule_rows, refresh, editor)),
                             ))
                     },
                 )
@@ -188,7 +190,7 @@ pub(crate) fn rules() -> NavPage {
                                     )
                                     .otherwise(view),
                                 )
-                                .child(render_rows(provider_rows, refresh)),
+                                .child(render_rows(provider_rows, refresh, editor)),
                         )
                     },
                 )
@@ -339,9 +341,16 @@ fn dispatch_intent(intent: CommandIntent) {
     });
 }
 
-/// One rule's enable toggle; selected exactly while the snapshot
-/// reports the rule enabled, and its word names the press's effect.
-fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
+/// One rule's enable toggle; selected exactly while the rendered list
+/// reports the rule enabled, and its word names the press's effect. A row
+/// carrying a staged identity edits the shared draft; a row without an
+/// owner document keeps the direct typed toggle.
+fn toggle_button(
+    index: usize,
+    edit_id: Option<RuleRowId>,
+    enabled: bool,
+    editor: Signal<RuleListEditor>,
+) -> impl IntoElement {
     let key = if enabled {
         "overview_toggle_enabled"
     } else {
@@ -355,7 +364,13 @@ fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
     button()
         .test_id(&format!("rules-toggle-{index}"))
         .selected(enabled)
-        .on_press(move || dispatch_intent(toggle_intent(index)))
+        .disabled(move || edit_id.is_some() && !editor.with(|model| model.editable()))
+        .on_press(move || match edit_id {
+            Some(id) => editor.update(|model| {
+                model.toggle(id);
+            }),
+            None => dispatch_intent(toggle_intent(index)),
+        })
         .flex_row()
         .items_center()
         .gap(px(5.0))
@@ -375,13 +390,24 @@ fn toggle_button(index: usize, enabled: bool) -> impl IntoElement {
 }
 
 /// One rule's one-step move button in the given direction.
-fn move_button(index: usize, direction: RuleMoveDirection) -> impl IntoElement {
+fn move_button(
+    index: usize,
+    edit_id: Option<RuleRowId>,
+    direction: RuleMoveDirection,
+    editor: Signal<RuleListEditor>,
+) -> impl IntoElement {
     let icon = match direction {
         RuleMoveDirection::Up => IconSemantic::ArrowUp,
         RuleMoveDirection::Down => IconSemantic::ArrowDown,
     };
     button()
-        .on_press(move || dispatch_intent(move_intent(index, direction)))
+        .disabled(move || edit_id.is_some() && !editor.with(|model| model.editable()))
+        .on_press(move || match edit_id {
+            Some(id) => editor.update(|model| {
+                model.move_rule(id, direction);
+            }),
+            None => dispatch_intent(move_intent(index, direction)),
+        })
         .min_w(move || ui::scaled_pt(26.0))
         .min_h(move || ui::scaled_pt(26.0))
         .px(px(4.0))
@@ -429,70 +455,6 @@ fn purge_cache_button() -> impl IntoElement {
         .child(
             text(move || store::tr("provider_btn_purge_cache"))
                 .text_color(move || theme().foreground),
-        )
-}
-
-fn commit_button(editor: Signal<RuleListEditor>) -> impl IntoElement {
-    let can_save = computed(move || editor.with(|model| model.can_save()));
-    view()
-        .flex_row()
-        .flex_wrap()
-        .gap_2()
-        .child(
-            button()
-                .test_id("rules-list-stage-toggle")
-                .disabled(move || !editor.with(|model| model.row_id(0).is_some()))
-                .on_press(move || {
-                    if let Some(id) = editor.with(|model| model.row_id(0)) {
-                        editor.update(|model| {
-                            model.toggle(id);
-                        });
-                    }
-                })
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(
-                    text(|| store::tr("overview_toggle_disable"))
-                        .text_color(move || theme().foreground),
-                ),
-        )
-        .child(
-            button()
-                .test_id("rules-list-commit")
-                .disabled(move || !can_save.get())
-                .on_press(move || {
-                    let mut pending = None;
-                    editor.update(|model| pending = model.begin().ok());
-                    if let Some((operation, request)) = pending {
-                        let command = store::dispatch(CommandIntent::CommitRuleList {
-                            request: RuleListCommit {
-                                expected_source: request.expected_source,
-                                rules: request.rules,
-                            },
-                        });
-                        spawn(async move {
-                            let result = command.await.map(|_| ()).map_err(|error| error.into());
-                            editor.update(|model| {
-                                model.finish(operation, result);
-                            });
-                            let page = store::read(|snapshot| {
-                                snapshot.map(|snapshot| snapshot.pages.rules.clone())
-                            });
-                            editor.update(|model| {
-                                if let Some(page) = page {
-                                    model.observe_page(&page);
-                                }
-                            });
-                        });
-                    }
-                })
-                .px_3()
-                .py_1()
-                .rounded(move || theme().radius)
-                .bg(move || theme().sidebar_accent)
-                .child(text(|| store::tr("rules_save_btn")).text_color(move || theme().foreground)),
         )
 }
 

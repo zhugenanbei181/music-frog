@@ -69,7 +69,7 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 #[test]
 fn rows_carry_rules_hits_disabled_and_providers() {
     let snapshot = fixture_snapshot();
-    let rows = rule_rows_for("zh-CN", Some(&snapshot), "");
+    let rows = rule_rows_for("zh-CN", Some(&snapshot), "", &RuleListEditor::default());
     assert_eq!(rows.len(), 2);
     match &rows[0] {
         Row::Rule { label, detail, .. } => {
@@ -106,7 +106,7 @@ fn rows_carry_rules_hits_disabled_and_providers() {
 #[test]
 fn rule_rows_carry_index_enabled_and_move_bounds() {
     let snapshot = fixture_snapshot();
-    let rows = rule_rows_for("zh-CN", Some(&snapshot), "");
+    let rows = rule_rows_for("zh-CN", Some(&snapshot), "", &RuleListEditor::default());
     match &rows[0] {
         Row::Rule {
             index,
@@ -227,7 +227,7 @@ fn provider_intents_carry_references_and_names() {
 
 #[test]
 fn without_a_snapshot_the_page_is_honestly_empty() {
-    assert!(rule_rows_for("zh-CN", None, "").is_empty());
+    assert!(rule_rows_for("zh-CN", None, "", &RuleListEditor::default()).is_empty());
     assert!(provider_rows_for("zh-CN", None).is_empty());
     assert_eq!(
         summary_line("zh-CN", None),

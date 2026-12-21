@@ -4,9 +4,12 @@
 use super::providers::{Flow, Provider};
 use super::{move_button, toggle_button, unpack_button};
 use crate::components::ui;
+use infiltrator_contract::rule_document::RuleRowId;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::surface_snapshot::{RulesPageSnapshot, SurfaceSnapshot};
 use infiltrator_domain::rules::view::RuleView;
+use infiltrator_presentation::rule_list_editor::RuleListEditor;
+use infiltrator_presentation::rule_list_projection::draft_page;
 use infiltrator_presentation::rules_page_model::RulesPageModel;
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
@@ -33,7 +36,11 @@ pub(super) fn bounded_window(locale: &str, snapshot: Option<&SurfaceSnapshot>) -
     )
 }
 
-pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoElement {
+pub(super) fn render_rows(
+    rows: Memo<Vec<Row>>,
+    refresh: Flow,
+    editor: Signal<RuleListEditor>,
+) -> impl IntoElement {
     each(
         move || rows.get(),
         |row: &Row| row.key(),
@@ -77,6 +84,7 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                 }
                 Row::Rule {
                     index,
+                    edit_id,
                     label,
                     highlights,
                     detail,
@@ -102,18 +110,18 @@ pub(super) fn render_rows(rows: Memo<Vec<Row>>, refresh: Flow) -> impl IntoEleme
                             .child(rule_label(label, highlights))
                             .child(text(detail).text_color(move || theme().muted_foreground)),
                     )
-                    .child(toggle_button(index, enabled))
+                    .child(toggle_button(index, edit_id, enabled, editor))
                     .child(
                         when(
                             move || can_move_up,
-                            move || move_button(index, RuleMoveDirection::Up),
+                            move || move_button(index, edit_id, RuleMoveDirection::Up, editor),
                         )
                         .otherwise(view),
                     )
                     .child(
                         when(
                             move || can_move_down,
-                            move || move_button(index, RuleMoveDirection::Down),
+                            move || move_button(index, edit_id, RuleMoveDirection::Down, editor),
                         )
                         .otherwise(view),
                     ),
@@ -241,6 +249,7 @@ pub(super) enum Row {
     },
     Rule {
         index: usize,
+        edit_id: Option<RuleRowId>,
         label: String,
         highlights: Vec<Range<usize>>,
         detail: String,
@@ -279,11 +288,16 @@ pub(super) fn rule_rows_for(
     locale: &str,
     snapshot: Option<&SurfaceSnapshot>,
     query: &str,
+    editor: &RuleListEditor,
 ) -> Vec<Row> {
     let lang = Lang(locale);
-    let Some(data) = rules_data(snapshot) else {
+    let Some(applied) = rules_data(snapshot) else {
         return Vec::new();
     };
+    // One draft, one truth: while the shared editor holds the observed
+    // document, rows come from its projection, never from the applied list.
+    let projected = editor.base.as_ref().map(|_| draft_page(applied, editor));
+    let data = projected.as_ref().unwrap_or(applied);
     if data.rules.is_empty() {
         return vec![Row::Notice {
             text: lang.text("rules_empty").into_owned(),
@@ -316,6 +330,7 @@ pub(super) fn rule_rows_for(
         let highlights = highlight_ranges(&label, needle);
         rows.push(Row::Rule {
             index,
+            edit_id: rule.edit_id,
             label,
             highlights,
             detail: detail_parts.join(" · "),

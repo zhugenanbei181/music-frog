@@ -268,6 +268,9 @@ impl CaptureScenario {
         static SYNC_CONFLICT_OPEN: [Step; 1] = [Step::Press {
             target: "sync-conflict-open",
         }];
+        static RULES_LIST_EDITOR_STAGE: [Step; 1] = [Step::Press {
+            target: "rules-list-stage-toggle",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -327,6 +330,12 @@ impl CaptureScenario {
                 steps: &SYNC_CONFLICT_OPEN,
                 outcome: Outcome::Visible {
                     anchor: "sync-conflict-detail",
+                },
+            }),
+            Self::RulesListEditor => Some(ScenarioPlan {
+                steps: &RULES_LIST_EDITOR_STAGE,
+                outcome: Outcome::Visible {
+                    anchor: "rules-list-preview",
                 },
             }),
             _ => None,
@@ -423,6 +432,25 @@ mod tests {
             plan.outcome,
             Outcome::Visible {
                 anchor: "sync-conflict-detail",
+            }
+        );
+    }
+
+    #[test]
+    fn rules_list_editor_plan_stages_a_draft_preview() {
+        let plan = CaptureScenario::RulesListEditor
+            .plan()
+            .expect("rules list editor plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "rules-list-stage-toggle",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "rules-list-preview",
             }
         );
     }
