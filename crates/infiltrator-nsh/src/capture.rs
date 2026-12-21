@@ -9,6 +9,7 @@
 
 mod fixture;
 mod gtk;
+mod keyboard;
 mod scenario;
 
 use crate::route::Route;

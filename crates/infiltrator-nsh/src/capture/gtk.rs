@@ -6,6 +6,7 @@
 //! marker instead of a receipt.
 
 use super::CaptureSettings;
+use super::keyboard;
 use super::scenario::{Outcome, ScenarioPlan, Step};
 use crate::route::Route;
 use nsh_platform_linux::gtk4::{self, gdk, glib, graphene, prelude::*};
@@ -22,6 +23,7 @@ const WAITING_TIMEOUT: Duration = Duration::from_secs(20);
 const SETTLING_TIMEOUT: Duration = Duration::from_secs(10);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(29);
 const BYTES_PER_PIXEL: usize = 4;
+const MAX_SCROLL_STEPS: u32 = 8;
 
 static TEMP_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
@@ -57,6 +59,7 @@ enum Phase {
         stable: u32,
         last_frame: Option<RenderedFrame>,
         last_issue: String,
+        scroll_attempts: u32,
     },
     Awaiting {
         deadline: Instant,
@@ -105,6 +108,7 @@ impl Driver {
                 stable: 0,
                 last_frame: None,
                 last_issue: "capture window not ready".to_owned(),
+                scroll_attempts: 0,
             },
         }
     }
@@ -238,7 +242,9 @@ impl Driver {
             );
         }
         let ready_id = ready_widget_id(self.settings.route);
-        if ready_widget(&content, self.settings.route).is_none() {
+        if matches!(self.phase, Phase::Waiting { .. })
+            && ready_widget(&content, self.settings.route).is_none()
+        {
             return self.waiting_issue(now, format!("ready widget {ready_id:?}"));
         }
         let frame = match render_frame(&window) {
@@ -258,6 +264,7 @@ impl Driver {
                 stable,
                 last_frame,
                 last_issue,
+                scroll_attempts,
             } => {
                 if now >= *deadline {
                     return Next::Failed(format!("timed out waiting for {last_issue}"));
@@ -286,7 +293,21 @@ impl Driver {
                                 deadline: (now + SETTLING_TIMEOUT).min(total_deadline),
                             }
                         }
-                        Err(error) => {
+                        Err(StepError::NeedsScroll(target)) => {
+                            if *scroll_attempts >= MAX_SCROLL_STEPS {
+                                return Next::Failed(format!(
+                                    "scenario {scenario_name} could not execute: control \
+                                     {target:?} is not reachable after scrolling"
+                                ));
+                            }
+                            *scroll_attempts += 1;
+                            keyboard::page_down(&window);
+                            *stable = 0;
+                            *last_frame = None;
+                            *last_issue = format!("control {target:?} to scroll into view");
+                            Next::Pending
+                        }
+                        Err(StepError::Failed(error)) => {
                             log::warn!("native capture: {scenario_name}: {error}");
                             Next::Failed(format!(
                                 "scenario {scenario_name} could not execute: {error}"
@@ -481,23 +502,37 @@ fn anchor_changed(
     false
 }
 
-fn perform_steps(content: &gtk4::Widget, plan: ScenarioPlan) -> Result<(), String> {
+enum StepError {
+    /// The target is culled or clipped out of the current scroll viewport;
+    /// the driver scrolls the page and retries after the next stable frame.
+    NeedsScroll(String),
+    Failed(String),
+}
+
+fn perform_steps(content: &gtk4::Widget, plan: ScenarioPlan) -> Result<(), StepError> {
     for step in plan.steps {
         match *step {
-            Step::Type { target, value } => type_into(content, target, value)?,
+            Step::Type { target, value } => {
+                type_into(content, target, value).map_err(StepError::Failed)?
+            }
             Step::Press { target } => press(content, target)?,
         }
     }
     Ok(())
 }
 
-fn press(content: &gtk4::Widget, target: &str) -> Result<(), String> {
-    let widget = find_widget(content, target)
-        .filter(|widget| widget.is_visible() && widget.is_mapped())
-        .ok_or_else(|| format!("control {target:?} is not visible"))?;
+fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
+    let Some(widget) = find_widget(content, target) else {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    };
+    if !(widget.is_visible() && widget.is_mapped()) {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    }
     widget
         .activate_action("nsh.activate", None)
-        .map_err(|error| format!("control {target:?} refused its press: {error}"))?;
+        .map_err(|error| {
+            StepError::Failed(format!("control {target:?} refused its press: {error}"))
+        })?;
     Ok(())
 }
 

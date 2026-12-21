@@ -26,6 +26,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::system_proxy::{SystemProxyObservation, SystemProxySnapshot};
 use infiltrator_contract::theme::{SystemAppearance, ThemePreference};
 use infiltrator_contract::theme_palette::{ResolvedThemePalette, SystemDynamicColor};
+use infiltrator_contract::traffic_topology::TrafficTopologySnapshot;
 use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnapshot};
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
@@ -167,6 +168,7 @@ pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
     };
 
     snapshot.active_exit = ActiveExitSnapshot::demo_fixture();
+    snapshot.traffic_topology = TrafficTopologySnapshot::demo_fixture();
 
     let (inventory, details, preferences) =
         proxy_fixture(demo_scope, outbound_layout(OutboundLayout::CompactList));

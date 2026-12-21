@@ -11,7 +11,7 @@ settings-tun-permission	nsh	implemented	NSH headless scenario anchored; fresh 0.
 settings-tun-permission	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-tun-permission-standard	settings-tun-permission-compact
 settings-lan-security	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	settings-lan-security-standard	settings-lan-security-compact
 settings-lan-security	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-lan-security-standard	settings-lan-security-compact
-overview-topology-drilldown	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	overview-topology-drilldown-standard	overview-topology-drilldown-compact
+overview-topology-drilldown	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	overview-topology-drilldown-standard	overview-topology-drilldown-compact
 overview-topology-drilldown	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	overview-topology-drilldown-standard	overview-topology-drilldown-compact
 overview-reconnect-mask	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	overview-reconnect-mask-standard	overview-reconnect-mask-compact
 overview-reconnect-mask	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	overview-reconnect-mask-standard	overview-reconnect-mask-compact

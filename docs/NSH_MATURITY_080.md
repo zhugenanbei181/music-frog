@@ -1179,3 +1179,20 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 - 静态门：line/import/stdout/typed-state/implicit-state/flag-plate（catalog 258 flags）/test-layout/parity-coverage/closure/doc-governance/parity-reference/capture-corpus-integrity/mod-rs 均 0 findings，`cargo fmt` 干净。
 
 **诚实边界**：这次认证仅覆盖 Linux x86_64 隔离合成栈上的当前 5 项 NSH 业务；`.evidence/corpora/0.81/nsh/manifest.tsv` 全量语料尚未发布，`cross_surface_manifest.tsv` 保持 `implemented` 而非 `ready`（正式 `ready=0/120`），`shell-keyboard-focus` 仍无独立可渲染 carrier。Slint 只做了夹具迁移与库测试，没有新增 Slint 像素验收；旗帜 4:3 几何没有单独 before/after 双视口像素度量或 Overview 专项回执，只完成 helper 单测与结构门，以及包含当前 Proxies 旗帜渲染的上述验收帧。本记录不代表真机、其他桌面平台或发布认证。
+
+## 续轮：NSH Overview 拓扑五阶段下钻（b434）
+
+- **功能与共享契约**：`crates/infiltrator-nsh/src/pages/overview_topology.rs` 从 owner 发布的 `snapshot.traffic_topology` 渲染共享五阶段链 `Inbound→Sniffer→RuleSet→ProxyGroup→Outbound`、流链路指示和 owner 节点详情；阶段标题由共享 surface locale 的 5 个 `overview_topology_stage_*` 键提供，active 节点/链路只消费快照事实。阶段按钮经共享 `infiltrator_presentation::traffic_topology_projection::page_for_stage` 映射到 Settings/Rules/Proxies 并只调用本地 `nav::push_from`，不提交任何业务写入；非 drawable 快照（Unknown/Failed/Unsupported）只显示状态行且不提供阶段按钮。共享演示夹具 `infiltrator-composition::capture_fixtures::demo_baseline` 发布 `TrafficTopologySnapshot::demo_fixture()`，供 Slint 与 NSH 共用。
+- **捕获驱动**：`crates/infiltrator-nsh/src/capture/gtk.rs`（PageDown 注入拆至 `capture/keyboard.rs`）在跨页下钻后不再用旧页面的 ready 控件阻断 Awaiting；目标控件因视口裁剪未挂载时，通过窗口上的真实 `EventControllerKey` PageDown 路径滚动并重试（显式 `StepError::{NeedsScroll,Failed}`、Waiting 的 `scroll_attempts` 上限 8），随后才执行按压。因此 compact 视口也能从 Overview 顶部滚动到拓扑卡片并完成真实下钻。
+- **场景与注册表**：新增 `crates/infiltrator-nsh/tests/overview_topology_drilldown.rs` 3 条挂载测试：阶段按钮打开共享目标页并经 Back 返回且零 owner 写入；owner 更新的连接数/阶段详情流入渲染且零写入；非 drawable 快照不提供阶段下钻。`capture/scenario.rs` 新增 `OverviewTopologyDrilldown`（按压 `overview-topology-stage-rule_set`，结果锚定 `rules-viewport`）及单测。`feature_evidence.tsv` 全量 anchors 225→226、NSH 场景 46→47；`cross_surface_manifest.tsv` 的 `overview-topology-drilldown` NSH `pending→implemented`（NSH implemented 46→47/60、总 implemented 106/120、pending 15→14）。
+- **验证证据（L）**：
+  - `cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features --build-jobs 2 --test-threads 2 --no-fail-fast --lib --test overview_topology_drilldown`：**174/174 通过、0 跳过**（`25f29f4f-a1b0-4b4e-9198-700072975527`）。
+  - 隔离诊断捕获 `overview-topology-drilldown-standard,overview-topology-drilldown-compact` 两条均 pass（`.evidence/captures/nsh/20261221T181607Z_c53a26604aad_dirty_3283771`）。
+  - 官方验收：
+    ```sh
+    bash scripts/parity/accept-surface-interactions.sh \
+      'overview-topology-drilldown' --surfaces nsh
+    ```
+    **certified 2/2 cells（1/1 business/surface pair）**，6 场景捕获全部成功（2 个交互 + 4 个 route-only 基线/复采），receipt 与 receipt-verification failures 均为 0，`source_coherence=[]`，`acceptance.json status=pass`、anchor_results application/nsh 均 ok；standard bounds `240,224,939,555` / changed pixels `278427`，compact bounds `64,224,655,255` / changed pixels `89458`，noise pixels 均 0。运行目录 `.evidence/runs/20261221T185111Z_3588709`，捕获目录 `.evidence/captures/nsh/20261221T185204Z_c53a26604aad_dirty_3595668`，源码指纹 `818a138ad109152a4bd5661b06f8da2c85799436fc2ef3ad43de4a72a9141433`，构建 `35bebd3e8fefe3c8601b033d03b86d9847657125d7601b3f05a35f3594fd2ed2`。
+  - 静态门：line/import/stdout/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs 均 0 findings，`cargo fmt` 与 `git diff --check` 干净。
+- **诚实边界**：本次认证只覆盖 Linux x86_64 隔离 KWin+niri 栈上的 `overview-topology-drilldown` NSH 双视口；全量 `.evidence/corpora/0.81/nsh/manifest.tsv` 仍未发布，`cross_surface_manifest.tsv` 保持 `implemented` 而非 `ready`（正式 `ready=0/120`），`shell-keyboard-focus` 仍无独立可渲染 carrier。Slint 仅通过共享演示夹具获得 topology 数据，未做本轮 Slint 像素验收；拓扑阶段按钮是本地导航，不代表真实 Core 写入、真机、其他平台或发布认证。

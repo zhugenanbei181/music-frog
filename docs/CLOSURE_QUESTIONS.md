@@ -33,24 +33,24 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 46/60，5 项选定 NSH 业务取得 10/10 双视口像素回执，但全量 60 项与 Slint/其他平台像素仍缺 |
-| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition，但未证明所有平台路径都已接入 |
-| 5a | 部分 | L | 指定可读性和窗口回执、本轮 5 项 NSH 业务的 standard/compact 像素回执已取得；旗帜 4:3 几何只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 46/60 anchored、manifest NSH 46/60 implemented（selected 5 项 NSH 业务/10 cells 在 `.evidence/runs/20261221T171026Z_2667095` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；新增 Proxies 搜索 typed 状态机只消费 owner 偏好，捕获驱动/测试按模块拆分；不声称全范围检查完成 |
-| 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 47/60，本轮 overview-topology-drilldown 在 NSH 双视口取得 2/2 cells 像素回执（此前 5 项 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
+| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，但未证明所有平台路径都已接入 |
+| 5a | 部分 | L | 指定可读性和窗口回执、本轮 overview-topology-drilldown 的 standard/compact 像素回执已取得；拓扑复用既有 design_resources 令牌与图标，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 47/60 anchored、manifest NSH 47/60 implemented（总 implemented 106/120、pending 14；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T185111Z_3588709` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Overview topology 拆为 `pages/overview_topology.rs`，Proxies 搜索 typed 状态机只消费 owner 偏好，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；不声称全范围检查完成 |
+| 8 | 部分 | L | 固定 SHA 离线验证；无 0.80/0.81 正式发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] Linux x86_64 上完成 NSH 原生捕获后端与 `infiltrator-nsh`/`infiltrator-slint`/`infiltrator-composition` 受影响包测试（NSH 定向 209/209、Slint 40/40、composition 3/3、capture driver 4/4）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
-2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 26 场景捕获与官方 5 项 NSH 验收（10/10 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
+1. [L] Linux x86_64 上完成 `infiltrator-nsh` 拓扑定向 nextest 174/174 通过与隔离原生捕获/官方 NSH 验收（overview-topology-drilldown 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 overview-topology-drilldown 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
 3. [L] 本批不涉及移动端；Android 仅有此前历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] 完成三条同阶段切片：b431 原生捕获驱动、共享 composition 捕获夹具与 Connections 端点夹具纠正；b432 Proxies owner-backed 搜索（typed `State/Phase/Delivery/Queued`，revision-fenced `SetSearchQuery` 读回、排队与拒绝重试）；b433 旗帜牌 4:3 零圆角共享 helper 及 5 处调用点迁移。官方验收 `connections-search-highlight,logs-search-highlight,rules-search-highlight,proxies-search-highlight,connections-close-all-confirm` 在 NSH 得到 10/10 cells（5/5 pairs），Slint 共享夹具迁移后 40/40 通过；完整 UI/全矩阵仍缺。
-5. [L] 共享演示夹具集中到 `infiltrator-composition::capture_fixtures` 由 NSH 与 Slint 复用；Proxies 搜索只消费 owner 已发布偏好与共享 `FilterQuery`，不留下第二个业务真源；capture driver、fixture、scenario 与页面搜索模块分离，跨 UI 共享契约保持不变。
-5a. [L] `flag_plate` 统一 4:3 零圆角几何，`flag-plate-guard.py --mode enforce` 对 catalog 258 flags 报 0 findings，纯函数单测通过；官方验收的 Proxies standard/compact 帧使用当前旗帜渲染，但没有旗帜几何 before/after 专项像素身份回执，因此设计资源结论仍为「部分」，不改正式视觉门与 0/120 正式 corpus 像素覆盖。
-6. [L] `feature_evidence.tsv` 全量 anchors 224→225、NSH 场景 45→46；`cross_surface_manifest.tsv` NSH implemented 42→46、pending 18→14（总 implemented 105/120、pending 15）；官方验收 run `.evidence/runs/20261221T171026Z_2667095` 对 5 项 NSH 业务 10 cells certified，26 场景 0 失败、receipt/verify failures 0、resolver status=pass anchors=225；全量语料未发布，结论仍为「部分」。
-7. [L] 新增 capture 驱动拆分到 `capture/gtk.rs`/`gtk_tests.rs`/`fixture.rs`/`scenario.rs`（line-budget 0 违规），Proxies 搜索拆为 `pages/proxies_search.rs` 并以穷尽 typed enum 表达互斥阶段；line/import/stdout/typed-state/implicit-state/flag-plate/test-layout/parity-coverage/closure/doc-governance/parity-reference/capture-corpus-integrity/mod-rs 守卫均 0 findings，`cargo fmt` 通过。
-8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
+4. [L] 完成 b434 切片：NSH Overview topology 卡片接入 owner 发布的 `TrafficTopologySnapshot` 五阶段链与共享 `page_for_stage` 本地下钻（含 3 条挂载场景、共享场景计划与捕获驱动跨页/滚动修正）；官方验收 `overview-topology-drilldown` 在 NSH 得到 2/2 cells（1/1 pair），Slint 共享夹具加载 topology demo 数据但无本轮 Slint 像素验收；完整 UI/全矩阵仍缺。
+5. [L] 拓扑事实只来自共享 `TrafficTopologySnapshot` 与 `traffic_topology_projection::page_for_stage`，共享演示夹具集中在 `infiltrator-composition::capture_fixtures::demo_baseline`，阶段标题在共享 surface locale 发布；UI 不保留第二份业务真源，阶段按压只走本地路由栈。
+5a. [L] 本批未新增字体/图标/图像等设计资源身份，拓扑阶段沿用既有 `design_resources` 与主题令牌；本轮 overview-topology-drilldown 的 standard/compact 像素回执由官方验收 run `.evidence/runs/20261221T185111Z_3588709` 取得；旗帜 4:3 几何仍无独立 before/after 双视口身份回执，正式 corpus 覆盖保持 0/120，因此结论仍为「部分」。
+6. [L] `feature_evidence.tsv` 全量 anchors 225→226、NSH 场景 46→47；`cross_surface_manifest.tsv` NSH implemented 46→47、pending 14→13（总 implemented 106/120、pending 14）；官方验收 run `.evidence/runs/20261221T185111Z_3588709` 对 overview-topology-drilldown NSH 2/2 cells（1/1 pair）certified，6 场景 0 失败、receipt/verify failures 0、source_coherence 空、acceptance.json status=pass；全量语料未发布，结论仍为「部分」。
+7. [L] 新增 `pages/overview_topology.rs` 与 `tests/overview_topology_drilldown.rs`，capture 驱动继续按 `capture/gtk.rs`/`gtk_tests.rs`/`keyboard.rs`/`fixture.rs`/`scenario.rs` 拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；line/import/stdout/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs 守卫均 0 findings，`cargo fmt` 通过。
+8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一 NSH 验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）
 

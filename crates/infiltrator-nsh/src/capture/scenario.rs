@@ -253,6 +253,9 @@ impl CaptureScenario {
         static CONNECTIONS_CLOSE_ALL: [Step; 1] = [Step::Press {
             target: "connections-close-all",
         }];
+        static OVERVIEW_TOPOLOGY_RULES: [Step; 1] = [Step::Press {
+            target: "overview-topology-stage-rule_set",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -284,6 +287,12 @@ impl CaptureScenario {
                     anchor: "connections-close-all-dialog",
                 },
             }),
+            Self::OverviewTopologyDrilldown => Some(ScenarioPlan {
+                steps: &OVERVIEW_TOPOLOGY_RULES,
+                outcome: Outcome::Visible {
+                    anchor: "rules-viewport",
+                },
+            }),
             _ => None,
         }
     }
@@ -303,6 +312,25 @@ mod tests {
             assert_eq!(CaptureScenario::parse(name), Some(scenario));
         }
         assert_eq!(CaptureScenario::parse("not-a-capture-scenario"), None);
+    }
+
+    #[test]
+    fn topology_plan_presses_the_rule_stage_and_anchors_the_rules_viewport() {
+        let plan = CaptureScenario::OverviewTopologyDrilldown
+            .plan()
+            .expect("topology plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "overview-topology-stage-rule_set",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "rules-viewport",
+            }
+        );
     }
 
     #[test]

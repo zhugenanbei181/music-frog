@@ -237,7 +237,7 @@ fn body(kind: OverviewCardKind) -> impl IntoElement {
         OverviewCardKind::Metrics => metrics_body().into_element(),
         OverviewCardKind::ActiveExit => active_exit_body().into_element(),
         OverviewCardKind::PublicIp => public_ip_body().into_element(),
-        OverviewCardKind::Topology => line_body("overview-topology", topology_line).into_element(),
+        OverviewCardKind::Topology => topology::body().into_element(),
         OverviewCardKind::Quota => quota_body().into_element(),
         OverviewCardKind::RoutingIntentSegment | OverviewCardKind::MasterSwitches => {
             view().into_element()
@@ -594,6 +594,8 @@ fn quota_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     format!("{} · {} · {}", quota.profile, quota.status, quota.metrics)
 }
 
+#[path = "overview_topology.rs"]
+mod topology;
 #[cfg(test)]
 mod tests {
     use super::*;
