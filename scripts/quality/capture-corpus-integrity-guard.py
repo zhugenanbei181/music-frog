@@ -81,6 +81,7 @@ CURRENT_SURFACES = tuple(
 CAPTURE_HARNESS = pathlib.Path("scripts/parity/capture_attempt.sh")
 CAPTURE_MATRICES = (
     pathlib.Path("scripts/capture-slint-matrix.sh"),
+    pathlib.Path("scripts/capture-nsh-matrix.sh"),
 )
 # The corpus path has one Python truth (`scripts/parity/corpus_layout.py`) and
 # three shell literals. The Python readers must import that truth instead of

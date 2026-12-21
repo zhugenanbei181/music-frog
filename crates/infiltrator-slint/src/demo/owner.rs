@@ -7,9 +7,9 @@
 //! the receipt proves that the business really ran and never that a route
 //! changed.
 
-use super::fixtures;
 use super::public_ip_probe::{PublicIpProbeOwner, failure_reason};
 use crate::{CommandIntent, CommandOutput, SlintAction};
+use infiltrator_composition::capture_fixtures::demo;
 use infiltrator_contract::script_export_review::{ScriptExportIdentity, ScriptExportReview};
 use infiltrator_contract::snapshot_restore::{SnapshotRestoreIdentity, SnapshotRestoreReview};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -95,12 +95,12 @@ fn respond_to_intent(
             }
         }
         CommandIntent::LoadSnapshotDiff { .. } => {
-            let diff = fixtures::yaml_ast_diff();
+            let diff = demo::yaml_ast_diff();
             snapshot.yaml_ast_diff = Some(diff.clone());
             Ok(CommandOutput::SnapshotDiffLoaded(Some(Box::new(diff))))
         }
         CommandIntent::PrepareScriptExport { draft } => {
-            let mut script_export = fixtures::script_export();
+            let mut script_export = demo::script_export();
             script_export.kind = draft.kind;
             script_export.profile = draft.profile.clone();
             let sha256 = content_sha256(&script_export.content);
@@ -116,11 +116,10 @@ fn respond_to_intent(
             Ok(CommandOutput::ScriptExportPrepared(Box::new(review)))
         }
         CommandIntent::PrepareSnapshotRestore { target } => {
-            let mut diff = fixtures::yaml_ast_diff();
+            let mut diff = demo::yaml_ast_diff();
             diff.target_id = target.profile.clone();
             diff.source_path = Some(target.snapshot_id.clone());
-            let mut workspace =
-                fixtures::profile_workspace_identity(ProfileDocumentSourceKind::Local);
+            let mut workspace = demo::profile_workspace_identity(ProfileDocumentSourceKind::Local);
             let profile_id =
                 ProfileId::new(&target.profile).unwrap_or(workspace.document.profile_id);
             workspace.document.profile_id = profile_id;

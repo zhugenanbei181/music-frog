@@ -1,7 +1,9 @@
 //! Typed outbound data shared by the original Slint demo and the
 //! opt-in comparison capture. Each surface retains its own core scope.
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::identity::{
+    CoreGeneration, CoreIdentity, CoreInstanceId, CoreScope, CoreVersion, EngineId,
+};
 use lurker_core_contract::outbound::details::{
     OutboundDetail, OutboundDetailsSnapshot, OutboundDetailsState, OutboundEndpoint,
     OutboundFeature, OutboundHealthObservation, OutboundLatencySample, OutboundObservation,
@@ -19,6 +21,19 @@ use lurker_core_contract::outbound::preferences::{
 };
 use lurker_core_contract::page::{PageData, SurfaceOrigin};
 use std::env::{var, var_os};
+
+/// The isolated synthetic Core scope of the capture fixture (no live Core).
+pub fn demo_core_scope() -> CoreScope {
+    CoreScope {
+        identity: CoreIdentity {
+            engine: EngineId::new("mihomo").expect("valid engine id"),
+            instance: CoreInstanceId::new("demo-1").expect("valid instance id"),
+            version: Some(CoreVersion::new("v1.19.18").expect("valid core version")),
+        },
+        generation: CoreGeneration::new(1),
+        session_token: None,
+    }
+}
 
 /// Apply the same inventory, node details and preferences as the Slint
 /// demo, only to the extra layout pair, never to baseline or live data.

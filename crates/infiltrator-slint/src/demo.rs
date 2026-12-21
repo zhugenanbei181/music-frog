@@ -4,12 +4,8 @@
 //! Provides realistic snapshots without connecting to real cores or external network,
 //! and writes the `CAPTURE_READY` marker for background virtual compositor screenshots.
 
-mod baseline;
 pub mod capture_marker;
-mod fixtures;
-mod outbound;
 mod owner;
-mod pages;
 mod primary_content;
 mod public_ip_probe;
 
@@ -17,14 +13,13 @@ use super::*;
 use crate::capture_scenario::{self, CaptureBounds};
 use crate::demo::capture_marker::write_capture_marker;
 use crate::mascot_driver::publish_receipt_frame;
+use infiltrator_composition::capture_fixtures::demo_snapshot;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::public_ip_probe::PublicIpProbeState;
 use infiltrator_contract::shell_receipt::primary_content::PrimaryContent;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
-use infiltrator_contract::surface::{HostKind, SurfaceKind};
+use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use lurker_core_contract::error::Failure;
-use lurker_core_contract::page::PageData;
 use std::cell::Cell;
 use std::env;
 use std::path::PathBuf;
@@ -278,30 +273,13 @@ fn build_demo_snapshot(
     settings: &DemoSettings,
     public_ip_probe: &public_ip_probe::PublicIpProbeOwner,
 ) -> SurfaceSnapshot {
-    let mut snapshot = SurfaceSnapshot::unavailable(
+    demo_snapshot(
         SurfaceKind::SlintDesktop,
-        HostKind::Desktop,
-        Failure::unsupported("demo snapshot provides explicit fixtures"),
-    );
-    baseline::apply_runtime_baseline(&mut snapshot);
-
-    let theme_str = baseline::demo_theme_str(&settings.skin);
-    baseline::apply_theme_readback(&mut snapshot, theme_str);
-
-    snapshot.pages.settings = PageData::ready(pages::settings_page(
-        theme_str,
+        &settings.skin,
         settings.sidebar_expansion,
         settings.language,
-    ));
-    snapshot.language_settings.preference = Some(settings.language);
-    snapshot.pages.profiles = PageData::ready(pages::profiles_page());
-    baseline::apply_workbench_read_models(&mut snapshot, public_ip_probe);
-    snapshot.pages.connections = PageData::ready(pages::connections_page());
-    snapshot.pages.rules = PageData::ready(pages::rules_page());
-    snapshot.pages.logs = PageData::ready(pages::logs_page());
-    snapshot.pages.overview = PageData::ready(pages::overview_page());
-
-    snapshot
+        public_ip_probe.peek_snapshot(),
+    )
 }
 
 /// Runs the demo fixture host with the real product wiring.

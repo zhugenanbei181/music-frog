@@ -1,4 +1,7 @@
 //! Application-specific deterministic capture assembly.
+pub mod demo;
+pub mod demo_baseline;
+pub mod demo_pages;
 pub mod outbound;
 
 use infiltrator_application::connection_rate_application::connections_page_snapshot;
@@ -9,9 +12,13 @@ use infiltrator_application::log_application::{
 use infiltrator_application::rule_list_application::document_snapshot;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_identity::CoreCommandRequest;
+use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::logs::LogSession;
+use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::rule_document::RuleDefinition;
 use infiltrator_contract::rule_document::RuleDocumentSnapshot;
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
+use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_ports::runtime_stream::RuntimeStreamEvent;
 use infiltrator_presentation::shell_readout_fold::ShellReadoutProjection;
@@ -139,4 +146,174 @@ pub fn append_follow_records(core: &CoreApplication) -> Result<(), Failure> {
         }
     }
     Ok(())
+}
+
+/// Build the deterministic parity snapshot shared by the Slint demo host and
+/// the NSH native capture host. The surface kind remains the caller's product
+/// identity; every business fact is identical across surfaces.
+pub fn demo_snapshot(
+    surface: SurfaceKind,
+    skin: &str,
+    sidebar_expansion: SidebarExpansionPreference,
+    language: LanguagePreference,
+    public_ip: PublicIpProbeSnapshot,
+) -> SurfaceSnapshot {
+    use infiltrator_contract::surface::HostKind;
+    use lurker_core_contract::error::Failure;
+    use lurker_core_contract::page::PageData;
+
+    let mut snapshot = SurfaceSnapshot::unavailable(
+        surface,
+        HostKind::Desktop,
+        Failure::unsupported("demo snapshot provides explicit fixtures"),
+    );
+    demo_baseline::apply_runtime_baseline(&mut snapshot);
+
+    let theme_str = demo_baseline::demo_theme_str(skin);
+    demo_baseline::apply_theme_readback(&mut snapshot, theme_str);
+
+    snapshot.pages.settings = PageData::ready(demo_pages::settings_page(
+        theme_str,
+        sidebar_expansion,
+        language,
+    ));
+    snapshot.language_settings.preference = Some(language);
+    snapshot.pages.profiles = PageData::ready(demo_pages::profiles_page());
+    demo_baseline::apply_workbench_read_models(&mut snapshot, public_ip);
+    snapshot.pages.connections = PageData::ready(demo_pages::connections_page());
+    snapshot.pages.rules = PageData::ready(demo_pages::rules_page());
+    snapshot.pages.logs = PageData::ready(demo_pages::logs_page());
+    snapshot.pages.overview = PageData::ready(demo_pages::overview_page());
+
+    snapshot
+}
+
+#[cfg(test)]
+mod tests {
+    use super::demo_snapshot;
+    use super::outbound::demo_core_scope;
+    use infiltrator_contract::core_capabilities::{
+        CapabilityAccess, ConnectionOperation, CoreCapabilityStatus, CoreOperation,
+        OutboundOperation,
+    };
+    use infiltrator_contract::language::LanguagePreference;
+    use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
+    use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
+    use infiltrator_contract::surface::SurfaceKind;
+
+    #[test]
+    fn demo_snapshot_publishes_valid_capability_readback_for_business_controls() {
+        let snapshot = demo_snapshot(
+            SurfaceKind::NshDesktop,
+            "forest",
+            SidebarExpansionPreference::Expanded,
+            LanguagePreference::English,
+            PublicIpProbeSnapshot::demo_fixture(),
+        );
+        snapshot
+            .validate_core_capability_scope_binding()
+            .expect("demo capability evidence belongs to the demo Core scope");
+        let matrix = snapshot
+            .core_capability_snapshot
+            .data
+            .as_ref()
+            .expect("demo snapshot publishes a capability matrix");
+        assert_eq!(
+            matrix.scope.engine_id,
+            snapshot.core.identity.as_ref().unwrap().engine
+        );
+        assert_eq!(
+            matrix.scope.core_version,
+            snapshot.core.identity.as_ref().unwrap().version
+        );
+        for operation in [
+            CoreOperation::Connection(ConnectionOperation::Close),
+            CoreOperation::Outbound(OutboundOperation::Probe),
+        ] {
+            let resolution = matrix
+                .resolution(operation)
+                .expect("operation is registered");
+            assert!(
+                matches!(
+                    resolution.status,
+                    CoreCapabilityStatus::Available {
+                        access: CapabilityAccess::Supported,
+                        ..
+                    }
+                ),
+                "{operation:?} should be available in the demo fixture"
+            );
+        }
+    }
+
+    #[test]
+    fn demo_snapshot_keeps_core_and_outbound_scopes_generation_consistent() {
+        let snapshot = demo_snapshot(
+            SurfaceKind::NshDesktop,
+            "forest",
+            SidebarExpansionPreference::Expanded,
+            LanguagePreference::English,
+            PublicIpProbeSnapshot::demo_fixture(),
+        );
+        let expected_scope = demo_core_scope();
+        let scope = snapshot
+            .core
+            .scope()
+            .expect("demo snapshot publishes Core scope");
+        assert_eq!(scope, expected_scope);
+        assert_eq!(scope.generation, expected_scope.generation);
+
+        let inventory = snapshot
+            .outbound_inventory
+            .data
+            .as_ref()
+            .expect("demo snapshot publishes outbound inventory");
+        assert_eq!(inventory.scope(), &scope);
+        assert_eq!(inventory.scope().generation, scope.generation);
+
+        let details = snapshot
+            .outbound_details
+            .data
+            .as_ref()
+            .expect("demo snapshot publishes outbound details");
+        assert_eq!(details.scope(), &scope);
+        assert_eq!(details.scope().generation, scope.generation);
+
+        let preferences = snapshot
+            .outbound_ui_preferences
+            .data
+            .as_ref()
+            .expect("demo snapshot publishes outbound preferences");
+        assert_eq!(preferences.scope(), &scope);
+        assert_eq!(preferences.scope().generation, scope.generation);
+    }
+
+    #[test]
+    fn demo_connections_publish_endpoints_as_the_product_projection_does() {
+        use infiltrator_domain::connection_view::display_endpoint;
+
+        let snapshot = demo_snapshot(
+            SurfaceKind::NshDesktop,
+            "forest",
+            SidebarExpansionPreference::Expanded,
+            LanguagePreference::English,
+            PublicIpProbeSnapshot::demo_fixture(),
+        );
+        let connections = snapshot
+            .pages
+            .connections
+            .data
+            .as_ref()
+            .expect("demo snapshot publishes connections")
+            .connections
+            .as_slice();
+        assert!(!connections.is_empty());
+        for connection in connections {
+            assert_eq!(
+                connection.host,
+                display_endpoint(&connection.destination_host, &connection.destination_port),
+                "the displayed host must include the published port"
+            );
+        }
+    }
 }

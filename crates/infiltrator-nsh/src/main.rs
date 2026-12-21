@@ -22,6 +22,12 @@ use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 #[cfg(feature = "desktop-backend")]
 use infiltrator_desktop::product::{DesktopProductSession, DesktopProductSessionHandle};
+#[cfg(all(
+    target_os = "linux",
+    feature = "desktop-backend",
+    feature = "capture-tools"
+))]
+use infiltrator_nsh::capture;
 #[cfg(feature = "desktop-backend")]
 use infiltrator_nsh::store::host_reply::{received_owner_result, unconfirmed_owner_result};
 #[cfg(feature = "desktop-backend")]
@@ -119,6 +125,14 @@ fn queue_desktop_host() -> Option<DesktopProductSessionHandle> {
 #[cfg(any(target_os = "linux", target_os = "macos", target_os = "windows"))]
 fn main() -> impl Termination {
     env_logger::init();
+    #[cfg(all(
+        target_os = "linux",
+        feature = "desktop-backend",
+        feature = "capture-tools"
+    ))]
+    if capture::requested() {
+        return capture::run();
+    }
     let session = queue_desktop_host();
     let exit = run_app(
         AppSource::Rust(Root::of::<infiltrator_nsh::App>()),

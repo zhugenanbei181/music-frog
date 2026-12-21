@@ -267,59 +267,67 @@ pub(crate) fn connections() -> NavPage {
                         )
                         .otherwise(view),
                     )
-                    .child(each(
-                        move || rows.get(),
-                        |row: &Row| row.key(),
-                        move |row, _depth| {
-                            dynamic(move || match row.get() {
-                                live @ Row::Connection { .. } => {
-                                    view().child(connection_row(live, selected, close))
-                                }
-                                Row::Section { title } => view().child(
-                                    text(title)
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(move || theme().foreground),
-                                ),
-                                Row::Group { label, detail, .. } => view()
-                                    .flex_col()
-                                    .gap_1()
-                                    .px_3()
-                                    .py_2()
-                                    .child(
-                                        text(label)
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(move || theme().foreground),
-                                    )
-                                    .child(
-                                        text(detail).text_color(move || theme().muted_foreground),
-                                    ),
-                                Row::Closed { id, label, detail } => ui::row_card()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_3()
-                                    .px_3()
-                                    .py_2()
-                                    .child(
-                                        view()
+                    .child(
+                        view()
+                            .test_id("connections-rows")
+                            .w_full()
+                            .flex_col()
+                            .gap_2()
+                            .child(each(
+                                move || rows.get(),
+                                |row: &Row| row.key(),
+                                move |row, _depth| {
+                                    dynamic(move || match row.get() {
+                                        live @ Row::Connection { .. } => {
+                                            view().child(connection_row(live, selected, close))
+                                        }
+                                        Row::Section { title } => view().child(
+                                            text(title)
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(move || theme().foreground),
+                                        ),
+                                        Row::Group { label, detail, .. } => view()
                                             .flex_col()
                                             .gap_1()
-                                            .flex_1()
+                                            .px_3()
+                                            .py_2()
                                             .child(
-                                                text(label).text_color(move || theme().foreground),
+                                                text(label)
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(move || theme().foreground),
                                             )
                                             .child(
                                                 text(detail)
                                                     .text_color(move || theme().muted_foreground),
                                             ),
-                                    )
-                                    .child(when(
-                                        move || !paused.get(),
-                                        move || closed_delete_button(id.clone(), phase),
-                                    )),
-                            })
-                        },
-                    )),
+                                        Row::Closed { id, label, detail } => ui::row_card()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_3()
+                                            .px_3()
+                                            .py_2()
+                                            .child(
+                                                view()
+                                                    .flex_col()
+                                                    .gap_1()
+                                                    .flex_1()
+                                                    .child(
+                                                        text(label)
+                                                            .text_color(move || theme().foreground),
+                                                    )
+                                                    .child(text(detail).text_color(move || {
+                                                        theme().muted_foreground
+                                                    })),
+                                            )
+                                            .child(when(
+                                                move || !paused.get(),
+                                                move || closed_delete_button(id.clone(), phase),
+                                            )),
+                                    })
+                                },
+                            )),
+                    ),
             ),
         )
         .child(close_all.dialog())

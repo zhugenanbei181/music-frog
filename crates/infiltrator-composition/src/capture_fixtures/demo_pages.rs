@@ -3,8 +3,8 @@
 //! the capture paints a real business page and never an empty panel. Split out
 //! of `demo.rs` along the page seam.
 
-use super::baseline::MB;
-use super::fixtures;
+use super::demo;
+use super::demo_baseline::MB;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::lan::LanSharingSnapshot;
 use infiltrator_contract::language::LanguagePreference;
@@ -22,7 +22,7 @@ use lurker_core_contract::profile_protection::ProfileWriteProtection;
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 
 /// The settings page the fixture's hydrated skin and sidebar preference select.
-pub(super) fn settings_page(
+pub fn settings_page(
     theme: &str,
     sidebar_expansion: SidebarExpansionPreference,
     language: LanguagePreference,
@@ -60,7 +60,7 @@ pub(super) fn settings_page(
 }
 
 /// The four profiles the profile page lists, one active subscription first.
-pub(super) fn profiles_page() -> ProfilesPageSnapshot {
+pub fn profiles_page() -> ProfilesPageSnapshot {
     ProfilesPageSnapshot {
         profiles: vec![
             ProfileSnapshot {
@@ -82,8 +82,8 @@ pub(super) fn profiles_page() -> ProfilesPageSnapshot {
                 update_interval_hours: Some(24),
                 next_update: None,
                 auto_reload_core: true,
-                filter: fixtures::subscription_filter(),
-                filter_source: Ok(fixtures::profile_workspace_identity(
+                filter: demo::subscription_filter(),
+                filter_source: Ok(demo::profile_workspace_identity(
                     ProfileDocumentSourceKind::Subscription,
                 )),
                 write_protection: ProfileWriteProtection::RemoteSubscription,
@@ -108,7 +108,7 @@ pub(super) fn profiles_page() -> ProfilesPageSnapshot {
                 next_update: None,
                 auto_reload_core: false,
                 filter: Default::default(),
-                filter_source: Ok(fixtures::profile_workspace_identity(
+                filter_source: Ok(demo::profile_workspace_identity(
                     ProfileDocumentSourceKind::Local,
                 )),
                 write_protection: ProfileWriteProtection::Editable,
@@ -133,7 +133,7 @@ pub(super) fn profiles_page() -> ProfilesPageSnapshot {
                 next_update: None,
                 auto_reload_core: true,
                 filter: Default::default(),
-                filter_source: Ok(fixtures::profile_workspace_identity(
+                filter_source: Ok(demo::profile_workspace_identity(
                     ProfileDocumentSourceKind::Subscription,
                 )),
                 write_protection: ProfileWriteProtection::RemoteSubscription,
@@ -158,7 +158,7 @@ pub(super) fn profiles_page() -> ProfilesPageSnapshot {
                 next_update: None,
                 auto_reload_core: false,
                 filter: Default::default(),
-                filter_source: Ok(fixtures::profile_workspace_identity(
+                filter_source: Ok(demo::profile_workspace_identity(
                     ProfileDocumentSourceKind::Local,
                 )),
                 write_protection: ProfileWriteProtection::Editable,
@@ -166,17 +166,17 @@ pub(super) fn profiles_page() -> ProfilesPageSnapshot {
         ],
         auto_update_interval_hours: 24,
         updating: false,
-        aggregation: Some(fixtures::aggregation_report()),
+        aggregation: Some(demo::aggregation_report()),
         aggregation_templates: Vec::new(),
         aggregation_templates_available: false,
-        snapshot_history: Some(fixtures::snapshot_history()),
+        snapshot_history: Some(demo::snapshot_history()),
         apply_transaction: None,
         named_overrides: Default::default(),
     }
 }
 
 /// The live connection list the connections page renders.
-pub(super) fn connections_page() -> ConnectionsPageSnapshot {
+pub fn connections_page() -> ConnectionsPageSnapshot {
     ConnectionsPageSnapshot {
         total_connections: 6,
         total_upload_bytes: 48 * 1024 * 1024,
@@ -185,8 +185,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-1".into(),
                 start: "2026-10-16T12:10:05Z".into(),
-                destination_host: "api.github.com:443".into(),
-                host: "api.github.com".into(),
+                destination_host: "api.github.com".into(),
+                host: "api.github.com:443".into(),
                 process: "git".into(),
                 rule: "DomainSuffix".into(),
                 rule_payload: "github.com".into(),
@@ -208,8 +208,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-2".into(),
                 start: "2026-10-16T12:11:10Z".into(),
-                destination_host: "slint.dev:443".into(),
-                host: "slint.dev".into(),
+                destination_host: "slint.dev".into(),
+                host: "slint.dev:443".into(),
                 process: "firefox".into(),
                 rule: "DomainSuffix".into(),
                 rule_payload: "slint.dev".into(),
@@ -231,8 +231,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-3".into(),
                 start: "2026-10-16T12:11:38Z".into(),
-                destination_host: "openapi.qoder.com.cn:443".into(),
-                host: "openapi.qoder.com.cn".into(),
+                destination_host: "openapi.qoder.com.cn".into(),
+                host: "openapi.qoder.com.cn:443".into(),
                 process: "codex".into(),
                 rule: "DomainSuffix".into(),
                 rule_payload: "qoder.com.cn".into(),
@@ -254,8 +254,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-4".into(),
                 start: "2026-10-16T12:11:42Z".into(),
-                destination_host: "snap-access.cn-north-4.myhuaweicloud.com:443".into(),
-                host: "snap-access.cn-north-4.myhuaweicloud.com".into(),
+                destination_host: "snap-access.cn-north-4.myhuaweicloud.com".into(),
+                host: "snap-access.cn-north-4.myhuaweicloud.com:443".into(),
                 process: "snap".into(),
                 rule: "DomainSuffix".into(),
                 rule_payload: "myhuaweicloud.com".into(),
@@ -277,8 +277,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-5".into(),
                 start: "2026-10-16T12:11:47Z".into(),
-                destination_host: "ab.chatgpt.com:443".into(),
-                host: "ab.chatgpt.com".into(),
+                destination_host: "ab.chatgpt.com".into(),
+                host: "ab.chatgpt.com:443".into(),
                 process: "curl".into(),
                 rule: "GeoIP".into(),
                 rule_payload: "US".into(),
@@ -300,8 +300,8 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
             ConnectionSnapshot {
                 id: "conn-6".into(),
                 start: "2026-10-16T12:11:51Z".into(),
-                destination_host: "opengw.developer.huaweicloud.com:443".into(),
-                host: "opengw.developer.huaweicloud.com".into(),
+                destination_host: "opengw.developer.huaweicloud.com".into(),
+                host: "opengw.developer.huaweicloud.com:443".into(),
                 process: "node".into(),
                 rule: "DomainSuffix".into(),
                 rule_payload: "huaweicloud.com".into(),
@@ -325,7 +325,7 @@ pub(super) fn connections_page() -> ConnectionsPageSnapshot {
 }
 
 /// The routing rules the rules page lists, with hit counts and raw text.
-pub(super) fn rules_page() -> RulesPageSnapshot {
+pub fn rules_page() -> RulesPageSnapshot {
     RulesPageSnapshot {
         document: None,
         total_rules: 3,
@@ -392,7 +392,7 @@ pub(super) fn rules_page() -> RulesPageSnapshot {
 }
 
 /// The live log stream the logs page renders.
-pub(super) fn logs_page() -> LogsPageSnapshot {
+pub fn logs_page() -> LogsPageSnapshot {
     LogsPageSnapshot {
         stream: LogStreamState::Live,
         total_entries: 3,
@@ -427,7 +427,7 @@ pub(super) fn logs_page() -> LogsPageSnapshot {
 }
 
 /// The overview header readout the dashboard paints.
-pub(super) fn overview_page() -> OverviewPageSnapshot {
+pub fn overview_page() -> OverviewPageSnapshot {
     OverviewPageSnapshot {
         routing_intent: RoutingIntentSnapshot::demo_fixture(),
         upload_bps: 2.5 * MB,

@@ -24,6 +24,13 @@ use nsh_core::{
 };
 use pages::sync::review::authority::observe_review_origin;
 
+#[cfg(all(
+    target_os = "linux",
+    feature = "desktop-backend",
+    feature = "capture-tools"
+))]
+use nsh_core::desktop::WindowFrameStyle;
+
 /// The host and the view must agree on the owner-authored snapshot identity.
 #[cfg(target_os = "android")]
 pub const SURFACE: SurfaceKind = SurfaceKind::NshAndroid;
@@ -35,6 +42,13 @@ pub const SURFACE: SurfaceKind = SurfaceKind::NshDesktop;
 fn native(registry: &mut Registry) {
     registry.register::<App>();
 }
+
+#[cfg(all(
+    target_os = "linux",
+    feature = "desktop-backend",
+    feature = "capture-tools"
+))]
+pub mod capture;
 
 #[cfg(feature = "capture-tools")]
 use std::sync::Mutex;
@@ -92,6 +106,15 @@ pub fn App() -> impl IntoElement {
         bar.controls = TitleBarControls::System;
         let mut attrs = WindowAttributes::default();
         attrs.title_bar = Some(bar);
+        #[cfg(all(
+            target_os = "linux",
+            feature = "desktop-backend",
+            feature = "capture-tools"
+        ))]
+        if capture::active() {
+            attrs.frame = Some(WindowFrameStyle::None);
+            attrs.shadow = Some(false);
+        }
         win.attributes(attrs)
     }
 }

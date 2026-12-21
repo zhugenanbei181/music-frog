@@ -215,6 +215,7 @@ fn search_controls(query: Signal<String>) -> impl IntoElement {
                 .gap_2()
                 .child(ui_widgets::search_capsule(
                     bare_input()
+                        .test_id("logs-search")
                         .element_ref(&field)
                         .label(label)
                         .value(move || query.get())

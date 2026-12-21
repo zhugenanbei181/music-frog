@@ -50,7 +50,10 @@
         {
           "name": "capture-tools",
           "kind": "capture",
-          "members": []
+          "members": [
+            "dep:infiltrator-composition",
+            "infiltrator-composition/capture-fixtures"
+          ]
         },
         {
           "name": "static-openssl",

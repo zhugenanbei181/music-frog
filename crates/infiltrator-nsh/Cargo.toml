@@ -17,7 +17,7 @@ required-features = ["desktop-backend"]
 
 [features]
 default = ["desktop-backend"]
-capture-tools = []
+capture-tools = ["dep:infiltrator-composition", "infiltrator-composition/capture-fixtures"]
 static-openssl = ["dep:openssl", "openssl/vendored"]
 desktop-backend = [
     "dep:nsh-platform-linux",
@@ -32,6 +32,7 @@ async-trait.workspace = true
 infiltrator-contract = { path = "../infiltrator-contract" }
 infiltrator-domain = { path = "../infiltrator-domain" }
 infiltrator-application = { path = "../infiltrator-application", optional = true }
+infiltrator-composition = { path = "../infiltrator-composition", optional = true }
 infiltrator-desktop = { path = "../infiltrator-desktop", optional = true }
 infiltrator-presentation = { path = "../infiltrator-presentation" }
 infiltrator-shared = { path = "../infiltrator-shared" }

@@ -4652,6 +4652,7 @@ dependencies = [
  "async-trait",
  "env_logger",
  "infiltrator-application",
+ "infiltrator-composition",
  "infiltrator-contract",
  "infiltrator-desktop",
  "infiltrator-domain",

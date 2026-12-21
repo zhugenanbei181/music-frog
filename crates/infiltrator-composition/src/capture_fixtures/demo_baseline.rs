@@ -4,10 +4,16 @@
 //! `demo.rs` along the runtime seam so the demo host keeps only window
 //! assembly and the snapshot skeleton.
 
-use super::fixtures;
-use super::outbound;
-use super::public_ip_probe::PublicIpProbeOwner;
+use super::demo;
+use super::outbound::{demo_core_scope, proxy_fixture};
+use super::outbound_layout;
 use infiltrator_contract::active_exit::ActiveExitSnapshot;
+use infiltrator_contract::core_capabilities::{
+    AdapterCapabilityDecision, AdapterRevision, CoreCapabilityEntry, CoreCapabilityMatrix,
+    CoreCapabilityScope, CoreCapabilitySnapshot, CoreOperation, EngineCapabilityDecision,
+    HostCapabilityDecision,
+};
+use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_contract::shell_readout::{ShellObservation, ShellProfile};
 use infiltrator_contract::snapshot::CoreSessionObservation;
@@ -24,6 +30,7 @@ use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnaps
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::identity::OutboundId;
+use lurker_core_contract::outbound::preferences::OutboundLayout;
 use lurker_core_contract::page::{PageData, SurfaceOrigin};
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use std::f64::consts::TAU;
@@ -35,10 +42,10 @@ use std::f64::consts::TAU;
 const DEMO_SESSION_STARTED_AT_EPOCH_MS: u64 = 1_700_000_000_000;
 
 /// Bytes in one mebibyte, the unit every demo rate is published in.
-pub(super) const MB: f64 = 1024.0 * 1024.0;
+pub const MB: f64 = 1024.0 * 1024.0;
 
 /// The theme the fixture's hydrated skin selects, as the surface setting token.
-pub(super) fn demo_theme_str(skin: &str) -> &'static str {
+pub fn demo_theme_str(skin: &str) -> &'static str {
     match skin {
         "light" => "light",
         "forest" => "forest",
@@ -48,13 +55,17 @@ pub(super) fn demo_theme_str(skin: &str) -> &'static str {
 }
 
 /// Publishes the Core/shell/traffic/outbound baseline the capture reads.
-pub(super) fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
+pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
+    let demo_scope = demo_core_scope();
     snapshot.origin = SurfaceOrigin::Demo;
     snapshot.failure = None;
     snapshot.core.failure = None;
     snapshot.core.lifecycle = CoreLifecycle::Running;
-    snapshot.core.identity = Some(outbound::demo_core_scope().identity);
+    snapshot.core.identity = Some(demo_scope.identity.clone());
+    snapshot.core.generation = demo_scope.generation.value();
+    snapshot.core.session_token = demo_scope.session_token;
     snapshot.core.core_version = Some("v1.19.18".into());
+    snapshot.core_capability_snapshot = capability_snapshot(snapshot);
     snapshot.core.active_connections = 8;
     snapshot.core.routing_intent = RoutingIntentSnapshot::demo_fixture();
     // The demo fixture publishes the Core session the owner would publish:
@@ -148,7 +159,7 @@ pub(super) fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
         recent_history: Vec::new(),
     };
     snapshot.resources = CoreResourceSnapshot::Observed {
-        scope: Box::new(outbound::demo_core_scope()),
+        scope: Box::new(demo_scope.clone()),
         memory: ResourceAvailability::Available(208 * 1024 * 1024),
         cpu_percent: ResourceAvailability::Available(24.6),
         memory_soft_limit_bytes: 512 * 1024 * 1024,
@@ -157,15 +168,51 @@ pub(super) fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
 
     snapshot.active_exit = ActiveExitSnapshot::demo_fixture();
 
-    let (inventory, details, preferences) = outbound::demo_outbound_inventory();
+    let (inventory, details, preferences) =
+        proxy_fixture(demo_scope, outbound_layout(OutboundLayout::CompactList));
     snapshot.outbound_inventory = PageData::ready(inventory);
     snapshot.outbound_details = PageData::ready(details);
     snapshot.outbound_ui_preferences = PageData::ready(preferences);
 }
 
+/// The demo Core advertises its full adapter surface so every capability-gated
+/// business control renders against the same owner readback a live Core
+/// publishes. Lifecycle and version operations keep their shared owner.
+fn capability_snapshot(snapshot: &SurfaceSnapshot) -> PageData<CoreCapabilitySnapshot> {
+    let identity = snapshot
+        .core
+        .identity
+        .as_ref()
+        .expect("demo baseline publishes a Core identity");
+    let scope = CoreCapabilityScope::new(
+        identity.engine.clone(),
+        identity.version.clone(),
+        snapshot.capabilities.host,
+        AdapterRevision::new(1),
+    );
+    let entries = CoreOperation::all()
+        .iter()
+        .copied()
+        .map(|operation| {
+            let engine = match operation.owner_managed_owner() {
+                Some(owner) => EngineCapabilityDecision::OwnerManaged { owner },
+                None => EngineCapabilityDecision::Supported,
+            };
+            CoreCapabilityEntry::new(
+                operation,
+                engine,
+                HostCapabilityDecision::Supported,
+                AdapterCapabilityDecision::Supported,
+            )
+        })
+        .collect();
+    let matrix = CoreCapabilityMatrix::new(scope, entries).expect("valid demo capability matrix");
+    PageData::ready(CoreCapabilitySnapshot::from_matrix(&matrix))
+}
+
 /// Publishes the theme readback the real composition derives from the
 /// hydrated skin setting, so every projection paints one authoritative fact.
-pub(super) fn apply_theme_readback(snapshot: &mut SurfaceSnapshot, theme_str: &str) {
+pub fn apply_theme_readback(snapshot: &mut SurfaceSnapshot, theme_str: &str) {
     // One theme fact, one source: the fixture publishes the readback the
     // real composition derives from this hydrated setting, so every
     // projection paints the fixture skin from the authoritative readback.
@@ -177,22 +224,22 @@ pub(super) fn apply_theme_readback(snapshot: &mut SurfaceSnapshot, theme_str: &s
 }
 
 /// Publishes the shared workbench read models the capture's panels render.
-pub(super) fn apply_workbench_read_models(
+pub fn apply_workbench_read_models(
     snapshot: &mut SurfaceSnapshot,
-    public_ip_probe: &PublicIpProbeOwner,
+    public_ip: PublicIpProbeSnapshot,
 ) {
     // The workbench panels of the capture read the shared read models of the
     // businesses they carry, so a receipt shows the interaction and never an
     // empty panel.
-    snapshot.dns_leak = fixtures::dns_leak_report();
-    snapshot.dns_cache = fixtures::dns_cache_snapshot();
-    snapshot.dns_query = fixtures::dns_query_snapshot();
-    snapshot.dns_hosts = PageData::ready(fixtures::dns_hosts_profile());
-    snapshot.public_ip = public_ip_probe.peek_snapshot();
-    snapshot.pages.doctor = PageData::ready(fixtures::doctor_page());
-    snapshot.pages.sync = PageData::ready(fixtures::sync_page());
-    snapshot.pages.app_routing = PageData::ready(fixtures::app_routing_page());
-    snapshot.script_sandbox = Some(fixtures::script_sandbox());
-    snapshot.script_export = Some(fixtures::script_export());
-    snapshot.yaml_ast_diff = Some(fixtures::yaml_ast_diff());
+    snapshot.dns_leak = demo::dns_leak_report();
+    snapshot.dns_cache = demo::dns_cache_snapshot();
+    snapshot.dns_query = demo::dns_query_snapshot();
+    snapshot.dns_hosts = PageData::ready(demo::dns_hosts_profile());
+    snapshot.public_ip = public_ip;
+    snapshot.pages.doctor = PageData::ready(demo::doctor_page());
+    snapshot.pages.sync = PageData::ready(demo::sync_page());
+    snapshot.pages.app_routing = PageData::ready(demo::app_routing_page());
+    snapshot.script_sandbox = Some(demo::script_sandbox());
+    snapshot.script_export = Some(demo::script_export());
+    snapshot.yaml_ast_diff = Some(demo::yaml_ast_diff());
 }
