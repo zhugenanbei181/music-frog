@@ -20,6 +20,8 @@ use nsh_core::{element::NavPage, prelude::*};
 
 #[path = "editor_buffer.rs"]
 mod buffer;
+#[path = "editor_inspection.rs"]
+mod inspection;
 #[path = "editor_script.rs"]
 mod script;
 use buffer::Buffer;

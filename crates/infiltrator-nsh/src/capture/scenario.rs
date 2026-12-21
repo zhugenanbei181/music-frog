@@ -271,6 +271,9 @@ impl CaptureScenario {
         static RULES_LIST_EDITOR_STAGE: [Step; 1] = [Step::Press {
             target: "rules-list-stage-toggle",
         }];
+        static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
+            target: "editor-diagnostic-0",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -336,6 +339,12 @@ impl CaptureScenario {
                 steps: &RULES_LIST_EDITOR_STAGE,
                 outcome: Outcome::Visible {
                     anchor: "rules-list-preview",
+                },
+            }),
+            Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
+                steps: &EDITOR_YAML_ERROR_JUMP,
+                outcome: Outcome::Visible {
+                    anchor: "editor-buffer-panel",
                 },
             }),
             _ => None,
@@ -451,6 +460,25 @@ mod tests {
             plan.outcome,
             Outcome::Visible {
                 anchor: "rules-list-preview",
+            }
+        );
+    }
+
+    #[test]
+    fn editor_yaml_error_plan_jumps_to_the_first_diagnostic() {
+        let plan = CaptureScenario::EditorYamlErrorNavigation
+            .plan()
+            .expect("editor yaml error plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "editor-diagnostic-0",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "editor-buffer-panel",
             }
         );
     }

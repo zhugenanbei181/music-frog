@@ -33,14 +33,26 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 52/60，本轮 rules-list-editor 在 NSH 双视口取得 2/2 cells 像素回执（此前 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
-| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，策略组顺序审阅复用共享 `ProxyGroupOrderEditor`，Sync 冲突审阅复用共享 `sync_projection::conflict` 与 owner `ResolveConflict*` 意图，Rules 列表编辑复用共享 `RuleListEditor` 与 `rule_list_projection`，但未证明所有平台路径都已接入 |
-| 5a | 部分 | L | 指定可读性和窗口回执、本轮 rules-list-editor 的 standard/compact 像素回执已取得；审阅条复用既有 design_resources 令牌与共享 `rules_draft_*`/`rules_save_btn`/`common_retry` 文案键，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 52/60 anchored、manifest NSH 52/60 implemented（总 implemented 111/120、pending 9；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T224018Z_1174766` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Proxies 策略组顺序审阅拆为 `pages/proxies_group_order.rs` 并以共享 `ProxyGroupOrderEditor` 表达草稿/围栏/关联回执，Rules 列表编辑拆为 `pages/rules_list_editor.rs` 并以共享 `RuleListEditor`/`rule_list_projection` 表达草稿/来源围栏/状态预览，Sync 冲突审阅以显式 `ConflictReview` 枚举表达本地披露且冲突事实只读 owner，Runtime 速度测试拆为 `pages/runtime_speedtest.rs` 并以显式 `SpeedtestDialog` 枚举表达本地模态状态，Overview topology 拆为 `pages/overview_topology.rs`，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试、`press` 增加视口相交校验；不声称全范围检查完成 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 53/60，本轮 editor-yaml-error-navigation 在 NSH 双视口取得 2/2 cells 像素回执（此前 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
+| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，策略组顺序审阅复用共享 `ProxyGroupOrderEditor`，Sync 冲突审阅复用共享 `sync_projection::conflict` 与 owner `ResolveConflict*` 意图，Rules 列表编辑复用共享 `RuleListEditor` 与 `rule_list_projection`，Editor 文档校验与错误导航复用共享 `profile_editor_projection` 与 owner 诊断读回，但未证明所有平台路径都已接入 |
+| 5a | 部分 | L | 指定可读性和窗口回执、本轮 editor-yaml-error-navigation 的 standard/compact 像素回执已取得；校验状态行与诊断按钮复用既有 design_resources 令牌与共享 `editor_document_*` 文案键，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 53/60 anchored、manifest NSH 53/60 implemented（总 implemented 112/120、pending 8；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T232638Z_1361174` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Proxies 策略组顺序审阅拆为 `pages/proxies_group_order.rs` 并以共享 `ProxyGroupOrderEditor` 表达草稿/围栏/关联回执，Rules 列表编辑拆为 `pages/rules_list_editor.rs` 并以共享 `RuleListEditor`/`rule_list_projection` 表达草稿/来源围栏/状态预览，Editor 文档校验拆为 `pages/editor_inspection.rs` 并以共享 `profile_editor_projection` 表达校验状态/诊断、经 `ComponentRef<Editor>` 与 `EditorApi` 定位且不写文档，Sync 冲突审阅以显式 `ConflictReview` 枚举表达本地披露且冲突事实只读 owner，Runtime 速度测试拆为 `pages/runtime_speedtest.rs` 并以显式 `SpeedtestDialog` 枚举表达本地模态状态，Overview topology 拆为 `pages/overview_topology.rs`，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试、`press` 增加视口相交校验；不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80/0.81 正式发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
+
+1. [L] Linux x86_64 上完成 `infiltrator-nsh` Editor 定向 nextest 196/196 通过、composition capture fixtures 3/3 通过、capture scenario 8/8 通过、隔离原生捕获与官方 NSH 验收（editor-yaml-error-navigation 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 editor-yaml-error-navigation 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
+3. [L] 本批不涉及移动端；Android 仅有此前历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
+4. [L] 完成 b439 切片：NSH Editor Document 面板渲染共享 `profile_editor_projection::{document_inspection, document_diagnostic}` 的校验状态与诊断列表、把 owner 诊断映射为 `nsh_base::Editor` 标记并经 `ComponentRef<Editor>`/`EditorApi::{go_to_line, set_selections, focus}` 实现错误跳转（2 条挂载场景覆盖 success/error、显式捕获场景计划、演示夹具损坏文档）；官方验收 `editor-yaml-error-navigation` 在 NSH 得到 2/2 cells（1/1 pair），Slint 仅共享投影与夹具文档、无本轮 Slint 像素验收；完整 UI/全矩阵仍缺。
+5. [L] 文档校验事实、诊断列表与错误定位坐标由 owner `ProfileDocumentSnapshot.inspection` 与共享 `profile_editor_projection` 拥有；编辑器内容与草稿仍归 `Buffer`/`ProfileEditorSnapshot`，NSH 只渲染投影并把诊断映射为编辑器标记与光标/视口定位，不自行解析 YAML、不编辑文档、不提交写意图，无第二份业务真源。
+5a. [L] 本批未新增字体/图标/图像等设计资源身份，状态行与诊断按钮复用既有 `design_resources` 令牌与共享 `editor_document_valid`/`editor_document_diagnostic`/`editor_document_inspection_unavailable` 等文案键；本轮 editor-yaml-error-navigation 的 standard/compact 像素回执由官方验收 run `.evidence/runs/20261221T232638Z_1361174` 取得；旗帜 4:3 几何仍无独立 before/after 双视口身份回执，正式 corpus 覆盖保持 0/120，因此结论仍为「部分」。
+6. [L] `feature_evidence.tsv` 全量 anchors 231→232、NSH 场景 52→53；`cross_surface_manifest.tsv` NSH implemented 52→53、pending 9→8（总 implemented 112/120、pending 8）；官方验收 run `.evidence/runs/20261221T232638Z_1361174` 对 editor-yaml-error-navigation NSH 2/2 cells（1/1 pair）certified，6 场景 0 失败、receipt/verify failures 0、source_coherence 空、acceptance.json status=pass；全量语料未发布，结论仍为「部分」。
+7. [L] 新增 `pages/editor_inspection.rs` 并从 `pages/editor_buffer.rs` 的 Document 面板挂载，`Buffer` 持有 `ComponentRef<Editor>` 绑定 `nsh_base::Editor` 诊断与跳转；`tests/editor_yaml_error_navigation.rs` 覆盖 success/error 2 条行为，校验与跳转不写 owner；line/import/stdout/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs/todo-governance/todo-status 守卫均 0 findings，`cargo fmt` 通过。
+8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一 NSH 验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
+
+## 历史问答（b438 NSH Rules 列表编辑器接入共享 typed 草稿与投影）
 
 1. [L] Linux x86_64 上完成 `infiltrator-nsh` Rules 定向 nextest 194/194 通过、composition capture fixtures 3/3 通过、capture scenario 7/7 通过、隔离原生捕获与官方 NSH 验收（rules-list-editor 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
 2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 rules-list-editor 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。

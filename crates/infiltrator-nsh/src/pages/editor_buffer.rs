@@ -2,6 +2,7 @@
 //! outlive individual tabs. A verified, unsent YAML draft can also outlive
 //! navigation, in this app's memory only.
 use super::super::profiles::action;
+use super::inspection;
 use crate::components::ui;
 use crate::store::{self, OutputFailure};
 use infiltrator_contract::command::CommandIntent;
@@ -21,7 +22,7 @@ use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
-use nsh_base::{button, theme};
+use nsh_base::{Editor, button, theme};
 use nsh_core::prelude::*;
 
 #[path = "editor_draft_cache.rs"]
@@ -162,6 +163,7 @@ pub(super) struct Buffer {
     unlocked: Signal<Option<ProfileWorkspaceIdentity>>,
     retained: Signal<Option<draft_cache::Key>>,
     author: Signal<DraftAuthor>,
+    editor_handle: ComponentRef<Editor>,
 }
 
 impl Buffer {
@@ -175,6 +177,7 @@ impl Buffer {
             unlocked: signal(None),
             retained: signal(None),
             author: signal(DraftAuthor::Clean),
+            editor_handle: component_ref(),
         };
         effect(move || {
             let snapshot = editor.get();
@@ -511,10 +514,15 @@ impl Buffer {
     }
 
     pub(super) fn panel(self) -> impl IntoElement {
-        let mut body = ui::surface_card().gap_2().p_4();
+        let mut body = ui::surface_card()
+            .test_id("editor-buffer-panel")
+            .gap_2()
+            .p_4();
         let save_label = match self.target {
             ProfileEditReadTarget::Document => {
-                body = body.child(self.protection());
+                body = body
+                    .child(self.protection())
+                    .child(inspection::panel(self.editor, self.editor_handle));
                 "btn_save"
             }
             ProfileEditReadTarget::Options => {
@@ -537,11 +545,19 @@ impl Buffer {
                     .overflow_hidden()
                     .child(
                         nsh_base::editor()
+                            .component_ref(&self.editor_handle)
                             .value(move || SharedString::from(self.draft.get()))
                             .read_only(move || !self.writable())
                             .on_change(move |edited: &SharedString| {
                                 if self.writable() {
                                     self.edit(edited.to_string());
+                                }
+                            })
+                            .diagnostics(move || {
+                                if self.target == ProfileEditReadTarget::Document {
+                                    inspection::markers(self.editor)
+                                } else {
+                                    Vec::new()
                                 }
                             })
                             .language("yaml")

@@ -272,4 +272,5 @@ pub fn apply_workbench_read_models(
     snapshot.script_sandbox = Some(demo::script_sandbox());
     snapshot.script_export = Some(demo::script_export());
     snapshot.yaml_ast_diff = Some(demo::yaml_ast_diff());
+    snapshot.profile_editor = demo::profile_editor();
 }

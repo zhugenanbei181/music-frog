@@ -18,6 +18,10 @@ use infiltrator_contract::dns_query::{
     DnsQuestion, DnsRecord, DnsRecordType,
 };
 use infiltrator_contract::doctor::{DoctorCheckKind, DoctorStatus};
+use infiltrator_contract::profile_document::{DocumentInspection, ProfileDocumentSnapshot};
+use infiltrator_contract::profile_editor_read::{
+    ProfileEditorReadSnapshot, ProfileEditorSnapshot, ProfileReadStatus,
+};
 use infiltrator_contract::script_export::{
     ScriptExportKind, ScriptExportOutcome, ScriptExportSnapshot,
 };
@@ -34,11 +38,13 @@ use infiltrator_contract::sync_snapshot::{
 use infiltrator_contract::yaml_ast_diff::YamlAstDiffSnapshot;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::profile_document::{DocumentDiagnosticSnapshot, DocumentValidation};
 use lurker_core_contract::profile_document_identity::{
     ProfileDocumentIdentity, ProfileDocumentRevision, ProfileDocumentSourceIdentity,
     ProfileDocumentSourceKind, ProfileFormatId, ProfileId, ProfileSchemaVersion,
     ProfileSidecarRevision, ProfileSourceId, ProfileWorkspaceIdentity,
 };
+use lurker_core_contract::profile_protection::ProfileWriteProtection;
 
 /// The DNS leak report of the capture fixture.
 ///
@@ -363,6 +369,40 @@ pub fn profile_workspace_identity(kind: ProfileDocumentSourceKind) -> ProfileWor
         ProfileSchemaVersion::new(1).expect("valid schema version"),
     );
     ProfileWorkspaceIdentity::new(document, ProfileSidecarRevision::Absent)
+}
+
+/// The editable profile document the capture's editor shows with one
+/// owner-authored diagnostic far enough down the document to prove a jump.
+pub fn profile_editor() -> ProfileEditorSnapshot {
+    let workspace = profile_workspace_identity(ProfileDocumentSourceKind::Local);
+    let mut lines: Vec<String> = (0..2000)
+        .map(|index| format!("item-{index}: value-{index}"))
+        .collect();
+    lines[1500] = "badline: errormarkerend".to_owned();
+    let document = ProfileDocumentSnapshot::new(
+        workspace.clone(),
+        lines.join("\n"),
+        ProfileWriteProtection::Editable,
+    )
+    .with_inspection(DocumentInspection::Inspected(DocumentValidation::Invalid {
+        diagnostics: vec![DocumentDiagnosticSnapshot {
+            line: Some(1500),
+            column: Some(0),
+            message: "unexpected mapping value".to_owned(),
+        }],
+    }));
+    ProfileEditorSnapshot {
+        document: Some(document),
+        read: ProfileEditorReadSnapshot {
+            profile: Some("profile-1".to_owned()),
+            observed_workspace_identity: Some(workspace.clone()),
+            verified_workspace_identity: Some(workspace),
+            document: ProfileReadStatus::Ready,
+            ..Default::default()
+        },
+        options: None,
+        snapshot_history: None,
+    }
 }
 
 /// The subscription filter draft of the captured profile.
