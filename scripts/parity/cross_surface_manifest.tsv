@@ -49,7 +49,7 @@ profiles-aggregator-preview	nsh	implemented	NSH headless scenario anchored; fres
 profiles-aggregator-preview	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
 profiles-diff-viewer	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
 profiles-diff-viewer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
-profiles-snapshot-restore-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact
+profiles-snapshot-restore-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact
 profiles-snapshot-restore-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact
 editor-yaml-error-navigation	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	editor-yaml-error-navigation-standard	editor-yaml-error-navigation-compact
 editor-yaml-error-navigation	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-yaml-error-navigation-standard	editor-yaml-error-navigation-compact
