@@ -111,7 +111,7 @@ logs-scroll-lock	nsh	implemented	NSH headless scenario anchored; fresh 0.80 stan
 logs-scroll-lock	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-scroll-lock-standard	logs-scroll-lock-compact
 logs-redacted-export	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	logs-redacted-export-standard	logs-redacted-export-compact
 logs-redacted-export	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-redacted-export-standard	logs-redacted-export-compact
-runtime-telemetry-observation	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	runtime-telemetry-observation-standard	runtime-telemetry-observation-compact
+runtime-telemetry-observation	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	runtime-telemetry-observation-standard	runtime-telemetry-observation-compact
 runtime-telemetry-observation	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	runtime-telemetry-observation-standard	runtime-telemetry-observation-compact
 rules-statistics-inspector	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-statistics-inspector-standard	rules-statistics-inspector-compact
 rules-statistics-inspector	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-statistics-inspector-standard	rules-statistics-inspector-compact

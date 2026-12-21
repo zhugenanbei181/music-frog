@@ -916,6 +916,32 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=215**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 24 格与全量 28 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
 
+### NSH 场景锚点推进：运行遥测观测
+
+本批不改生产源码，新增 1 个挂载行为测试文件（4 条用例）覆盖 unknown/zero/error/stale/refresh/locale，把运行遥测观测登记进 parity 注册表。NSH 场景锚点由 **39/60 推进到 40/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **36/60 implemented 推进到 37/60**（全量 manifest implemented 95→96、pending 25→24）。`runtime-telemetry-observation` 覆盖六条路径：未观测速率渲染为「—」且读回文本不含伪造的 `0`；owner 发布 `Current(0)` 后渲染 `0 B/s` 与连接数 `0`；owner 发布新速率并经 500ms 镜像轮询后替换旧值；`Stale` 值保留原数值并附共享失效标记与 owner 的 `rate_failure` 原因；切换已发布语言（`en-US`→`zh-CN`）后标签、失效标记与失败原因文案随 locale 切换。测试只消费 contract `ShellObservation`/`ShellReadoutSnapshot` 与共享 `rate_copy`/`count_copy`/`rate_status` 投影，用合成只读 owner，不发送任何命令。
+
+29 个场景锚点测试二进制的统一批次 **118/118 通过，0 跳过**，Nextest `db8553b5-b8ec-44d7-a427-169c4241ac3b`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm --test navigation_preview \
+  --test shell_command_palette --test proxies_order \
+  --test proxies_group_expanded --test logs_redacted_export \
+  --test log_export_scope --test log_export_pending_scope \
+  --test dns_hosts_editor --test overview_card_reorder \
+  --test overview_layout_intent --test runtime_telemetry_observation
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=219**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 20 格与全量 24 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
 ### NSH 场景锚点推进：Overview 卡片重排
 
 本批不改生产源码，新增 1 个挂载行为测试文件（1 条 owner 拒绝用例）覆盖 cancel 路径，并按既有 `overview_layout_intent.rs` 的移动、边界禁用、重置与锁定回归复用 success/cancel，把 Overview 卡片重排登记进 parity 注册表。NSH 场景锚点由 **38/60 推进到 39/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **35/60 implemented 推进到 36/60**（全量 manifest implemented 94→95、pending 26→25）。`overview-card-reorder` 覆盖路径：以渲染 Core 作用域发送 typed `MoveOverviewCard`，owner 拒绝后 shell notice 显示失败原因、已发布卡片顺序保持不变且不再追加写入；清除拒绝后再次移动通过 `OverviewLayoutApplied` 读回新顺序并清除 notice；既有回归继续覆盖移动读回、边界移位禁用、`ResetOverviewCardOrder` 恢复默认顺序，以及 owner 锁定布局后全部移动禁用直到解锁。测试只消费 contract typed 意图与共享 `OverviewLayoutSnapshot` 读回，用合成 owner，不启动内核或网络。

@@ -33,23 +33,23 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 39/60，仍缺双视口像素回执 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 40/60，仍缺双视口像素回执 |
 | 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
 | 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 39/60 anchored、manifest NSH 36/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 40/60 anchored、manifest NSH 37/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
 | 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；本批新增/复用的 NSH 挂载测试只消费 typed 意图与共享投影，不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Overview 卡片重排：新增 `overview_card_reorder.rs` 1 条拒绝用例覆盖 cancel/失败保持已发布顺序与 notice，并按既有 `overview_layout_intent.rs` 的移动/边界/重置/锁定回归复用 success/cancel）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 114/114 通过，aarch64 目标 sysroot 与正式产物仍缺。
+1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（运行遥测观测：新增 `runtime_telemetry_observation.rs` 4 条挂载用例覆盖 unknown/zero/error/stale/refresh/locale）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 118/118 通过，aarch64 目标 sysroot 与正式产物仍缺。
 2. [L] 本批仅在固定树离线复跑 NSH 受影响测试与结构门；Windows/macOS 无同提交目标运行回执，也不从 Linux 无头结果推断其通过，结论保持「部分」。
 3. [L] 本批不涉及移动端；Android 仅有此前的历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] NSH 新增 1 个挂载测试文件（1 条拒绝用例）覆盖 Overview 卡片重排：以渲染 Core 作用域发送 `MoveOverviewCard`，owner 返回拒绝后 shell notice 显示失败原因且已发布卡片顺序保持不变，清除拒绝后再次移动读回新顺序并清除 notice；success/cancel 同时复用既有 `overview_layout_intent` 的移动读回、边界禁用、重置与锁定回归；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
-5. [L] 新测试只消费 contract typed 意图（`MoveOverviewCard`）与共享 `OverviewLayoutSnapshot`/`CommandOutput::OverviewLayoutApplied` 读回，不新增私有业务真源、复制状态机或自行推导业务事实。
+4. [L] NSH 新增 1 个挂载测试文件（4 条用例）覆盖 Overview 实时流量遥测读回：未观测速率保持「—」不为零、实测 `Current(0)` 渲染 `0 B/s` 与连接数 `0`、owner 新发布速率经镜像轮询刷新并替换旧值、`Stale` 值保留原数值并附共享失效标记与 `rate_failure` 原因、切换已发布语言后标签/失效文案/失败文案使用该语言；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
+5. [L] 新测试只消费 contract `ShellObservation`/`ShellReadoutSnapshot` 与共享 `rate_copy`/`count_copy`/`rate_status` 投影（经 mounted Overview `overview-live-traffic` 输出），不新增私有格式化或自行推导业务事实；遥测只读、owner `submit` 直接拒绝任何写入。
 5a. [L] 本批不触碰设计资源标准、字重、图标或主题资产，未新增视觉身份，正式业务像素覆盖仍为 0/120，不改动现有视觉通过门。
-6. [L] parity 注册表 NSH 场景锚点 38→39，manifest NSH implemented 35→36；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=218），剩余 gap 与像素回执仍未关闭，结论「部分」。
-7. [L] 新增 1 个独立集成测试文件（199 非注释行）沿用既有 NshHost fake fixture；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
+6. [L] parity 注册表 NSH 场景锚点 39→40，manifest NSH implemented 36→37；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=219），剩余 gap 与像素回执仍未关闭，结论「部分」。
+7. [L] 新增 1 个独立集成测试文件（221 非注释行）沿用既有 NshHost fake fixture 与手动时钟；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
 8. [L] 本批不签名发行、不新增工作流或触发器，未改缓存策略；定向 nextest 与结构门离线可复跑，`cargo fmt` 通过，发行清单校验保持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）
