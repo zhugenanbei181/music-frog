@@ -2,14 +2,15 @@
 //! Every press remains fenced to the rendered activation and revision.
 
 use super::fence::{FavoriteFence, SelectionHold};
+use super::group_order_review::GroupOrderReview;
 use super::{
     DetailTarget, Disclosure, InventoryFence, Row, dispatch_intent, dispatch_inventory_intent,
-    favorite_intent, group_expansion_intent, group_move_intent, node_probe_intent,
+    favorite_intent, group_expansion_intent, node_probe_intent,
 };
 use crate::components::ui::{self, Tone};
 use crate::store;
 use infiltrator_contract::design_resources::TextRole;
-use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
+use lurker_core_contract::outbound::identity::OutboundId;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -383,18 +384,13 @@ fn toggle_member_detail(
 pub(super) fn group_move_button(
     group_id: OutboundId,
     up: bool,
-    revision: SnapshotRevision,
-    fence: InventoryFence,
+    order_review: GroupOrderReview,
 ) -> impl IntoElement {
     let direction = if up { "up" } else { "down" };
     let glyph = if up { "\u{2191}" } else { "\u{2193}" };
     button()
         .test_id(&format!("proxies-group-{direction}-{}", group_id.value()))
-        .on_press(move || {
-            dispatch_inventory_intent(&fence, |snapshot| {
-                group_move_intent(snapshot, &group_id, up, revision)
-            });
-        })
+        .on_press(move || order_review.move_group(&group_id, up))
         .px_2()
         .py_1()
         .rounded(move || theme().radius)

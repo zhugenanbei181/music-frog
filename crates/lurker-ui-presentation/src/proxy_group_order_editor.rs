@@ -197,6 +197,47 @@ impl ProxyGroupOrderEditor {
         true
     }
 
+    /// Moves one group across its visible neighbor while keeping hidden
+    /// collections in their draft positions.
+    ///
+    /// Returns `false` when the editor is pending, when the group is unknown,
+    /// when it is not part of `visible`, or when the move would leave the
+    /// visible sequence.
+    pub fn move_group_within(
+        &mut self,
+        id: &OutboundId,
+        direction: GroupMove,
+        visible: &[OutboundId],
+    ) -> bool {
+        if self.is_pending() {
+            return false;
+        }
+        let Some(index) = self.draft.iter().position(|item| item == id) else {
+            return false;
+        };
+        let visible_indices: Vec<usize> = self
+            .draft
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| visible.contains(item))
+            .map(|(index, _)| index)
+            .collect();
+        let Some(position) = visible_indices.iter().position(|&at| at == index) else {
+            return false;
+        };
+        let target_position = match direction {
+            GroupMove::Up => position.checked_sub(1),
+            GroupMove::Down => (position + 1 < visible_indices.len()).then_some(position + 1),
+        };
+        let Some(target_position) = target_position else {
+            return false;
+        };
+        self.draft.swap(index, visible_indices[target_position]);
+        self.operation = GroupOrderOperation::Reorder;
+        self.action = GroupOrderActionState::Ready;
+        true
+    }
+
     /// Resets the draft to the engine order of the accepted inventory.
     pub fn reset_draft(&mut self) {
         if self.is_pending() {

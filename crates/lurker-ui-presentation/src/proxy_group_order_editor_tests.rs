@@ -58,6 +58,25 @@ fn draft_moves_reset_cancel_and_correlated_receipts_keep_uncommitted_order_priva
 }
 
 #[test]
+fn visible_move_skips_hidden_groups_without_losing_their_slots() {
+    let original = vec![id("A"), id("hidden"), id("B"), id("C")];
+    let visible = vec![id("A"), id("B"), id("C")];
+    let mut editor = ProxyGroupOrderEditor::default();
+    editor
+        .open(original.clone(), original.clone(), SnapshotRevision::new(1))
+        .unwrap();
+
+    assert!(editor.move_group_within(&id("B"), GroupMove::Up, &visible));
+    assert_eq!(editor.draft(), [id("B"), id("hidden"), id("A"), id("C")]);
+    assert!(editor.move_group_within(&id("B"), GroupMove::Down, &visible));
+    assert_eq!(editor.draft(), [id("A"), id("hidden"), id("B"), id("C")]);
+    assert!(!editor.move_group_within(&id("hidden"), GroupMove::Up, &visible));
+    assert!(!editor.move_group_within(&id("A"), GroupMove::Up, &visible));
+    assert!(!editor.move_group_within(&id("C"), GroupMove::Down, &visible));
+    assert_eq!(editor.baseline(), Some(original.as_slice()));
+}
+
+#[test]
 fn read_failure_cancel_and_changed_inventory_keep_the_revision_fence() {
     let groups = vec![id("A"), id("B")];
     let revision = SnapshotRevision::new(3);

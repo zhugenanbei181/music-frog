@@ -33,16 +33,13 @@ impl<'a> GroupOrder<'a> {
         self.visible.iter().map(|&index| self.all[index])
     }
 
-    pub(super) fn moved(&self, group_id: &OutboundId, up: bool) -> Option<Vec<OutboundId>> {
-        let index = self
-            .visible
-            .iter()
-            .position(|&at| &self.all[at].id == group_id)?;
-        let next = if up { index.checked_sub(1)? } else { index + 1 };
-        let mut full_order: Vec<_> = self.all.iter().map(|group| group.id.clone()).collect();
-        // Swap visible neighbors, not a neighboring hidden row: one press
-        // always moves the clicked group by one visible position.
-        full_order.swap(self.visible[index], *self.visible.get(next)?);
-        Some(full_order)
+    /// The complete published group order, including collections that are
+    /// hidden from the current list.
+    pub(super) fn all_ids(&self) -> Vec<OutboundId> {
+        self.all.iter().map(|group| group.id.clone()).collect()
+    }
+
+    pub(super) fn engine_order(collections: &[OutboundSelectionSet]) -> Vec<OutboundId> {
+        collections.iter().map(|group| group.id.clone()).collect()
     }
 }

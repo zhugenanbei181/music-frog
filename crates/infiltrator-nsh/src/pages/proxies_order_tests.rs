@@ -1,68 +1,87 @@
 //! Regressions for the owner-published proxy group order.
 
+use super::super::group_order_review::{Observation, Review};
 use super::*;
 
 #[test]
-fn group_move_reorders_the_full_order_behind_both_fences() {
-    let auto = outbound("group-auto");
-    let secret = outbound("group-secret");
-    let hidden = snapshot_with_hidden_group();
-    let snapshot = showing_hidden_groups(hidden);
-    let revision = SnapshotRevision::new(3);
-    match group_move_intent(&snapshot, &secret, true, revision).unwrap() {
-        CommandIntent::ApplyOutboundUiPreference { request } => {
-            assert_eq!(request.expected_revision(), revision);
-            assert_eq!(
-                request.intent(),
-                &OutboundUiPreferenceIntent::ReorderGroups {
-                    group_ids: vec![secret.clone(), auto.clone()],
-                    inventory_revision: SnapshotRevision::new(7),
-                },
-                "the complete order (hidden group included) behind both fences"
-            );
-        }
-        other => panic!("expected a preference intent: {other:?}"),
-    }
-    assert_eq!(group_move_intent(&snapshot, &auto, true, revision), None);
-    assert_eq!(group_move_intent(&snapshot, &secret, false, revision), None);
+fn observation_keeps_the_complete_baseline_and_the_engine_order() {
+    let snapshot = showing_hidden_groups(snapshot_with_hidden_group());
+    let observation = Observation::from_snapshot(&snapshot).unwrap();
     assert_eq!(
-        group_move_intent(&snapshot, &outbound("nope"), true, revision),
-        None,
+        observation.baseline,
+        vec![outbound("group-auto"), outbound("group-secret")]
     );
     assert_eq!(
-        group_move_intent(&snapshot, &secret, true, SnapshotRevision::new(2)),
-        None,
-        "a preference revision change must not rebase a rendered arrow"
+        observation.engine,
+        vec![outbound("group-auto"), outbound("group-secret")]
     );
-    let mut latest = snapshot;
-    latest
+    assert_eq!(observation.inventory_revision, SnapshotRevision::new(7));
+    assert_eq!(observation.preferences_revision, SnapshotRevision::new(3));
+}
+
+#[test]
+fn observation_keeps_only_the_visible_groups_for_moves() {
+    let mut snapshot = showing_hidden_groups(snapshot_with_hidden_group());
+    let mut preferences = snapshot
         .outbound_ui_preferences
         .data
-        .as_mut()
-        .unwrap()
-        .group_order = vec![secret.clone(), auto.clone()];
-    let rows = rows_for("en-US", Some(&latest), &FilterQuery::MatchAll, None);
-    let groups: Vec<_> = rows
-        .iter()
-        .filter_map(|row| match row {
-            Row::Group {
-                collection_id,
-                move_up,
-                move_down,
-                ..
-            } => Some((collection_id.clone(), *move_up, *move_down)),
-            _ => None,
-        })
-        .collect();
+        .take()
+        .expect("published preferences");
+    preferences.show_hidden_groups = false;
+    snapshot.outbound_ui_preferences = PageData::ready(preferences);
+    let observation = Observation::from_snapshot(&snapshot).unwrap();
     assert_eq!(
-        groups,
-        [
-            (secret.clone(), None, Some(revision)),
-            (auto.clone(), Some(revision), None),
-        ]
+        observation.baseline,
+        vec![outbound("group-auto"), outbound("group-secret")]
     );
-    assert!(group_move_intent(&latest, &secret, true, revision).is_none());
-    assert!(group_move_intent(&latest, &auto, true, revision).is_some());
+    assert_eq!(observation.visible, vec![outbound("group-auto")]);
+}
+
+#[test]
+fn review_applies_the_full_order_behind_both_fences() {
+    let snapshot = showing_hidden_groups(snapshot_with_hidden_group());
+    let observation = Observation::from_snapshot(&snapshot).unwrap();
+    let mut review = Review::default();
+    review.ensure_open(&observation);
+    review.move_group(&outbound("group-secret"), true, &observation.visible);
+    let outgoing = review.begin_apply(&observation).unwrap();
+    assert_eq!(
+        outgoing.request.expected_revision(),
+        SnapshotRevision::new(3)
+    );
+    assert_eq!(
+        outgoing.request.intent(),
+        &OutboundUiPreferenceIntent::ReorderGroups {
+            group_ids: vec![outbound("group-secret"), outbound("group-auto")],
+            inventory_revision: SnapshotRevision::new(7),
+        },
+        "the complete order (hidden group included) behind both fences"
+    );
+}
+
+#[test]
+fn review_refuses_to_apply_after_the_inventory_moves() {
+    let snapshot = showing_hidden_groups(snapshot_with_hidden_group());
+    let observation = Observation::from_snapshot(&snapshot).unwrap();
+    let mut review = Review::default();
+    review.ensure_open(&observation);
+    review.move_group(&outbound("group-secret"), true, &observation.visible);
+    let mut moved = observation.clone();
+    moved.inventory_revision = SnapshotRevision::new(8);
+    review.observe(Some(&moved));
+    assert!(review.begin_apply(&moved).is_none());
+    assert!(review.failure_message().is_some());
+}
+
+#[test]
+fn review_cancel_discards_the_draft_without_an_owner_write() {
+    let snapshot = showing_hidden_groups(snapshot_with_hidden_group());
+    let observation = Observation::from_snapshot(&snapshot).unwrap();
+    let mut review = Review::default();
+    review.ensure_open(&observation);
+    review.move_group(&outbound("group-secret"), true, &observation.visible);
+    review.cancel();
+    assert!(review.begin_apply(&observation).is_none());
 }
 
 #[test]

@@ -4,6 +4,7 @@
 //! owner reusing the same proxy IDs never receives a queued old press.
 
 use super::fence::SelectionHold;
+use super::group_order_review::GroupOrderReview;
 use super::row_actions::{
     detail_toggle_button, favorite_button, focusable_details, focusable_favorite,
     group_move_button, group_toggle_button, probe_button,
@@ -28,6 +29,7 @@ pub(super) fn row_list(
     rows: Memo<Vec<Row>>,
     layout: Memo<Option<OutboundLayout>>,
     expanded_detail: Signal<Disclosure>,
+    order_review: GroupOrderReview,
 ) -> impl IntoElement {
     let body_width = signal(0_u16);
     let columns = move || {
@@ -82,12 +84,11 @@ pub(super) fn row_list(
                             .text_color(move || theme().foreground),
                     );
                     for (up, revision) in [(true, move_up), (false, move_down)] {
-                        if let Some(revision) = revision {
+                        if revision.is_some() {
                             actions = actions.child(group_move_button(
                                 collection_id.clone(),
                                 up,
-                                revision,
-                                fence.clone(),
+                                order_review,
                             ));
                         }
                     }

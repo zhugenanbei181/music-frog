@@ -262,6 +262,9 @@ impl CaptureScenario {
         static SPEEDTEST_HISTORY_OPEN: [Step; 1] = [Step::Press {
             target: "runtime-speedtest-history-open",
         }];
+        static PROXIES_GROUP_REORDER: [Step; 1] = [Step::Press {
+            target: "proxies-group-up-AUTO",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -309,6 +312,12 @@ impl CaptureScenario {
                 steps: &SPEEDTEST_HISTORY_OPEN,
                 outcome: Outcome::Visible {
                     anchor: "runtime-speedtest-history",
+                },
+            }),
+            Self::ProxiesGroupReorder => Some(ScenarioPlan {
+                steps: &PROXIES_GROUP_REORDER,
+                outcome: Outcome::Visible {
+                    anchor: "proxies-order-review",
                 },
             }),
             _ => None,
@@ -369,6 +378,25 @@ mod tests {
             assert_eq!(plan.steps, &[Step::Press { target }]);
             assert_eq!(plan.outcome, Outcome::Visible { anchor });
         }
+    }
+
+    #[test]
+    fn proxies_group_reorder_plan_opens_the_typed_review() {
+        let plan = CaptureScenario::ProxiesGroupReorder
+            .plan()
+            .expect("group reorder plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "proxies-group-up-AUTO",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "proxies-order-review",
+            }
+        );
     }
 
     #[test]

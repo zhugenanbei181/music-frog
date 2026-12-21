@@ -78,6 +78,9 @@ mod search;
 #[path = "proxies_order.rs"]
 mod order;
 
+#[path = "proxies_group_order.rs"]
+mod group_order_review;
+
 #[path = "proxies_disclosure.rs"]
 mod disclosure;
 use disclosure::{DetailTarget, Disclosure};
@@ -85,6 +88,7 @@ use disclosure::{DetailTarget, Disclosure};
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
     let search = search::Search::new();
+    let order_review = group_order_review::GroupOrderReview::new();
     let expanded_detail = signal(Disclosure::Closed);
     let rows = computed(move || {
         let snapshot = store::snapshot();
@@ -193,7 +197,13 @@ pub(crate) fn proxies() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
-                .child(list::row_list(rows, current_layout, expanded_detail)),
+                .child(order_review.view())
+                .child(list::row_list(
+                    rows,
+                    current_layout,
+                    expanded_detail,
+                    order_review,
+                )),
         ),
     )
 }
@@ -355,37 +365,6 @@ fn group_expansion_intent(
         OutboundUiPreferenceIntent::SetGroupExpansion {
             group_id: group_id.clone(),
             expansion,
-        },
-    )
-}
-
-/// Build the complete new order using the same owner order as the visible
-/// arrows. Requiring the rendered preference revision prevents another
-/// update from changing which neighboring group this press meant.
-fn group_move_intent(
-    snapshot: &SurfaceSnapshot,
-    group_id: &OutboundId,
-    up: bool,
-    rendered_preference_revision: SnapshotRevision,
-) -> Option<CommandIntent> {
-    let preferences = observed_preferences(snapshot)?;
-    if preferences.revision() != rendered_preference_revision
-        || preferences.health_filter == OutboundHealthFilter::HealthyOnly
-    {
-        return None;
-    }
-    let inventory = observed_inventory(snapshot)?;
-    let OutboundInventoryState::Ready { collections, .. } = inventory.inventory() else {
-        return None;
-    };
-    let mut model = ProxiesPageModel::default();
-    model.observe_preferences(preferences);
-    let groups = GroupOrder::new(collections, &model, preferences.show_hidden_groups);
-    preference_intent(
-        snapshot,
-        OutboundUiPreferenceIntent::ReorderGroups {
-            group_ids: groups.moved(group_id, up)?,
-            inventory_revision: inventory.revision(),
         },
     )
 }

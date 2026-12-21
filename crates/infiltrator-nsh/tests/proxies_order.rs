@@ -1,13 +1,13 @@
 //! test-intent: behavior
-//! Use the mounted NSH group arrows and the owner's returned order. No node,
-//! controller or network is involved.
+//! Drive the mounted NSH group-order review on the shared typed draft editor.
+//! No node, controller or network is involved.
 
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_nsh::store::{NshHost, queue_host};
-use lurker_core_contract::error::Failure;
+use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, CoreScope, EngineId};
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::details::OutboundSnapshot;
@@ -24,6 +24,7 @@ use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
 use nsh_engine::{EngineConfig, Root};
 use nsh_testing::{Headless, Screen};
+use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::Notify;
@@ -42,9 +43,16 @@ fn ids(names: &[&str]) -> Vec<OutboundId> {
 
 type Reorder = (SnapshotRevision, SnapshotRevision, Vec<OutboundId>);
 
+#[derive(Clone, Debug)]
+enum Reply {
+    Accept,
+    Refuse(Failure),
+}
+
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     submitted: Mutex<Vec<Reorder>>,
+    replies: Mutex<VecDeque<Reply>>,
     apply: Notify,
 }
 
@@ -99,6 +107,15 @@ impl NshHost for Owner {
             group_ids.clone(),
         ));
         self.apply.notified().await;
+        let reply = self
+            .replies
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or(Reply::Accept);
+        if let Reply::Refuse(failure) = reply {
+            return Err(PortError::Rejected(failure));
+        }
         let mut current = self.snapshot.lock().unwrap();
         let readback = OutboundUiPreferencesSnapshot::new(
             rendered.unwrap(),
@@ -172,6 +189,7 @@ fn fixture() -> Arc<Owner> {
     Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         submitted: Mutex::new(Vec::new()),
+        replies: Mutex::new(VecDeque::new()),
         apply: Notify::new(),
     })
 }
@@ -193,9 +211,16 @@ fn drawn_groups(screen: &Screen) -> Vec<String> {
     headers.into_iter().map(|(id, _)| id).collect()
 }
 
-#[test]
-fn mounted_proxies_moves_a_group_twice_using_confirmed_order_and_keeps_hidden_groups() {
-    let owner = fixture();
+fn screen_has(screen: &Screen, needle: &str) -> bool {
+    screen.texts().iter().any(|text| text.contains(needle))
+}
+
+fn wait_text(app: &mut Headless, description: &str, needle: &str) {
+    app.wait_until(description, WAIT, |screen| screen_has(screen, needle))
+        .unwrap();
+}
+
+fn open_proxies(owner: &Arc<Owner>) -> Headless {
     queue_host(owner.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
@@ -204,45 +229,173 @@ fn mounted_proxies_moves_a_group_twice_using_confirmed_order_and_keeps_hidden_gr
         drawn_groups(screen) == ["north", "middle", "south"]
     })
     .unwrap();
+    app
+}
+
+#[test]
+fn mounted_proxies_reorders_groups_through_review_and_keeps_hidden_groups() {
+    let owner = fixture();
+    let mut app = open_proxies(&owner);
 
     app.press(MOVE_SOUTH).unwrap();
-    app.wait_until("the owner received the first move", WAIT, |_| {
+    app.wait_for("id:proxies-order-review").unwrap();
+    wait_text(
+        &mut app,
+        "the draft moves south across middle",
+        "north -> hidden -> south -> middle",
+    );
+
+    app.press("id:proxies-order-apply").unwrap();
+    app.wait_until("the owner received the order", WAIT, |_| {
         owner.submitted.lock().unwrap().len() == 1
     })
     .unwrap();
-    assert_eq!(drawn_groups(app.screen()), ["north", "middle", "south"]);
     owner.apply.notify_one();
-    app.wait_until("the owner's first order is painted", WAIT, |screen| {
+    app.wait_until("the owner's order is painted", WAIT, |screen| {
         drawn_groups(screen) == ["north", "south", "middle"]
     })
     .unwrap();
+    assert_eq!(
+        &*owner.submitted.lock().unwrap(),
+        &[(
+            SnapshotRevision::new(11),
+            SnapshotRevision::new(17),
+            ids(&["north", "hidden", "south", "middle"])
+        )]
+    );
+
+    app.press("id:proxies-order-cancel").unwrap();
+    app.wait_for_gone("id:proxies-order-review", WAIT).unwrap();
+    assert_eq!(owner.submitted.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn mounted_proxies_cancel_discards_the_order_draft_without_a_write() {
+    let owner = fixture();
+    let mut app = open_proxies(&owner);
 
     app.press(MOVE_SOUTH).unwrap();
-    app.wait_until("the owner received the second move", WAIT, |_| {
+    app.wait_for("id:proxies-order-review").unwrap();
+    wait_text(
+        &mut app,
+        "the draft moved",
+        "north -> hidden -> south -> middle",
+    );
+    app.press(MOVE_SOUTH).unwrap();
+    wait_text(
+        &mut app,
+        "the draft moved twice",
+        "south -> hidden -> north -> middle",
+    );
+
+    app.press("id:proxies-order-cancel").unwrap();
+    app.wait_for_gone("id:proxies-order-review", WAIT).unwrap();
+    assert!(owner.submitted.lock().unwrap().is_empty());
+
+    // Opening a new review starts from the accepted owner order again.
+    app.press(MOVE_SOUTH).unwrap();
+    app.wait_for("id:proxies-order-review").unwrap();
+    wait_text(
+        &mut app,
+        "the rejected draft was discarded",
+        "north -> hidden -> south -> middle",
+    );
+    assert_eq!(drawn_groups(app.screen()), ["north", "middle", "south"]);
+    app.press("id:proxies-order-cancel").unwrap();
+    app.wait_for_gone("id:proxies-order-review", WAIT).unwrap();
+    assert!(owner.submitted.lock().unwrap().is_empty());
+}
+
+#[test]
+fn mounted_proxies_refused_order_keeps_the_draft_and_retries() {
+    let owner = fixture();
+    owner
+        .replies
+        .lock()
+        .unwrap()
+        .push_back(Reply::Refuse(Failure::new(
+            ErrorCode::Storage,
+            "group order write failed",
+            true,
+        )));
+    let mut app = open_proxies(&owner);
+
+    app.press(MOVE_SOUTH).unwrap();
+    app.wait_for("id:proxies-order-review").unwrap();
+    app.press("id:proxies-order-apply").unwrap();
+    app.wait_until("the owner received the first attempt", WAIT, |_| {
+        owner.submitted.lock().unwrap().len() == 1
+    })
+    .unwrap();
+    owner.apply.notify_one();
+    wait_text(
+        &mut app,
+        "the refusal is visible",
+        "group order write failed",
+    );
+    app.wait_for("id:proxies-order-apply").unwrap();
+    assert!(screen_has(app.screen(), "重试") || screen_has(app.screen(), "Retry"));
+    wait_text(
+        &mut app,
+        "the draft survives the refusal",
+        "north -> hidden -> south -> middle",
+    );
+
+    app.press("id:proxies-order-apply").unwrap();
+    app.wait_until("the owner received the retry", WAIT, |_| {
         owner.submitted.lock().unwrap().len() == 2
     })
     .unwrap();
-    assert_eq!(drawn_groups(app.screen()), ["north", "south", "middle"]);
     owner.apply.notify_one();
-    app.wait_until("the owner's second order is painted", WAIT, |screen| {
-        drawn_groups(screen) == ["south", "north", "middle"]
+    app.wait_until("the retried order is painted", WAIT, |screen| {
+        drawn_groups(screen) == ["north", "south", "middle"]
     })
     .unwrap();
-    assert!(!app.screen().matches(MOVE_SOUTH).unwrap());
-    assert!(app.screen().matches("id:proxies-group-down-south").unwrap());
-    assert_eq!(
-        &*owner.submitted.lock().unwrap(),
-        &[
-            (
-                SnapshotRevision::new(11),
-                SnapshotRevision::new(17),
-                ids(&["north", "hidden", "south", "middle"])
-            ),
-            (
-                SnapshotRevision::new(12),
-                SnapshotRevision::new(17),
-                ids(&["south", "hidden", "north", "middle"])
-            ),
-        ]
-    );
+    let submitted = owner.submitted.lock().unwrap().clone();
+    assert_eq!(submitted.len(), 2);
+    assert_eq!(submitted[0], submitted[1]);
+}
+
+#[test]
+fn mounted_proxies_changed_inventory_marks_the_order_stale() {
+    let owner = fixture();
+    let mut app = open_proxies(&owner);
+
+    app.press(MOVE_SOUTH).unwrap();
+    app.wait_for("id:proxies-order-review").unwrap();
+
+    {
+        let mut snapshot = owner.snapshot.lock().unwrap();
+        let scope = snapshot.core.scope().unwrap();
+        let current = snapshot.outbound_inventory.data.take().unwrap();
+        let OutboundInventoryState::Ready {
+            entries,
+            collections,
+        } = current.inventory()
+        else {
+            panic!("fixture inventory must be ready");
+        };
+        let moved = OutboundInventorySnapshot::new(
+            scope,
+            SnapshotRevision::new(18),
+            OutboundInventoryState::Ready {
+                entries: entries.clone(),
+                collections: collections.clone(),
+            },
+        )
+        .unwrap();
+        snapshot.outbound_inventory = PageData::ready(moved);
+        snapshot.revision += 1;
+    }
+    app.wait_until(
+        "the owner inventory change reaches the review",
+        WAIT,
+        |screen| screen_has(screen, "outbound inventory changed"),
+    )
+    .unwrap();
+    assert!(owner.submitted.lock().unwrap().is_empty());
+
+    app.press("id:proxies-order-cancel").unwrap();
+    app.wait_for_gone("id:proxies-order-review", WAIT).unwrap();
+    assert_eq!(drawn_groups(app.screen()), ["north", "middle", "south"]);
 }
