@@ -33,22 +33,22 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 32/60，仍缺双视口像素回执 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 33/60，仍缺双视口像素回执 |
 | 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
 | 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 32/60 anchored、manifest NSH 29/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 33/60 anchored、manifest NSH 30/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
 | 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；本批新增/复用的 NSH 挂载测试只消费 typed 意图与共享投影，不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Profiles 快照恢复确认：编辑器历史行挂载测试覆盖成功/取消/拒绝重试 3 条新用例）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 80/80 通过，aarch64 目标 sysroot 与正式产物仍缺。
+1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Profiles 配置差异查看器：编辑器历史行 Diff 动作挂载测试覆盖成功/关闭 2 条新用例）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 82/82 通过，aarch64 目标 sysroot 与正式产物仍缺。
 2. [L] 本批仅在固定树离线复跑 NSH 受影响测试与结构门；Windows/macOS 无同提交目标运行回执，也不从 Linux 无头结果推断其通过，结论保持「部分」。
 3. [L] 本批不涉及移动端；Android 仅有此前的历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] NSH 新增 1 个挂载测试文件（3 条用例）覆盖编辑器历史行快照恢复确认的确认提交/取消释放/拒绝保留评审并重试同一身份；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
-5. [L] 新测试只消费 contract typed 意图（`PrepareSnapshotRestore`、`ConfirmSnapshotRestore`、`CancelSnapshotRestore`）与共享快照/投影/回执校验，不新增私有业务真源、复制格式化或自行推导业务事实。
+4. [L] NSH 新增 1 个挂载测试文件（2 条用例）覆盖编辑器历史行 Diff 视图打开读取 owner 发布的差异摘要/行号范围并掩码变更值、Close 关闭视图不再写入 owner；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
+5. [L] 新测试只消费 contract typed 意图（`LoadSnapshotDiff`）与共享快照/投影/回执校验，不新增私有业务真源、复制格式化或自行推导业务事实。
 5a. [L] 本批不触碰设计资源标准、字重、图标或主题资产，未新增视觉身份，正式业务像素覆盖仍为 0/120，不改动现有视觉通过门。
-6. [L] parity 注册表 NSH 场景锚点 31→32，manifest NSH implemented 28→29；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=211），剩余 gap 与像素回执仍未关闭，结论「部分」。
+6. [L] parity 注册表 NSH 场景锚点 32→33，manifest NSH implemented 29→30；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=212），剩余 gap 与像素回执仍未关闭，结论「部分」。
 7. [L] 新增 1 个独立集成测试文件（<400 非注释行）沿用既有 NshHost fake fixture 模式；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
 8. [L] 本批不签名发行、不新增工作流或触发器，未改缓存策略；定向 nextest 与结构门离线可复跑，`cargo fmt` 通过，发行清单校验保持现状。
 

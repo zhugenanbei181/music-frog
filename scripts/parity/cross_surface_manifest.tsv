@@ -47,7 +47,7 @@ profiles-aggregator-wizard	nsh	implemented	NSH scenario anchored; fresh 0.80 sta
 profiles-aggregator-wizard	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
 profiles-aggregator-preview	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
 profiles-aggregator-preview	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
-profiles-diff-viewer	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
+profiles-diff-viewer	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
 profiles-diff-viewer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-diff-viewer-standard	profiles-diff-viewer-compact
 profiles-snapshot-restore-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact
 profiles-snapshot-restore-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact

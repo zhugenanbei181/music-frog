@@ -829,3 +829,23 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=211**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 28 格与全量 32 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：Profiles 配置差异查看器（编辑器历史行）
+
+本批不改生产源码，新增 1 个挂载行为测试文件（2 条用例），把 Profiles 配置差异查看器的编辑器历史行路径登记进 parity 注册表。NSH 场景锚点由 **32/60 推进到 33/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **29/60 implemented 推进到 30/60**（全量 manifest implemented 88→89、pending 32→31）。`profiles-diff-viewer` 覆盖 success/close：在挂载的 Profiles 页进入真实 Edit 编辑器并打开 Profile history 标签，点击历史行的 Diff 动作提交携带精确 profile 与快照身份的 typed `LoadSnapshotDiff`，渲染 owner 发布的差异摘要与行号范围（变更值不显示），再通过 Close 控件关闭视图且不产生新的 owner 写入。测试只消费 contract typed 意图与共享快照/投影/回执校验，用合成 owner，不开网络、不写真实快照或配置。
+
+17 个场景锚点测试二进制的统一批次 **82/82 通过，0 跳过**，Nextest `06291f81-0091-4f23-acb0-7b58a1bbb532`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=212**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 27 格与全量 31 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
