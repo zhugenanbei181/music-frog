@@ -91,7 +91,7 @@ doctor-failure-recovery	nsh	implemented	NSH scenario anchored; fresh 0.80 standa
 doctor-failure-recovery	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	doctor-failure-recovery-standard	doctor-failure-recovery-compact
 doctor-repair-progress	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	doctor-repair-progress-standard	doctor-repair-progress-compact
 doctor-repair-progress	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	doctor-repair-progress-standard	doctor-repair-progress-compact
-shell-command-palette	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	shell-command-palette-standard	shell-command-palette-compact
+shell-command-palette	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	shell-command-palette-standard	shell-command-palette-compact
 shell-command-palette	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	shell-command-palette-standard	shell-command-palette-compact
 shell-keyboard-focus	nsh	pending	Shared window focus has no standalone business page or interaction fixture.	shell-keyboard-focus-standard	shell-keyboard-focus-compact
 shell-keyboard-focus	slint	pending	Shared window focus has no standalone business page or interaction fixture.	shell-keyboard-focus-standard	shell-keyboard-focus-compact
