@@ -43,7 +43,7 @@ profiles-subscription-error	nsh	implemented	NSH headless scenario anchored; fres
 profiles-subscription-error	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-subscription-error-standard	profiles-subscription-error-compact
 profiles-filter-editor	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
 profiles-filter-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-filter-editor-standard	profiles-filter-editor-compact
-profiles-aggregator-wizard	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
+profiles-aggregator-wizard	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
 profiles-aggregator-wizard	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-wizard-standard	profiles-aggregator-wizard-compact
 profiles-aggregator-preview	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
 profiles-aggregator-preview	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-aggregator-preview-standard	profiles-aggregator-preview-compact
