@@ -18,8 +18,9 @@ use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, Resour
 use infiltrator_contract::shell_readout::{ShellObservation, ShellProfile};
 use infiltrator_contract::snapshot::CoreSessionObservation;
 use infiltrator_contract::speedtest::{
-    SpeedtestConcurrency, SpeedtestOutboundResult, SpeedtestResultState, SpeedtestRunState,
-    SpeedtestSampleOutcome, SpeedtestSnapshot,
+    HistoricalSpeedtestRecord, SpeedtestConcurrency, SpeedtestOutboundResult, SpeedtestResultState,
+    SpeedtestRounds, SpeedtestRunId, SpeedtestRunState, SpeedtestSampleOutcome, SpeedtestSnapshot,
+    SpeedtestTarget,
 };
 use infiltrator_contract::subscription_quota::SubscriptionQuotaSnapshot;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -30,8 +31,9 @@ use infiltrator_contract::traffic_topology::TrafficTopologySnapshot;
 use infiltrator_contract::traffic_waveform::{TrafficSample, TrafficWaveformSnapshot};
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
-use lurker_core_contract::outbound::identity::OutboundId;
+use lurker_core_contract::outbound::identity::{OutboundId, SnapshotRevision};
 use lurker_core_contract::outbound::preferences::OutboundLayout;
+use lurker_core_contract::outbound::probe::OutboundProbeBatchScope;
 use lurker_core_contract::page::{PageData, SurfaceOrigin};
 use lurker_core_contract::routing_intent::RoutingIntentSnapshot;
 use std::f64::consts::TAU;
@@ -137,6 +139,13 @@ pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
     // Four common-service probes, in the reference dashboard's order. The
     // fixture publishes real typed observations so the health, memory and CPU
     // cards are exercised by the capture instead of rendering dashes.
+    let speedtest_history_target = SpeedtestTarget::new(
+        demo_scope.clone(),
+        SnapshotRevision::new(1),
+        OutboundProbeBatchScope::All,
+        SpeedtestRounds::DEFAULT,
+    )
+    .expect("demo speedtest history target");
     snapshot.speedtest = SpeedtestSnapshot {
         revision: 1,
         state: SpeedtestRunState::Idle,
@@ -157,7 +166,26 @@ pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
                 tested_at_epoch_ms: 0,
             })
             .collect(),
-        recent_history: Vec::new(),
+        recent_history: vec![
+            HistoricalSpeedtestRecord {
+                run_id: SpeedtestRunId::new(1).expect("valid demo run id"),
+                timestamp_epoch_ms: DEMO_SESSION_STARTED_AT_EPOCH_MS - 1_800_000,
+                target: Some(speedtest_history_target.clone()),
+                total_targets: 4,
+                completed_targets: 4,
+                avg_latency_ms: Some(1_204.5),
+                avg_jitter_ms: Some(68.2),
+            },
+            HistoricalSpeedtestRecord {
+                run_id: SpeedtestRunId::new(2).expect("valid demo run id"),
+                timestamp_epoch_ms: DEMO_SESSION_STARTED_AT_EPOCH_MS,
+                target: Some(speedtest_history_target),
+                total_targets: 4,
+                completed_targets: 3,
+                avg_latency_ms: Some(1_310.0),
+                avg_jitter_ms: Some(72.4),
+            },
+        ],
     };
     snapshot.resources = CoreResourceSnapshot::Observed {
         scope: Box::new(demo_scope.clone()),

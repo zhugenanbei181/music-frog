@@ -33,23 +33,23 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 47/60，本轮 overview-topology-drilldown 在 NSH 双视口取得 2/2 cells 像素回执（此前 5 项 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 49/60，本轮 speedtest-details-modal/speedtest-history-comparison 在 NSH 双视口取得 4/4 cells 像素回执（此前 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
 | 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，但未证明所有平台路径都已接入 |
-| 5a | 部分 | L | 指定可读性和窗口回执、本轮 overview-topology-drilldown 的 standard/compact 像素回执已取得；拓扑复用既有 design_resources 令牌与图标，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 47/60 anchored、manifest NSH 47/60 implemented（总 implemented 106/120、pending 14；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T185111Z_3588709` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Overview topology 拆为 `pages/overview_topology.rs`，Proxies 搜索 typed 状态机只消费 owner 偏好，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；不声称全范围检查完成 |
+| 5a | 部分 | L | 指定可读性和窗口回执、本轮 speedtest-details-modal/speedtest-history-comparison 的 standard/compact 像素回执已取得；两模态复用既有 design_resources 令牌与共享文案键，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 49/60 anchored、manifest NSH 49/60 implemented（总 implemented 108/120、pending 12；本轮 selected 2 项 NSH 业务/4 cells 在 `.evidence/runs/20261221T191950Z_3816638` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Runtime 速度测试拆为 `pages/runtime_speedtest.rs` 并以显式 `SpeedtestDialog` 枚举表达本地模态状态，Overview topology 拆为 `pages/overview_topology.rs`，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80/0.81 正式发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] Linux x86_64 上完成 `infiltrator-nsh` 拓扑定向 nextest 174/174 通过与隔离原生捕获/官方 NSH 验收（overview-topology-drilldown 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
-2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 overview-topology-drilldown 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
+1. [L] Linux x86_64 上完成 `infiltrator-nsh` 速度测试定向 nextest 179/179 通过、composition 夹具 3/3 通过、隔离原生捕获与官方 NSH 验收（speedtest-details-modal/speedtest-history-comparison 4/4 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 speedtest-details-modal 与 speedtest-history-comparison 的 8 场景捕获与官方 NSH 验收（4/4 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
 3. [L] 本批不涉及移动端；Android 仅有此前历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] 完成 b434 切片：NSH Overview topology 卡片接入 owner 发布的 `TrafficTopologySnapshot` 五阶段链与共享 `page_for_stage` 本地下钻（含 3 条挂载场景、共享场景计划与捕获驱动跨页/滚动修正）；官方验收 `overview-topology-drilldown` 在 NSH 得到 2/2 cells（1/1 pair），Slint 共享夹具加载 topology demo 数据但无本轮 Slint 像素验收；完整 UI/全矩阵仍缺。
-5. [L] 拓扑事实只来自共享 `TrafficTopologySnapshot` 与 `traffic_topology_projection::page_for_stage`，共享演示夹具集中在 `infiltrator-composition::capture_fixtures::demo_baseline`，阶段标题在共享 surface locale 发布；UI 不保留第二份业务真源，阶段按压只走本地路由栈。
-5a. [L] 本批未新增字体/图标/图像等设计资源身份，拓扑阶段沿用既有 `design_resources` 与主题令牌；本轮 overview-topology-drilldown 的 standard/compact 像素回执由官方验收 run `.evidence/runs/20261221T185111Z_3588709` 取得；旗帜 4:3 几何仍无独立 before/after 双视口身份回执，正式 corpus 覆盖保持 0/120，因此结论仍为「部分」。
-6. [L] `feature_evidence.tsv` 全量 anchors 225→226、NSH 场景 46→47；`cross_surface_manifest.tsv` NSH implemented 46→47、pending 14→13（总 implemented 106/120、pending 14）；官方验收 run `.evidence/runs/20261221T185111Z_3588709` 对 overview-topology-drilldown NSH 2/2 cells（1/1 pair）certified，6 场景 0 失败、receipt/verify failures 0、source_coherence 空、acceptance.json status=pass；全量语料未发布，结论仍为「部分」。
-7. [L] 新增 `pages/overview_topology.rs` 与 `tests/overview_topology_drilldown.rs`，capture 驱动继续按 `capture/gtk.rs`/`gtk_tests.rs`/`keyboard.rs`/`fixture.rs`/`scenario.rs` 拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；line/import/stdout/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs 守卫均 0 findings，`cargo fmt` 通过。
+4. [L] 完成 b435 切片：NSH Runtime 速度测试详情模态与历史对比模态接入 owner 发布的 `SpeedtestSnapshot` 共享投影（含 4 条挂载场景、显式 `SpeedtestDialog` 本地模态状态与捕获场景计划）；官方验收 `speedtest-details-modal,speedtest-history-comparison` 在 NSH 得到 4/4 cells（2/2 pairs），Slint 仅共享 `recent_history` 夹具数据与既有投影/测试、无本轮 Slint 像素验收；完整 UI/全矩阵仍缺。
+5. [L] 速度测试事实只来自共享 `SpeedtestSnapshot` 与共享投影 `speedtest_detail_projection`/`speedtest_summary_projection`，共享演示夹具集中在 `infiltrator-composition::capture_fixtures::demo_baseline`，模态文案沿用共享 surface locale；UI 只保留本地 `SpeedtestDialog` 枚举，不保留第二份业务真源。
+5a. [L] 本批未新增字体/图标/图像等设计资源身份，两模态沿用既有 `design_resources` 与主题令牌；本轮 speedtest-details-modal/speedtest-history-comparison 的 standard/compact 像素回执由官方验收 run `.evidence/runs/20261221T191950Z_3816638` 取得；旗帜 4:3 几何仍无独立 before/after 双视口身份回执，正式 corpus 覆盖保持 0/120，因此结论仍为「部分」。
+6. [L] `feature_evidence.tsv` 全量 anchors 226→228、NSH 场景 47→49；`cross_surface_manifest.tsv` NSH implemented 47→49、pending 14→12（总 implemented 108/120、pending 12）；官方验收 run `.evidence/runs/20261221T191950Z_3816638` 对 speedtest-details-modal/speedtest-history-comparison NSH 4/4 cells（2/2 pairs）certified，8 场景 0 失败、receipt/verify failures 0、source_coherence 空、acceptance.json status=pass；全量语料未发布，结论仍为「部分」。
+7. [L] 新增 `pages/runtime_speedtest.rs` 与 `tests/speedtest_details_modal.rs`，capture 场景计划以显式 `SpeedtestDetailsModal`/`SpeedtestHistoryComparison` 分支接入，capture 驱动继续按 `capture/gtk.rs`/`gtk_tests.rs`/`keyboard.rs`/`fixture.rs`/`scenario.rs` 拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；line/import/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs 守卫均 0 findings，`cargo fmt` 通过。
 8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一 NSH 验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）

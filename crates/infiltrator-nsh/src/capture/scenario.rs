@@ -256,6 +256,12 @@ impl CaptureScenario {
         static OVERVIEW_TOPOLOGY_RULES: [Step; 1] = [Step::Press {
             target: "overview-topology-stage-rule_set",
         }];
+        static SPEEDTEST_DETAILS_OPEN: [Step; 1] = [Step::Press {
+            target: "runtime-speedtest-details-open",
+        }];
+        static SPEEDTEST_HISTORY_OPEN: [Step; 1] = [Step::Press {
+            target: "runtime-speedtest-history-open",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -291,6 +297,18 @@ impl CaptureScenario {
                 steps: &OVERVIEW_TOPOLOGY_RULES,
                 outcome: Outcome::Visible {
                     anchor: "rules-viewport",
+                },
+            }),
+            Self::SpeedtestDetailsModal => Some(ScenarioPlan {
+                steps: &SPEEDTEST_DETAILS_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "runtime-speedtest-details",
+                },
+            }),
+            Self::SpeedtestHistoryComparison => Some(ScenarioPlan {
+                steps: &SPEEDTEST_HISTORY_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "runtime-speedtest-history",
                 },
             }),
             _ => None,
@@ -331,6 +349,26 @@ mod tests {
                 anchor: "rules-viewport",
             }
         );
+    }
+
+    #[test]
+    fn speedtest_plans_open_their_owner_backed_dialogs() {
+        for (scenario, target, anchor) in [
+            (
+                CaptureScenario::SpeedtestDetailsModal,
+                "runtime-speedtest-details-open",
+                "runtime-speedtest-details",
+            ),
+            (
+                CaptureScenario::SpeedtestHistoryComparison,
+                "runtime-speedtest-history-open",
+                "runtime-speedtest-history",
+            ),
+        ] {
+            let plan = scenario.plan().expect("speedtest plan exists");
+            assert_eq!(plan.steps, &[Step::Press { target }]);
+            assert_eq!(plan.outcome, Outcome::Visible { anchor });
+        }
     }
 
     #[test]

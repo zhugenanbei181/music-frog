@@ -19,6 +19,9 @@ use crate::components::ui_widgets;
 use crate::{nav, route::Route, store};
 use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 
+#[path = "runtime_speedtest.rs"]
+mod speedtest;
+
 /// Compact pill entry for the Overview hero header so runtime stays one tap away
 /// without expanding vertical chrome above the fold.
 pub(super) fn compact_entry() -> impl IntoElement {
@@ -88,6 +91,7 @@ pub(crate) fn runtime() -> NavPage {
                         .text_color(|| theme().foreground),
                 )
                 .child(version_actions())
+                .child(speedtest::section())
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),

@@ -31,9 +31,9 @@ proxies-group-reorder	nsh	pending	NSH scenario coverage and 0.80 standard/compac
 proxies-group-reorder	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-group-reorder-standard	proxies-group-reorder-compact
 speedtest-progress-cancel	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	speedtest-progress-cancel-standard	speedtest-progress-cancel-compact
 speedtest-progress-cancel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-progress-cancel-standard	speedtest-progress-cancel-compact
-speedtest-details-modal	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact
+speedtest-details-modal	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact
 speedtest-details-modal	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact
-speedtest-history-comparison	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	speedtest-history-comparison-standard	speedtest-history-comparison-compact
+speedtest-history-comparison	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	speedtest-history-comparison-standard	speedtest-history-comparison-compact
 speedtest-history-comparison	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-history-comparison-standard	speedtest-history-comparison-compact
 profiles-import-modal	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	profiles-import-modal-standard	profiles-import-modal-compact
 profiles-import-modal	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-import-modal-standard	profiles-import-modal-compact
