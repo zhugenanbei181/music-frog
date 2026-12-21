@@ -916,6 +916,31 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=215**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 24 格与全量 28 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
 
+### NSH 场景锚点推进：DNS Hosts 映射编辑器
+
+本批不改生产源码，新增 1 个挂载行为测试文件（7 条用例）覆盖 success/cancel/error/retry/migration/stale/empty/unsupported，把 DNS Hosts 映射编辑器登记进 parity 注册表。NSH 场景锚点由 **37/60 推进到 38/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **34/60 implemented 推进到 35/60**（全量 manifest implemented 93→94、pending 27→26）。`dns-hosts-editor` 覆盖八条路径：打开映射表单后提交新增行，以渲染 Core 作用域发送 typed `ApplyDnsSettings`（expected_profile/expected_hosts/hosts 预算精确），并渲染 owner 读回摘要与已保存状态；Cancel and discard draft 丢弃脏草稿且不写 owner；owner 拒绝后界面显示失败原因、保留草稿，再次 Apply 成功；预览 legacy 映射并以 `remove_legacy_hosts` 迁移；stale 读回使编辑器进入不可编辑的失败态、Apply 禁用且不写 owner，取消后重开显示最新映射；空 profile 下 Apply 禁用；unsupported 观测显示 owner 原因且不写 owner。测试只消费 contract typed 意图与共享 `DnsHostsEditor`/`summary`/`feedback`/`legacy_hint` 投影，用合成 owner，不读写真实 hosts 文件。
+
+26 个场景锚点测试二进制的统一批次 **110/110 通过，0 跳过**，Nextest `ea018b4f-5270-487e-9f6e-049544478347`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm --test navigation_preview \
+  --test shell_command_palette --test proxies_order \
+  --test proxies_group_expanded --test logs_redacted_export \
+  --test log_export_scope --test log_export_pending_scope \
+  --test dns_hosts_editor
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=217**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 22 格与全量 26 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
 ### NSH 场景锚点推进：Logs 脱敏日志导出
 
 本批不改生产源码，新增 1 个挂载行为测试文件（5 条用例）覆盖 success/cancel/error/retry/pending/unsupported/filtered，并复用既有 `log_export_scope` 与 `log_export_pending_scope` 回归覆盖 stale/scope，把 Logs 脱敏日志导出登记进 parity 注册表。NSH 场景锚点由 **36/60 推进到 37/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **33/60 implemented 推进到 34/60**（全量 manifest implemented 92→93、pending 28→27）。`logs-redacted-export` 覆盖八条路径：pending 阶段隐藏操作按钮、Prepare 后审阅 owner 发布记录数/字节、确认保存提交精确身份并渲染回执路径、Cancel 走 typed `CancelLogExport` 丢弃并关闭、保存失败保留同一身份 Retry、unsupported 失败本地关闭且不再写入 owner、活跃查看过滤下仍按 owner 固定缓冲快照导出，以及换 Core 会话退役评审与迟到旧作用域回执不得覆盖替换评审。测试只消费 contract typed 意图与共享状态机/投影/回执校验，用合成 owner，不开网络、不写真实文件。

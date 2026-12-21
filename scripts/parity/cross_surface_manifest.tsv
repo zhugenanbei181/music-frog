@@ -71,7 +71,7 @@ dns-query-details	nsh	implemented	NSH headless scenario anchored; fresh 0.80 sta
 dns-query-details	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-query-details-standard	dns-query-details-compact
 dns-fake-ip-flush-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
 dns-fake-ip-flush-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
-dns-hosts-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-hosts-editor-standard	dns-hosts-editor-compact
+dns-hosts-editor	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	dns-hosts-editor-standard	dns-hosts-editor-compact
 dns-hosts-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-hosts-editor-standard	dns-hosts-editor-compact
 connections-details-drawer	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	connections-details-drawer-standard	connections-details-drawer-compact
 connections-details-drawer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	connections-details-drawer-standard	connections-details-drawer-compact
