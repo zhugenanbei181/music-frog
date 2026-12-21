@@ -97,7 +97,7 @@ shell-keyboard-focus	nsh	pending	Shared window focus has no standalone business 
 shell-keyboard-focus	slint	pending	Shared window focus has no standalone business page or interaction fixture.	shell-keyboard-focus-standard	shell-keyboard-focus-compact
 proxies-probe-settings	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	proxies-probe-settings-standard	proxies-probe-settings-compact
 proxies-probe-settings	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-probe-settings-standard	proxies-probe-settings-compact
-settings-language-choice	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	settings-language-choice-standard	settings-language-choice-compact
+settings-language-choice	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	settings-language-choice-standard	settings-language-choice-compact
 settings-language-choice	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	settings-language-choice-standard	settings-language-choice-compact
 app-routing-policy-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	app-routing-policy-editor-standard	app-routing-policy-editor-compact
 app-routing-policy-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	app-routing-policy-editor-standard	app-routing-policy-editor-compact
