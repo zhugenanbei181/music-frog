@@ -916,6 +916,33 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=215**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 24 格与全量 28 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
 
+### NSH 场景锚点推进：编辑器大文档窗口
+
+本批不改生产源码，新增 1 个挂载行为测试文件（2 条用例）覆盖 success，把 Editor 的大文档有界窗口登记进 parity 注册表。NSH 场景锚点由 **41/60 推进到 42/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **38/60 implemented 推进到 39/60**（全量 manifest implemented 97→98、pending 23→22）。`editor-large-document-window` 覆盖成功路径：owner 发布 4,000 行文档后编辑器标题报告完整行数，实际 editor 只渲染有界的可见行窗口（首行与少量 filler 行，绝不渲染文末）；将光标移到文档末尾时窗口跟随，末行被渲染而首行离开窗口，语义输入值仍保持完整原文；编辑文末后送出带渲染 Core 作用域的 typed `SaveProfileDocument`，携带完整 4,000 行编辑后内容与 owner 工作区身份，owner 返回 `ProfileDocumentSaved` 回执后界面显示已提交且不再有未保存草稿。测试只消费 contract typed 意图与 `ProfileDocumentSaved`/`ProfileDocumentSnapshot` 读回，通过合成 NshHost 驱动真实挂载界面。
+
+31 个场景锚点测试二进制的统一批次 **123/123 通过，0 跳过**，Nextest `22107314-9ad5-4fff-8023-5d3d93f8706c`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm --test navigation_preview \
+  --test shell_command_palette --test proxies_order \
+  --test proxies_group_expanded --test logs_redacted_export \
+  --test log_export_scope --test log_export_pending_scope \
+  --test dns_hosts_editor --test overview_card_reorder \
+  --test overview_layout_intent --test runtime_telemetry_observation \
+  --test settings_language_choice --test editor_large_document
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=221**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 18 格与全量 22 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
 ### NSH 场景锚点推进：设置语言选择
 
 本批不改生产源码，新增 1 个挂载行为测试文件（3 条用例）覆盖 success/error/retry/refresh/focus，把 Settings 语言切换登记进 parity 注册表。NSH 场景锚点由 **40/60 推进到 41/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **37/60 implemented 推进到 38/60**（全量 manifest implemented 96→97、pending 24→23）。`settings-language-choice` 覆盖五条路径：显示 owner 已发布语言选项，按下未选项发送带渲染 Core 作用域的 typed `SetLanguage`，owner 读回后渲染新 locale 文案与选中态；owner 拒绝后发布 failure 与 `can_persist=false`，失败行显示且选项禁用；刷新读回恢复可持久化后重新启用，并经同一选项重试成功、清除 notice；Tab 键盘焦点给未选中选项可见焦点环，Enter 触发同一 typed 意图。测试只消费 contract typed 意图与共享 `LanguageSettingsSnapshot` 读回，用合成 NshHost 与手动时钟，不写任何真实设置文件。

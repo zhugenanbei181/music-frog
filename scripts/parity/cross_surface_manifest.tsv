@@ -55,7 +55,7 @@ editor-yaml-error-navigation	nsh	pending	NSH scenario coverage and 0.80 standard
 editor-yaml-error-navigation	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-yaml-error-navigation-standard	editor-yaml-error-navigation-compact
 editor-snippet-insertion	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	editor-snippet-insertion-standard	editor-snippet-insertion-compact
 editor-snippet-insertion	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-snippet-insertion-standard	editor-snippet-insertion-compact
-editor-large-document-window	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact
+editor-large-document-window	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact
 editor-large-document-window	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact
 rules-search-highlight	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-search-highlight-standard	rules-search-highlight-compact
 rules-search-highlight	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-search-highlight-standard	rules-search-highlight-compact
