@@ -29,7 +29,7 @@ proxies-uri-import-preview	nsh	pending	NSH scenario coverage and 0.80 standard/c
 proxies-uri-import-preview	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-uri-import-preview-standard	proxies-uri-import-preview-compact
 proxies-group-reorder	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	proxies-group-reorder-standard	proxies-group-reorder-compact
 proxies-group-reorder	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-group-reorder-standard	proxies-group-reorder-compact
-speedtest-progress-cancel	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	speedtest-progress-cancel-standard	speedtest-progress-cancel-compact
+speedtest-progress-cancel	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	speedtest-progress-cancel-standard	speedtest-progress-cancel-compact
 speedtest-progress-cancel	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-progress-cancel-standard	speedtest-progress-cancel-compact
 speedtest-details-modal	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact
 speedtest-details-modal	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	speedtest-details-modal-standard	speedtest-details-modal-compact

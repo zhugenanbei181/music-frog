@@ -790,3 +790,22 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=209**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 30 格与全量 34 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：Proxies 多轮测速进度与取消
+
+本批不改生产源码，新增 1 个挂载行为测试文件（1 条用例），把 Proxies 多轮测速进度/取消登记进 parity 注册表。NSH 场景锚点由 **30/60 推进到 31/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **27/60 implemented 推进到 28/60**（全量 manifest implemented 86→87、pending 34→33）。`speedtest-progress-cancel` 覆盖 success/cancel/error：success 与 cancel 复用既有 `speedtest_and_clear_active.rs` 中已挂载的测速带启动（typed `StartSpeedtest`）与运行中取消（typed `CancelSpeedtestRun`）回归；本批新增 error 用例，在挂载的 Proxies 页点击启动按钮后由合成 owner 拒绝该 typed 意图，验证拒绝到达 shell notice、测速带保持 owner 发布的相位（不产生本地乐观状态），且只提交一次。
+
+15 个场景锚点测试二进制的统一批次 **77/77 通过，0 跳过**，Nextest `11182c6b-0193-4e25-a6af-a2b13e5d3f48`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=210**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 29 格与全量 33 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
