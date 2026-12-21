@@ -45,6 +45,12 @@ pub(crate) fn sync() -> NavPage {
     let has_data = computed(|| store::read(|s| ready_page(s).is_some()));
     let has_conflict =
         computed(|| store::read(|s| ready_page(s).is_some_and(|data| data.conflict.is_some())));
+    let conflict_review = signal(ConflictReview::Collapsed);
+    effect(move || {
+        if !has_conflict.get() {
+            conflict_review.set(ConflictReview::Collapsed);
+        }
+    });
     nav_page().title(heading.clone()).child(
         scroll().flex_1().child(
             view()
@@ -145,18 +151,17 @@ pub(crate) fn sync() -> NavPage {
                     when(
                         move || has_conflict.get(),
                         move || {
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .gap_2()
-                                .child(header_button(
-                                    "sync_conflict_keep_local",
-                                    keep_local_intent(),
-                                ))
-                                .child(header_button(
-                                    "sync_conflict_take_remote",
-                                    take_remote_intent(),
-                                ))
+                            when(
+                                move || conflict_review.get() == ConflictReview::Open,
+                                move || conflict_detail(conflict_review),
+                            )
+                            .otherwise(move || {
+                                conflict_local_button(
+                                    "sync-conflict-open",
+                                    "sync_conflict_title",
+                                    move || conflict_review.set(ConflictReview::Open),
+                                )
+                            })
                         },
                     )
                     .otherwise(view),
@@ -174,6 +179,113 @@ pub(crate) fn sync() -> NavPage {
                 ),
         ),
     )
+}
+
+/// Whether the local conflict review is open. The conflict facts themselves
+/// always come from the owner snapshot; this only tracks the local disclosure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum ConflictReview {
+    #[default]
+    Collapsed,
+    Open,
+}
+
+fn conflict_detail(review: Signal<ConflictReview>) -> impl IntoElement {
+    view()
+        .test_id("sync-conflict-detail")
+        .flex_col()
+        .gap_2()
+        .p_3()
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
+        .child(
+            text(|| store::tr("sync_conflict_title"))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            text(|| store::tr("sync_conflict_hint")).text_color(move || theme().muted_foreground),
+        )
+        .child(
+            text(move || conflict_line())
+                .test_id("sync-conflict-line")
+                .text_color(move || theme().foreground),
+        )
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(conflict_action(
+                    "sync-conflict-keep-local",
+                    "sync_conflict_keep_local",
+                    keep_local_intent(),
+                ))
+                .child(conflict_action(
+                    "sync-conflict-take-remote",
+                    "sync_conflict_take_remote",
+                    take_remote_intent(),
+                ))
+                .child(conflict_local_button(
+                    "sync-conflict-cancel",
+                    "btn_cancel",
+                    move || review.set(ConflictReview::Collapsed),
+                )),
+        )
+}
+
+fn conflict_line() -> String {
+    let locale = store::locale();
+    let lang = Lang(&locale);
+    store::read(|snapshot| {
+        ready_page(snapshot)
+            .and_then(|data| data.conflict.as_ref())
+            .map(|conflict| {
+                sync_projection::conflict(
+                    &conflict.remote_device,
+                    &conflict.conflict_time,
+                    conflict.conflicting_keys.len(),
+                    &lang,
+                )
+            })
+            .unwrap_or_default()
+    })
+}
+
+fn conflict_action(
+    test_id: &'static str,
+    label_key: &'static str,
+    intent: CommandIntent,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .on_press(move || {
+            if store::read(|s| action_allowed(&intent, s)) {
+                dispatch_intent(intent.clone());
+            }
+        })
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+}
+
+fn conflict_local_button(
+    test_id: &'static str,
+    label_key: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .on_press(press)
+        .px_3()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
 }
 
 /// One rendered line: a section header or one observed sync fact.

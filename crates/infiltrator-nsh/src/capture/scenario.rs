@@ -265,6 +265,9 @@ impl CaptureScenario {
         static PROXIES_GROUP_REORDER: [Step; 1] = [Step::Press {
             target: "proxies-group-up-AUTO",
         }];
+        static SYNC_CONFLICT_OPEN: [Step; 1] = [Step::Press {
+            target: "sync-conflict-open",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -318,6 +321,12 @@ impl CaptureScenario {
                 steps: &PROXIES_GROUP_REORDER,
                 outcome: Outcome::Visible {
                     anchor: "proxies-order-review",
+                },
+            }),
+            Self::SyncConflictResolver => Some(ScenarioPlan {
+                steps: &SYNC_CONFLICT_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "sync-conflict-detail",
                 },
             }),
             _ => None,
@@ -395,6 +404,25 @@ mod tests {
             plan.outcome,
             Outcome::Visible {
                 anchor: "proxies-order-review",
+            }
+        );
+    }
+
+    #[test]
+    fn sync_conflict_plan_opens_the_local_review() {
+        let plan = CaptureScenario::SyncConflictResolver
+            .plan()
+            .expect("sync conflict plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "sync-conflict-open",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "sync-conflict-detail",
             }
         );
     }

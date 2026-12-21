@@ -528,6 +528,17 @@ fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
     if !(widget.is_visible() && widget.is_mapped()) {
         return Err(StepError::NeedsScroll(target.to_owned()));
     }
+    // A widget inside a scrolled window stays GTK-visible even when its
+    // allocation lies below the visible viewport, so visibility flags alone
+    // would activate a control the operator cannot see. Require the target's
+    // rendered bounds to intersect the viewport before pressing, and let the
+    // driver scroll until they do.
+    let Some(bounds) = bounds_in(content, &widget) else {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    };
+    if clip_to_viewport(bounds, (content.width(), content.height())).is_none() {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    }
     widget
         .activate_action("nsh.activate", None)
         .map_err(|error| {

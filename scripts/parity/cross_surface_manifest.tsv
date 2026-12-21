@@ -83,7 +83,7 @@ connections-grouping	nsh	implemented	NSH page projections group entries by host 
 connections-grouping	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	connections-grouping-standard	connections-grouping-compact
 logs-search-highlight	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	logs-search-highlight-standard	logs-search-highlight-compact
 logs-search-highlight	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-search-highlight-standard	logs-search-highlight-compact
-sync-conflict-resolver	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	sync-conflict-resolver-standard	sync-conflict-resolver-compact
+sync-conflict-resolver	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	sync-conflict-resolver-standard	sync-conflict-resolver-compact
 sync-conflict-resolver	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	sync-conflict-resolver-standard	sync-conflict-resolver-compact
 sync-restore-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	sync-restore-confirm-standard	sync-restore-confirm-compact
 sync-restore-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	sync-restore-confirm-standard	sync-restore-confirm-compact

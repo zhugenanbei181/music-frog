@@ -33,14 +33,26 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 50/60，本轮 proxies-group-reorder 在 NSH 双视口取得 2/2 cells 像素回执（此前 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
-| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，策略组顺序审阅复用共享 `ProxyGroupOrderEditor`，但未证明所有平台路径都已接入 |
-| 5a | 部分 | L | 指定可读性和窗口回执、本轮 proxies-group-reorder 的 standard/compact 像素回执已取得；审阅条复用既有 design_resources 令牌与共享 `proxies_reorder_*` 文案键，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 50/60 anchored、manifest NSH 50/60 implemented（总 implemented 109/120、pending 11；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T210626Z_649010` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Proxies 策略组顺序审阅拆为 `pages/proxies_group_order.rs` 并以共享 `ProxyGroupOrderEditor` 表达草稿/围栏/关联回执，Runtime 速度测试拆为 `pages/runtime_speedtest.rs` 并以显式 `SpeedtestDialog` 枚举表达本地模态状态，Overview topology 拆为 `pages/overview_topology.rs`，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试；不声称全范围检查完成 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 51/60，本轮 sync-conflict-resolver 在 NSH 双视口取得 2/2 cells 像素回执（此前 NSH 业务历史 run 保留但不代表当前树全量复验），全量 60 项与 Slint/其他平台像素仍缺 |
+| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition 并由 NSH/Slint 共用，策略组顺序审阅复用共享 `ProxyGroupOrderEditor`，Sync 冲突审阅复用共享 `sync_projection::conflict` 与 owner `ResolveConflict*` 意图，但未证明所有平台路径都已接入 |
+| 5a | 部分 | L | 指定可读性和窗口回执、本轮 sync-conflict-resolver 的 standard/compact 像素回执已取得；详情面板复用既有 design_resources 令牌与共享 `sync_conflict_*`/`btn_cancel` 文案键，无新增设计资源身份；旗帜 4:3 几何仍只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 51/60 anchored、manifest NSH 51/60 implemented（总 implemented 110/120、pending 10；本轮 selected 1 项 NSH 业务/2 cells 在 `.evidence/runs/20261221T215301Z_941616` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；Proxies 策略组顺序审阅拆为 `pages/proxies_group_order.rs` 并以共享 `ProxyGroupOrderEditor` 表达草稿/围栏/关联回执，Sync 冲突审阅以显式 `ConflictReview` 枚举表达本地披露且冲突事实只读 owner，Runtime 速度测试拆为 `pages/runtime_speedtest.rs` 并以显式 `SpeedtestDialog` 枚举表达本地模态状态，Overview topology 拆为 `pages/overview_topology.rs`，捕获驱动按模块拆分并以显式 `StepError`/`scroll_attempts` 表达滚动重试、`press` 增加视口相交校验；不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80/0.81 正式发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
+
+1. [L] Linux x86_64 上完成 `infiltrator-nsh` Sync 定向 nextest 202/202 通过、capture scenario 6/6 通过、隔离原生捕获与官方 NSH 验收（sync-conflict-resolver 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 sync-conflict-resolver 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
+3. [L] 本批不涉及移动端；Android 仅有此前历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
+4. [L] 完成 b437 切片：NSH Sync 冲突解决本地审阅以显式 `ConflictReview::{Collapsed,Open}` 枚举表达本地披露、冲突事实只读 owner `ready_page.conflict`、4 条挂载场景、显式捕获场景计划与捕获驱动视口相交修复；官方验收 `sync-conflict-resolver` 在 NSH 得到 2/2 cells（1/1 pair），Slint 仅共享同步冲突 owner 事实与夹具、无本轮 Slint 像素验收；完整 UI/全矩阵仍缺。
+5. [L] 冲突审阅的本地披露状态由 NSH 本地 `ConflictReview` 枚举拥有，冲突事实、保留/采用意图与读回均由 owner 契约 `CommandIntent::ResolveConflict*` 与 owner 快照权威，本地只发 typed 意图并消费读回，无第二份业务真源。
+5a. [L] 本批未新增字体/图标/图像等设计资源身份，详情面板复用既有 `design_resources` 令牌与共享 `sync_conflict_*`/`btn_cancel` 文案键；本轮 sync-conflict-resolver 的 standard/compact 像素回执由官方验收 run `.evidence/runs/20261221T215301Z_941616` 取得；旗帜 4:3 几何仍无独立 before/after 双视口身份回执，正式 corpus 覆盖保持 0/120，因此结论仍为「部分」。
+6. [L] `feature_evidence.tsv` 全量 anchors 229→230、NSH 场景 50→51；`cross_surface_manifest.tsv` NSH implemented 50→51、pending 11→10（总 implemented 110/120、pending 10）；官方验收 run `.evidence/runs/20261221T215301Z_941616` 对 sync-conflict-resolver NSH 2/2 cells（1/1 pair）certified，6 场景 0 失败、receipt/verify failures 0、source_coherence 空、acceptance.json status=pass；全量语料未发布，结论仍为「部分」。
+7. [L] Sync 页冲突行迁移到本地 typed 披露（`ConflictReview` 枚举 + 详情面板 + 三动作），冲突事实只读 owner；捕获驱动 `press` 新增视口相交校验修复滚动裁剪按压；`tests/sync_conflict_resolver.rs` 覆盖 success/cancel/error；line/import/stdout/typed-state/implicit-state/shared-copy/i18n/flag-plate/test-layout/parity-coverage/parity-reference/closure/doc-governance/mod-rs/todo-governance/todo-status 守卫均 0 findings，`cargo fmt` 通过。
+8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一 NSH 验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
+
+## 历史问答（b436 NSH Proxies 策略组顺序审阅）
 
 1. [L] Linux x86_64 上完成 `lurker-ui-presentation` 共享编辑器定向 nextest 5/5 通过、`infiltrator-nsh` Proxies 定向 nextest 205/205 通过、隔离原生捕获与官方 NSH 验收（proxies-group-reorder 2/2 cells）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
 2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 proxies-group-reorder 的 6 场景捕获与官方 NSH 验收（2/2 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
