@@ -892,3 +892,26 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=214**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 25 格与全量 29 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：Proxies 分组展开
+
+本批不改生产源码，新增 1 个挂载行为测试文件（2 条用例）覆盖 success/close/added/removed，并复用既有 `proxies_order` 回归覆盖 reorder，把 Proxies 分组展开登记进 parity 注册表。NSH 场景锚点由 **35/60 推进到 36/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **32/60 implemented 推进到 33/60**（全量 manifest implemented 91→92、pending 29→28）。`proxies-group-expanded` 覆盖五条路径：折叠分组按渲染修订提交 typed `SetGroupExpansion` 并渲染 owner 读回的成员、展开后提交折叠并隐藏成员、既有 `proxies_order` 的确认顺序与隐藏组回归、owner 镜像刷新增删分组时页面只呈现新清单且不追加 owner 写入。测试只消费 contract typed 意图与共享快照/修订校验，用合成 owner，不开网络、不接触真实代理节点或控制器。
+
+22 个场景锚点测试二进制的统一批次 **96/96 通过，0 跳过**，Nextest `6b0553fe-b896-43d8-8a32-b54e58924e5a`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm --test navigation_preview \
+  --test shell_command_palette --test proxies_order \
+  --test proxies_group_expanded
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=215**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 24 格与全量 28 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。

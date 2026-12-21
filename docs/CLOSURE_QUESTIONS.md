@@ -33,23 +33,23 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 35/60，仍缺双视口像素回执 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 36/60，仍缺双视口像素回执 |
 | 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
 | 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 35/60 anchored、manifest NSH 32/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 36/60 anchored、manifest NSH 33/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
 | 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；本批新增/复用的 NSH 挂载测试只消费 typed 意图与共享投影，不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Shell 命令面板：既有 `navigation_preview` 回归覆盖 success/cancel/empty，新增 `shell_command_palette.rs` 3 条用例覆盖 full-list/locale/refresh）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 93/93 通过，aarch64 目标 sysroot 与正式产物仍缺。
+1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Proxies 分组展开：新增 `proxies_group_expanded.rs` 2 条用例覆盖 success/close 展开收起与 added/removed 刷新增删分组，reorder 复用既有 `proxies_order` 回归）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 96/96 通过，aarch64 目标 sysroot 与正式产物仍缺。
 2. [L] 本批仅在固定树离线复跑 NSH 受影响测试与结构门；Windows/macOS 无同提交目标运行回执，也不从 Linux 无头结果推断其通过，结论保持「部分」。
 3. [L] 本批不涉及移动端；Android 仅有此前的历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] NSH 复用既有 `navigation_preview` 的 Escape 取消、空态与真实页面打开回归，并新增 1 个挂载测试文件（3 条用例）覆盖命令面板完整列出全部共享页面目的地且不含变更命令、按 owner 发布语言渲染文案并匹配本地化标题、owner 镜像刷新后 palette 保持打开并换用新语言文案不残留旧行；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
-5. [L] 新测试只消费 contract 共享目录（`CommandCatalogue`/`ShellPage`）与 `store` 发布的语言快照/共享文案，面板不提交任何 owner 命令；不新增私有业务真源、复制格式化或自行推导业务事实。
+4. [L] NSH 新增 1 个挂载测试文件（2 条用例）覆盖 Proxies 分组展开：折叠分组按渲染修订提交 typed `SetGroupExpansion` 展开并显示 owner 读回成员、展开后提交折叠隐藏成员、owner 镜像刷新增删分组时页面只呈现新清单且不追加 owner 写入；reorder 复用既有 `proxies_order` 的确认顺序回读回归；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
+5. [L] 新测试只消费 contract typed 意图（`ApplyOutboundUiPreference` 内 `SetGroupExpansion`）与共享快照（inflight preferences / inventory）及测试仓自身构造的只读回执，不新增私有业务真源、复制格式化或自行推导业务事实。
 5a. [L] 本批不触碰设计资源标准、字重、图标或主题资产，未新增视觉身份，正式业务像素覆盖仍为 0/120，不改动现有视觉通过门。
-6. [L] parity 注册表 NSH 场景锚点 34→35，manifest NSH implemented 31→32；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=214），剩余 gap 与像素回执仍未关闭，结论「部分」。
-7. [L] 新增 1 个独立集成测试文件（<400 非注释行）沿用既有 NshHost 只读 fake fixture 与手动时钟；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
+6. [L] parity 注册表 NSH 场景锚点 35→36，manifest NSH implemented 32→33；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=215），剩余 gap 与像素回执仍未关闭，结论「部分」。
+7. [L] 新增 1 个独立集成测试文件（<400 非注释行）沿用既有 NshHost fake fixture 与手动时钟；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
 8. [L] 本批不签名发行、不新增工作流或触发器，未改缓存策略；定向 nextest 与结构门离线可复跑，`cargo fmt` 通过，发行清单校验保持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）

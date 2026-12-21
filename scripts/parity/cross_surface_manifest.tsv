@@ -19,7 +19,7 @@ overview-card-reorder	nsh	pending	NSH scenario coverage and 0.80 standard/compac
 overview-card-reorder	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	overview-card-reorder-standard	overview-card-reorder-compact
 proxies-search-highlight	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	proxies-search-highlight-standard	proxies-search-highlight-compact
 proxies-search-highlight	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-search-highlight-standard	proxies-search-highlight-compact
-proxies-group-expanded	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	proxies-group-expanded-standard	proxies-group-expanded-compact
+proxies-group-expanded	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	proxies-group-expanded-standard	proxies-group-expanded-compact
 proxies-group-expanded	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-group-expanded-standard	proxies-group-expanded-compact
 proxies-node-detail-drawer	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	proxies-node-detail-drawer-standard	proxies-node-detail-drawer-compact
 proxies-node-detail-drawer	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	proxies-node-detail-drawer-standard	proxies-node-detail-drawer-compact
