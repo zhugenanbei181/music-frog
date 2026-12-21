@@ -49,7 +49,7 @@ pub(super) fn hero_facts() -> impl IntoElement {
                         .child(dynamic(move || {
                             let code = flag_code.get();
                             let plate = code.as_deref().unwrap_or(UNKNOWN);
-                            ui_widgets::flag_plate(code.as_deref(), plate, 28.0, 20.0)
+                            ui_widgets::flag_plate(code.as_deref(), plate, 28.0)
                         }))
                         .child(
                             text(move || {

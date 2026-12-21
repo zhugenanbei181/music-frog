@@ -210,31 +210,34 @@ pub(crate) fn segmented_item(
         )
 }
 
-/// Rounded country flag SVG plate, falling back to a neat neutral code plate.
-pub(crate) fn flag_plate(code: Option<&str>, plate_label: &str, width: f32, height: f32) -> View {
+/// The plate height of a 4:3 country flag whose width is `side`.
+const fn flag_plate_height(side: f32) -> f32 {
+    side * 3.0 / 4.0
+}
+
+/// Full-bleed 4:3 country flag rectangle (`side` wide, `side * 3 / 4` tall).
+///
+/// A resolved flag is the whole visual: square corners, no clip, no border.
+/// The only state that paints a ground is the missing-flag fallback, which
+/// keeps the same 4:3 rectangle and shows the neutral country-code plate.
+pub(crate) fn flag_plate(code: Option<&str>, plate_label: &str, side: f32) -> View {
+    let height = flag_plate_height(side);
     if let Some(code) = code
         && let Some(markup) = country_flag_svg(code).and_then(|bytes| from_utf8(bytes).ok())
     {
         return view()
-            .w(px(width))
+            .w(px(side))
             .h(px(height))
-            .rounded(px(3.0))
-            .overflow_hidden()
-            .border_1()
-            .border_color(|| theme().border)
-            .child(svg(ImageSrc::svg_markup(markup)).w(px(width)).h(px(height)));
+            .child(svg(ImageSrc::svg_markup(markup)).w(px(side)).h(px(height)));
     }
     let label = plate_label.to_owned();
     view()
-        .min_w(px(width))
+        .w(px(side))
         .h(px(height))
         .px(px(3.0))
-        .rounded(px(3.0))
         .items_center()
         .justify_center()
         .bg(|| theme().muted)
-        .border_1()
-        .border_color(|| theme().border)
         .child(
             text(label)
                 .text_size(ui::role_size(TextRole::Micro))
@@ -475,4 +478,16 @@ pub(crate) fn disclosure_header(
             })
             .otherwise(|| icon_svg(IconSemantic::ChevronDown, 14.0, || theme().muted_foreground)),
         )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::flag_plate_height;
+
+    #[test]
+    fn flag_plate_height_keeps_the_4_3_rectangle() {
+        assert!((flag_plate_height(22.0) / 22.0 - 0.75).abs() < f32::EPSILON);
+        assert!((flag_plate_height(28.0) / 28.0 - 0.75).abs() < f32::EPSILON);
+        assert_eq!(flag_plate_height(28.0), 21.0);
+    }
 }

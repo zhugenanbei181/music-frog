@@ -1155,3 +1155,27 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=216**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 23 格与全量 27 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+## 续轮：原生捕获后端、Proxies owner 搜索与旗帜几何
+
+本批完成三条同阶段切片（b431–b433），并在同一固定树上完成一次统一验收：
+
+- **原生捕获后端与共享夹具（b431）**：`infiltrator-nsh` 在 Linux `desktop-backend + capture-tools` 下接入真实 GTK 捕获驱动，等待窗口尺寸与稳定帧后执行真实输入/按压；`Changed` 结果比较过滤前后结果锚点可见并集的像素差（搜索输入不包含在锚点内），区域裁剪到视口内圈并排除最外 1px 合成器边框差异。`CaptureHost` 仅回答确定性的 `ApplyOutboundUiPreference(SetSearchQuery)`，以 revision 递增、`is_confirmed_by` 校验并保留 `show_hidden_groups` 后返回 `OutboundUiPreferencesApplied`，其余写入一律拒绝为 `Unsupported`，不触碰真实 Core 或用户配置。共享演示夹具从 Slint 迁移到 `infiltrator-composition::capture_fixtures`，由 Slint 与 NSH 共同消费；并修正 `demo_pages` 六条连接与真实 `project_connection` 不一致的端点字段（`destination_host` 裸主机、`host` 为带端口显示端点），恢复 compact 真实像素下的搜索高亮。新增 `scripts/capture-nsh-matrix.sh`（隔离 KWin+niri、PID/window 身份绑定、`CAPTURE_READY`/`CAPTURE_FAILED` 原子标记），并在结构门登记 NSH 捕获矩阵。`cross_surface_manifest.tsv` 的 Connections/Rules 三格 NSH `pending→implemented`（NSH implemented 42→45，总 implemented 101→104、pending 19→16）。
+- **Proxies owner-backed 搜索（b432）**：新增 `pages/proxies_search.rs`，以 typed `State/Phase/Delivery/Queued` 显式表达单飞、最新输入排队、拒绝重试与旧激活/旧 scope 退役；查询写入只走 revision-fenced `SetSearchQuery`，行过滤与高亮只读取 owner 发布偏好。新增 `tests/proxies_search_highlight.rs` 4 条挂载场景测试（success/empty/clear/error/retry/refresh）并迁移既有 Proxies 键盘/收藏/范围回归。NSH 场景锚点 45→46（anchors 224→225），`proxies-search-highlight` NSH manifest `pending→implemented`（NSH 46/60 implemented，总 105/120、pending 15）。
+- **旗帜牌 4:3 零圆角（b433）**：`flag_plate(code, plate_label, side)` 固定按 `side * 3 / 4` 高度渲染 4:3 满幅矩形，解析旗帜与回退共用同一几何，无圆角/裁剪/边框；Overview 卡片、仪表盘与 Proxies 列表共 5 处调用点迁移到共享 helper，并新增纯函数高度单测。
+
+**验证证据（L）**：
+
+- `infiltrator-slint` 库 nextest **40/40 通过、0 跳过**（`6c50f920-d0e2-496b-8f68-946357786dbc`），覆盖共享夹具迁移后的 Slint 代码路径。
+- `infiltrator-nsh` 定向 nextest **209/209 通过、0 跳过**（`7199cfc1-fde9-4f10-8d76-96fa13cc5fb8`），含 Proxies 搜索 4 条新场景测试、迁移后的 Proxies 回归与 `flag_plate_height_keeps_the_4_3_rectangle`。
+- `infiltrator-composition` capture fixture 测试 **3/3 通过**（`68e6c850-2488-425b-80d7-f37cf72405f1`），含 demo 连接端点一致性断言；NSH capture driver 单测 **4/4 通过**（`c5c53173-ead0-4909-998c-fcc3e80c0989`）。
+- 官方双视口交互验收：
+  ```sh
+  bash scripts/parity/accept-surface-interactions.sh \
+    'connections-search-highlight,logs-search-highlight,rules-search-highlight,proxies-search-highlight,connections-close-all-confirm' \
+    --surfaces nsh
+  ```
+  **certified 10/10 cells（5/5 business/surface）**，26 个场景捕获全部成功（10 个交互 + 16 个 route-only 基线/复采），receipt 与 receipt-verification failures 均为 0，`source_coherence=[]`，resolver `status=pass registry=True discovery=True anchors=225`。运行目录 `.evidence/runs/20261221T171026Z_2667095`，捕获目录 `.evidence/captures/nsh/20261221T172245Z_ce642ec2d878_dirty_2801817`，源码指纹 `12df5a18747e8c13e2f0e65aea5cc3ea50342c759ffa9488ee71ed11e44b5596`，构建 `bed0ec484b1590edb28ea80a7665defe135f581ceab3b0d0d83db4f6a095fe12`。首轮验收 9/10 暴露 compact 结果区域贴窗口底边时计入 1px 合成器边框差异；裁剪到视口内圈后复跑全部通过。
+- 静态门：line/import/stdout/typed-state/implicit-state/flag-plate（catalog 258 flags）/test-layout/parity-coverage/closure/doc-governance/parity-reference/capture-corpus-integrity/mod-rs 均 0 findings，`cargo fmt` 干净。
+
+**诚实边界**：这次认证仅覆盖 Linux x86_64 隔离合成栈上的当前 5 项 NSH 业务；`.evidence/corpora/0.81/nsh/manifest.tsv` 全量语料尚未发布，`cross_surface_manifest.tsv` 保持 `implemented` 而非 `ready`（正式 `ready=0/120`），`shell-keyboard-focus` 仍无独立可渲染 carrier。Slint 只做了夹具迁移与库测试，没有新增 Slint 像素验收；旗帜 4:3 几何没有单独 before/after 双视口像素度量或 Overview 专项回执，只完成 helper 单测与结构门，以及包含当前 Proxies 旗帜渲染的上述验收帧。本记录不代表真机、其他桌面平台或发布认证。

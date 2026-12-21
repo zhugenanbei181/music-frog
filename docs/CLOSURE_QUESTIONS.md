@@ -24,7 +24,7 @@
 | 7 | 各处界面是否模块化了？ | 文件/模块分割 + 「无跨 UI 私有业务真源」的检查结果 |
 | 8 | CI 打包是否最高效？ | 缓存、`--locked`、触发策略、单批耗时；不高效处必须立项 |
 
-## 当前状态（2026-12-21 0.80 开发分支，不发版）
+## 当前状态（2026-12-22 0.80 开发分支，不发版）
 
 按固定源码逐项记录 [NSH 和 Slint 已验路径](NSH_MATURITY_080.md) 与[非图形证据](BACKEND_VERIFICATION_080.md)。历史记录只适用于对应候选；下面的本地证据不是当前头的完整交付验收。
 
@@ -33,24 +33,24 @@
 | 1 | 部分 | L | Linux x86_64 隔离原生回环和构建有证据；Linux aarch64 仍缺目标 sysroot 与正式产物 |
 | 2 | 部分 | L | Linux 低层包身份已实测；macOS 只测路径和元数据，Windows/macOS 无同提交目标运行回执 |
 | 3 | 部分 | L | 仅有固定历史 ARM64 debug 包，未安装；iOS Packet Tunnel 暂不支持 |
-| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 45/60，仍缺双视口像素回执 |
-| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；未证明所有平台路径都已接入 |
-| 5a | 部分 | L | 指定可读性和窗口回执已有，不改正式视觉门或 0/120 业务像素覆盖 |
-| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 45/60 anchored、manifest NSH 42/60 implemented，真实提供者、其他系统和真机仍需目标测试 |
-| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；本批新增/复用的 NSH 挂载测试只消费 typed 意图与共享投影，不声称全范围检查完成 |
+| 4 | 部分 | L | NSH 与 Slint 的指定 Linux 窗口、导航、键盘或软件挂载路径已验，不能外推整套 UI；NSH 场景锚点推进到 46/60，5 项选定 NSH 业务取得 10/10 双视口像素回执，但全量 60 项与 Slint/其他平台像素仍缺 |
+| 5 | 部分 | L | 共用 owner、快照审阅回执与授权条件；共享捕获夹具迁入 composition，但未证明所有平台路径都已接入 |
+| 5a | 部分 | L | 指定可读性和窗口回执、本轮 5 项 NSH 业务的 standard/compact 像素回执已取得；旗帜 4:3 几何只有 helper 单测/守卫，无独立 before/after 双视口身份回执，正式 corpus 像素覆盖仍为 0/120 |
+| 6 | 部分 | L | 基线至选定工作流有定向凭据，parity 注册表 NSH 场景 46/60 anchored、manifest NSH 46/60 implemented（selected 5 项 NSH 业务/10 cells 在 `.evidence/runs/20261221T171026Z_2667095` certified）；真实提供者、其他系统和真机仍需目标测试，正式 ready=0 |
+| 7 | 部分 | L | 各处共用 typed 命令与回执、只由实际 owner 写入；新增 Proxies 搜索 typed 状态机只消费 owner 偏好，捕获驱动/测试按模块拆分；不声称全范围检查完成 |
 | 8 | 部分 | L | 固定 SHA 离线验证；无 0.80 发布或 CI 认证，未增加自动触发器 |
 
 ## 最近一批问答
 
-1. [L] 本批不改生产源码、不新增平台分支，仅推进 NSH parity 场景锚点（Proxies 节点详情抽屉：新增 `proxies_node_detail_drawer.rs` 4 条挂载用例覆盖 success,close,unsupported,reorder,removed,error,retry）与对应 TSV 注册表；Linux x86_64 无头挂载复跑 134/134 通过，aarch64 目标 sysroot 与正式产物仍缺。
-2. [L] 本批仅在固定树离线复跑 NSH 受影响测试与结构门；Windows/macOS 无同提交目标运行回执，也不从 Linux 无头结果推断其通过，结论保持「部分」。
-3. [L] 本批不涉及移动端；Android 仅有此前的历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
-4. [L] NSH 新增 1 个挂载测试文件（4 条用例）覆盖 Proxies 节点详情抽屉全部路径：展开成员从 owner 已发布 details 渲染全部 12 项观测事实且折叠只关闭本地披露、不产生 owner 写入；details 源为 Unsupported 时渲染共享未观测/未测量词且不提供探测按钮；owner 重排 inventory 后打开的详情仍附着原成员、owner 移除成员后详情随之消失；探测按钮提交带渲染 Core 作用域的 typed `ProbeOutbound`（包含成员、渲染 inventory revision、已发布 test URL 与 timeout），owner 拒绝后显示失败 notice 且详情保持打开，同一控件重试再次提交完全相同的 typed 请求并更新为第二次拒绝文案；Slint 证据未变，NSH 仍缺 standard/compact 双视口像素回执。
-5. [L] 新测试只消费 contract typed `ProbeOutbound` 意图与共享 details/inventory 读回及 `detail_lines` 投影，通过合成 NshHost 与手动时钟驱动真实挂载界面；不新增私有业务真源或自行推导格式化。
-5a. [L] 本批不触碰设计资源标准、字重、图标或主题资产，未新增视觉身份，正式业务像素覆盖仍为 0/120，不改动现有视觉通过门。
-6. [L] parity 注册表 NSH 场景锚点 44→45，manifest NSH implemented 41→42；`parity-coverage-guard.py` 与全量 `resolve_surface_evidence.py`（registry+discovery）status=pass（anchors=224），剩余 gap 与像素回执仍未关闭，结论「部分」。
-7. [L] 新增 1 个独立集成测试文件（435 非注释行）沿用既有 NshHost fake fixture 与手动时钟；line/import/typed-state/implicit-state 守卫 0 findings；生产源码零改动，无跨 UI 私有状态。
-8. [L] 本批不签名发行、不新增工作流或触发器，未改缓存策略；定向 nextest 与结构门离线可复跑，`cargo fmt` 通过，发行清单校验保持现状。
+1. [L] Linux x86_64 上完成 NSH 原生捕获后端与 `infiltrator-nsh`/`infiltrator-slint`/`infiltrator-composition` 受影响包测试（NSH 定向 209/209、Slint 40/40、composition 3/3、capture driver 4/4）；本批不新增平台分支，Linux aarch64 目标 sysroot 与正式产物仍缺。
+2. [L] 本批只在固定树 Linux x86_64 隔离 KWin+niri 栈完成 26 场景捕获与官方 5 项 NSH 验收（10/10 cells、source coherence 空）；Windows/macOS 无同提交目标运行回执，结论保持「部分」。
+3. [L] 本批不涉及移动端；Android 仅有此前历史静态/交叉检查，未安装或验证设备 VPN；iOS Packet Tunnel 仍不支持，未冒用 Apple 平台证据。
+4. [L] 完成三条同阶段切片：b431 原生捕获驱动、共享 composition 捕获夹具与 Connections 端点夹具纠正；b432 Proxies owner-backed 搜索（typed `State/Phase/Delivery/Queued`，revision-fenced `SetSearchQuery` 读回、排队与拒绝重试）；b433 旗帜牌 4:3 零圆角共享 helper 及 5 处调用点迁移。官方验收 `connections-search-highlight,logs-search-highlight,rules-search-highlight,proxies-search-highlight,connections-close-all-confirm` 在 NSH 得到 10/10 cells（5/5 pairs），Slint 共享夹具迁移后 40/40 通过；完整 UI/全矩阵仍缺。
+5. [L] 共享演示夹具集中到 `infiltrator-composition::capture_fixtures` 由 NSH 与 Slint 复用；Proxies 搜索只消费 owner 已发布偏好与共享 `FilterQuery`，不留下第二个业务真源；capture driver、fixture、scenario 与页面搜索模块分离，跨 UI 共享契约保持不变。
+5a. [L] `flag_plate` 统一 4:3 零圆角几何，`flag-plate-guard.py --mode enforce` 对 catalog 258 flags 报 0 findings，纯函数单测通过；官方验收的 Proxies standard/compact 帧使用当前旗帜渲染，但没有旗帜几何 before/after 专项像素身份回执，因此设计资源结论仍为「部分」，不改正式视觉门与 0/120 正式 corpus 像素覆盖。
+6. [L] `feature_evidence.tsv` 全量 anchors 224→225、NSH 场景 45→46；`cross_surface_manifest.tsv` NSH implemented 42→46、pending 18→14（总 implemented 105/120、pending 15）；官方验收 run `.evidence/runs/20261221T171026Z_2667095` 对 5 项 NSH 业务 10 cells certified，26 场景 0 失败、receipt/verify failures 0、resolver status=pass anchors=225；全量语料未发布，结论仍为「部分」。
+7. [L] 新增 capture 驱动拆分到 `capture/gtk.rs`/`gtk_tests.rs`/`fixture.rs`/`scenario.rs`（line-budget 0 违规），Proxies 搜索拆为 `pages/proxies_search.rs` 并以穷尽 typed enum 表达互斥阶段；line/import/stdout/typed-state/implicit-state/flag-plate/test-layout/parity-coverage/closure/doc-governance/parity-reference/capture-corpus-integrity/mod-rs 守卫均 0 findings，`cargo fmt` 通过。
+8. [L] 本批不签名发行、不改 tag/工作流/触发器或缓存策略；固定源码离线构建并完成一次统一验收，capture 场景使用隔离合成器栈与原子标记，发行与 CI 认证维持现状。
 
 ## 历史状态（2026-12-16 0.80 非图形验收，不发版）
 

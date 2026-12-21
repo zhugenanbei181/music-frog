@@ -253,7 +253,7 @@ fn active_exit_body() -> impl IntoElement {
         .gap_2()
         .child(dynamic(move || {
             let name = flag.get().unwrap_or_default();
-            ui_widgets::flag_plate(node_flag_code(&name), node_plate_label(&name), 22.0, 15.0)
+            ui_widgets::flag_plate(node_flag_code(&name), node_plate_label(&name), 22.0)
         }))
         .child(
             view()
@@ -277,7 +277,7 @@ fn public_ip_body() -> impl IntoElement {
         .child(dynamic(move || {
             let code = code.get();
             let plate = code.as_deref().unwrap_or("—");
-            ui_widgets::flag_plate(code.as_deref(), plate, 22.0, 15.0)
+            ui_widgets::flag_plate(code.as_deref(), plate, 22.0)
         }))
         .child(
             view()

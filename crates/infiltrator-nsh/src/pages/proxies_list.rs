@@ -391,7 +391,6 @@ fn focusable_select(
                                         node_flag_code(&name),
                                         node_plate_label(&name),
                                         22.0,
-                                        15.0,
                                     )
                                 }))
                                 .child(
@@ -548,7 +547,6 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                                     node_flag_code(&name),
                                     node_plate_label(&name),
                                     22.0,
-                                    15.0,
                                 ))
                                 .child(
                                     text(name)
