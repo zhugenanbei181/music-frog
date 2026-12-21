@@ -916,6 +916,35 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=215**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 24 格与全量 28 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
 
+### NSH 场景锚点推进：Proxies 节点详情抽屉
+
+本批不改生产源码，新增 1 个挂载行为测试文件（4 条用例）覆盖 success、close、unsupported、reorder、removed、error、retry，把 Proxies 的节点详情抽屉登记进 parity 注册表。NSH 场景锚点由 **44/60 推进到 45/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **41/60 implemented 推进到 42/60**（全量 manifest implemented 100→101、pending 20→19）。测试覆盖：展开成员从 owner 已发布 details 渲染全部 12 项观测事实（协议、端点、端口、加密、UDP、健康、最新延迟、RTT min/max/avg、出口 IP 与观测时间），折叠只关闭本地披露且不产生 owner 写入；details 源为 Unsupported 时渲染共享未观测/未测量词且不提供探测按钮；owner 重排 inventory 后打开的详情仍附着原成员、owner 移除成员后详情随之消失；探测按钮提交带渲染 Core 作用域的 typed `ProbeOutbound`（包含成员、渲染 inventory revision、已发布 test URL 与 timeout），owner 拒绝后显示失败 notice 且详情保持打开，同一控件重试再次提交完全相同的 typed 请求并更新为第二次拒绝文案。测试只消费 contract typed `ProbeOutbound` 意图与共享 details/inventory 读回、`detail_lines` 投影，通过合成 NshHost 与手动时钟驱动真实挂载界面。
+
+34 个场景锚点测试二进制的统一批次 **134/134 通过，0 跳过**，Nextest `7ba60876-8048-4a43-a1db-06ee60d2b0fe`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm --test navigation_preview \
+  --test shell_command_palette --test proxies_order \
+  --test proxies_group_expanded --test logs_redacted_export \
+  --test log_export_scope --test log_export_pending_scope \
+  --test dns_hosts_editor --test overview_card_reorder \
+  --test overview_layout_intent --test runtime_telemetry_observation \
+  --test settings_language_choice --test editor_large_document \
+  --test profiles_script_sandbox --test profiles_script_export_review \
+  --test proxies_node_detail_drawer
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=224**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 15 格与全量 19 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
 ### NSH 场景锚点推进：脚本导出审阅
 
 本批不改生产源码，新增 1 个挂载行为测试文件（5 条用例）覆盖 success、cancel、error、retry、pending、unsupported、locale，把 Editor 的脚本导出审阅登记进 parity 注册表。NSH 场景锚点由 **43/60 推进到 44/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **40/60 implemented 推进到 41/60**（全量 manifest implemented 99→100、pending 21→20）。测试覆盖：Review export 发送带渲染 Core 作用域的 typed `PrepareScriptExport`（不含 profile/YAML 的非作用域指令 DSL 草稿）并在 owner 合成期间显示导出中文案；owner `ScriptExportPrepared` 打开审阅并显示说明、文件名与校验和，且审阅打开时拒绝第二次 prepare；Save 发送携带审阅身份的 typed `SaveScriptExport`，owner `ScriptExportSaved` 渲染已导出结果与真实路径；Close 从审阅发送 typed `CancelScriptExport` 且从未写入 artifact，owner 单元回执后返回未观测报告；owner 准备拒绝显示失败且 Retry 重复同一 typed prepare；owner Unsupported 拒绝显示原因且不提供 Retry；切换已发布语言后界面拷贝翻译且审阅状态与其确认/关闭动作保留。测试只消费 contract typed 意图与 `ScriptExportReview`/`ScriptExportSaved`/`ScriptExportPrepared` 读回及共享脚本工作台与投影，通过合成 NshHost 与手动时钟驱动真实挂载界面。
