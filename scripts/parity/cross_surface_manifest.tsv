@@ -69,7 +69,7 @@ dns-leak-alert	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compac
 dns-leak-alert	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-leak-alert-standard	dns-leak-alert-compact
 dns-query-details	nsh	implemented	NSH headless scenario anchored; fresh 0.80 standard and compact interactive certification is pending.	dns-query-details-standard	dns-query-details-compact
 dns-query-details	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-query-details-standard	dns-query-details-compact
-dns-fake-ip-flush-confirm	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
+dns-fake-ip-flush-confirm	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
 dns-fake-ip-flush-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-fake-ip-flush-confirm-standard	dns-fake-ip-flush-confirm-compact
 dns-hosts-editor	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	dns-hosts-editor-standard	dns-hosts-editor-compact
 dns-hosts-editor	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	dns-hosts-editor-standard	dns-hosts-editor-compact

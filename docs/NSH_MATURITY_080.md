@@ -849,3 +849,24 @@ cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
 ```
 
 `scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=212**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 27 格与全量 31 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
+
+### NSH 场景锚点推进：DNS Fake-IP 缓存清理确认
+
+本批不改生产源码，新增 1 个挂载行为测试文件（5 条用例），把 DNS 页 Fake-IP 缓存清理确认的六条路径登记进 parity 注册表。NSH 场景锚点由 **33/60 推进到 34/60**，`cross_surface_manifest.tsv` 对应 NSH 格由 **30/60 implemented 推进到 31/60**（全量 manifest implemented 89→90、pending 31→30）。`dns-fake-ip-flush-confirm` 覆盖 success/cancel/error/retry/unsupported/stale：打开 DNS 页的真实清理确认，确认后提交 typed `ClearDnsCache` 并渲染 owner 发布的分目标清理结果、Close 关闭确认且不写入 owner、owner 拒绝到达失败状态并可用新操作身份重试、渲染 owner 的 typed unsupported 报告、外来回读到达后保留待完成操作的相关性与旧事实。测试只消费 contract typed 意图与共享快照/状态机/投影校验，用合成 owner，不接触真实解析器、内核实进程或宿主缓存。
+
+18 个场景锚点测试二进制的统一批次 **87/87 通过，0 跳过**，Nextest `6ccb365e-e2d4-46a9-b002-04275d49599f`：
+
+```sh
+cargo nextest run --locked --offline -p infiltrator-nsh --no-default-features \
+  --build-jobs 2 --test-threads 4 --no-fail-fast \
+  --test overview_watchdog --test profiles_catalog --test pilot_connections \
+  --test logs_workbench --test pilot_controls --test settings_lan_port_intent \
+  --test core_version_rollback --test dns_leak_alert --test rules_tracer_drawer \
+  --test rules_override_editor --test sync_restore_confirm \
+  --test profile_filter_editor_confirm --test profile_aggregator_wizard_confirm \
+  --test speedtest_and_clear_active --test speedtest_progress_cancel_error \
+  --test profiles_snapshot_restore_confirm --test profiles_diff_viewer \
+  --test dns_fake_ip_flush_confirm
+```
+
+`scripts/parity/resolve_surface_evidence.py` 以编译 catalogue 与合并的 nextest discovery 全量复跑 **status=pass、registry=True、discovery=True、anchors=213**；line、import、typed-state、implicit-state、parity、closure、test-policy 守卫均 0 findings，`cargo fmt -p infiltrator-nsh --check` 0。本批证据同样是**挂载行为**证据，不是像素或真机证据：standard/compact 双视口真实像素回执仍缺，NSH 场景 26 格与全量 30 格仍为 gap。NSH lib 4 条先有 clippy lint 与默认特性 `infiltrator-desktop` lint 阻断均非本批新增，新测试文件本身无 clippy 发现。
