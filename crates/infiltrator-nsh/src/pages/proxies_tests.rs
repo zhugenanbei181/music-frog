@@ -1,4 +1,5 @@
 use super::*;
+use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use lurker_core_contract::error::Failure;
@@ -14,7 +15,7 @@ use lurker_core_contract::outbound::inventory::{
     OutboundGroupVisibility, OutboundInventorySnapshot, OutboundSelectionSet,
 };
 use lurker_core_contract::outbound::preferences::{
-    OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
+    OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
 use lurker_core_contract::outbound::probe::{OutboundProbeBatchScope, OutboundSelectionIntent};
 use lurker_core_contract::page::PageData;
@@ -704,6 +705,106 @@ fn hidden_groups_intent_negates_the_published_flag() {
         None,
         "no published preferences, no guessed intent"
     );
+}
+
+#[test]
+fn snapshot_with_published_search_query_filters_only_from_the_owner() {
+    let snapshot = snapshot_with_search(3, "Node A");
+    let filter = search::observed_filter(Some(&snapshot));
+    assert_eq!(filter, FilterQuery::parse("Node A"));
+    let rows = rows_for("zh-CN", Some(&snapshot), &filter, None);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(matches!(rows[1], Row::Member { .. }));
+    assert_eq!(
+        search::observed_filter(Some(&fixture_snapshot())),
+        FilterQuery::MatchAll,
+        "unobserved owner preferences cannot filter from a local draft"
+    );
+}
+
+#[test]
+fn search_intent_is_fenced_to_the_published_preferences_revision() {
+    let snapshot = snapshot_with_search(3, "old");
+    match search::search_intent(&snapshot, "Tokyo").unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => {
+            assert_eq!(request.expected_revision(), SnapshotRevision::new(3));
+            assert_eq!(
+                request.intent(),
+                &OutboundUiPreferenceIntent::SetSearchQuery("Tokyo".to_owned())
+            );
+        }
+        other => panic!("expected a search preference intent: {other:?}"),
+    }
+    assert_eq!(search::search_intent(&fixture_snapshot(), "Tokyo"), None);
+}
+
+#[test]
+fn search_receipt_must_confirm_scope_revision_and_query() {
+    let request = match search::search_intent(&snapshot_with_search(3, "old"), "Tokyo").unwrap() {
+        CommandIntent::ApplyOutboundUiPreference { request } => request,
+        other => panic!("expected a preference request: {other:?}"),
+    };
+    let receipt = |owner: CoreScope, revision: u64, query: &str| {
+        OutboundUiPreferencesSnapshot::new(
+            owner,
+            SnapshotRevision::new(revision),
+            OutboundUiPreferencesValues {
+                search_query: query.to_owned(),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    };
+    let applied = receipt(scope(), 4, "Tokyo");
+    assert_eq!(
+        search::confirmed_revision(
+            &scope(),
+            &request,
+            CommandOutput::OutboundUiPreferencesApplied(applied),
+        ),
+        Ok(SnapshotRevision::new(4))
+    );
+    for (owner, revision, query) in [
+        (scope(), 4, "Osaka"),
+        (scope(), 3, "Tokyo"),
+        (other_scope(), 4, "Tokyo"),
+    ] {
+        let rejected = search::confirmed_revision(
+            &scope(),
+            &request,
+            CommandOutput::OutboundUiPreferencesApplied(receipt(owner, revision, query)),
+        );
+        assert!(
+            rejected.is_err(),
+            "an invalid receipt must not confirm the request"
+        );
+    }
+    assert!(
+        search::confirmed_revision(&scope(), &request, CommandOutput::Unit).is_err(),
+        "an ack without the typed receipt must not drive search state"
+    );
+}
+
+fn snapshot_with_search(revision: u64, query: &str) -> SurfaceSnapshot {
+    let mut snapshot = fixture_snapshot();
+    snapshot.outbound_ui_preferences = PageData::ready(
+        OutboundUiPreferencesSnapshot::new(
+            scope(),
+            SnapshotRevision::new(revision),
+            OutboundUiPreferencesValues {
+                search_query: query.to_owned(),
+                ..Default::default()
+            },
+        )
+        .unwrap(),
+    );
+    snapshot
+}
+
+fn other_scope() -> CoreScope {
+    let mut next = scope();
+    next.session_token = Some(SessionToken::new(43));
+    next
 }
 
 #[test]

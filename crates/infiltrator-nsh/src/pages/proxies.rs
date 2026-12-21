@@ -42,7 +42,7 @@ use lurker_core_contract::outbound::preferences::{
 };
 use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
-use nsh_base::{button, input, nav_page, theme};
+use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::ui;
@@ -72,6 +72,9 @@ mod detail;
 #[path = "proxies_fence.rs"]
 mod fence;
 
+#[path = "proxies_search.rs"]
+mod search;
+
 #[path = "proxies_order.rs"]
 mod order;
 
@@ -81,11 +84,11 @@ use disclosure::{DetailTarget, Disclosure};
 
 pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
-    let query = signal(String::new());
+    let search = search::Search::new();
     let expanded_detail = signal(Disclosure::Closed);
     let rows = computed(move || {
         let snapshot = store::snapshot();
-        let filter = FilterQuery::parse(&query.get());
+        let filter = search::observed_filter(snapshot.as_ref());
         let expanded = expanded_detail.get();
         rows_for(
             &store::locale(),
@@ -162,23 +165,7 @@ pub(crate) fn proxies() -> NavPage {
                                 }))
                                 .child(speedtest::band()),
                         )
-                        .child(ui_widgets::search_capsule(
-                            input()
-                                .test_id("proxies-search")
-                                .label(|| store::tr("proxies_search_placeholder"))
-                                .value(move || query.get())
-                                .on_change(move |text: &str| query.set(text.to_owned()))
-                                .placeholder(|| store::tr("proxies_search_placeholder"))
-                                .style_with(|style| {
-                                    style.placeholder_color(|| theme().muted_foreground)
-                                })
-                                .bg(|| theme().card)
-                                .text_color(|| theme().foreground)
-                                .focus_visible(|style| {
-                                    style.ring(px(2.0)).ring_color(|| theme().ring)
-                                })
-                                .py_2(),
-                        ))
+                        .child(search.controls())
                         .child(
                             view()
                                 .flex_row()

@@ -81,10 +81,19 @@ fn duplicate_displayed_member_opens_only_the_focused_group_and_second_enter_clos
     focus_local_disclosure(&mut app);
     for (group, other) in [("relay", "mirror"), ("mirror", "relay")] {
         if group == "mirror" {
-            // Disabled group preferences take no tab stop. From the first
-            // disclosure, move over Mirror's Select to its own disclosure.
-            app.press_key("Tab").unwrap();
-            app.press_key("Tab").unwrap();
+            // From the relay disclosure, traverse the controls in between to
+            // the mirror disclosure without relying on a hard-coded Tab count.
+            let from = app
+                .screen()
+                .press_target(&action("relay", false))
+                .unwrap()
+                .unwrap();
+            let to = app
+                .screen()
+                .press_target(&action("mirror", false))
+                .unwrap()
+                .unwrap();
+            tab_to(&mut app, from, to);
         }
         let before = app
             .screen()

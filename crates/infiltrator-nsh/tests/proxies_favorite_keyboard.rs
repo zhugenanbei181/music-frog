@@ -107,11 +107,36 @@ fn preferences(
     .unwrap()
 }
 
+fn next_preferences(
+    current: &OutboundUiPreferencesSnapshot,
+    revision: SnapshotRevision,
+    search_query: String,
+    favorite_outbound_ids: Vec<OutboundId>,
+) -> OutboundUiPreferencesSnapshot {
+    OutboundUiPreferencesSnapshot::new(
+        current.scope().clone(),
+        revision,
+        OutboundUiPreferencesValues {
+            search_query,
+            favorite_outbound_ids,
+            group_order: current.group_order.clone(),
+            collapsed_group_ids: current.collapsed_group_ids.clone(),
+            sort_order: current.sort_order,
+            health_filter: current.health_filter,
+            layout: current.layout,
+        },
+    )
+    .unwrap()
+    .with_show_hidden_groups(current.show_hidden_groups)
+}
+
+type SearchCall = (CoreScope, SnapshotRevision, String);
 type FavoriteCall = (CoreScope, SnapshotRevision, OutboundFavoriteState);
 
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     calls: Mutex<Vec<FavoriteCall>>,
+    searches: Mutex<Vec<SearchCall>>,
     publish_receipt: Notify,
 }
 
@@ -149,45 +174,80 @@ impl NshHost for Owner {
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         let CommandIntent::ApplyOutboundUiPreference { request } = intent else {
-            panic!("not a typed favorite preference: {intent:?}");
+            panic!("not a typed preference: {intent:?}");
         };
-        let OutboundUiPreferenceIntent::SetFavorite { outbound_id, state } = request.intent()
-        else {
-            panic!(
-                "not a typed favorite for one member: {:?}",
-                request.intent()
-            );
-        };
-        assert_eq!(outbound_id, &outbound("birch"));
-        let scope = {
-            let snapshot = self.snapshot.lock().unwrap();
-            let scope = snapshot.core.scope().unwrap();
-            let current = snapshot.outbound_ui_preferences.data.as_ref().unwrap();
-            assert_eq!(rendered.as_ref(), Some(&scope));
-            assert_eq!(current.scope(), &scope);
-            assert_eq!(request.expected_revision(), current.revision());
-            assert_ne!(
-                current.favorite_outbound_ids.contains(outbound_id),
-                *state == OutboundFavoriteState::Pinned
-            );
-            scope
-        };
-        self.calls
-            .lock()
-            .unwrap()
-            .push((scope.clone(), request.expected_revision(), *state));
-        // Holding this reply establishes that the real visible order and
-        // favorite badge changed from owner readback, not optimistically.
-        self.publish_receipt.notified().await;
-        let mut snapshot = self.snapshot.lock().unwrap();
-        assert_eq!(snapshot.core.scope().as_ref(), Some(&scope));
-        let readback = preferences(scope, request.expected_revision().value() + 1, *state);
-        snapshot.revision += 1;
-        snapshot.outbound_ui_preferences = PageData::ready(readback.clone());
-        Ok(CommandResult::Produced {
-            request_id: RequestId(snapshot.revision),
-            output: Box::new(CommandOutput::OutboundUiPreferencesApplied(readback)),
-        })
+        match request.intent().clone() {
+            OutboundUiPreferenceIntent::SetSearchQuery(query) => {
+                let mut snapshot = self.snapshot.lock().unwrap();
+                let scope = snapshot.core.scope().unwrap();
+                assert_eq!(rendered.as_ref(), Some(&scope));
+                let (expected, readback) = {
+                    let current = snapshot.outbound_ui_preferences.data.as_ref().unwrap();
+                    assert_eq!(current.scope(), &scope);
+                    assert_eq!(request.expected_revision(), current.revision());
+                    (
+                        current.revision(),
+                        next_preferences(
+                            current,
+                            SnapshotRevision::new(current.revision().value() + 1),
+                            query.clone(),
+                            current.favorite_outbound_ids.clone(),
+                        ),
+                    )
+                };
+                self.searches.lock().unwrap().push((scope, expected, query));
+                snapshot.outbound_ui_preferences = PageData::ready(readback.clone());
+                snapshot.revision += 1;
+                Ok(CommandResult::Produced {
+                    request_id: RequestId(snapshot.revision),
+                    output: Box::new(CommandOutput::OutboundUiPreferencesApplied(readback)),
+                })
+            }
+            OutboundUiPreferenceIntent::SetFavorite { outbound_id, state } => {
+                assert_eq!(outbound_id, outbound("birch"));
+                let scope = {
+                    let snapshot = self.snapshot.lock().unwrap();
+                    let scope = snapshot.core.scope().unwrap();
+                    let current = snapshot.outbound_ui_preferences.data.as_ref().unwrap();
+                    assert_eq!(rendered.as_ref(), Some(&scope));
+                    assert_eq!(current.scope(), &scope);
+                    assert_eq!(request.expected_revision(), current.revision());
+                    assert_ne!(
+                        current.favorite_outbound_ids.contains(&outbound_id),
+                        state == OutboundFavoriteState::Pinned
+                    );
+                    scope
+                };
+                self.calls.lock().unwrap().push((
+                    scope.clone(),
+                    request.expected_revision(),
+                    state,
+                ));
+                self.publish_receipt.notified().await;
+                let mut snapshot = self.snapshot.lock().unwrap();
+                assert_eq!(snapshot.core.scope().as_ref(), Some(&scope));
+                let readback = {
+                    let current = snapshot.outbound_ui_preferences.data.as_ref().unwrap();
+                    next_preferences(
+                        current,
+                        SnapshotRevision::new(request.expected_revision().value() + 1),
+                        current.search_query.clone(),
+                        if state == OutboundFavoriteState::Pinned {
+                            vec![outbound_id]
+                        } else {
+                            Vec::new()
+                        },
+                    )
+                };
+                snapshot.revision += 1;
+                snapshot.outbound_ui_preferences = PageData::ready(readback.clone());
+                Ok(CommandResult::Produced {
+                    request_id: RequestId(snapshot.revision),
+                    output: Box::new(CommandOutput::OutboundUiPreferencesApplied(readback)),
+                })
+            }
+            other => panic!("not a typed favorite or search preference: {other:?}"),
+        }
     }
 }
 
@@ -251,6 +311,7 @@ fn mounted() -> (Headless, Arc<Owner>, CoreScope) {
     let owner = Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         calls: Mutex::new(Vec::new()),
+        searches: Mutex::new(Vec::new()),
         publish_receipt: Notify::new(),
     });
     queue_host(owner.clone());
@@ -278,12 +339,40 @@ fn mounted() -> (Headless, Arc<Owner>, CoreScope) {
     (app, owner, scope)
 }
 
-fn tab_to_birch_favorite(app: &mut Headless) {
+fn wait_for_search(app: &mut Headless, owner: &Owner, query: &str) {
+    app.wait_until("the owner applied the typed search query", WAIT, |_| {
+        let snapshot = owner.snapshot.lock().unwrap();
+        snapshot
+            .outbound_ui_preferences
+            .data
+            .as_ref()
+            .is_some_and(|preferences| preferences.search_query == query)
+    })
+    .unwrap();
+    let _ = app.settle();
+    app.wait_for_gone("id:proxies-search-feedback", WAIT)
+        .unwrap();
+}
+
+fn preferences_revision(owner: &Owner) -> SnapshotRevision {
+    owner
+        .snapshot
+        .lock()
+        .unwrap()
+        .outbound_ui_preferences
+        .data
+        .as_ref()
+        .unwrap()
+        .revision()
+}
+
+fn tab_to_birch_favorite(app: &mut Headless, owner: &Owner) {
     if app.screen().input_text(SEARCH).unwrap() != Some("") {
         app.clear(SEARCH).unwrap();
     }
     app.type_text(SEARCH, QUERY).unwrap();
     assert_eq!(app.screen().input_text(SEARCH).unwrap(), Some(QUERY));
+    wait_for_search(app, owner, QUERY);
     app.wait_until(
         "all three filtered members and the favorite are mounted",
         WAIT,
@@ -292,9 +381,9 @@ fn tab_to_birch_favorite(app: &mut Headless) {
     .unwrap();
 
     // Count the actual shown pressable siblings after the focused search,
-    // not the eight preference controls as a hard-coded Tab total. In this
-    // part of the page there are only ordinary buttons, no other text fields
-    // or custom tab stops. The following Enter proves the reached target.
+    // not the preference controls as a hard-coded Tab total. In this part of
+    // the page there are only ordinary buttons, no other text fields or
+    // custom tab stops. The following Enter proves the reached target.
     let screen = app.screen();
     let input = screen.id(SEARCH).unwrap();
     let target = screen.press_target(FAVORITE).unwrap().unwrap();
@@ -317,7 +406,8 @@ fn tab_to_birch_favorite(app: &mut Headless) {
 #[test]
 fn mounted_proxy_favorite_keeps_keyboard_through_pin_and_unpin_readback_that_reorders_rows() {
     let (mut app, owner, scope) = mounted();
-    tab_to_birch_favorite(&mut app);
+    tab_to_birch_favorite(&mut app, &owner);
+    let before_favorite = preferences_revision(&owner);
     let before = app.screen().press_target(FAVORITE).unwrap();
     app.press_key("Enter").unwrap();
     app.wait_until("first real Enter reached the synthetic owner", WAIT, |_| {
@@ -328,7 +418,7 @@ fn mounted_proxy_favorite_keeps_keyboard_through_pin_and_unpin_readback_that_reo
         owner.calls.lock().unwrap().as_slice(),
         &[(
             scope.clone(),
-            SnapshotRevision::new(11),
+            before_favorite,
             OutboundFavoriteState::Pinned
         )],
     );
@@ -353,12 +443,12 @@ fn mounted_proxy_favorite_keeps_keyboard_through_pin_and_unpin_readback_that_reo
         &[
             (
                 scope.clone(),
-                SnapshotRevision::new(11),
+                before_favorite,
                 OutboundFavoriteState::Pinned
             ),
             (
                 scope,
-                SnapshotRevision::new(12),
+                SnapshotRevision::new(before_favorite.value() + 1),
                 OutboundFavoriteState::Unpinned
             ),
         ],
@@ -379,7 +469,7 @@ fn mounted_proxy_favorite_keeps_keyboard_through_pin_and_unpin_readback_that_reo
 #[test]
 fn mounted_proxy_favorite_never_follows_new_owner_or_a_member_excluded_by_the_active_filter() {
     let (mut app, owner, _) = mounted();
-    tab_to_birch_favorite(&mut app);
+    tab_to_birch_favorite(&mut app, &owner);
     owner.publish_member_label(42, 7, "Birch replacement fixture");
     app.wait_for("text:Birch replacement fixture").unwrap();
     app.wait_for(FAVORITE).unwrap();
@@ -388,8 +478,8 @@ fn mounted_proxy_favorite_never_follows_new_owner_or_a_member_excluded_by_the_ac
     assert!(owner.calls.lock().unwrap().is_empty());
     assert_eq!(favorite_state(app.screen()), Some(false));
 
-    tab_to_birch_favorite(&mut app);
-    // The input retains focus only when explicitly targeted above. Here the
+    tab_to_birch_favorite(&mut app, &owner);
+    // The input keeps focus only when explicitly targeted above. Here the
     // owner's label update makes the still-active query exclude the focused
     // Favorite without new typing or a focus-resetting pointer gesture.
     owner.publish_member_label(42, 8, "Birch excluded");

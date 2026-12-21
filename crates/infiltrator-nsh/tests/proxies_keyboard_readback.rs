@@ -19,10 +19,14 @@ use lurker_core_contract::outbound::inventory::{
     OutboundInventorySnapshot, OutboundInventoryState, OutboundSelectionSet,
     OutboundSelectionState, SelectionAvailability,
 };
+use lurker_core_contract::outbound::preferences::{
+    OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
+};
 use lurker_core_contract::outbound::probe::OutboundSelectionIntent;
 use lurker_core_contract::page::PageData;
 use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
+use nsh_core::NodeId;
 use nsh_core::geometry::{Points, Size, px, size};
 use nsh_core::platform::{Idiom, Os};
 use nsh_engine::{Clock, EngineConfig, Root};
@@ -87,17 +91,55 @@ fn inventory(
     .unwrap()
 }
 
+fn preferences(scope: CoreScope, revision: u64, query: &str) -> OutboundUiPreferencesSnapshot {
+    OutboundUiPreferencesSnapshot::new(
+        scope,
+        SnapshotRevision::new(revision),
+        OutboundUiPreferencesValues {
+            search_query: query.to_owned(),
+            ..Default::default()
+        },
+    )
+    .unwrap()
+}
+
+fn next_preferences(
+    current: &OutboundUiPreferencesSnapshot,
+    query: String,
+) -> OutboundUiPreferencesSnapshot {
+    OutboundUiPreferencesSnapshot::new(
+        current.scope().clone(),
+        SnapshotRevision::new(current.revision().value() + 1),
+        OutboundUiPreferencesValues {
+            search_query: query,
+            favorite_outbound_ids: current.favorite_outbound_ids.clone(),
+            group_order: current.group_order.clone(),
+            collapsed_group_ids: current.collapsed_group_ids.clone(),
+            sort_order: current.sort_order,
+            health_filter: current.health_filter,
+            layout: current.layout,
+        },
+    )
+    .unwrap()
+    .with_show_hidden_groups(current.show_hidden_groups)
+}
+
 struct Owner {
     snapshot: Mutex<SurfaceSnapshot>,
     selected: Mutex<Vec<(CoreScope, SnapshotRevision, OutboundId)>>,
+    searches: Mutex<Vec<(CoreScope, SnapshotRevision, String)>>,
 }
 
 impl Owner {
     fn publish(&self, session: u64, revision: u64, birch: Option<&str>) {
         let mut snapshot = self.snapshot.lock().unwrap();
+        let old = snapshot.core.scope().unwrap();
         snapshot.core.session_token = Some(SessionToken::new(u128::from(session)));
         snapshot.revision += 1;
         let scope = snapshot.core.scope().unwrap();
+        if scope != old {
+            snapshot.outbound_ui_preferences = PageData::ready(preferences(scope.clone(), 3, ""));
+        }
         snapshot.outbound_inventory =
             PageData::ready(inventory(scope, revision, birch, outbound("cedar")));
     }
@@ -118,36 +160,63 @@ impl NshHost for Owner {
         rendered: Option<CoreScope>,
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
-        let CommandIntent::SelectOutbound { request } = intent else {
-            panic!("only a synthetic select is allowed, not a probe or preference: {intent:?}");
-        };
-        let mut snapshot = self.snapshot.lock().unwrap();
-        let scope = snapshot.core.scope().unwrap();
-        let current = snapshot.outbound_inventory.data.as_ref().unwrap();
-        assert_eq!(rendered.as_ref(), Some(&scope));
-        assert_eq!(current.scope(), &scope);
-        assert_eq!(request.expected_revision(), current.revision());
-        assert_eq!(request.collection_id(), &outbound("relay"));
-        let OutboundSelectionIntent::Select(node) = request.intent() else {
-            panic!("not a concrete member selection");
-        };
-        assert_eq!(node, &outbound("birch"));
-        self.selected
-            .lock()
-            .unwrap()
-            .push((scope.clone(), current.revision(), node.clone()));
-        let observed = inventory(
-            scope,
-            current.revision().value() + 1,
-            Some(BIRCH_NAME),
-            node.clone(),
-        );
-        snapshot.revision += 1;
-        snapshot.outbound_inventory = PageData::ready(observed.clone());
-        Ok(CommandResult::Produced {
-            request_id: RequestId(snapshot.revision),
-            output: Box::new(CommandOutput::OutboundInventory(observed)),
-        })
+        match intent {
+            CommandIntent::ApplyOutboundUiPreference { request } => {
+                let OutboundUiPreferenceIntent::SetSearchQuery(query) = request.intent() else {
+                    panic!("unexpected preference intent: {:?}", request.intent());
+                };
+                let mut snapshot = self.snapshot.lock().unwrap();
+                let scope = snapshot.core.scope().unwrap();
+                assert_eq!(rendered.as_ref(), Some(&scope));
+                let (expected, readback) = {
+                    let current = snapshot.outbound_ui_preferences.data.as_ref().unwrap();
+                    assert_eq!(current.scope(), &scope);
+                    assert_eq!(request.expected_revision(), current.revision());
+                    (current.revision(), next_preferences(current, query.clone()))
+                };
+                self.searches
+                    .lock()
+                    .unwrap()
+                    .push((scope, expected, query.clone()));
+                snapshot.outbound_ui_preferences = PageData::ready(readback.clone());
+                snapshot.revision += 1;
+                Ok(CommandResult::Produced {
+                    request_id: RequestId(snapshot.revision),
+                    output: Box::new(CommandOutput::OutboundUiPreferencesApplied(readback)),
+                })
+            }
+            CommandIntent::SelectOutbound { request } => {
+                let mut snapshot = self.snapshot.lock().unwrap();
+                let scope = snapshot.core.scope().unwrap();
+                let current = snapshot.outbound_inventory.data.as_ref().unwrap();
+                assert_eq!(rendered.as_ref(), Some(&scope));
+                assert_eq!(current.scope(), &scope);
+                assert_eq!(request.expected_revision(), current.revision());
+                assert_eq!(request.collection_id(), &outbound("relay"));
+                let OutboundSelectionIntent::Select(node) = request.intent() else {
+                    panic!("not a concrete member selection");
+                };
+                assert_eq!(node, &outbound("birch"));
+                self.selected.lock().unwrap().push((
+                    scope.clone(),
+                    current.revision(),
+                    node.clone(),
+                ));
+                let observed = inventory(
+                    scope,
+                    current.revision().value() + 1,
+                    Some(BIRCH_NAME),
+                    node.clone(),
+                );
+                snapshot.revision += 1;
+                snapshot.outbound_inventory = PageData::ready(observed.clone());
+                Ok(CommandResult::Produced {
+                    request_id: RequestId(snapshot.revision),
+                    output: Box::new(CommandOutput::OutboundInventory(observed)),
+                })
+            }
+            other => panic!("only synthetic search/selection are allowed: {other:?}"),
+        }
     }
 }
 
@@ -186,11 +255,11 @@ fn mounted() -> (Headless, Arc<Owner>, CoreScope) {
         Some(BIRCH_NAME),
         outbound("cedar"),
     ));
-    // No probe settings or observed UI preferences: these actions cannot
-    // intercept the single real Tab stop from search to the filtered member.
+    snapshot.outbound_ui_preferences = PageData::ready(preferences(scope.clone(), 3, ""));
     let owner = Arc::new(Owner {
         snapshot: Mutex::new(snapshot),
         selected: Mutex::new(Vec::new()),
+        searches: Mutex::new(Vec::new()),
     });
     queue_host(owner.clone());
     let mut config = EngineConfig::new(Root::of::<App>());
@@ -212,6 +281,36 @@ fn mounted() -> (Headless, Arc<Owner>, CoreScope) {
     (app, owner, scope)
 }
 
+fn stops_between(screen: &Screen, from: NodeId, to: NodeId) -> usize {
+    let nodes = screen.layout_nodes();
+    let after = nodes.iter().position(|node| node.id == from).unwrap() + 1;
+    let before = nodes.iter().position(|node| node.id == to).unwrap();
+    assert!(
+        after <= before,
+        "source control must precede target in layout"
+    );
+    nodes[after..=before]
+        .iter()
+        .filter(|node| {
+            !node.hidden && screen.press_target(&format!("view:{}", node.id)) == Ok(Some(node.id))
+        })
+        .count()
+}
+
+fn tab_to(app: &mut Headless, from: NodeId, to: NodeId) {
+    let stops = stops_between(app.screen(), from, to);
+    for _ in 0..stops {
+        app.press_key("Tab").unwrap();
+    }
+}
+
+fn shift_tab_to(app: &mut Headless, from: NodeId, to: NodeId) {
+    let stops = stops_between(app.screen(), from, to);
+    for _ in 0..stops {
+        app.press_key("shift+tab").unwrap();
+    }
+}
+
 fn tab_from_filtered_search(app: &mut Headless) {
     if app.screen().input_text(SEARCH).unwrap() != Some("") {
         app.clear(SEARCH).unwrap();
@@ -221,7 +320,9 @@ fn tab_from_filtered_search(app: &mut Headless) {
     app.wait_for_gone(CEDAR, WAIT).unwrap();
     app.wait_for(BIRCH).unwrap();
     app.wait_for(EXPAND).unwrap();
-    app.press_key("Tab").unwrap();
+    let from = app.screen().id(SEARCH).unwrap();
+    let to = app.screen().press_target(BIRCH).unwrap().unwrap();
+    tab_to(app, from, to);
 }
 
 fn same_member_keyboard_select_readback(app: &mut Headless, owner: &Owner, scope: &CoreScope) {
@@ -249,9 +350,11 @@ fn mounted_proxy_selection_readback_keeps_keyboard_at_the_same_members_next_cont
     let before = app.screen().id(BIRCH).unwrap();
     same_member_keyboard_select_readback(&mut app, &owner, &scope);
     let after = app.screen().id(BIRCH).unwrap();
-    // No traversal reset or pointer refocus. The next stop after the selected
-    // member is its existing read-only Details disclosure.
-    app.press_key("Tab").unwrap();
+    // No traversal reset or pointer refocus. The next control after the
+    // selected member is its existing read-only Details disclosure.
+    let from = app.screen().press_target(BIRCH).unwrap().unwrap();
+    let to = app.screen().press_target(EXPAND).unwrap().unwrap();
+    tab_to(&mut app, from, to);
     app.press_key("Enter").unwrap();
     let _ = app.settle();
     let disclosure = app.screen().matches(COLLAPSE).unwrap();
@@ -299,9 +402,10 @@ fn details_are_open(screen: &Screen) -> bool {
 
 fn focus_local_disclosure(app: &mut Headless) {
     tab_from_filtered_search(app);
-    // After the filtered member, its existing Details button is the next
-    // keyboard stop. Do not select the proxy or refocus with a pointer.
-    app.press_key("Tab").unwrap();
+    // Reach the rendered member's existing Details button by keyboard.
+    let from = app.screen().press_target(BIRCH).unwrap().unwrap();
+    let to = app.screen().press_target(EXPAND).unwrap().unwrap();
+    tab_to(app, from, to);
 }
 
 fn open_focused_details(app: &mut Headless) {
@@ -398,8 +502,9 @@ fn filtering_out_and_restoring_a_disclosure_does_not_steal_search_typing_or_subm
     // Return to the search field entirely with the keyboard. We prove which
     // control owns focus by reading the actual text after a printable key,
     // not by selecting the input with a test helper.
-    app.press_key("shift+tab").unwrap();
-    app.press_key("shift+tab").unwrap();
+    let from = app.screen().id(SEARCH).unwrap();
+    let focused_details = app.screen().press_target(COLLAPSE).unwrap().unwrap();
+    shift_tab_to(&mut app, from, focused_details);
     for suffix in ["x", "z"] {
         app.press_key(suffix).unwrap();
         assert_eq!(
@@ -425,8 +530,10 @@ fn filtering_out_and_restoring_a_disclosure_does_not_steal_search_typing_or_subm
     }
     // Only deliberate Tab traversal may activate the restored row.
     let was_open = details_are_open(app.screen());
-    app.press_key("Tab").unwrap();
-    app.press_key("Tab").unwrap();
+    let from = app.screen().id(SEARCH).unwrap();
+    let target = if was_open { COLLAPSE } else { EXPAND };
+    let to = app.screen().press_target(target).unwrap().unwrap();
+    tab_to(&mut app, from, to);
     app.press_key("Enter").unwrap();
     app.wait_until(
         "fresh keyboard traversal toggles the restored disclosure",
