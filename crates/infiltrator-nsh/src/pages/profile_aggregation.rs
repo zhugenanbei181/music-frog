@@ -5,6 +5,7 @@ use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport, AggregationTemplate};
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::aggregation_preview_projection::{
     AGGREGATION_PREVIEW_LINES, aggregation_counters, aggregation_groups, aggregation_regions,
@@ -368,7 +369,9 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                     when(
                         move || request.with(Option::is_some) && state.get() != State::Busy,
                         move || {
-                            action("aggregator_btn_preview", move || submit(Operation::Preview))
+                            action(IconSemantic::Search, "aggregator_btn_preview", move || {
+                                submit(Operation::Preview)
+                            })
                         },
                     )
                     .otherwise(view),
@@ -376,7 +379,11 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                 .child(
                     when(
                         move || approved.with(|a| a.as_ref().is_some_and(|a| a.1)),
-                        move || action("aggregator_btn_save", move || submit(Operation::Create)),
+                        move || {
+                            action(IconSemantic::Check, "aggregator_btn_save", move || {
+                                submit(Operation::Create)
+                            })
+                        },
                     )
                     .otherwise(view),
                 )
@@ -427,7 +434,7 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                 .child(
                     when(
                         move || state.get() != State::Busy,
-                        move || action("btn_cancel", move || open.set(false)),
+                        move || action(IconSemantic::Close, "btn_cancel", move || open.set(false)),
                     )
                     .otherwise(view),
                 ),

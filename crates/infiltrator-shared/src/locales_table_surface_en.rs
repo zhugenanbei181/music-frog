@@ -159,7 +159,6 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "editor_hidden_before" => "… {lines} lines above this cursor-following window".into(),
         "editor_hidden_after" => "… {lines} lines below this bounded window".into(),
 
-        "profile_observed_traffic" => "↑ {upload} ↓ {download} · Used: {used} / Total: {total}{percent}".into(),
         "profile_no_active" => "No active profile".into(),
         "profile_list_summary" => "Profiles · {count} profiles (active: {active})".into(),
         "profile_updated_time" => "Updated: {time}".into(),
@@ -415,6 +414,18 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "app_routing_policy_refreshed" => "Routing policy refreshed from the host".into(),
         "app_routing_policy_discarded" => "Draft rule discarded; no change was written".into(),
         "app_routing_policy_rule_draft" => "Pending rule: {app} → {rule}".into(),
+        "settings_core_memory_title" => "Memory".into(),
+        "settings_core_cpu_title" => "CPU".into(),
+        "settings_core_memory_limit_title" => "Memory limit".into(),
+        "settings_core_gc_title" => "GC".into(),
+        "core_offline_policy_label" => "Policy".into(),
+        "core_offline_policy_offline_first" => "Offline-first".into(),
+        "core_offline_state_title" => "State".into(),
+        "core_offline_config_title" => "Config".into(),
+        "core_offline_binary_title" => "Core".into(),
+        "core_offline_geoip_title" => "GeoIP".into(),
+        "core_offline_remote_title" => "Remote".into(),
+        "core_remote_optional" => "Remote optional".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

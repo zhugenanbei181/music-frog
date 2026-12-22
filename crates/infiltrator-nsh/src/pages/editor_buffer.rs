@@ -7,6 +7,7 @@ use super::snippets::{self, SnippetPhase};
 use crate::components::ui;
 use crate::store::{self, OutputFailure};
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::profile_editor_read::{
     ProfileEditStatusFact, ProfileEditorSnapshot, ProfileReadStatus,
 };
@@ -628,7 +629,7 @@ impl Buffer {
                     .child(
                         when(
                             move || self.writable() && self.busy(),
-                            move || action(save_label, move || self.save()),
+                            move || action(IconSemantic::Check, save_label, move || self.save()),
                         )
                         .otherwise(view),
                     )
@@ -639,7 +640,11 @@ impl Buffer {
                                     s.can_edit() && (s.stale() || s.dirty(&self.draft.get()))
                                 })
                             },
-                            move || action("editor_discard_draft", move || self.discard()),
+                            move || {
+                                action(IconSemantic::Close, "editor_discard_draft", move || {
+                                    self.discard()
+                                })
+                            },
                         )
                         .otherwise(view),
                     ),

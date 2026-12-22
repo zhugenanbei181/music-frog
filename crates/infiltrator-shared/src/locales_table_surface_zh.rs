@@ -159,7 +159,6 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "editor_hidden_before" => "… 上方还有 {lines} 行未渲染（跟随光标的有界窗口）".into(),
         "editor_hidden_after" => "… 下方还有 {lines} 行未渲染（有界窗口，不是虚拟滚动）".into(),
 
-        "profile_observed_traffic" => "↑ {upload} ↓ {download} · 已用: {used} / 总计: {total}{percent}".into(),
         "profile_no_active" => "无活动配置".into(),
         "profile_list_summary" => "配置订阅 · 共 {count} 个配置 (当前生效: {active})".into(),
         "logs_stream_live" => "● 日志流 · 实时".into(),
@@ -420,6 +419,18 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "app_routing_policy_refreshed" => "已重新读取分流策略".into(),
         "app_routing_policy_discarded" => "已丢弃草稿规则，未写入任何更改".into(),
         "app_routing_policy_rule_draft" => "待应用规则：{app} → {rule}".into(),
+        "settings_core_memory_title" => "内存".into(),
+        "settings_core_cpu_title" => "CPU".into(),
+        "settings_core_memory_limit_title" => "内存上限".into(),
+        "settings_core_gc_title" => "GC".into(),
+        "core_offline_policy_label" => "策略".into(),
+        "core_offline_policy_offline_first" => "离线优先".into(),
+        "core_offline_state_title" => "状态".into(),
+        "core_offline_config_title" => "配置".into(),
+        "core_offline_binary_title" => "内核".into(),
+        "core_offline_geoip_title" => "GeoIP".into(),
+        "core_offline_remote_title" => "远端依赖".into(),
+        "core_remote_optional" => "远端可选".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

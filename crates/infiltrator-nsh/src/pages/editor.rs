@@ -7,6 +7,7 @@ use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::profile_editor_read::ProfileEditorSnapshot;
 use infiltrator_contract::snapshot_history::{SNAPSHOT_DEFAULT_KEEP, SnapshotHistorySnapshot};
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
@@ -157,11 +158,15 @@ fn history_panel(editor: Memo<ProfileEditorSnapshot>, review: ReviewPanel) -> im
     view()
         .flex_col()
         .gap_2()
-        .child(action("editor_history_refresh", move || {
-            if let Some(id) = editor.with(selected_id) {
-                load(Tab::History, id);
-            }
-        }))
+        .child(action(
+            IconSemantic::Refresh,
+            "editor_history_refresh",
+            move || {
+                if let Some(id) = editor.with(selected_id) {
+                    load(Tab::History, id);
+                }
+            },
+        ))
         .child(
             text(move || match history.get() {
                 Some(history) if history.entries.is_empty() => store::tr("editor_history_empty"),
@@ -323,21 +328,29 @@ pub(crate) fn editor() -> NavPage {
                     Tab::Mixin => view()
                         .flex_col()
                         .gap_2()
-                        .child(action("profiles_mixin_reload_action", move || {
-                            if let Some(id) = editor.with(selected_id) {
-                                load(Tab::Mixin, id);
-                            }
-                        }))
+                        .child(action(
+                            IconSemantic::Refresh,
+                            "profiles_mixin_reload_action",
+                            move || {
+                                if let Some(id) = editor.with(selected_id) {
+                                    load(Tab::Mixin, id);
+                                }
+                            },
+                        ))
                         .child(mixin.panel())
                         .into_element(),
                     Tab::Filter => view()
                         .flex_col()
                         .gap_2()
-                        .child(action("profiles_mixin_reload_action", move || {
-                            if let Some(id) = editor.with(selected_id) {
-                                load(Tab::Mixin, id);
-                            }
-                        }))
+                        .child(action(
+                            IconSemantic::Refresh,
+                            "profiles_mixin_reload_action",
+                            move || {
+                                if let Some(id) = editor.with(selected_id) {
+                                    load(Tab::Mixin, id);
+                                }
+                            },
+                        ))
                         .child(filter::controls(filter))
                         .into_element(),
                     Tab::History => history_panel(editor, review).into_element(),

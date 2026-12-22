@@ -181,7 +181,7 @@ fn card_slot(slot: ReadSignal<CardSlot>) -> impl IntoElement {
                             text(move || card_title(kind))
                                 .text_size(ui::role_size(TextRole::BodyStrong))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(|| theme().foreground),
+                                .text_color(|| theme().muted_foreground),
                         ),
                 )
                 .child(
@@ -202,7 +202,11 @@ fn move_button(
     enabled: impl Fn() -> bool + 'static,
 ) -> impl IntoElement {
     let direction = if up { "up" } else { "down" };
-    let glyph = if up { "\u{2191}" } else { "\u{2193}" };
+    let icon = if up {
+        IconSemantic::ArrowUp
+    } else {
+        IconSemantic::ArrowDown
+    };
     button()
         .test_id(&format!("overview-card-{direction}-{}", kind.as_str()))
         .disabled(move || !enabled())
@@ -218,7 +222,7 @@ fn move_button(
         .py_1()
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
-        .child(text(glyph).text_color(|| theme().foreground))
+        .child(ui_widgets::icon_svg(icon, 13.0, || theme().foreground))
 }
 
 fn dispatch_intent(intent: CommandIntent) {

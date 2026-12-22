@@ -4,7 +4,8 @@ use infiltrator_contract::core_capabilities::{CapabilityAccess, CoreOperation, V
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::version::CoreChannelStatus;
 use infiltrator_presentation::settings_status_projection::{
-    format_core_resources, format_integrity, format_offline_startup, format_rollback_target,
+    CoreResourceFacts, OfflineStartupFacts, format_integrity, format_rollback_target,
+    project_core_resources, project_offline_startup,
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
@@ -108,6 +109,90 @@ pub(crate) fn runtime() -> NavPage {
                             .py_2()
                             .child(text(label).text_color(|| theme().foreground))
                             .child(text(detail).text_color(|| theme().muted_foreground)),
+                        Row::Offline { label, facts } => ui::row_card()
+                            .flex_col()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .child(text(label).text_color(|| theme().foreground))
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Shield,
+                                        Tone::Accent,
+                                        "core_offline_policy_label",
+                                        move || facts.policy.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Activity,
+                                        Tone::Success,
+                                        "core_offline_state_title",
+                                        move || facts.state.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::FileText,
+                                        Tone::Neutral,
+                                        "core_offline_config_title",
+                                        move || facts.config.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Server,
+                                        Tone::Warning,
+                                        "core_offline_binary_title",
+                                        move || facts.binary.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Globe,
+                                        Tone::Neutral,
+                                        "core_offline_geoip_title",
+                                        move || facts.geoip.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Network,
+                                        Tone::Neutral,
+                                        "core_offline_remote_title",
+                                        move || facts.remote.clone(),
+                                    )),
+                            ),
+                        Row::Resources { label, facts } => ui::row_card()
+                            .flex_col()
+                            .gap_2()
+                            .px_3()
+                            .py_2()
+                            .child(text(label).text_color(|| theme().foreground))
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .gap_2()
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Server,
+                                        Tone::Accent,
+                                        "settings_core_memory_title",
+                                        move || facts.memory.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Activity,
+                                        Tone::Success,
+                                        "settings_core_cpu_title",
+                                        move || facts.cpu.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Target,
+                                        Tone::Neutral,
+                                        "settings_core_memory_limit_title",
+                                        move || facts.memory_limit.clone(),
+                                    ))
+                                    .child(ui_widgets::metric_card(
+                                        IconSemantic::Refresh,
+                                        Tone::Warning,
+                                        "settings_core_gc_title",
+                                        move || facts.gc.clone(),
+                                    )),
+                            ),
                     },
                 )),
         ),
@@ -184,15 +269,18 @@ fn version_actions() -> impl IntoElement {
                 .py_2()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
-                .child(
-                    text(|| store::tr("settings_check_update")).text_color(move || {
+                .child(ui_widgets::action_label(
+                    IconSemantic::Refresh,
+                    TextRole::Body,
+                    move || {
                         if inspect.get() {
                             theme().foreground
                         } else {
                             theme().muted_foreground
                         }
-                    }),
-                ),
+                    },
+                    || store::tr("settings_check_update"),
+                )),
         )
         .child(
             button()
@@ -205,15 +293,18 @@ fn version_actions() -> impl IntoElement {
                 .py_2()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
-                .child(
-                    text(|| store::tr("settings_core_rollback_title")).text_color(move || {
+                .child(ui_widgets::action_label(
+                    IconSemantic::Refresh,
+                    TextRole::Body,
+                    move || {
                         if candidate.with(Option::is_some) {
                             theme().foreground
                         } else {
                             theme().muted_foreground
                         }
-                    }),
-                ),
+                    },
+                    || store::tr("settings_core_rollback_title"),
+                )),
         )
         .child(
             button()
@@ -264,8 +355,23 @@ fn version_actions() -> impl IntoElement {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
-    Section { title: String },
-    Entry { label: String, detail: String },
+    Section {
+        title: String,
+    },
+    Entry {
+        label: String,
+        detail: String,
+    },
+    /// The observed core resources, each fact in its own metric card.
+    Resources {
+        label: String,
+        facts: CoreResourceFacts,
+    },
+    /// The offline-startup facts, each in its own metric card.
+    Offline {
+        label: String,
+        facts: OfflineStartupFacts,
+    },
 }
 
 impl Row {
@@ -273,6 +379,8 @@ impl Row {
         match self {
             Self::Section { title } => format!("section:{title}"),
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
+            Self::Resources { label, .. } => format!("resources:{label}"),
+            Self::Offline { label, .. } => format!("offline:{label}"),
         }
     }
 }
@@ -338,14 +446,14 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             format_integrity(&versions.verification, &lang),
         ));
     }
-    rows.push(entry(
-        "settings_core_resources_title",
-        format_core_resources(&s.resources, &lang),
-    ));
-    rows.push(entry(
-        "settings_offline_startup_title",
-        format_offline_startup(&s.offline_startup, &lang),
-    ));
+    rows.push(Row::Resources {
+        label: lang.text("settings_core_resources_title").into_owned(),
+        facts: project_core_resources(&s.resources, &lang),
+    });
+    rows.push(Row::Offline {
+        label: lang.text("settings_offline_startup_title").into_owned(),
+        facts: project_offline_startup(&s.offline_startup, &lang),
+    });
     rows
 }
 

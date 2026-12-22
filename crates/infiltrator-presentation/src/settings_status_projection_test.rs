@@ -28,20 +28,22 @@ fn resource_copy_uses_the_observed_limit_and_distinguishes_zero_missing_and_unsa
             after_bytes: 0,
         }),
     };
-    let en = format_core_resources(&snapshot, &Lang("en-US"));
-    let zh = format_core_resources(&snapshot, &Lang("zh-CN"));
-    assert_eq!(
-        en,
-        "Memory=0.0 MiB · CPU=0.0% · limit=128.0 MiB · GC=Collected, after=0.0 MiB"
-    );
-    assert_eq!(
-        zh,
-        "内存=0.0 MiB · CPU=0.0% · 上限=128.0 MiB · GC=已回收，读回=0.0 MiB"
-    );
-    assert_eq!(
-        format_core_resources(&CoreResourceSnapshot::default(), &Lang("en-US")),
-        "Memory=Not observed · CPU=Not observed · limit=512.0 MiB · GC=Not attempted"
-    );
+    let en = project_core_resources(&snapshot, &Lang("en-US"));
+    let zh = project_core_resources(&snapshot, &Lang("zh-CN"));
+    // Each fact stands on its own, so a surface can give it its own place.
+    assert_eq!(en.memory, "0.0 MiB");
+    assert_eq!(en.cpu, "0.0%");
+    assert_eq!(en.memory_limit, "128.0");
+    assert_eq!(en.gc, "Collected, after=0.0 MiB");
+    assert_eq!(zh.memory, "0.0 MiB");
+    assert_eq!(zh.cpu, "0.0%");
+    assert_eq!(zh.memory_limit, "128.0");
+    assert_eq!(zh.gc, "已回收，读回=0.0 MiB");
+    let unobserved = project_core_resources(&CoreResourceSnapshot::default(), &Lang("en-US"));
+    assert_eq!(unobserved.memory, "Not observed");
+    assert_eq!(unobserved.cpu, "Not observed");
+    assert_eq!(unobserved.memory_limit, "512.0");
+    assert_eq!(unobserved.gc, "Not attempted");
 }
 
 #[test]

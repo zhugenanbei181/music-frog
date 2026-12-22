@@ -3,6 +3,7 @@ use super::{action, import_intent};
 use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::command::CommandResult;
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use lurker_core_contract::identity::CoreScope;
 use lurker_ui_presentation::copy::interpolate;
@@ -239,7 +240,7 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                                 .child(
                                     when(
                                         move || phase.get() != Phase::Pending,
-                                        move || action("btn_cancel", cancel),
+                                        move || action(IconSemantic::Close, "btn_cancel", cancel),
                                     )
                                     .otherwise(view),
                                 ),

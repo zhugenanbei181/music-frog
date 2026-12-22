@@ -31,8 +31,11 @@ const DNS_VIEWPORT: &str = "id:dns-viewport";
 const RUN: &str = "role:button[发起交叉探测]";
 const RETRY: &str = "role:button[重试交叉探测]";
 const CONSISTENT: &str = "text:/交叉一致：2 个来源观测到同一解析器身份 198\\.51\\.100\\.7/";
-const SECOND_ROW: &str =
-    "text:/8\\.8\\.8\\.8:53 → echo\\.example\\.com 观测身份：198\\.51\\.100\\.7/";
+// Each observation renders as its own authority/resolver/outcome nodes,
+// keyed by its resolver so two probes of one authority stay distinct.
+const FIRST_AUTHORITY: &str = "id:dns-leak-authority-1-1-1-1-53";
+const FIRST_RESOLVER: &str = "id:dns-leak-resolver-1-1-1-1-53";
+const SECOND_AUTHORITY: &str = "id:dns-leak-authority-8-8-8-8-53";
 
 enum Reply {
     Accept,
@@ -198,9 +201,11 @@ fn dns_leak_probe_dispatches_and_projects_the_shared_conclusion() {
     reveal_in_scroll(&mut app, RUN);
     app.wait_for(CONSISTENT).unwrap();
     app.wait_for("text:/已配置探测源 2 个/").unwrap();
-    app.wait_for("text:/1\\.1\\.1\\.1:53 → echo\\.example\\.com 观测身份：198\\.51\\.100\\.7/")
-        .unwrap();
-    app.wait_for(SECOND_ROW).unwrap();
+    app.wait_for(FIRST_AUTHORITY).unwrap();
+    app.wait_for(FIRST_RESOLVER).unwrap();
+    app.wait_for("text:/观测身份：198\\.51\\.100\\.7/").unwrap();
+    app.wait_for(SECOND_AUTHORITY).unwrap();
+    app.wait_for("id:dns-leak-resolver-8-8-8-8-53").unwrap();
     app.wait_for(RUN).unwrap();
     assert!(!app.screen().matches("text:/交叉不一致/").unwrap());
     app.press(RUN).unwrap();
@@ -243,7 +248,7 @@ fn dns_leak_refusal_keeps_previous_facts_and_unsupported_hides_the_probe() {
     app.wait_for("text:/the echo authority refused the probe/")
         .unwrap();
     app.wait_for(CONSISTENT).unwrap();
-    app.wait_for(SECOND_ROW).unwrap();
+    app.wait_for(SECOND_AUTHORITY).unwrap();
     assert!(!app.screen().matches("text:/交叉不一致/").unwrap());
 
     owner.observe(|s| {

@@ -1,11 +1,11 @@
 //! Manual refresh gestures belong to the page, not to a filtered-out row.
 //! The host still owns download, retry/backoff and the subscription facts.
 use super::{Row, catalog, operation_failure, update_all_intent, update_intent};
-use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 use crate::store::local;
 use infiltrator_contract::command::CommandResult;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, theme};
@@ -374,11 +374,12 @@ impl Refresh {
                     .py(px(4.0))
                     .rounded(|| theme().radius)
                     .bg(|| theme().sidebar_accent)
-                    .child(
-                        text(move || store::tr(label()))
-                            .text_size(ui::role_size(TextRole::Caption))
-                            .text_color(|| theme().foreground),
-                    )
+                    .child(ui_widgets::action_label(
+                        IconSemantic::Refresh,
+                        TextRole::Caption,
+                        || theme().foreground,
+                        move || store::tr(label()),
+                    ))
                     .on_press(move || self.request(target(), scope())),
             )
             .child(

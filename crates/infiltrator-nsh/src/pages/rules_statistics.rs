@@ -370,6 +370,7 @@ pub(super) fn panel(
                                             .flex_1()
                                             .min_w(px(0.0))
                                             .text_size(ui::role_size(TextRole::Mono))
+                                            .tabular_nums()
                                             .text_color(move || theme().foreground),
                                     )
                                     .child(ui::badge(row.count.clone(), Tone::Neutral)),

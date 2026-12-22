@@ -229,7 +229,7 @@ fn overview_shows_measured_hero_and_traffic_and_never_reuses_an_old_waveform() {
     let mut f = Fixture::new();
     f.see_at("id:overview-hero-egress", "—");
     f.see_at("id:overview-hero-uptime", "—");
-    f.see_at("id:overview-traffic-up-meta", "峰值 — · 累计 —");
+    f.see_at("id:overview-traffic-up-meta", "峰值 —");
     f.absent("id:overview-wave-up");
     f.absent("id:overview-wave-down");
 
@@ -274,14 +274,8 @@ fn overview_shows_measured_hero_and_traffic_and_never_reuses_an_old_waveform() {
     f.see_at("id:overview-hero-uptime", "00:01:02");
     f.see_at("id:overview-hero-organization", "Fixture Transit");
     f.see_at("id:overview-live-traffic", "连接数 3");
-    f.see_at(
-        "id:overview-traffic-up-meta",
-        "峰值 2.0 KB/s · 累计 4.00 KB",
-    );
-    f.see_at(
-        "id:overview-traffic-down-meta",
-        "峰值 4.0 KB/s · 累计 8.00 KB",
-    );
+    f.see_at("id:overview-traffic-up-meta", "峰值 2.0 KB/s");
+    f.see_at("id:overview-traffic-down-meta", "峰值 4.0 KB/s");
     f.app.wait_for("id:overview-wave-up").unwrap();
     f.app.wait_for("id:overview-wave-down").unwrap();
     f.app
@@ -301,10 +295,10 @@ fn overview_shows_measured_hero_and_traffic_and_never_reuses_an_old_waveform() {
     });
     f.absent("id:overview-wave-up");
     f.absent("id:overview-wave-down");
-    f.see_at("id:overview-traffic-up-meta", "峰值 — · 累计 4.00 KB");
+    f.see_at("id:overview-traffic-up-meta", "峰值 —");
     f.see_at("id:overview-hero-egress", "—");
     f.see_at("id:overview-hero-uptime", "—");
-    f.see_at("id:overview-live-traffic", "上传 — · 下载 — · 连接数 —");
+    f.see_at("id:overview-live-traffic", "连接数 —");
     assert!(
         f.calls.try_recv().is_err(),
         "dashboard telemetry never dispatches a command"

@@ -6,6 +6,7 @@ use crate::store::local;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
@@ -573,9 +574,11 @@ impl Restore {
                             },
                             move || {
                                 let id = read_id.clone();
-                                super::action("profiles_refresh_read_again", move || {
-                                    self.recheck(&id, ticket)
-                                })
+                                super::action(
+                                    IconSemantic::Refresh,
+                                    "profiles_refresh_read_again",
+                                    move || self.recheck(&id, ticket),
+                                )
                             },
                         )
                         .otherwise(view),

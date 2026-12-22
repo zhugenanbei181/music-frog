@@ -29,18 +29,6 @@ pub struct LeakDisplay {
     pub empty: String,
     pub feedback: Option<String>,
 }
-impl LeakDisplay {
-    pub fn listing(&self) -> String {
-        if self.rows.is_empty() {
-            return self.empty.clone();
-        }
-        self.rows
-            .iter()
-            .map(|row| format!("{} → {} {}", row.resolver, row.authority, row.outcome))
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-}
 pub fn project_leak(report: &DnsLeakReport, catalog: &dyn TextCatalog) -> LeakDisplay {
     let (key, params, tone) = match report.conclusion() {
         DnsLeakConclusion::Consistent { identity, facts } => (

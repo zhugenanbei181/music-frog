@@ -1,6 +1,7 @@
 //! DNS operation panels. Editing, validation and correlation belong to
 //! presentation; the surface translates gestures and draws projections.
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::dns_query::{DnsQueryRequest, DnsQuerySnapshot, DnsRecordType};
 use infiltrator_presentation::dns_hosts_editor::{DnsHostsEditor, HostDraftRow};
 use infiltrator_presentation::dns_hosts_projection::{feedback, legacy_hint, summary};
@@ -14,9 +15,12 @@ use nsh_core::prelude::*;
 
 use super::panels::cache_result;
 use crate::components::field::styled_input;
+use crate::components::ui_widgets;
 use crate::{nav, route::Route, store};
 
-fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+/// One DNS action as an icon + label pill: the canonical glyph carries the
+/// affordance and the label text node stays the button's accessible name.
+fn action(icon: IconSemantic, key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
     button()
         .on_press(press)
         .px_3()
@@ -25,7 +29,12 @@ fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
         .bg(|| theme().sidebar_accent)
         .border_1()
         .border_color(|| theme().border)
-        .child(text(move || store::tr(key)).text_color(|| theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Body,
+            || theme().foreground,
+            move || store::tr(key),
+        ))
 }
 
 pub(super) fn hosts() -> impl IntoElement {
@@ -49,9 +58,11 @@ pub(super) fn hosts() -> impl IntoElement {
                 move || host_form(editor),
             )
             .otherwise(move || {
-                view().self_start().child(action("dns_hosts_open", move || {
-                    editor.update(DnsHostsEditor::show)
-                }))
+                view()
+                    .self_start()
+                    .child(action(IconSemantic::Edit, "dns_hosts_open", move || {
+                        editor.update(DnsHostsEditor::show)
+                    }))
             }),
         )
 }
@@ -96,12 +107,16 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                                         })
                                         .text_color(|| theme().foreground),
                                     )
-                                    .child(action("dns_hosts_edit", move || {
-                                        editor.update(|m| m.select(id))
-                                    }))
-                                    .child(action("dns_hosts_remove", move || {
-                                        editor.update(|m| m.remove(id))
-                                    }))
+                                    .child(action(
+                                        IconSemantic::Edit,
+                                        "dns_hosts_edit",
+                                        move || editor.update(|m| m.select(id)),
+                                    ))
+                                    .child(action(
+                                        IconSemantic::Delete,
+                                        "dns_hosts_remove",
+                                        move || editor.update(|m| m.remove(id)),
+                                    ))
                             },
                         ))
                         .child(
@@ -154,9 +169,11 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                                             .text_color(|| theme().foreground),
                                         ),
                                 )
-                                .child(action("dns_hosts_cancel_row", move || {
-                                    editor.update(DnsHostsEditor::cancel_row)
-                                })),
+                                .child(action(
+                                    IconSemantic::Close,
+                                    "dns_hosts_cancel_row",
+                                    move || editor.update(DnsHostsEditor::cancel_row),
+                                )),
                         )
                         .child(
                             when(
@@ -182,9 +199,15 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                                             when(
                                                 move || !editor.with(|m| m.is_importing_legacy()),
                                                 move || {
-                                                    action("dns_hosts_import_legacy", move || {
-                                                        editor.update(DnsHostsEditor::import_legacy)
-                                                    })
+                                                    action(
+                                                        IconSemantic::Copy,
+                                                        "dns_hosts_import_legacy",
+                                                        move || {
+                                                            editor.update(
+                                                                DnsHostsEditor::import_legacy,
+                                                            )
+                                                        },
+                                                    )
                                                 },
                                             )
                                             .otherwise(view),
@@ -220,7 +243,7 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
                     when(
                         move || !editor.with(|m| m.is_pending()),
                         move || {
-                            action("dns_hosts_clear_draft", move || {
+                            action(IconSemantic::Close, "dns_hosts_clear_draft", move || {
                                 let observed = store::read(|s| s.map(|s| s.dns_hosts.clone()));
                                 editor.update(|m| {
                                     if m.cancel()
@@ -320,7 +343,12 @@ pub(super) fn query() -> impl IntoElement {
                 .bg(|| theme().sidebar_accent)
                 .border_1()
                 .border_color(|| theme().border)
-                .child(text(|| store::tr("dns_query_open")).text_color(|| theme().foreground)),
+                .child(ui_widgets::action_label(
+                    IconSemantic::Search,
+                    TextRole::Body,
+                    || theme().foreground,
+                    || store::tr("dns_query_open"),
+                )),
         )
     })
 }
@@ -467,7 +495,7 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
             when(
                 move || display.with(|d| d.guide),
                 || {
-                    action("dns_query_settings", || {
+                    action(IconSemantic::Settings, "dns_query_settings", || {
                         nav::push(Route::Settings);
                     })
                 },
@@ -503,9 +531,11 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
                                     when(
                                         move || display.with(|d| d.previous),
                                         move || {
-                                            action("dns_query_previous_page", move || {
-                                                panel.update(|m| m.actions.previous())
-                                            })
+                                            action(
+                                                IconSemantic::ChevronLeft,
+                                                "dns_query_previous_page",
+                                                move || panel.update(|m| m.actions.previous()),
+                                            )
                                         },
                                     )
                                     .otherwise(view),
@@ -518,9 +548,11 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
                                     when(
                                         move || display.with(|d| d.next),
                                         move || {
-                                            action("dns_query_next_page", move || {
-                                                panel.update(|m| m.actions.next())
-                                            })
+                                            action(
+                                                IconSemantic::ChevronRight,
+                                                "dns_query_next_page",
+                                                move || panel.update(|m| m.actions.next()),
+                                            )
                                         },
                                     )
                                     .otherwise(view),

@@ -2,6 +2,7 @@
 //! lives here; preview, confirmation and cancellation all use the host.
 use super::super::profiles::action;
 use crate::store;
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::script_export::ScriptExportKind;
 use infiltrator_contract::script_export_review::{ScriptExportDraft, ScriptExportValidationScope};
 use infiltrator_domain::script_engine::ScriptEngine;
@@ -111,7 +112,7 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
             when(
                 move || ready() && has_code(),
                 move || {
-                    action("script_sandbox_run", move || {
+                    action(IconSemantic::Start, "script_sandbox_run", move || {
                         step(state, ScriptWorkbench::run)
                     })
                 },
@@ -120,14 +121,22 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         )
         .child(
             when(ready, move || {
-                action("common_clear", move || step(state, ScriptWorkbench::clear))
+                action(IconSemantic::Delete, "common_clear", move || {
+                    step(state, ScriptWorkbench::clear)
+                })
             })
             .otherwise(view),
         )
         .child(
             when(
                 move || ready() && has_code(),
-                move || action("script_export_review_action", move || step(state, prepare)),
+                move || {
+                    action(
+                        IconSemantic::ArrowUp,
+                        "script_export_review_action",
+                        move || step(state, prepare),
+                    )
+                },
             )
             .otherwise(view),
         )
@@ -135,7 +144,7 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
             when(
                 move || state.with(ScriptWorkbench::can_retry),
                 move || {
-                    action("script_workbench_retry", move || {
+                    action(IconSemantic::Refresh, "script_workbench_retry", move || {
                         step(state, ScriptWorkbench::retry)
                     })
                 },
@@ -151,7 +160,7 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
                     })
                 },
                 move || {
-                    action("btn_save", move || {
+                    action(IconSemantic::Check, "btn_save", move || {
                         step(state, ScriptWorkbench::confirm_export)
                     })
                 },
@@ -162,7 +171,7 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
             when(
                 move || state.with(|s| s.is_export_visible() && !s.is_exporting()),
                 move || {
-                    action("modal_close", move || {
+                    action(IconSemantic::Close, "modal_close", move || {
                         step(state, ScriptWorkbench::cancel_export)
                     })
                 },

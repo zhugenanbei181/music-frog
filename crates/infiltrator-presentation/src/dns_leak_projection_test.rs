@@ -10,7 +10,7 @@ fn opaque_host_parameters_are_interpolated_once_and_unknown_and_unsupported_neve
     assert_eq!(display.tone, LeakTone::Neutral);
     assert!(display.conclusion.contains("host {count} {identity}"));
     assert!(display.rows.is_empty());
-    assert_eq!(display.listing(), "No DNS leak observations yet");
+    assert_eq!(display.empty, "No DNS leak observations yet");
     let unknown = project_leak(&DnsLeakReport::default(), &Lang("en-US"));
     assert_eq!(unknown.tone, LeakTone::Neutral);
     assert!(unknown.conclusion.contains("fewer than two"));
@@ -31,6 +31,6 @@ fn opaque_host_parameters_are_interpolated_once_and_unknown_and_unsupported_neve
         display.rows[0].outcome,
         "observed identity: identity {reason}"
     );
-    assert!(display.listing().contains("authority {count}"));
+    assert_eq!(display.rows[0].authority, "authority {count}");
     assert_eq!(display.tone, LeakTone::Neutral);
 }

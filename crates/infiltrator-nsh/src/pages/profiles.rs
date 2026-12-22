@@ -9,8 +9,9 @@
 
 use super::protocol_studio::{create_form, protocol_panel};
 use crate::components::ui;
+use crate::components::ui_widgets;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_presentation::profiles_page_model::{ProfileFilterTarget, ProfilesPageModel};
 #[path = "profile_activation.rs"]
 mod activation;
@@ -41,7 +42,7 @@ mod row;
 use infiltrator_contract::subscription_import::SubscriptionImportChannel;
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::profile_metadata_projection::{
-    schedule, traffic, traffic_caption, updated,
+    TrafficProjection, schedule, traffic, updated,
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::Failure;
@@ -112,14 +113,18 @@ pub(crate) fn profiles() -> NavPage {
                                     .py(px(4.0))
                                     .rounded(px(999.0))
                                     .bg(|| theme().primary)
-                                    .child(
-                                        text(|| store::tr("profiles_import_channels_title"))
-                                            .text_size(ui::role_size(TextRole::Caption))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(|| theme().primary_foreground),
-                                    ),
+                                    .child(ui_widgets::action_label(
+                                        IconSemantic::Add,
+                                        TextRole::Caption,
+                                        || theme().primary_foreground,
+                                        || store::tr("profiles_import_channels_title"),
+                                    )),
                             )
-                            .child(action("aggregator_title", move || aggregating.set(true))),
+                            .child(action(
+                                IconSemantic::LayoutGrid,
+                                "aggregator_title",
+                                move || aggregating.set(true),
+                            )),
                     )
                     .child(
                         when(
@@ -187,14 +192,20 @@ impl RowAction {
 /// One catalog row: the profile's own name, its observed traffic and
 /// update facts, and whether it is the active one. No second truth:
 /// `is_active` is the snapshot's field, forwarded untouched.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Row {
     profile_id: String,
     profile_name: String,
     profile_kind: String,
     scope: Option<CoreScope>,
     label: String,
-    detail: String,
+    /// The observed traffic facts, kept apart so the row renders them as
+    /// separate chips instead of one joined sentence.
+    traffic: Option<TrafficProjection>,
+    /// The update timestamp, when the owner published one.
+    updated: Option<String>,
+    /// The auto-update schedule, when the owner published one.
+    schedule: Option<String>,
     is_active: bool,
     can_move_up: bool,
     can_move_down: bool,
@@ -224,18 +235,25 @@ fn filtered_rows(rows: &[Row], query: &str) -> Vec<Row> {
     model.visible_profiles(rows).into_iter().cloned().collect()
 }
 
-pub(super) fn action(label: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
+/// One row action as an icon + label pill: the canonical glyph carries the
+/// affordance and the label text node stays the button's accessible name.
+pub(super) fn action(
+    icon: IconSemantic,
+    label: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
     button()
         .on_press(press)
         .px_2()
         .py(px(4.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr(label))
-                .text_size(ui::role_size(TextRole::Caption))
-                .text_color(move || theme().foreground),
-        )
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Caption,
+            || theme().foreground,
+            move || store::tr(label),
+        ))
 }
 
 /// The typed intent that deletes exactly this catalog row.
@@ -404,7 +422,9 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
                 label: format!("{} · {kind}", profile.name),
                 profile_kind: kind,
                 scope: scope.clone(),
-                detail: row_detail(profile, &lang),
+                traffic: row_traffic(profile),
+                updated: row_updated(profile, &lang),
+                schedule: row_schedule(profile, &lang),
                 is_active: profile.is_active,
                 can_move_up: index > 0,
                 can_move_down: index < last_index,
@@ -420,32 +440,37 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
         .collect()
 }
 
-fn row_detail(profile: &ProfileSnapshot, lang: &Lang<'_>) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    if profile.upload_bytes.is_some()
+/// The observed traffic facts, or none when the owner published no
+/// traffic at all for this profile.
+fn row_traffic(profile: &ProfileSnapshot) -> Option<TrafficProjection> {
+    (profile.upload_bytes.is_some()
         || profile.download_bytes.is_some()
-        || profile.total_bytes.is_some()
-    {
-        let facts = traffic(
+        || profile.total_bytes.is_some())
+    .then(|| {
+        traffic(
             profile.upload_bytes,
             profile.download_bytes,
             profile.total_bytes,
-        );
-        parts.push(traffic_caption(&facts, lang));
-    }
-    if !profile.updated_at.trim().is_empty() {
-        parts.push(updated(&profile.updated_at, lang));
-    }
-    if !profile.url.trim().is_empty() {
-        parts.push(schedule(
+        )
+    })
+}
+
+/// The update timestamp, when the owner published one.
+fn row_updated(profile: &ProfileSnapshot, lang: &Lang<'_>) -> Option<String> {
+    (!profile.updated_at.trim().is_empty()).then(|| updated(&profile.updated_at, lang))
+}
+
+/// The auto-update schedule, when the owner published one.
+fn row_schedule(profile: &ProfileSnapshot, lang: &Lang<'_>) -> Option<String> {
+    (!profile.url.trim().is_empty()).then(|| {
+        schedule(
             profile.auto_update_enabled,
             profile.cron_expression.as_deref(),
             profile.update_interval_hours,
             profile.next_update.as_deref(),
             lang,
-        ));
-    }
-    parts.join(" · ")
+        )
+    })
 }
 
 #[cfg(test)]
@@ -521,14 +546,22 @@ mod tests {
     }
 
     #[test]
-    fn rows_carry_active_fact_and_traffic_caption() {
+    fn rows_carry_active_fact_and_traffic_facts() {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot), None);
         assert_eq!(rows.len(), 2);
         assert!(rows[0].is_active);
         assert_eq!(rows[0].profile_id, "id-a");
         assert!(rows[0].label.starts_with("Alpha"), "{}", rows[0].label);
-        assert!(rows[0].detail.contains("KB"), "{}", rows[0].detail);
+        let facts = rows[0]
+            .traffic
+            .as_ref()
+            .expect("the observed traffic facts");
+        assert!(facts.upload.contains("KB"), "{}", facts.upload);
+        assert!(facts.download.contains("KB"), "{}", facts.download);
+        assert!(facts.used.contains("KB"), "{}", facts.used);
+        assert!(facts.fraction.is_some(), "{facts:?}");
+        assert!(rows[0].updated.is_some());
         assert!(!rows[1].is_active);
         assert_eq!(rows[1].profile_id, "id-b");
         let line = catalog::summary_line("zh-CN", Some(&snapshot));

@@ -134,6 +134,25 @@ fn wait_live(app: &mut Headless, expected: &str) {
     .unwrap_or_else(|error| panic!("{error}; live text: {:?}", live_text(app)));
 }
 
+/// One traffic series' own live rate, read from the card that owns it.
+fn wait_rate(app: &mut Headless, id: &str, expected: &str) {
+    app.wait_until(
+        &format!("the {id} rate shows {expected:?}"),
+        WAIT,
+        |screen: &Screen| {
+            screen
+                .accessibility(Some(id))
+                .ok()
+                .flatten()
+                .is_some_and(|node| node.name.contains(expected))
+        },
+    )
+    .unwrap_or_else(|error| panic!("{error}; live text: {:?}", live_text(app)));
+}
+
+const UP_RATE: &str = "id:overview-traffic-up-rate";
+const DOWN_RATE: &str = "id:overview-traffic-down-rate";
+
 #[test]
 fn mounted_live_traffic_keeps_unknown_distinct_from_a_measured_zero() {
     let owner = fixture(
@@ -146,7 +165,9 @@ fn mounted_live_traffic_keeps_unknown_distinct_from_a_measured_zero() {
         ),
     );
     let mut app = start(owner.clone());
-    wait_live(&mut app, "上传 — · 下载 — · 连接数 —");
+    wait_live(&mut app, "连接数 —");
+    wait_rate(&mut app, UP_RATE, "—");
+    wait_rate(&mut app, DOWN_RATE, "—");
     let unknown = live_text(&app);
     assert!(!unknown.contains('0'), "{unknown}");
 
@@ -159,7 +180,9 @@ fn mounted_live_traffic_keeps_unknown_distinct_from_a_measured_zero() {
         );
     });
     app.run_for(Duration::from_millis(1200)).unwrap();
-    wait_live(&mut app, "上传 0 B/s · 下载 0 B/s · 连接数 0");
+    wait_live(&mut app, "连接数 0");
+    wait_rate(&mut app, UP_RATE, "0 B/s");
+    wait_rate(&mut app, DOWN_RATE, "0 B/s");
 }
 
 #[test]
@@ -174,7 +197,9 @@ fn mounted_live_traffic_refreshes_to_the_owner_published_rates() {
         ),
     );
     let mut app = start(owner.clone());
-    wait_live(&mut app, "上传 1.00 KB/s · 下载 2.00 KB/s · 连接数 2");
+    wait_live(&mut app, "连接数 2");
+    wait_rate(&mut app, UP_RATE, "1.00 KB/s");
+    wait_rate(&mut app, DOWN_RATE, "2.00 KB/s");
 
     owner.observe(|snapshot| {
         snapshot.shell_readout = folded(
@@ -185,7 +210,9 @@ fn mounted_live_traffic_refreshes_to_the_owner_published_rates() {
         );
     });
     app.run_for(Duration::from_millis(1200)).unwrap();
-    wait_live(&mut app, "上传 3.00 MB/s · 下载 512 B/s · 连接数 7");
+    wait_live(&mut app, "连接数 7");
+    wait_rate(&mut app, UP_RATE, "3.00 MB/s");
+    wait_rate(&mut app, DOWN_RATE, "512 B/s");
     assert!(!live_text(&app).contains("1.00 KB/s"));
 }
 
@@ -205,10 +232,10 @@ fn mounted_live_traffic_keeps_stale_values_with_the_rate_failure() {
         ),
     );
     let mut app = start(owner.clone());
-    wait_live(
-        &mut app,
-        "上传 1.00 KB/s（已失效） · 下载 2.00 KB/s（已失效） · 连接数 3（已失效） · 速率观测不可用：fixture rate socket closed",
-    );
+    wait_live(&mut app, "连接数 3（已失效）");
+    wait_rate(&mut app, UP_RATE, "1.00 KB/s（已失效）");
+    wait_rate(&mut app, DOWN_RATE, "2.00 KB/s（已失效）");
+    wait_live(&mut app, "速率观测不可用：fixture rate socket closed");
 }
 
 #[test]
@@ -227,17 +254,20 @@ fn mounted_live_traffic_uses_the_published_language_for_rates_and_failures() {
         ),
     );
     let mut app = start(owner.clone());
+    wait_live(&mut app, "Connections 4");
+    wait_rate(&mut app, UP_RATE, "1.00 KB/s (stale)");
+    wait_rate(&mut app, DOWN_RATE, "2.00 KB/s (stale)");
     wait_live(
         &mut app,
-        "Upload 1.00 KB/s (stale) · Download 2.00 KB/s (stale) · Connections 4 · Rate observation unavailable: fixture rate socket closed",
+        "Rate observation unavailable: fixture rate socket closed",
     );
 
     owner.observe(|snapshot| {
         snapshot.language_settings.preference = Some(LanguagePreference::SimplifiedChinese);
     });
     app.run_for(Duration::from_millis(1200)).unwrap();
-    wait_live(
-        &mut app,
-        "上传 1.00 KB/s（已失效） · 下载 2.00 KB/s（已失效） · 连接数 4 · 速率观测不可用：fixture rate socket closed",
-    );
+    wait_live(&mut app, "连接数 4");
+    wait_rate(&mut app, UP_RATE, "1.00 KB/s（已失效）");
+    wait_rate(&mut app, DOWN_RATE, "2.00 KB/s（已失效）");
+    wait_live(&mut app, "速率观测不可用：fixture rate socket closed");
 }

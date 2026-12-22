@@ -5,7 +5,8 @@ use infiltrator_contract::ipv6::Ipv6RoutingSnapshot;
 use infiltrator_contract::lan::LanSecuritySnapshot;
 use infiltrator_contract::mtu::{MtuNegotiationSnapshot, MtuProbeState};
 use infiltrator_contract::offline_startup::{
-    LocalAssetStatus, OfflineStartupSnapshot, OfflineStartupState,
+    LocalAssetStatus, OfflineStartupSnapshot, OfflineStartupState, StartupNetworkPolicy,
+    StartupRemoteDependency,
 };
 use infiltrator_contract::port_conflict::PortConflictSnapshot;
 use infiltrator_contract::resources::{
@@ -211,7 +212,21 @@ pub fn format_port_conflicts(snapshot: &PortConflictSnapshot, catalog: &dyn Text
         .collect::<Vec<_>>()
         .join(" · ")
 }
-pub fn format_core_resources(snapshot: &CoreResourceSnapshot, catalog: &dyn TextCatalog) -> String {
+/// The observed core resources as separate facts, so a surface renders
+/// each one in its own place instead of one joined sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CoreResourceFacts {
+    pub memory: String,
+    pub cpu: String,
+    pub memory_limit: String,
+    pub gc: String,
+}
+
+/// The core resource facts, each formatted on its own.
+pub fn project_core_resources(
+    snapshot: &CoreResourceSnapshot,
+    catalog: &dyn TextCatalog,
+) -> CoreResourceFacts {
     let (memory, cpu, gc, memory_limit) = match snapshot {
         CoreResourceSnapshot::NotObserved => (
             tr(catalog, "core_resource_not_observed"),
@@ -240,16 +255,12 @@ pub fn format_core_resources(snapshot: &CoreResourceSnapshot, catalog: &dyn Text
             format!("{:.1}", *memory_soft_limit_bytes as f64 / 1_048_576.0),
         ),
     };
-    localize(
-        catalog,
-        "core_resources_status",
-        &[
-            ("memory", memory),
-            ("cpu", cpu),
-            ("limit", memory_limit),
-            ("gc", gc),
-        ],
-    )
+    CoreResourceFacts {
+        memory,
+        cpu,
+        memory_limit,
+        gc,
+    }
 }
 
 fn format_resource_availability<T>(
@@ -334,10 +345,24 @@ fn observed(value: Option<u32>) -> String {
 #[cfg(test)]
 #[path = "settings_status_projection_test.rs"]
 mod tests;
-pub fn format_offline_startup(
+/// The offline-startup facts as separate strings, so a surface can give
+/// each one its own place instead of one joined sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OfflineStartupFacts {
+    pub policy: String,
+    pub state: String,
+    pub config: String,
+    pub binary: String,
+    pub geoip: String,
+    pub remote: String,
+    pub failure: String,
+}
+
+/// The offline-startup facts, each formatted on its own.
+pub fn project_offline_startup(
     snapshot: &OfflineStartupSnapshot,
     catalog: &dyn TextCatalog,
-) -> String {
+) -> OfflineStartupFacts {
     let state = tr(
         catalog,
         match snapshot.state {
@@ -372,21 +397,29 @@ pub fn format_offline_startup(
             LocalAssetStatus::Missing => "core_binary_missing",
         },
     );
+    let remote = tr(
+        catalog,
+        match snapshot.remote_dependency {
+            StartupRemoteDependency::Optional => "core_remote_optional",
+        },
+    );
+    let policy = tr(
+        catalog,
+        match snapshot.policy {
+            StartupNetworkPolicy::OfflineFirst => "core_offline_policy_offline_first",
+        },
+    );
     let failure = snapshot
         .failure
         .as_ref()
-        .map_or_else(String::new, |failure| {
-            format!(" · {}", safe(&failure.message))
-        });
-    localize(
-        catalog,
-        "core_offline_status",
-        &[
-            ("state", state),
-            ("config", config),
-            ("binary", binary),
-            ("geoip", geoip),
-            ("failure", failure),
-        ],
-    )
+        .map_or_else(String::new, |failure| safe(&failure.message));
+    OfflineStartupFacts {
+        policy,
+        state,
+        config,
+        binary,
+        geoip,
+        remote,
+        failure,
+    }
 }

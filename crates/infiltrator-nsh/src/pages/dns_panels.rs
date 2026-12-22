@@ -6,6 +6,7 @@
 //! the readback.
 
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::dns_cache::DnsCacheOperationId;
 use infiltrator_contract::dns_latency::DnsLatencyReport;
 use infiltrator_contract::dns_leak::{DnsLeakOperation, DnsLeakReport, DnsLeakStatus};
@@ -14,7 +15,7 @@ use infiltrator_contract::surface_snapshot::DnsPageSnapshot;
 use infiltrator_presentation::dns_cache_actions::DnsCacheActions;
 use infiltrator_presentation::dns_cache_projection::project_cache;
 use infiltrator_presentation::dns_latency_projection::project_dns_latency;
-use infiltrator_presentation::dns_leak_projection::project_leak;
+use infiltrator_presentation::dns_leak_projection::{LeakRow, LeakTone, project_leak};
 use infiltrator_presentation::stun_projection::project_stun;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -22,7 +23,8 @@ use lurker_core_ports::error::PortError;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
-use crate::components::ui;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 
 /// Fold one dispatch result into the unit result the shared
@@ -232,6 +234,16 @@ fn leak_intent(report: &DnsLeakReport) -> Option<CommandIntent> {
     }
 }
 
+/// The shared leak tone as the surface's semantic tone.
+fn leak_tone(tone: LeakTone) -> Tone {
+    match tone {
+        LeakTone::Neutral => Tone::Neutral,
+        LeakTone::Success => Tone::Success,
+        LeakTone::Warning => Tone::Warning,
+        LeakTone::Danger => Tone::Danger,
+    }
+}
+
 pub(super) fn leak_section() -> impl IntoElement {
     let report = computed(|| store::read(|s| s.map(|s| s.dns_leak.clone())));
     let display = computed(move || {
@@ -246,19 +258,62 @@ pub(super) fn leak_section() -> impl IntoElement {
                 .text_color(|| theme().foreground),
         )
         .child(
-            text(move || {
-                display.with(|d| {
-                    d.as_ref()
-                        .map(|d| {
-                            let mut lines =
-                                vec![d.conclusion.clone(), d.sources.clone(), d.listing()];
-                            lines.extend(d.feedback.clone());
-                            lines.join("\n")
+            view()
+                .flex_col()
+                .gap_1()
+                .child(
+                    text(move || {
+                        display.with(|d| {
+                            d.as_ref()
+                                .map(|d| {
+                                    let mut lines = vec![d.conclusion.clone(), d.sources.clone()];
+                                    if d.rows.is_empty() {
+                                        lines.push(d.empty.clone());
+                                    }
+                                    lines.extend(d.feedback.clone());
+                                    lines.join("\n")
+                                })
+                                .unwrap_or_else(|| store::tr("shell_readout_unknown"))
                         })
-                        .unwrap_or_else(|| store::tr("shell_readout_unknown"))
-                })
-            })
-            .text_color(|| theme().muted_foreground),
+                    })
+                    .text_color(|| theme().muted_foreground),
+                )
+                .child(view().flex_col().gap_1().child(each(
+                    move || {
+                        display.with(|d| d.as_ref().map(|d| d.rows.clone()).unwrap_or_default())
+                    },
+                    |row: &LeakRow| format!("{}:{}", row.resolver, row.authority),
+                    |row, _| {
+                        let row = row.get_untracked();
+                        let key = row.resolver.replace(['.', ':'], "-");
+                        let authority_id = format!("dns-leak-authority-{key}");
+                        let resolver_id = format!("dns-leak-resolver-{key}");
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(ui::status_dot(move || leak_tone(row.tone)))
+                            .child(
+                                text(row.authority.clone())
+                                    .test_id(&authority_id)
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(move || theme().foreground),
+                            )
+                            .child(
+                                text(row.resolver.clone())
+                                    .test_id(&resolver_id)
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .text_color(|| theme().muted_foreground),
+                            )
+                            .child(
+                                text(row.outcome.clone())
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .text_color(|| theme().muted_foreground),
+                            )
+                    },
+                ))),
         )
         .child(
             when(
@@ -278,8 +333,11 @@ pub(super) fn leak_section() -> impl IntoElement {
                                 super::dispatch_intent(intent);
                             }
                         })
-                        .child(
-                            text(move || {
+                        .child(ui_widgets::action_label(
+                            IconSemantic::Target,
+                            TextRole::Body,
+                            || theme().foreground,
+                            move || {
                                 store::tr(
                                     if report.with(|r| {
                                         matches!(
@@ -292,9 +350,8 @@ pub(super) fn leak_section() -> impl IntoElement {
                                         "dns_leak_btn_run"
                                     },
                                 )
-                            })
-                            .text_color(|| theme().foreground),
-                        )
+                            },
+                        ))
                 },
             )
             .otherwise(view),

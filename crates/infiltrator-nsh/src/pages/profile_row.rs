@@ -12,7 +12,7 @@ use crate::nav;
 use crate::route::Route;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, theme};
@@ -84,9 +84,7 @@ pub(super) fn profile_row(
                 })
             },
         ));
-    let detail = text(move || row.get().detail)
-        .text_size(ui::role_size(TextRole::Micro))
-        .text_color(move || theme().muted_foreground);
+    let detail = fact_row(row);
     let edit = edit_button(row);
     let line = view()
         .flex_row()
@@ -96,13 +94,19 @@ pub(super) fn profile_row(
         .px_1()
         .child(refresh.row(row))
         .child(edit)
-        .child(action("profiles_rename_action", move || {
-            let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
-            rename.toggle(&profile, scope.as_ref());
-        }))
-        .child(action("profiles_subscription_settings_title", move || {
-            selection.set(RowAction::Settings(id()))
-        }))
+        .child(action(
+            IconSemantic::Edit,
+            "profiles_rename_action",
+            move || {
+                let (profile, scope) = row.with(|r| (r.profile_id.clone(), r.scope.clone()));
+                rename.toggle(&profile, scope.as_ref());
+            },
+        ))
+        .child(action(
+            IconSemantic::Settings,
+            "profiles_subscription_settings_title",
+            move || selection.set(RowAction::Settings(id())),
+        ))
         .child(filter::trigger(row, selection))
         .child(restore.trigger(row))
         .child(delete.trigger(row))
@@ -127,7 +131,11 @@ pub(super) fn profile_row(
             )
             .otherwise(view),
         );
-    let close = move || action("btn_cancel", move || selection.set(RowAction::Closed));
+    let close = move || {
+        action(IconSemantic::Close, "btn_cancel", move || {
+            selection.set(RowAction::Closed)
+        })
+    };
     let usage_fraction = move || row.with(|r| r.usage_pct.map(|pct| f32::from(pct) / 100.0));
     view()
         .min_w(px(0.0))
@@ -192,9 +200,93 @@ pub(super) fn profile_row(
         .child(restore.panel(id()))
 }
 
+/// One row's observed facts as separate chips: the traffic figures, the
+/// update time and the auto-update schedule each keep their own place
+/// instead of joining into one sentence.
+fn fact_row(row: ReadSignal<Row>) -> impl IntoElement {
+    view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .child(
+            when(
+                move || row.with(|r| r.traffic.is_some()),
+                move || {
+                    let facts = row.with(|r| r.traffic.clone());
+                    let upload = facts.as_ref().map(|facts| facts.upload.clone());
+                    let download = facts.as_ref().map(|facts| facts.download.clone());
+                    let used = facts.as_ref().map(|facts| {
+                        let percent = facts
+                            .fraction
+                            .map(|value| format!("{:.1}%", value * 100.0))
+                            .unwrap_or_default();
+                        format!("{} / {} {percent}", facts.used, facts.total)
+                    });
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(ui_widgets::numeric_action_label(
+                            IconSemantic::ArrowUp,
+                            TextRole::Micro,
+                            || theme().muted_foreground,
+                            move || upload.clone().unwrap_or_default(),
+                        ))
+                        .child(ui_widgets::numeric_action_label(
+                            IconSemantic::ArrowDown,
+                            TextRole::Micro,
+                            || theme().muted_foreground,
+                            move || download.clone().unwrap_or_default(),
+                        ))
+                        .child(ui_widgets::numeric_action_label(
+                            IconSemantic::FileText,
+                            TextRole::Micro,
+                            || theme().muted_foreground,
+                            move || used.clone().unwrap_or_default(),
+                        ))
+                },
+            )
+            .otherwise(view),
+        )
+        .child(
+            when(
+                move || row.with(|r| r.updated.is_some()),
+                move || {
+                    ui_widgets::action_label(
+                        IconSemantic::Refresh,
+                        TextRole::Micro,
+                        || theme().muted_foreground,
+                        move || row.with(|r| r.updated.clone().unwrap_or_default()),
+                    )
+                },
+            )
+            .otherwise(view),
+        )
+        .child(
+            when(
+                move || row.with(|r| r.schedule.is_some()),
+                move || {
+                    ui_widgets::action_label(
+                        IconSemantic::Activity,
+                        TextRole::Micro,
+                        || theme().muted_foreground,
+                        move || row.with(|r| r.schedule.clone().unwrap_or_default()),
+                    )
+                },
+            )
+            .otherwise(view),
+        )
+}
+
 /// One catalog row's one-step move button in the given direction.
 fn move_button(profile_id: String, up: bool) -> impl IntoElement {
-    let glyph = if up { "↑" } else { "↓" };
+    let icon = if up {
+        IconSemantic::ArrowUp
+    } else {
+        IconSemantic::ArrowDown
+    };
     button()
         .on_press(move || {
             let Some(intent) =
@@ -207,7 +299,7 @@ fn move_button(profile_id: String, up: bool) -> impl IntoElement {
         .px_2()
         .py_1()
         .rounded(move || theme().radius)
-        .child(text(glyph).text_color(move || theme().foreground))
+        .child(ui_widgets::icon_svg(icon, 13.0, || theme().foreground))
 }
 
 /// The typed intent that clears the active profile selection.
@@ -224,11 +316,12 @@ fn clear_active_button(profile_id: String) -> impl IntoElement {
         .py(px(4.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || Lang(&store::locale()).tr("取消当前配置").into_owned())
-                .text_size(ui::role_size(TextRole::Caption))
-                .text_color(move || theme().foreground),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Close,
+            TextRole::Caption,
+            || theme().foreground,
+            || Lang(&store::locale()).tr("取消当前配置").into_owned(),
+        ))
 }
 
 /// A retained catalog row can present another Core's profile with the same
@@ -314,10 +407,11 @@ fn edit_button(row: ReadSignal<Row>) -> impl IntoElement {
             .py(px(4.0))
             .rounded(move || theme().radius)
             .bg(move || theme().sidebar_accent)
-            .child(
-                text(move || store::tr("edit"))
-                    .text_size(ui::role_size(TextRole::Caption))
-                    .text_color(move || theme().foreground),
-            )
+            .child(ui_widgets::action_label(
+                IconSemantic::Edit,
+                TextRole::Caption,
+                || theme().foreground,
+                || store::tr("edit"),
+            ))
     })
 }

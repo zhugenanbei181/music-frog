@@ -50,23 +50,6 @@ pub fn traffic(
         grade,
     }
 }
-pub fn traffic_caption(facts: &TrafficProjection, catalog: &dyn TextCatalog) -> String {
-    let percent = facts
-        .fraction
-        .map(|value| format!(" ({:.1}%)", value * 100.0))
-        .unwrap_or_default();
-    localize(
-        catalog,
-        "profile_observed_traffic",
-        &[
-            ("upload", facts.upload.clone()),
-            ("download", facts.download.clone()),
-            ("used", facts.used.clone()),
-            ("total", facts.total.clone()),
-            ("percent", percent),
-        ],
-    )
-}
 pub fn active_name(value: Option<&str>, catalog: &dyn TextCatalog) -> String {
     value
         .map(str::to_owned)

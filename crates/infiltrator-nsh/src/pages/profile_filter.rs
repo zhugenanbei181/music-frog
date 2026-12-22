@@ -6,7 +6,7 @@ use crate::components::ui;
 use crate::pages::workspace_status::ready;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::subscription_filter_form::{FilterField, FilterObservation};
 use infiltrator_contract::subscription_filter_result::SubscriptionFilterApplied;
 use infiltrator_contract::subscription_import::SubscriptionFilterDedup;
@@ -155,7 +155,7 @@ pub(super) fn inline_panel(profile: String, selection: Signal<RowAction>) -> imp
                 .child(controls_with(editor, move || {
                     apply_inline(editor, selection, submit.clone());
                 }))
-                .child(action("btn_cancel", move || {
+                .child(action(IconSemantic::Close, "btn_cancel", move || {
                     if opening.is_active(selection) {
                         selection.set(RowAction::Closed);
                     }
@@ -360,7 +360,7 @@ fn controls_with(
             .child(
                 when(
                     move || editor.with(|e| e.can_edit() && e.dirty()),
-                    move || action("editor_apply_filter", apply.clone()),
+                    move || action(IconSemantic::Check, "editor_apply_filter", apply.clone()),
                 )
                 .otherwise(view),
             )
@@ -368,7 +368,7 @@ fn controls_with(
                 when(
                     move || editor.with(|e| e.pending().is_none() && (e.dirty() || e.stale())),
                     move || {
-                        action("filter_form_discard", move || {
+                        action(IconSemantic::Close, "filter_form_discard", move || {
                             editor.update(|e| {
                                 e.cancel();
                             })

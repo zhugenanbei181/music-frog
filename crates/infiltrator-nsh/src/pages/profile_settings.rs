@@ -4,6 +4,7 @@ use super::action;
 use crate::store;
 use crate::store::local;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::subscription_import::SubscriptionScheduleDraft;
 use infiltrator_contract::surface_snapshot::ProfileSnapshot;
 use infiltrator_domain::subscription::CheckedSubscriptionUrl;
@@ -578,17 +579,21 @@ fn form(
             )
             .otherwise(view),
         )
-        .child(action("filter_form_discard", move || {
-            if editable()
-                && let Some(latest) = current.get()
-            {
-                schedule.set(EditableDraft::committed(latest.schedule));
-                replacement.set(String::new());
-                fetch.set(EditableDraft::committed(latest.fetch));
-                reload.set(EditableDraft::committed(latest.auto_reload));
-                submitting.set(Submission::Ready);
-            }
-        }))
+        .child(action(
+            IconSemantic::Close,
+            "filter_form_discard",
+            move || {
+                if editable()
+                    && let Some(latest) = current.get()
+                {
+                    schedule.set(EditableDraft::committed(latest.schedule));
+                    replacement.set(String::new());
+                    fetch.set(EditableDraft::committed(latest.fetch));
+                    reload.set(EditableDraft::committed(latest.auto_reload));
+                    submitting.set(Submission::Ready);
+                }
+            },
+        ))
         .into_element()
 }
 

@@ -10,7 +10,6 @@ use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::core_control::CoreControlProjection;
 use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::reconnect_mask::ReconnectMaskStatus;
-use infiltrator_contract::shell_readout::ShellObservation;
 use infiltrator_contract::snapshot::{CoreWatchdogSnapshot, CoreWatchdogState};
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::{PageId, SurfaceSnapshot};
@@ -18,7 +17,7 @@ use infiltrator_presentation::core_control_projection::project_core_control;
 use infiltrator_presentation::doctor_projection::watchdog_status_text;
 use infiltrator_presentation::host_network_projection::vpn;
 use infiltrator_presentation::routing_intent_projection::routing_intent_status_copy;
-use infiltrator_presentation::shell_readout::{count_copy, rate_copy, rate_status};
+use infiltrator_presentation::shell_readout::{count_copy, rate_status};
 use infiltrator_shared::locales::{Lang, Localizer};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::lifecycle::{CoreLifecycle, CoreLifecycleSnapshot};
@@ -267,8 +266,28 @@ fn routing_line(locale: &str, readback: &RoutingIntentSnapshot) -> String {
     format!("{title} · {status}")
 }
 
-/// Upload/download rates and the connection count, formatted with the
-/// shared byte ladder. A missing sample isn't a measured zero.
+/// The three live readouts' labels, resolved from the shared copy owner.
+/// The traffic card's own series carry the upload/download figures, so this
+/// line shows only the connection count: one fact, one home.
+pub(crate) fn traffic_labels(locale: &str) -> TrafficLabels {
+    let lang = Lang(locale);
+    TrafficLabels {
+        upload: lang.tr("overview_upload").into_owned(),
+        download: lang.tr("overview_download").into_owned(),
+        connections: lang.tr("overview_connections").into_owned(),
+    }
+}
+
+/// The shared labels for the dashboard's live readouts.
+pub(crate) struct TrafficLabels {
+    pub(crate) upload: String,
+    pub(crate) download: String,
+    pub(crate) connections: String,
+}
+
+/// The live connection count and the readout's failure reason, formatted
+/// with the shared copy. The upload/download rates live on the traffic
+/// card's own series, so this line never repeats them: one fact, one home.
 fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let lang = Lang(locale);
     // OverviewPageSnapshot is available even before sampling. Its
@@ -279,22 +298,10 @@ fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
                 && s.shell_readout.session_token == s.core.session_token
         })
         .map(|s| &s.shell_readout);
-    let rate = |sample: Option<&ShellObservation<f64>>| {
-        sample
-            .filter(|rate| rate.value().is_some())
-            .map_or_else(|| "—".into(), |rate| rate_copy(rate, &lang))
-    };
-    let upload = rate(live.map(|s| &s.upload_bps));
-    let download = rate(live.map(|s| &s.download_bps));
     let connections = live
         .filter(|s| s.connections.value().is_some())
         .map_or_else(|| "—".into(), |s| count_copy(s, PageId::Connections, &lang));
-    let mut summary = format!(
-        "{} {upload} · {} {download} · {} {connections}",
-        lang.tr("overview_upload"),
-        lang.tr("overview_download"),
-        lang.tr("overview_connections"),
-    );
+    let mut summary = format!("{} {connections}", traffic_labels(locale).connections);
     if let Some(s) = live {
         let failure = rate_status(s, &lang);
         if !failure.is_empty() {

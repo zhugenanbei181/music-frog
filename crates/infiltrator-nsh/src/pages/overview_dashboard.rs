@@ -69,6 +69,7 @@ pub(super) fn hero_facts() -> impl IntoElement {
                             .test_id("overview-hero-egress")
                             .text_size(ui::role_size(TextRole::Display))
                             .font_weight(FontWeight::SEMIBOLD)
+                            .tabular_nums()
                             .text_color(|| theme().foreground),
                         )
                         .child(
@@ -250,6 +251,7 @@ fn fact<L: Fn() -> String + 'static, F: Fn() -> String + 'static>(
                 .test_id(id)
                 .text_size(ui::role_size(TextRole::BodyLarge))
                 .font_weight(FontWeight::SEMIBOLD)
+                .tabular_nums()
                 .text_color(|| theme().foreground),
         )
 }
@@ -337,10 +339,20 @@ pub(super) fn traffic_cards() -> impl IntoElement {
         .flex_col()
         .gap_2()
         .child(
-            text(|| store::read(|s| rates_line(&store::locale(), s)))
-                .test_id("overview-live-traffic")
-                .text_size(ui::role_size(TextRole::Caption))
-                .text_color(|| theme().muted_foreground),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(|| store::read(|s| rates_line(&store::locale(), s)))
+                        .test_id("overview-live-traffic")
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .text_color(|| theme().muted_foreground),
+                )
+                .child(ui_widgets::icon_svg(IconSemantic::Network, 13.0, || {
+                    theme().muted_foreground
+                })),
         )
         .child(
             view()
@@ -353,10 +365,9 @@ pub(super) fn traffic_cards() -> impl IntoElement {
 }
 
 fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement {
-    let (index, label, figure, meta, tone, grad_id, arrow) = if upload {
+    let (index, figure, meta, tone, grad_id, arrow) = if upload {
         (
             0,
-            "overview_upload",
             "overview-wave-up",
             "overview-traffic-up-meta",
             Tone::Accent,
@@ -366,13 +377,22 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
     } else {
         (
             1,
-            "overview_download",
             "overview-wave-down",
             "overview-traffic-down-meta",
             Tone::Success,
             "mf-wave-down",
             "↓",
         )
+    };
+    // The label comes from the shared copy owner, resolved on every render
+    // so a language switch repaints it.
+    let label = move || {
+        let labels = super::traffic_labels(&store::locale());
+        if upload {
+            labels.upload
+        } else {
+            labels.download
+        }
     };
     let has_chart = move || observed.with(|data| !data[index].points.is_empty());
     ui::sub_card()
@@ -391,7 +411,7 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
                         .text_color(move || ui::tone_ink(tone)),
                 )
                 .child(
-                    text(move || store::tr(label))
+                    text(label)
                         .text_size(ui::role_size(TextRole::Caption))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(|| theme().muted_foreground),
@@ -399,8 +419,14 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
         )
         .child(
             text(move || observed.with(|data| data[index].live_rate.clone()))
+                .test_id(if upload {
+                    "overview-traffic-up-rate"
+                } else {
+                    "overview-traffic-down-rate"
+                })
                 .text_size(ui::role_size(TextRole::NumericLarge))
                 .font_weight(FontWeight::SEMIBOLD)
+                .tabular_nums()
                 .text_color(move || {
                     if upload {
                         theme().foreground
@@ -440,16 +466,31 @@ fn traffic_series(observed: Memo<[Series; 2]>, upload: bool) -> impl IntoElement
             }),
         )
         .child(
-            text(move || {
-                observed.with(|data| {
-                    let series = &data[index];
-                    let peak = store::tr("峰值 {value}").replace("{value}", &series.peak);
-                    let total = store::tr("累计 {value}").replace("{value}", &series.total);
-                    format!("{peak} · {total}")
-                })
-            })
-            .test_id(meta)
-            .text_size(ui::role_size(TextRole::Micro))
-            .text_color(|| theme().muted_foreground),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_3()
+                .child(
+                    text(move || {
+                        observed.with(|data| {
+                            let series = &data[index];
+                            store::tr("峰值 {value}").replace("{value}", &series.peak)
+                        })
+                    })
+                    .test_id(meta)
+                    .text_size(ui::role_size(TextRole::Micro))
+                    .text_color(|| theme().muted_foreground),
+                )
+                .child(
+                    text(move || {
+                        observed.with(|data| {
+                            let series = &data[index];
+                            store::tr("累计 {value}").replace("{value}", &series.total)
+                        })
+                    })
+                    .text_size(ui::role_size(TextRole::Micro))
+                    .text_color(|| theme().muted_foreground),
+                ),
         )
 }

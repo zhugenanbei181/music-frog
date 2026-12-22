@@ -61,8 +61,29 @@ pub(crate) fn action_label(
         .child(text(label).text_size(ui::role_size(role)).text_color(ink))
 }
 
+/// Icon + label row whose label is a figure: the digits keep one width, so
+/// a live counter never shifts the row it sits in.
+pub(crate) fn numeric_action_label(
+    icon: IconSemantic,
+    role: TextRole,
+    ink: impl Fn() -> AdaptiveColor + Copy + 'static,
+    label: impl Fn() -> String + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(5.0))
+        .child(icon_svg(icon, 13.0, ink))
+        .child(
+            text(label)
+                .text_size(ui::role_size(role))
+                .tabular_nums()
+                .text_color(ink),
+        )
+}
+
 /// One metric as a tinted card: canonical icon + caption label over a large
-/// semibold value. Shared by the Rules statistics grid and the Connections
+/// sembold value. Shared by the Rules statistics grid and the Connections
 /// header so live counters never render as concatenated prose lines.
 pub(crate) fn metric_card(
     icon: IconSemantic,
@@ -98,6 +119,7 @@ pub(crate) fn metric_card(
             text(value)
                 .text_size(ui::role_size(TextRole::NumericDense))
                 .font_weight(FontWeight::SEMIBOLD)
+                .tabular_nums()
                 .text_color(move || theme().foreground),
         )
 }

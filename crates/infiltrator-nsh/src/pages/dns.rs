@@ -2,6 +2,7 @@
 //! the shared editor or projection; only owner readbacks are displayed.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::dns::{
     DnsCoreSwitches, DnsEnhancedMode, DnsFakeIpFilterMode, DnsSettingsPatch, DnsSwitchField,
 };
@@ -18,6 +19,7 @@ use nsh_core::{element::NavPage, prelude::*};
 
 use super::workspace_status;
 use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 
 #[path = "dns_editors.rs"]
@@ -84,10 +86,12 @@ pub(crate) fn dns() -> NavPage {
                                     .border_1()
                                     .border_color(|| theme().border)
                                     .rounded(|| theme().radius)
-                                    .child(
-                                        text(|| store::tr("dns_clear_cache_action"))
-                                            .text_color(|| theme().foreground),
-                                    ),
+                                    .child(ui_widgets::action_label(
+                                        IconSemantic::Delete,
+                                        TextRole::Body,
+                                        || theme().foreground,
+                                        || store::tr("dns_clear_cache_action"),
+                                    )),
                             ),
                         )
                         .child(

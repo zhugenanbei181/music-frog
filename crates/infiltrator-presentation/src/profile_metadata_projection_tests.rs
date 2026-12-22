@@ -21,7 +21,10 @@ fn partial_quota_overflow_and_real_zero_never_become_fabricated_usage_or_unlimit
         traffic(Some(0), Some(90), Some(100)).grade,
         UsageGrade::High
     );
-    assert!(traffic_caption(&partial, &Lang("en-US")).contains("Used: — / Total: —"));
+    // Each traffic fact stands on its own, so a surface can place it
+    // wherever the layout needs it.
+    assert_eq!(partial.used, "—");
+    assert_eq!(partial.total, "—");
 }
 #[test]
 fn missing_schedule_is_not_cron_and_opaque_names_and_next_times_are_not_reinterpreted() {
