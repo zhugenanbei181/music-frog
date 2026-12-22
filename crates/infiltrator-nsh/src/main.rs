@@ -31,13 +31,15 @@ use infiltrator_nsh::capture;
 #[cfg(feature = "desktop-backend")]
 use infiltrator_nsh::store::host_reply::{received_owner_result, unconfirmed_owner_result};
 #[cfg(feature = "desktop-backend")]
-use infiltrator_nsh::store::{NshHost, queue_host};
+use infiltrator_nsh::store::{NshHost, ProfileSnippetRequest, queue_host};
 #[cfg(feature = "desktop-backend")]
 use lurker_core_contract::error::{ErrorCode, Failure};
 #[cfg(feature = "desktop-backend")]
 use lurker_core_contract::identity::CoreScope;
 #[cfg(feature = "desktop-backend")]
 use lurker_core_ports::error::PortError;
+#[cfg(feature = "desktop-backend")]
+use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 #[cfg(feature = "desktop-backend")]
 use std::sync::Arc;
 
@@ -102,6 +104,32 @@ impl NshHost for DesktopNshHost {
         })
         .await
         .map_err(|_| unconfirmed_owner_result())?
+    }
+
+    async fn insert_profile_snippet(
+        &self,
+        request: ProfileSnippetRequest,
+    ) -> Result<ProfileDocumentSnippetOutcome, PortError> {
+        let session = self.session.clone();
+        blocking(
+            move || -> Result<ProfileDocumentSnippetOutcome, PortError> {
+                let binding = session
+                    .binding()
+                    .map_err(|error| unavailable(error.to_string()))?;
+                binding
+                    .application
+                    .insert_profile_snippet(
+                        &request.identity,
+                        &request.content,
+                        &request.snippet_id,
+                        request.line,
+                        request.column,
+                    )
+                    .map_err(PortError::Rejected)
+            },
+        )
+        .await
+        .map_err(|error| unavailable(error.to_string()))?
     }
 }
 

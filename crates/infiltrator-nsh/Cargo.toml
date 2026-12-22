@@ -57,6 +57,7 @@ nsh-platform-windows = { version = "=0.10.1", default-features = false, optional
 
 [dev-dependencies]
 async-trait.workspace = true
+infiltrator-test-support = { path = "../infiltrator-test-support" }
 nsh-engine = { version = "=0.10.1", default-features = false }
 nsh-testing = { version = "=0.10.1", default-features = false }
 tokio = { workspace = true }

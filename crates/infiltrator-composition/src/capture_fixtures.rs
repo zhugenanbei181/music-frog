@@ -24,12 +24,33 @@ use infiltrator_ports::runtime_stream::RuntimeStreamEvent;
 use infiltrator_presentation::shell_readout_fold::ShellReadoutProjection;
 use infiltrator_test_support::connection_grouping_fixtures::grouping_snapshot;
 use infiltrator_test_support::log_capture_fixtures::LOG_RECORDS;
+use infiltrator_test_support::profile_document_codec_fixtures::ProfileDocumentCodecCapture;
 use infiltrator_test_support::rule_list_fixtures::list_workspace;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::preferences::OutboundLayout;
 use lurker_core_contract::page::{PageData, SurfaceOrigin};
+use lurker_core_ports::error::PortError;
+use lurker_core_ports::profile_document_codec::{
+    ProfileDocumentCaret, ProfileDocumentCodecPort, ProfileDocumentSnippetOutcome,
+};
 use std::env::{VarError, var};
+
+/// Splice one shared snippet through the real Mihomo YAML codec for the
+/// deterministic capture owner. Pure: the capture host never touches a
+/// profile store or a running Core.
+pub fn insert_profile_snippet(
+    content: &str,
+    snippet_id: &str,
+    line: usize,
+    column: usize,
+) -> Result<ProfileDocumentSnippetOutcome, PortError> {
+    ProfileDocumentCodecCapture::with_snippets().insert_snippet(
+        content,
+        snippet_id,
+        ProfileDocumentCaret { line, column },
+    )
+}
 
 /// Apply a capture-only owner preference. Absence preserves the surface's
 /// original demo layout; an invalid request must not produce a mislabeled frame.

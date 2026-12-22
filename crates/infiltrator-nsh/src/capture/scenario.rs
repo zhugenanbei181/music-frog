@@ -274,6 +274,9 @@ impl CaptureScenario {
         static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
             target: "editor-diagnostic-0",
         }];
+        static EDITOR_SNIPPET_INSERT: [Step; 1] = [Step::Press {
+            target: "editor-snippet-ss",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -344,6 +347,12 @@ impl CaptureScenario {
             Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
                 steps: &EDITOR_YAML_ERROR_JUMP,
                 outcome: Outcome::Visible {
+                    anchor: "editor-buffer-panel",
+                },
+            }),
+            Self::EditorSnippetInsertion => Some(ScenarioPlan {
+                steps: &EDITOR_SNIPPET_INSERT,
+                outcome: Changed {
                     anchor: "editor-buffer-panel",
                 },
             }),
@@ -478,6 +487,25 @@ mod tests {
         assert_eq!(
             plan.outcome,
             Outcome::Visible {
+                anchor: "editor-buffer-panel",
+            }
+        );
+    }
+
+    #[test]
+    fn editor_snippet_plan_presses_the_catalogue_and_changes_the_editor() {
+        let plan = CaptureScenario::EditorSnippetInsertion
+            .plan()
+            .expect("editor snippet plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "editor-snippet-ss",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Changed {
                 anchor: "editor-buffer-panel",
             }
         );

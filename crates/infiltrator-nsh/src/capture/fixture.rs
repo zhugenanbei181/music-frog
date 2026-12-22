@@ -1,8 +1,8 @@
 //! Deterministic fixture owner and shared parity snapshot for NSH capture.
 
 use super::CaptureSettings;
-use crate::store::NshHost;
-use infiltrator_composition::capture_fixtures::demo_snapshot;
+use crate::store::{NshHost, ProfileSnippetRequest};
+use infiltrator_composition::capture_fixtures::{self, demo_snapshot};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
@@ -15,6 +15,7 @@ use lurker_core_contract::outbound::preferences::{
 };
 use lurker_core_contract::page::{PageData, PageStatus, SurfaceOrigin};
 use lurker_core_ports::error::PortError;
+use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 use std::sync::{Arc, Mutex};
 
 /// The capture owner answers reads with the deterministic fixture snapshot.
@@ -139,6 +140,33 @@ impl NshHost for CaptureHost {
             request_id,
             output: Box::new(CommandOutput::OutboundUiPreferencesApplied(applied)),
         })
+    }
+
+    async fn insert_profile_snippet(
+        &self,
+        request: ProfileSnippetRequest,
+    ) -> Result<ProfileDocumentSnippetOutcome, PortError> {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let current = snapshot
+            .profile_editor
+            .document
+            .as_ref()
+            .map(|document| document.workspace_identity.document.clone());
+        if current.as_ref() != Some(&request.identity) {
+            return Err(rejected(
+                "NSH native capture fixture snippet belongs to another document identity",
+            ));
+        }
+        drop(snapshot);
+        capture_fixtures::insert_profile_snippet(
+            &request.content,
+            &request.snippet_id,
+            request.line,
+            request.column,
+        )
     }
 }
 

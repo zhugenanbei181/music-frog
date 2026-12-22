@@ -3,12 +3,14 @@
 //! navigation, in this app's memory only.
 use super::super::profiles::action;
 use super::inspection;
+use super::snippets::{self, SnippetPhase};
 use crate::components::ui;
 use crate::store::{self, OutputFailure};
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::profile_editor_read::{
     ProfileEditStatusFact, ProfileEditorSnapshot, ProfileReadStatus,
 };
+use infiltrator_contract::yaml_snippets::utf16_offset_of_column;
 use infiltrator_domain::profile_source::hash_document_bytes;
 use infiltrator_presentation::{
     profile_edit_session::{
@@ -20,9 +22,11 @@ use infiltrator_presentation::{
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
-use lurker_core_contract::profile_document_identity::ProfileWorkspaceIdentity;
+use lurker_core_contract::profile_document_identity::{
+    ProfileDocumentIdentity, ProfileWorkspaceIdentity,
+};
 use lurker_core_contract::profile_protection::ProfileWriteAuthorization;
-use nsh_base::{Editor, button, theme};
+use nsh_base::{Editor, EditorApi, EditorPosition, EditorSelection, button, theme};
 use nsh_core::prelude::*;
 
 #[path = "editor_draft_cache.rs"]
@@ -164,6 +168,7 @@ pub(super) struct Buffer {
     retained: Signal<Option<draft_cache::Key>>,
     author: Signal<DraftAuthor>,
     editor_handle: ComponentRef<Editor>,
+    snippet_phase: Signal<SnippetPhase>,
 }
 
 impl Buffer {
@@ -178,6 +183,7 @@ impl Buffer {
             retained: signal(None),
             author: signal(DraftAuthor::Clean),
             editor_handle: component_ref(),
+            snippet_phase: signal(SnippetPhase::Idle),
         };
         effect(move || {
             let snapshot = editor.get();
@@ -187,6 +193,7 @@ impl Buffer {
                     == ProfileEditObservation::Updated
                 {
                     buffer.draft.set(content.to_owned());
+                    buffer.snippet_phase.set(SnippetPhase::Idle);
                 }
             }
             session.observe_read_status(&snapshot.read, target);
@@ -270,6 +277,54 @@ impl Buffer {
             draft_cache::forget(&key);
         }
         self.retained.set(None);
+    }
+
+    pub(super) fn snippet_phase(self) -> Signal<SnippetPhase> {
+        self.snippet_phase
+    }
+
+    pub(super) fn snippet_target(self) -> Option<(ProfileDocumentIdentity, String)> {
+        if self.target != ProfileEditReadTarget::Document {
+            return None;
+        }
+        let snapshot = self.editor.get_untracked();
+        snapshot.document.as_ref().map(|document| {
+            (
+                document.workspace_identity.document.clone(),
+                self.draft.get_untracked(),
+            )
+        })
+    }
+
+    pub(super) fn can_insert_snippet(self) -> bool {
+        self.target == ProfileEditReadTarget::Document && self.writable()
+    }
+
+    pub(super) fn editor_handle(self) -> ComponentRef<Editor> {
+        self.editor_handle
+    }
+
+    pub(super) fn apply_snippet_insertion(
+        self,
+        content: String,
+        cursor_line: usize,
+        cursor_column: usize,
+    ) {
+        let line_index = cursor_line.saturating_sub(1);
+        let utf16_column = content
+            .split('\n')
+            .nth(line_index)
+            .map(|line| utf16_offset_of_column(line, cursor_column))
+            .unwrap_or(0);
+        let line = u32::try_from(line_index).unwrap_or(0);
+        let column = u32::try_from(utf16_column).unwrap_or(0);
+        self.edit(content);
+        if let Some(api) = self.editor_handle.api::<EditorApi>() {
+            api.set_selections(vec![EditorSelection::caret(EditorPosition::new(
+                line, column,
+            ))]);
+            api.focus();
+        }
     }
 
     pub(super) fn busy(self) -> bool {
@@ -522,6 +577,7 @@ impl Buffer {
             ProfileEditReadTarget::Document => {
                 body = body
                     .child(self.protection())
+                    .child(snippets::panel(self))
                     .child(inspection::panel(self.editor, self.editor_handle));
                 "btn_save"
             }

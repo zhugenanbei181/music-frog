@@ -24,6 +24,8 @@ mod buffer;
 mod inspection;
 #[path = "editor_script.rs"]
 mod script;
+#[path = "editor_snippets.rs"]
+mod snippets;
 use buffer::Buffer;
 
 #[derive(Clone, Copy, PartialEq, Eq)]

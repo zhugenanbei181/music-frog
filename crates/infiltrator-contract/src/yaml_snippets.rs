@@ -134,6 +134,31 @@ pub fn column_of_byte_offset(line: &str, offset: usize) -> usize {
     line[..offset].chars().count()
 }
 
+/// UTF-16 offset of a character column inside one line, clamped to its end.
+///
+/// NSH's editor positions count UTF-16 code units (as a language server's
+/// `Position` does), while the codec caret counts characters. These two
+/// conversions are the only place that difference is allowed to matter.
+pub fn utf16_offset_of_column(line: &str, column: usize) -> usize {
+    line.chars().take(column).map(char::len_utf16).sum()
+}
+
+/// Character column of a UTF-16 offset inside one line, clamped onto a
+/// character boundary and to the line's end.
+pub fn column_of_utf16_offset(line: &str, units: usize) -> usize {
+    let mut utf16 = 0;
+    let mut columns = 0;
+    for character in line.chars() {
+        let width = character.len_utf16();
+        if utf16 + width > units {
+            break;
+        }
+        utf16 += width;
+        columns += 1;
+    }
+    columns
+}
+
 #[cfg(test)]
 #[path = "yaml_snippets_test.rs"]
 mod yaml_snippets_test;

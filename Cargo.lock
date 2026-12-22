@@ -4658,6 +4658,7 @@ dependencies = [
  "infiltrator-domain",
  "infiltrator-presentation",
  "infiltrator-shared",
+ "infiltrator-test-support",
  "log",
  "lurker-core-contract",
  "lurker-core-ports",

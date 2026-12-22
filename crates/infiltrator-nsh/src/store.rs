@@ -11,14 +11,32 @@ use infiltrator_contract::core_capabilities::{
 };
 use infiltrator_contract::surface::SurfaceKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::page::PageStatus;
+use lurker_core_contract::profile_document_identity::ProfileDocumentIdentity;
 use lurker_core_contract::redact::redact_line;
 use lurker_core_ports::error::PortError;
+use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 use nsh_core::prelude::*;
+use std::future::Future;
 use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
+
+/// One pure editor snippet splice request sent to the installed host.
+///
+/// The caret line is one-based and its column counts characters, matching
+/// the document codec port; a surface converts its widget caret into this
+/// shape and the owner owns the splice and its local validation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProfileSnippetRequest {
+    pub identity: ProfileDocumentIdentity,
+    pub content: String,
+    pub snippet_id: String,
+    pub line: usize,
+    pub column: usize,
+}
 
 /// The host half of the surface: what the desktop composition injects.
 ///
@@ -43,6 +61,20 @@ pub trait NshHost: Send + Sync {
         intent: CommandIntent,
     ) -> Result<CommandResult, PortError> {
         self.submit(intent).await
+    }
+
+    /// Splice one shared editor snippet into an editor buffer at the
+    /// character-based caret through the owner's configured document codec.
+    /// Pure: must never touch profile storage or a running runtime. Hosts
+    /// without this pure codec path fail closed.
+    async fn insert_profile_snippet(
+        &self,
+        _request: ProfileSnippetRequest,
+    ) -> Result<ProfileDocumentSnippetOutcome, PortError> {
+        Err(PortError::unsupported(
+            Capability::Profiles,
+            "profile editor snippets",
+        ))
     }
 }
 
@@ -315,6 +347,25 @@ pub(crate) fn run_once(busy: Signal<bool>, intent: CommandIntent) {
 /// A failed follow-up read does not turn a completed write into a retry.
 pub fn dispatch(intent: CommandIntent) -> impl Future<Output = Result<CommandResult, PortError>> {
     dispatch_with_notices(intent, NoticeDestination::Shell)
+}
+
+/// Ask the installed host to splice one shared snippet into an editor
+/// buffer. Pure: no snapshot refresh or storage write is requested.
+pub(crate) fn insert_profile_snippet(
+    request: ProfileSnippetRequest,
+) -> impl Future<Output = Result<ProfileDocumentSnippetOutcome, PortError>> {
+    let host = state().with_untracked(|state| state.host());
+    async move {
+        let host = host.ok_or_else(no_host)?;
+        if !current_host(&host) {
+            return Err(retired_host());
+        }
+        let result = host.insert_profile_snippet(request).await;
+        if !current_host(&host) {
+            return Err(retired_host());
+        }
+        result
+    }
 }
 
 /// Import failures can include private URLs or file paths. Keep the usual

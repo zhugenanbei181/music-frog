@@ -53,7 +53,7 @@ profiles-snapshot-restore-confirm	nsh	implemented	NSH scenario anchored; fresh 0
 profiles-snapshot-restore-confirm	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-snapshot-restore-confirm-standard	profiles-snapshot-restore-confirm-compact
 editor-yaml-error-navigation	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	editor-yaml-error-navigation-standard	editor-yaml-error-navigation-compact
 editor-yaml-error-navigation	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-yaml-error-navigation-standard	editor-yaml-error-navigation-compact
-editor-snippet-insertion	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	editor-snippet-insertion-standard	editor-snippet-insertion-compact
+editor-snippet-insertion	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	editor-snippet-insertion-standard	editor-snippet-insertion-compact
 editor-snippet-insertion	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-snippet-insertion-standard	editor-snippet-insertion-compact
 editor-large-document-window	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact
 editor-large-document-window	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	editor-large-document-window-standard	editor-large-document-window-compact

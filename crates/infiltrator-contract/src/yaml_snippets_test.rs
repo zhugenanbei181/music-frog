@@ -58,3 +58,20 @@ fn byte_and_character_columns_round_trip_on_multibyte_lines() {
     // An offset inside a character clamps back onto its boundary.
     assert_eq!(column_of_byte_offset("中", 1), 0);
 }
+
+#[test]
+fn utf16_and_character_columns_round_trip_on_multibyte_lines() {
+    let line = "a😀b中";
+    // Columns: a=0, 😀=1 (two UTF-16 units), b=3, 中=4.
+    assert_eq!(utf16_offset_of_column(line, 0), 0);
+    assert_eq!(utf16_offset_of_column(line, 2), 3);
+    assert_eq!(utf16_offset_of_column(line, 4), 5);
+    assert_eq!(utf16_offset_of_column(line, 999), 5);
+    assert_eq!(column_of_utf16_offset(line, 0), 0);
+    assert_eq!(column_of_utf16_offset(line, 1), 1);
+    assert_eq!(column_of_utf16_offset(line, 3), 2);
+    assert_eq!(column_of_utf16_offset(line, 5), 4);
+    assert_eq!(column_of_utf16_offset(line, 999), 4);
+    // A UTF-16 offset inside a surrogate pair clamps before the character.
+    assert_eq!(column_of_utf16_offset("😀", 1), 0);
+}
