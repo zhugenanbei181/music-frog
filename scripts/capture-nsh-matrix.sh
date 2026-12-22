@@ -246,6 +246,14 @@ hotkey-overlay {
 output "winit" {
     scale 1
 }
+// Niri draws its focus ring and border as a background rectangle behind a
+// window, so it shows through the rounded corners a client-side decorated
+// window leaves. A capture frame is judged on its pixels, and a compositor
+// artifact in the corner would be charged to the navigation column as if the
+// shell had painted chrome there. Asking clients to omit their client-side
+// decorations makes niri draw the ring around the window instead, so the
+// frame carries the product's own pixels.
+prefer-no-csd
 layout {
     focus-ring {
         off

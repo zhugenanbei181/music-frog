@@ -7,9 +7,11 @@
 //! with the real interaction bounds. Nothing here writes product state or
 //! connects a Core.
 
+mod chrome;
 mod fixture;
 mod gtk;
 mod keyboard;
+mod render;
 mod scenario;
 
 use crate::route::Route;

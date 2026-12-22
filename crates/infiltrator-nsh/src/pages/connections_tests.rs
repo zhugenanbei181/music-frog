@@ -69,13 +69,14 @@ fn rows_carry_endpoint_process_chain_and_rates() {
         Row::Connection {
             connection_id,
             label,
-            detail,
+            facts,
             ..
         } => {
             assert_eq!(connection_id, "c1");
             assert_eq!(label, "a.example · chrome");
-            assert!(detail.contains("PROXY → DIRECT"), "{detail}");
-            assert!(detail.contains("KB"), "{detail}");
+            assert_eq!(facts.chain.as_deref(), Some("PROXY → DIRECT"));
+            assert!(facts.upload.contains("KB"), "{}", facts.upload);
+            assert!(facts.download.contains("KB"), "{}", facts.download);
         }
         other => panic!("first row must be the first connection: {other:?}"),
     }
@@ -425,7 +426,11 @@ fn sample_row(id: &str) -> Row {
         detail_key: Arc::new(DetailKey::rendered(None, &connection(id, id, ""))),
         label: id.to_owned(),
         endpoint_marks: Vec::new(),
-        detail: String::new(),
+        facts: ConnectionFacts {
+            chain: None,
+            upload: "↑ 0 B/s".to_owned(),
+            download: "↓ 0 B/s".to_owned(),
+        },
         expanded: false,
         detail_lines: Vec::new(),
     }

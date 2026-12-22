@@ -229,6 +229,7 @@ fn rate_card(
             text(value)
                 .text_size(ui::role_size(TextRole::BodyLarge))
                 .font_weight(FontWeight::SEMIBOLD)
+                .tabular_nums()
                 .text_color(|| theme().foreground),
         )
 }

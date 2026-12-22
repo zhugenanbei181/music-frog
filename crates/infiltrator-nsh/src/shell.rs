@@ -31,6 +31,7 @@ pub(crate) fn shell() -> impl IntoElement {
         }
     });
     let form = computed(navigation_form);
+    let toggle_available = computed(sidebar_toggle_available);
     let workspace = element_ref();
     let preview = signal(false);
     let search_opener = element_ref();
@@ -52,7 +53,7 @@ pub(crate) fn shell() -> impl IntoElement {
             view()
                 .flex_row()
                 .flex_1()
-                .child(dynamic(move || sidebar(form.get())))
+                .child(dynamic(move || sidebar(form.get(), toggle_available.get())))
                 .child(
                     view()
                         .flex_col()
@@ -112,7 +113,32 @@ pub(crate) fn navigation_form() -> SidebarForm {
     )
 }
 
-fn form_for(width: f32, touch: bool, preference: SidebarExpansionPreference) -> SidebarForm {
+/// Whether the shell offers its collapse/expand affordance at this width.
+///
+/// The exported variant table decides: a viewport whose capability form
+/// labels its rows can expand or collapse, one that does not cannot. The
+/// sidebar asks this instead of guessing from the form it happens to paint,
+/// because a collapsed preference paints a rail while the capability is
+/// still a labelled column.
+pub(crate) fn sidebar_toggle_available() -> bool {
+    let touch = cfg!(any(target_os = "android", target_os = "ios"));
+    SidebarExpansionCapability::from_form(
+        ViewportTier::from_width(window().width.0).shell_navigation(touch),
+    )
+    .can_expand()
+}
+
+/// The navigation form a width, a touch surface and the owner's preference
+/// resolve to.
+///
+/// The capture host asks the same question the shell asks, so the geometry a
+/// captured frame publishes is the geometry the shell mounted rather than a
+/// second resolution of the same rule.
+pub(crate) fn form_for(
+    width: f32,
+    touch: bool,
+    preference: SidebarExpansionPreference,
+) -> SidebarForm {
     let capability = SidebarExpansionCapability::from_form(
         ViewportTier::from_width(width).shell_navigation(touch),
     );

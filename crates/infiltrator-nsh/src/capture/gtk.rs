@@ -6,10 +6,15 @@
 //! marker instead of a receipt.
 
 use super::CaptureSettings;
+use super::chrome;
 use super::keyboard;
+use super::render::{RenderedFrame, render_frame};
 use super::scenario::{Outcome, ScenarioPlan, Step};
 use crate::route::Route;
-use nsh_platform_linux::gtk4::{self, gdk, glib, graphene, prelude::*};
+use crate::shell;
+use infiltrator_contract::responsive_viewport::SidebarForm;
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
+use nsh_platform_linux::gtk4::{self, glib, prelude::*};
 use std::cell::RefCell;
 use std::fs;
 use std::path::Path;
@@ -33,24 +38,6 @@ struct Bounds {
     y: f32,
     width: f32,
     height: f32,
-}
-
-#[derive(Clone)]
-struct RenderedFrame {
-    png: Vec<u8>,
-    pixels: Vec<u8>,
-    width: u32,
-    height: u32,
-    stride: usize,
-}
-
-impl RenderedFrame {
-    fn same_pixels(&self, other: &Self) -> bool {
-        self.width == other.width
-            && self.height == other.height
-            && self.stride == other.stride
-            && self.pixels == other.pixels
-    }
 }
 
 enum Phase {
@@ -84,9 +71,11 @@ enum Next {
     Ready {
         bounds: Bounds,
         frame: RenderedFrame,
+        chrome: String,
     },
     Inactive {
         frame: RenderedFrame,
+        chrome: String,
     },
     Failed(String),
 }
@@ -137,8 +126,19 @@ impl Driver {
                 };
                 false
             }
-            Next::Ready { bounds, frame } => {
-                match publish_marker(&self.settings, Some(bounds), &frame.png) {
+            Next::Ready {
+                bounds,
+                frame,
+                chrome,
+            } => match publish_marker(&self.settings, Some(bounds), &frame.png, &chrome) {
+                Ok(()) => {
+                    self.phase = Phase::Finished;
+                    true
+                }
+                Err(error) => self.fail(format!("could not publish CAPTURE_READY: {error}")),
+            },
+            Next::Inactive { frame, chrome } => {
+                match publish_marker(&self.settings, None, &frame.png, &chrome) {
                     Ok(()) => {
                         self.phase = Phase::Finished;
                         true
@@ -146,13 +146,6 @@ impl Driver {
                     Err(error) => self.fail(format!("could not publish CAPTURE_READY: {error}")),
                 }
             }
-            Next::Inactive { frame } => match publish_marker(&self.settings, None, &frame.png) {
-                Ok(()) => {
-                    self.phase = Phase::Finished;
-                    true
-                }
-                Err(error) => self.fail(format!("could not publish CAPTURE_READY: {error}")),
-            },
         }
     }
 
@@ -257,6 +250,18 @@ impl Driver {
                 frame.width, frame.height, expected.0, expected.1
             ));
         }
+        // The chrome this frame painted, read back out of the live widget
+        // tree. A frame that cannot describe its own geometry publishes no
+        // line, and the judge refuses it rather than measuring a remembered
+        // box.
+        let chrome = chrome::shell_chrome_facts(
+            &content,
+            self.settings.sidebar,
+            false,
+            shell_form_for(expected.0 as u32, self.settings.sidebar),
+        )
+        .map(|facts| facts.to_marker_line())
+        .unwrap_or_default();
 
         match &mut self.phase {
             Phase::Waiting {
@@ -315,7 +320,7 @@ impl Driver {
                         }
                     }
                 } else {
-                    Next::Inactive { frame }
+                    Next::Inactive { frame, chrome }
                 }
             }
             Phase::Awaiting {
@@ -365,7 +370,11 @@ impl Driver {
                     && *ticks >= 2
                     && let Some(bounds) = result_bounds
                 {
-                    Next::Ready { bounds, frame }
+                    Next::Ready {
+                        bounds,
+                        frame,
+                        chrome,
+                    }
                 } else {
                     Next::Pending
                 }
@@ -379,6 +388,12 @@ fn plan_anchor(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::Changed { anchor } | Outcome::Visible { anchor } => anchor,
     }
+}
+
+/// The navigation form the shell mounts at this width, asked of the shell's
+/// own resolver rather than of a second copy of the rule.
+fn shell_form_for(width_px: u32, preference: SidebarExpansionPreference) -> SidebarForm {
+    shell::form_for(width_px as f32, false, preference)
 }
 
 fn anchor_bounds(content: &gtk4::Widget, anchor: &str) -> Option<Bounds> {
@@ -647,101 +662,6 @@ fn bounds_in(content: &gtk4::Widget, widget: &gtk4::Widget) -> Option<Bounds> {
     (bounds.width > 0.0 && bounds.height > 0.0).then_some(bounds)
 }
 
-/// Render the window's child widget tree through the same GSK renderer the
-/// compositor frame comes from. This is the native renderer readback that
-/// `rendered_frame.py` compares with the compositor screenshot.
-fn render_frame(window: &gtk4::Window) -> Result<RenderedFrame, String> {
-    let child = window.child().ok_or("the capture window shows nothing")?;
-    let scale_factor = window.scale_factor();
-    if scale_factor != 1 {
-        return Err(format!(
-            "capture window scale factor {scale_factor} is unsupported; expected 1"
-        ));
-    }
-    window.allocate(window.width(), window.height(), -1, None);
-    let (w, h) = (child.width(), child.height());
-    if w <= 0 || h <= 0 {
-        return Err(format!("capture content has invalid size {w}x{h}"));
-    }
-    let snapshot = gtk4::Snapshot::new();
-    let origin = child
-        .compute_point(window, &graphene::Point::zero())
-        .unwrap_or_else(graphene::Point::zero);
-    snapshot.translate(&graphene::Point::new(-origin.x(), -origin.y()));
-    window.snapshot_child(&child, &snapshot);
-    let node = snapshot
-        .to_node()
-        .ok_or("the capture window rendered an empty scene")?;
-    let renderer = window.renderer().ok_or("the window has no renderer")?;
-    let (pw, ph) = (w as f32, h as f32);
-    let viewport = graphene::Rect::new(0.0, 0.0, pw, ph);
-    let texture = renderer.render_texture(&node, Some(&viewport));
-    let texture_width = u32::try_from(texture.width())
-        .ok()
-        .filter(|width| *width > 0)
-        .ok_or_else(|| format!("rendered texture has invalid width {}", texture.width()))?;
-    let texture_height = u32::try_from(texture.height())
-        .ok()
-        .filter(|height| *height > 0)
-        .ok_or_else(|| format!("rendered texture has invalid height {}", texture.height()))?;
-    if (texture_width, texture_height) != (w as u32, h as u32) {
-        return Err(format!(
-            "rendered texture is {texture_width}x{texture_height}, expected {}x{}",
-            w as u32, h as u32
-        ));
-    }
-    let mut downloader = gdk::TextureDownloader::new(&texture);
-    downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
-    if downloader.format() != gdk::MemoryFormat::R8g8b8a8 {
-        return Err(format!(
-            "rendered texture format {:?} is not R8g8b8a8",
-            downloader.format()
-        ));
-    }
-    let (pixel_bytes, stride) = downloader.download_bytes();
-    let pixel_slice: &[u8] = pixel_bytes.as_ref();
-    let row_bytes = (texture_width as usize)
-        .checked_mul(BYTES_PER_PIXEL)
-        .ok_or("rendered texture row size overflow")?;
-    if stride < row_bytes {
-        return Err(format!(
-            "rendered texture stride {stride} is smaller than row size {row_bytes}"
-        ));
-    }
-    let required = stride
-        .checked_mul(texture_height as usize)
-        .ok_or("rendered texture pixel size overflow")?;
-    if pixel_slice.len() < required {
-        return Err(format!(
-            "rendered texture pixels {} are shorter than stride*height {required}",
-            pixel_slice.len()
-        ));
-    }
-    let png = texture.save_to_png_bytes().to_vec();
-    if png_size(&png) != Some((texture_width, texture_height)) {
-        return Err(format!(
-            "rendered PNG dimensions {:?} do not match {texture_width}x{texture_height}",
-            png_size(&png)
-        ));
-    }
-    Ok(RenderedFrame {
-        png,
-        pixels: pixel_slice.to_vec(),
-        width: texture_width,
-        height: texture_height,
-        stride,
-    })
-}
-
-fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.len() < 24 || &bytes[..8] != b"\x89PNG\r\n\x1a\n" || &bytes[12..16] != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
-    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
-    Some((width, height))
-}
-
 fn marker_number(value: f32) -> String {
     if (value - value.round()).abs() < 0.001 {
         format!("{}", value.round() as i64)
@@ -787,6 +707,7 @@ fn publish_marker(
     settings: &CaptureSettings,
     bounds: Option<Bounds>,
     frame: &[u8],
+    chrome: &str,
 ) -> Result<(), String> {
     write_atomic(&settings.rendered_frame, frame)
         .map_err(|error| format!("write rendered frame: {error}"))?;
@@ -794,6 +715,10 @@ fn publish_marker(
         "CAPTURE_READY page={} skin={}\n",
         settings.page_marker, settings.skin_setting
     );
+    // The chrome line describes the geometry that drew these pixels, so the
+    // judge measures the box this frame really painted instead of a box it
+    // remembers.
+    text.push_str(chrome);
     if let Some(name) = settings.scenario.name() {
         match bounds {
             Some(bounds) => {

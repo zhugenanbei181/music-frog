@@ -2831,8 +2831,17 @@ def main(argv: list[str] | None = None) -> int:
     policy = json.loads(PAGE_STRUCTURE_FILE.read_text(encoding="utf-8")).get("primary_content")
     # A named CI run may also be a full publication, not a diagnostic crop.
     full_batch = args.run is None or published_scenario_count(run) >= scenario_count(surface)
+    # The primary-content contract names the scenes that owe a native receipt
+    # per surface. A surface with no declared scenes (NSH's current diagnostics)
+    # owes none; a surface whose name is absent from the contract must not be
+    # measured against another surface's scenario list.
+    content_findings = (
+        required_content_findings(results, policy, surface, full_batch=full_batch)
+        if surface in policy.get("scenarios", {})
+        else []
+    )
     findings = (chrome_findings(results) + leading_findings(results)
-                + required_content_findings(results, policy, surface, full_batch=full_batch)
+                + content_findings
                 + frame_findings(results, debt) + page_shape_findings(results)
                 + rail_findings(results, debt))
     if args.enforce:

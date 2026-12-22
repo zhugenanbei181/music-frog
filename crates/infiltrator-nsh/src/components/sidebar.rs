@@ -1,18 +1,20 @@
 //! NSH paints the shared registry; no second route table or icon pack.
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::responsive_viewport::SidebarForm;
 use infiltrator_contract::shell_navigation::{
     NavigationGroup, NavigationItem, NavigationSurface, NavigationTarget, desktop_items,
 };
+use infiltrator_contract::shell_sidebar_preference::SidebarExpansionIntent;
 use infiltrator_shared::effect_assets::canonical_icon_source;
 use nsh_base::{button, theme};
 use nsh_core::{element::ImageSrc, prelude::*};
 
-use crate::components::ui;
+use crate::components::{ui, ui_widgets};
 use crate::{nav, route::Route, store};
 use std::str::from_utf8;
 
-pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
+pub(crate) fn sidebar(form: SidebarForm, toggle_available: bool) -> impl IntoElement {
     let Some(width) = form.width_px() else {
         return view();
     };
@@ -36,7 +38,64 @@ pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
         }
         column = column.child(nav_row(item, form, Action::Destination));
     }
+    let column = if toggle_available {
+        // FlClash places one collapse affordance above the destination
+        // list. It is the shell's own chrome, so it names its band for the
+        // space receipt instead of being counted as a destination row, and
+        // it sits above the first group heading so it reads as chrome
+        // rather than as another destination.
+        let collapsed = form == SidebarForm::Rail;
+        view()
+            .flex_col()
+            .gap_1()
+            .child(
+                button()
+                    .test_id("shell-sidebar-toggle")
+                    .on_press(toggle_sidebar)
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
+                    .px_2()
+                    .py_1()
+                    .rounded(|| theme().radius)
+                    .accessibility_label(move || {
+                        Some(
+                            store::tr(if collapsed {
+                                "nav_sidebar_toggle_expand"
+                            } else {
+                                "nav_sidebar_toggle_collapse"
+                            })
+                            .into(),
+                        )
+                    })
+                    .child(ui_widgets::icon_svg(
+                        if collapsed {
+                            IconSemantic::ChevronRight
+                        } else {
+                            IconSemantic::ChevronLeft
+                        },
+                        14.0,
+                        || theme().muted_foreground,
+                    ))
+                    .child(
+                        when(
+                            move || form != SidebarForm::Rail,
+                            move || {
+                                text(|| store::tr("nav_sidebar_toggle_collapse"))
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .text_color(|| theme().muted_foreground)
+                            },
+                        )
+                        .otherwise(view),
+                    ),
+            )
+            .child(ui_widgets::hairline())
+            .child(column)
+    } else {
+        column
+    };
     view()
+        .test_id("shell-sidebar-column")
         .w(px(f32::from(width)))
         .border_r_1()
         .border_r_color(|| theme().sidebar_border)
@@ -44,8 +103,24 @@ pub(crate) fn sidebar(form: SidebarForm) -> impl IntoElement {
         .child(scroll().flex_1().child(column))
 }
 
+/// Flip the owner's sidebar-expansion preference through its typed intent.
+///
+/// The sidebar paints what the owner published; it never keeps a local
+/// expanded/collapsed copy of its own.
+fn toggle_sidebar() {
+    let command = store::dispatch(CommandIntent::ApplySidebarExpansion {
+        intent: SidebarExpansionIntent::Toggle,
+    });
+    spawn(async move {
+        if let Err(error) = command.await {
+            log::warn!("nsh sidebar: toggle dispatch failed: {error}");
+        }
+    });
+}
+
 pub(crate) fn dock() -> impl IntoElement {
     let mut row = view()
+        .test_id("shell-dock-band")
         .flex_row()
         .p_1()
         .gap_1()
@@ -162,8 +237,11 @@ fn nav_row(item: NavigationItem, form: SidebarForm, action: Action) -> impl Into
             .min_h(move || ui::scaled_pt(48.0))
             .py(px(4.0));
     } else if form.shows_labels() {
-        row = row.flex_row().px_2().gap_2().child(
+        row = row.flex_row().gap_2().child(
             view()
+                .absolute()
+                .left(px(0.0))
+                .top(px(6.0))
                 .w(px(3.0))
                 .h(px(16.0))
                 .rounded(px(999.0))

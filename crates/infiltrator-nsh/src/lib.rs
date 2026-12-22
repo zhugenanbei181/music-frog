@@ -114,6 +114,14 @@ pub fn App() -> impl IntoElement {
         if capture::active() {
             attrs.frame = Some(WindowFrameStyle::None);
             attrs.shadow = Some(false);
+            // A resizable GTK window paints client-side resize edges, and
+            // those edges are pixels the compositor screenshot carries but the
+            // product's own render does not. The space-utilization judge
+            // measures the compositor frame, so an edge would be charged to
+            // the navigation column as if the shell had painted chrome
+            // there. A capture window is never dragged by the user, so it
+            // does not need the resize grips.
+            attrs.resizable = Some(false);
         }
         win.attributes(attrs)
     }

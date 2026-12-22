@@ -275,7 +275,6 @@ fn member_entry(
             }
         })
         .child(select)
-        .child(ui_widgets::hairline())
         .child(
             view()
                 .flex_row()
@@ -604,6 +603,7 @@ fn member_row(props: MemberRowProps) -> impl IntoElement {
                         )
                         .child(
                             text(delay_text)
+                                .tabular_nums()
                                 .text_size(ui::role_size(TextRole::Micro))
                                 .font_weight(FontWeight::MEDIUM)
                                 .text_color(move || {

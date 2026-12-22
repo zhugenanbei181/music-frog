@@ -14,6 +14,7 @@
 //! feed toggle freezes a read-only view until pressed again.
 
 use infiltrator_contract::command::{ClosedConnectionId, CommandIntent};
+use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
 use infiltrator_contract::traffic_history::ClosedConnectionSnapshot;
 use infiltrator_domain::connection_view::{
@@ -31,6 +32,7 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::design_resources::TextRole;
 
@@ -316,7 +318,7 @@ enum Row {
         detail_key: Arc<DetailKey>,
         label: String,
         endpoint_marks: Vec<Range<usize>>,
-        detail: String,
+        facts: ConnectionFacts,
         expanded: bool,
         detail_lines: Vec<String>,
     },
@@ -365,7 +367,7 @@ fn connection_row(
         detail_key,
         label,
         endpoint_marks,
-        detail,
+        facts,
         expanded,
         detail_lines,
     } = row
@@ -373,6 +375,30 @@ fn connection_row(
         return view();
     };
     let label_id = format!("connections-row-{connection_id}");
+    let mut fact_row = view().flex_row().flex_wrap().items_center().gap_2();
+    if let Some(chain) = facts.chain {
+        fact_row = fact_row.child(ui_widgets::action_label(
+            IconSemantic::Network,
+            TextRole::Micro,
+            || theme().muted_foreground,
+            move || chain.clone(),
+        ));
+    }
+    let upload = facts.upload;
+    let download = facts.download;
+    let fact_row = fact_row
+        .child(ui_widgets::numeric_action_label(
+            IconSemantic::ArrowUp,
+            TextRole::Micro,
+            || theme().muted_foreground,
+            move || upload.clone(),
+        ))
+        .child(ui_widgets::numeric_action_label(
+            IconSemantic::ArrowDown,
+            TextRole::Micro,
+            || theme().muted_foreground,
+            move || download.clone(),
+        ));
     let mut column = view()
         .flex_col()
         .gap_1()
@@ -416,7 +442,7 @@ fn connection_row(
                                 .child(
                                     highlight::headline(label, endpoint_marks).test_id(&label_id),
                                 )
-                                .child(text(detail).text_color(move || theme().muted_foreground)),
+                                .child(fact_row),
                         ),
                 )
                 .child(close.control(connection_id, target)),
@@ -578,7 +604,7 @@ fn connection_data(
         detail_key: Arc::new(detail_key),
         label: row_label(endpoint, &connection.process),
         endpoint_marks: highlight::endpoint_ranges(endpoint, search),
-        detail: row_detail(connection),
+        facts: ConnectionFacts::of(connection),
         expanded,
         detail_lines: if expanded {
             detail_lines(lang, connection)
@@ -765,22 +791,30 @@ fn row_label(endpoint: &str, process: &str) -> String {
     }
 }
 
-fn row_detail(connection: &ConnectionSnapshot) -> String {
-    let chain = if !connection.chains.is_empty() {
-        connection.chains.join(" → ")
-    } else {
-        connection.chain.clone()
-    };
-    let upload = format!("{}/s", format_bytes(connection.upload_bps.max(0.0) as u64));
-    let download = format!(
-        "{}/s",
-        format_bytes(connection.download_bps.max(0.0) as u64)
-    );
-    let rates = format!("↑ {upload} ↓ {download}");
-    if chain.trim().is_empty() {
-        rates
-    } else {
-        format!("{chain} · {rates}")
+/// The observed facts under a connection's headline. Each fact keeps its
+/// own field so the row renders separate chips instead of one joined
+/// sentence: the outbound chain, then the live upload and download rates.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ConnectionFacts {
+    /// The outbound chain, when the owner published one.
+    chain: Option<String>,
+    upload: String,
+    download: String,
+}
+
+impl ConnectionFacts {
+    fn of(connection: &ConnectionSnapshot) -> Self {
+        let chain = if !connection.chains.is_empty() {
+            connection.chains.join(" → ")
+        } else {
+            connection.chain.clone()
+        };
+        let rate = |bps: f64| format!("{}/s", format_bytes(bps.max(0.0) as u64));
+        Self {
+            chain: (!chain.trim().is_empty()).then_some(chain),
+            upload: format!("↑ {}", rate(connection.upload_bps)),
+            download: format!("↓ {}", rate(connection.download_bps)),
+        }
     }
 }
 
