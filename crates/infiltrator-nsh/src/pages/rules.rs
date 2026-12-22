@@ -4,11 +4,12 @@
 //! in the published window. Provider rows carry their own refresh
 //! (only when the owner published a controller reference) and
 //! unpack actions, and the page head carries refresh-all and
-//! purge-cache actions. The head also carries the hit-counter
-//! reset (only when the snapshot publishes a rule document to
-//! fence it) and the add-custom-rule form. The tracer panel runs
-//! the shared trace actions model over its own query draft and
-//! renders the snapshot's decision chain. The summary reports the pre-cap total from the
+//! purge-cache actions. The page also mounts the shared statistics
+//! inspector, which owns the observed hit audit, audit/cleanup
+//! confirmation and the source-fenced counter reset, plus the
+//! add-custom-rule form. The tracer panel runs the shared trace
+//! actions model over its own query draft and renders the snapshot's
+//! decision chain. The summary reports the pre-cap total from the
 //! snapshot, never the published window length as if it were the
 //! whole document.
 
@@ -22,6 +23,7 @@ use infiltrator_contract::rules_workspace::RulesTab;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::rule_form_binding::form_targets;
 use infiltrator_presentation::rule_list_editor::RuleListEditor;
+use infiltrator_presentation::rule_statistics_workbench::RuleStatisticsWorkbench;
 use infiltrator_presentation::rule_trace_actions::RuleTraceActions;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
@@ -42,6 +44,8 @@ mod list_editor;
 mod providers;
 #[path = "rules_rows.rs"]
 mod rows;
+#[path = "rules_statistics.rs"]
+mod statistics;
 #[path = "rules_tracer.rs"]
 mod tracer;
 
@@ -51,6 +55,7 @@ pub(crate) fn rules() -> NavPage {
     let search = signal(String::new());
     let refresh = providers::Flow::new();
     let editor = signal_with(RuleListEditor::default(), SignalEquals::Never);
+    let statistics = signal_with(RuleStatisticsWorkbench::default(), SignalEquals::Never);
     let draft_type = signal(String::new());
     let draft_payload = signal(String::new());
     let draft_target = signal(None::<RuleChoice>);
@@ -77,6 +82,9 @@ pub(crate) fn rules() -> NavPage {
             editor.update(|model| {
                 model.observe_page(&page);
             });
+            statistics.update(|model| {
+                model.observe(&page);
+            });
         }
     });
     let rule_rows = computed(move || {
@@ -97,9 +105,6 @@ pub(crate) fn rules() -> NavPage {
         store::read(|snapshot| provider_rows_for(&locale, snapshot))
     });
     let has_data = computed(|| store::read(|s| s.is_some_and(|s| s.pages.rules.data.is_some())));
-    let has_document = computed(|| {
-        store::read(|s| s?.pages.rules.data.as_ref().map(|d| d.document.is_some())).unwrap_or(false)
-    });
     nav_page().title(heading.clone()).child(
         view()
             .flex_col()
@@ -127,13 +132,6 @@ pub(crate) fn rules() -> NavPage {
                                                 view()
                                                     .flex_col()
                                                     .gap_2()
-                                                    .child(
-                                                        when(
-                                                            move || has_document.get(),
-                                                            reset_hits_button,
-                                                        )
-                                                        .otherwise(view),
-                                                    )
                                                     .child(list_editor::review(editor))
                                                     .child(ui_widgets::disclosure_header(
                                                         "rules-editor-toggle",
@@ -162,6 +160,7 @@ pub(crate) fn rules() -> NavPage {
                                         )
                                         .otherwise(view),
                                     )
+                                    .child(statistics::panel(editor, statistics))
                                     .child(render_rows(rule_rows, refresh, editor)),
                             ))
                     },
@@ -479,16 +478,6 @@ fn geo_upgrade_button() -> impl IntoElement {
         )
 }
 
-/// The typed hit-counter reset intent, fenced to the exact rule
-/// document source the snapshot published. Without a published
-/// document there is nothing honest to fence, so no intent.
-fn reset_hits_intent(snapshot: &SurfaceSnapshot) -> Option<CommandIntent> {
-    let document = snapshot.pages.rules.data.as_ref()?.document.as_ref()?;
-    Some(CommandIntent::ResetRuleHitCounters {
-        expected_source: document.source.clone(),
-    })
-}
-
 /// The typed add-custom-rule intent from the three draft fields.
 /// Every field must be non-empty after trimming; the owner applies
 /// the shared logical-rule validation to what remains.
@@ -504,27 +493,6 @@ fn add_rule_intent(rule_type: &str, payload: &str, target: &str) -> Option<Comma
         payload: payload.to_owned(),
         target: target.to_owned(),
     })
-}
-
-/// The hit-counter reset button, present only while the snapshot
-/// publishes a rule document to fence the reset.
-fn reset_hits_button() -> impl IntoElement {
-    button()
-        .on_press(|| {
-            let snapshot = store::snapshot();
-            let Some(intent) = snapshot.as_ref().and_then(reset_hits_intent) else {
-                return;
-            };
-            dispatch_intent(intent);
-        })
-        .px_3()
-        .py_1()
-        .rounded(move || theme().radius)
-        .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("rules_reset_hit_counters"))
-                .text_color(move || theme().foreground),
-        )
 }
 
 /// One draft text field bound to its signal.

@@ -10,6 +10,9 @@ use infiltrator_contract::lan::LanSharingSnapshot;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::logs::LogStreamState;
 use infiltrator_contract::rule_document::{RuleDefinition, RuleDocumentSnapshot};
+use infiltrator_contract::rule_hit_audit::{
+    RuleDeadEntry, RuleDeadReason, RuleHitAuditSnapshot, RuleHitSummary,
+};
 use infiltrator_contract::rule_snapshot::RuleSnapshot;
 use infiltrator_contract::rule_source::RuleSourceIdentity;
 use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
@@ -377,7 +380,7 @@ pub fn rules_page() -> RulesPageSnapshot {
                 rule_type: "GeoIP".into(),
                 payload: "CN".into(),
                 proxy: "DIRECT".into(),
-                hit_count: Some(1420),
+                hit_count: Some(1509),
                 raw: "GEOIP,CN,DIRECT".into(),
                 source_ip: false,
                 failure: None,
@@ -393,7 +396,7 @@ pub fn rules_page() -> RulesPageSnapshot {
                 rule_type: "Match".into(),
                 payload: "".into(),
                 proxy: "PROXIES".into(),
-                hit_count: Some(89),
+                hit_count: Some(0),
                 raw: "MATCH,PROXIES".into(),
                 source_ip: false,
                 failure: None,
@@ -406,7 +409,47 @@ pub fn rules_page() -> RulesPageSnapshot {
         ],
         tracer: Default::default(),
         mrs_acceleration: Default::default(),
-        hit_audit: None,
+        hit_audit: Some(RuleHitAuditSnapshot {
+            source: Some(RuleSourceIdentity {
+                profile: "profile-1".into(),
+                document_hash: "demo-rules-document".into(),
+            }),
+            revision: 7,
+            total_hits: 1661,
+            tracked_rules: 3,
+            top_hits: vec![
+                RuleHitSummary {
+                    rule_index: Some(0),
+                    rule_raw: "DOMAIN-SUFFIX,github.com,PROXIES".into(),
+                    hit_count: 152,
+                    total_payload_bytes: Some(48_233_984),
+                    last_hit_secs: Some(1_700_000_012),
+                },
+                RuleHitSummary {
+                    rule_index: Some(1),
+                    rule_raw: "GEOIP,CN,DIRECT".into(),
+                    hit_count: 1509,
+                    total_payload_bytes: Some(12_884_901),
+                    last_hit_secs: Some(1_700_000_020),
+                },
+            ],
+            dead_rules: vec![RuleDeadEntry {
+                rule_index: Some(2),
+                rule_raw: "MATCH,PROXIES".into(),
+                hit_count: 0,
+                reason: RuleDeadReason::ZeroHits,
+                shadowed_by: None,
+                detail: None,
+                last_hit_secs: None,
+            }],
+            cidr_overlaps: vec![],
+            last_hit_rule: Some("GEOIP,CN,DIRECT".into()),
+            last_hit_secs: Some(1_700_000_020),
+            can_clear: true,
+            trace_count: 128,
+            avg_match_latency_us: Some(18.5),
+            last_match_latency_us: Some(14),
+        }),
         rule_publish_limit: 500,
         provider_cache: Default::default(),
         etag_support: Default::default(),

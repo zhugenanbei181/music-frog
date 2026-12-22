@@ -271,6 +271,9 @@ impl CaptureScenario {
         static RULES_LIST_EDITOR_STAGE: [Step; 1] = [Step::Press {
             target: "rules-list-stage-toggle",
         }];
+        static RULES_STATS_INSPECT: [Step; 1] = [Step::Press {
+            target: "rules-stats-inspect",
+        }];
         static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
             target: "editor-diagnostic-0",
         }];
@@ -342,6 +345,12 @@ impl CaptureScenario {
                 steps: &RULES_LIST_EDITOR_STAGE,
                 outcome: Outcome::Visible {
                     anchor: "rules-list-preview",
+                },
+            }),
+            Self::RulesStatisticsInspector => Some(ScenarioPlan {
+                steps: &RULES_STATS_INSPECT,
+                outcome: Changed {
+                    anchor: "rules-stats-feedback",
                 },
             }),
             Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
@@ -469,6 +478,25 @@ mod tests {
             plan.outcome,
             Outcome::Visible {
                 anchor: "rules-list-preview",
+            }
+        );
+    }
+
+    #[test]
+    fn rules_statistics_inspector_plan_audits_the_observed_rows() {
+        let plan = CaptureScenario::RulesStatisticsInspector
+            .plan()
+            .expect("statistics inspector plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "rules-stats-inspect",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Changed {
+                anchor: "rules-stats-feedback",
             }
         );
     }

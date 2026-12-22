@@ -113,7 +113,7 @@ logs-redacted-export	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/
 logs-redacted-export	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	logs-redacted-export-standard	logs-redacted-export-compact
 runtime-telemetry-observation	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	runtime-telemetry-observation-standard	runtime-telemetry-observation-compact
 runtime-telemetry-observation	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	runtime-telemetry-observation-standard	runtime-telemetry-observation-compact
-rules-statistics-inspector	nsh	pending	NSH scenario coverage and 0.80 standard/compact interaction captures are pending.	rules-statistics-inspector-standard	rules-statistics-inspector-compact
+rules-statistics-inspector	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	rules-statistics-inspector-standard	rules-statistics-inspector-compact
 rules-statistics-inspector	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	rules-statistics-inspector-standard	rules-statistics-inspector-compact
 profiles-script-sandbox	nsh	implemented	NSH scenario anchored; fresh 0.80 standard/compact interaction captures are pending.	profiles-script-sandbox-standard	profiles-script-sandbox-compact
 profiles-script-sandbox	slint	implemented	Slint scenario declared; fresh 0.80 standard/compact interaction captures are pending.	profiles-script-sandbox-standard	profiles-script-sandbox-compact

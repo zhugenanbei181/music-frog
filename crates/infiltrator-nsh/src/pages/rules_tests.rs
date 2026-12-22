@@ -66,6 +66,25 @@ fn fixture_snapshot() -> SurfaceSnapshot {
     snapshot
 }
 
+fn snapshot_with_document() -> SurfaceSnapshot {
+    use infiltrator_contract::rule_document::RuleDocumentSnapshot;
+    use infiltrator_contract::rule_source::RuleSourceIdentity;
+    use std::collections::BTreeMap;
+    let mut snapshot = fixture_snapshot();
+    if let Some(data) = snapshot.pages.rules.data.as_mut() {
+        data.document = Some(RuleDocumentSnapshot {
+            source: RuleSourceIdentity {
+                profile: "main".to_owned(),
+                document_hash: "h1".to_owned(),
+            },
+            rules: Vec::new(),
+            sub_rules: BTreeMap::new(),
+            targets: Vec::new(),
+        });
+    }
+    snapshot
+}
+
 #[test]
 fn rows_carry_rules_hits_disabled_and_providers() {
     let snapshot = fixture_snapshot();
@@ -233,41 +252,6 @@ fn without_a_snapshot_the_page_is_honestly_empty() {
         summary_line("zh-CN", None),
         Lang("zh-CN").text("shell_readout_unknown")
     );
-}
-
-fn snapshot_with_document() -> SurfaceSnapshot {
-    use infiltrator_contract::rule_document::RuleDocumentSnapshot;
-    use infiltrator_contract::rule_source::RuleSourceIdentity;
-    use std::collections::BTreeMap;
-    let mut snapshot = fixture_snapshot();
-    if let Some(data) = snapshot.pages.rules.data.as_mut() {
-        data.document = Some(RuleDocumentSnapshot {
-            source: RuleSourceIdentity {
-                profile: "main".to_owned(),
-                document_hash: "h1".to_owned(),
-            },
-            rules: Vec::new(),
-            sub_rules: BTreeMap::new(),
-            targets: Vec::new(),
-        });
-    }
-    snapshot
-}
-
-#[test]
-fn reset_hits_intent_fences_the_published_document_source() {
-    assert_eq!(
-        reset_hits_intent(&fixture_snapshot()),
-        None,
-        "no published document, no guessed fence"
-    );
-    match reset_hits_intent(&snapshot_with_document()).unwrap() {
-        CommandIntent::ResetRuleHitCounters { expected_source } => {
-            assert_eq!(expected_source.profile, "main");
-            assert_eq!(expected_source.document_hash, "h1");
-        }
-        other => panic!("expected a hit-reset intent: {other:?}"),
-    }
 }
 
 #[test]
