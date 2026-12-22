@@ -280,6 +280,12 @@ impl CaptureScenario {
         static PROXIES_PROBE_SETTINGS_OPEN: [Step; 1] = [Step::Press {
             target: "proxies-probe-settings-open",
         }];
+        static PROXIES_CUSTOM_NODE_OPEN: [Step; 1] = [Step::Press {
+            target: "proxies-custom-node-open",
+        }];
+        static PROXIES_URI_IMPORT_OPEN: [Step; 1] = [Step::Press {
+            target: "proxies-uri-import-open",
+        }];
         static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
             target: "editor-diagnostic-0",
         }];
@@ -369,6 +375,18 @@ impl CaptureScenario {
                 steps: &PROXIES_PROBE_SETTINGS_OPEN,
                 outcome: Outcome::Visible {
                     anchor: "proxies-probe-settings-editor",
+                },
+            }),
+            Self::ProxiesCustomNodeModal => Some(ScenarioPlan {
+                steps: &PROXIES_CUSTOM_NODE_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "proxies-custom-node-modal",
+                },
+            }),
+            Self::ProxiesUriImportPreview => Some(ScenarioPlan {
+                steps: &PROXIES_URI_IMPORT_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "proxies-uri-import-modal",
                 },
             }),
             Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
@@ -555,6 +573,26 @@ mod tests {
                 anchor: "proxies-probe-settings-editor",
             }
         );
+    }
+
+    #[test]
+    fn proxies_custom_node_and_uri_import_plans_open_their_typed_dialogs() {
+        for (scenario, target, anchor) in [
+            (
+                CaptureScenario::ProxiesCustomNodeModal,
+                "proxies-custom-node-open",
+                "proxies-custom-node-modal",
+            ),
+            (
+                CaptureScenario::ProxiesUriImportPreview,
+                "proxies-uri-import-open",
+                "proxies-uri-import-modal",
+            ),
+        ] {
+            let plan = scenario.plan().expect("proxies protocol plan exists");
+            assert_eq!(plan.steps, &[Step::Press { target }]);
+            assert_eq!(plan.outcome, Outcome::Visible { anchor });
+        }
     }
 
     #[test]

@@ -246,16 +246,7 @@ pub(crate) fn flag_plate(code: Option<&str>, plate_label: &str, side: f32) -> Vi
         )
 }
 
-/// Smooth cubic-Bézier SVG area sparkline rendered crisply across all backends.
-pub(crate) fn sparkline_area(
-    points: &[f32],
-    stroke_hex: &str,
-    grad_id: &str,
-    width: f32,
-    height: f32,
-) -> String {
-    let w = width.max(20.0);
-    let h = height.max(16.0);
+fn smooth_curve(points: &[f32], w: f32, h: f32) -> String {
     let pad_top = 3.0_f32;
     let pad_bot = 1.0_f32;
     let usable_h = (h - pad_top - pad_bot).max(4.0);
@@ -280,24 +271,119 @@ pub(crate) fn sparkline_area(
             coords.push((i as f32 * step, pad_top + (1.0 - v) * usable_h));
         }
     }
-    let mut line = String::with_capacity(coords.len() * 24);
-    let _ = write!(line, "M {:.2} {:.2}", coords[0].0, coords[0].1);
+    let n = coords.len();
+    let mut slopes = Vec::with_capacity(n - 1);
     for pair in coords.windows(2) {
-        let (x0, y0) = pair[0];
-        let (x1, y1) = pair[1];
-        let mx = (x0 + x1) * 0.5;
-        let _ = write!(line, " C {mx:.2} {y0:.2}, {mx:.2} {y1:.2}, {x1:.2} {y1:.2}");
+        let dx = (pair[1].0 - pair[0].0).max(1e-3);
+        slopes.push((pair[1].1 - pair[0].1) / dx);
     }
-    let last_x = coords.last().map_or(w, |p| p.0);
-    let area = format!("{line} L {last_x:.2} {h:.2} L 0 {h:.2} Z");
+    let mut tangents = vec![0.0_f32; n];
+    tangents[0] = slopes[0];
+    tangents[n - 1] = slopes[n - 2];
+    for index in 1..n - 1 {
+        let (previous, next) = (slopes[index - 1], slopes[index]);
+        if previous * next <= 0.0 {
+            tangents[index] = 0.0;
+        } else {
+            tangents[index] = 2.0 * previous * next / (previous + next);
+        }
+    }
+    // Monotone cubic Hermite tangents: smooth C1 joins without overshooting
+    // peaks or inventing valleys between flat samples.
+    for index in 0..n - 1 {
+        let slope = slopes[index];
+        if slope == 0.0 {
+            tangents[index] = 0.0;
+            tangents[index + 1] = 0.0;
+            continue;
+        }
+        let a = tangents[index] / slope;
+        let b = tangents[index + 1] / slope;
+        let magnitude = a * a + b * b;
+        if magnitude > 9.0 {
+            let scale = 3.0 / magnitude.sqrt();
+            tangents[index] = scale * a * slope;
+            tangents[index + 1] = scale * b * slope;
+        }
+    }
+    let mut line = String::with_capacity(n * 36);
+    let _ = write!(line, "M {:.2} {:.2}", coords[0].0, coords[0].1);
+    for index in 0..n - 1 {
+        let (x0, y0) = coords[index];
+        let (x1, y1) = coords[index + 1];
+        let dx = x1 - x0;
+        let c1x = x0 + dx / 3.0;
+        let c1y = y0 + tangents[index] * dx / 3.0;
+        let c2x = x1 - dx / 3.0;
+        let c2y = y1 - tangents[index + 1] * dx / 3.0;
+        let _ = write!(
+            line,
+            " C {c1x:.2} {c1y:.2}, {c2x:.2} {c2y:.2}, {x1:.2} {y1:.2}"
+        );
+    }
+    line
+}
+
+fn area_path(line: &str, width: f32, height: f32) -> String {
+    format!("{line} L {width:.2} {height:.2} L 0 {height:.2} Z")
+}
+
+/// Smooth cubic-Bézier SVG area sparkline rendered crisply across all backends.
+pub(crate) fn sparkline_area(
+    points: &[f32],
+    stroke_hex: &str,
+    grad_id: &str,
+    width: f32,
+    height: f32,
+) -> String {
+    let w = width.max(20.0);
+    let h = height.max(16.0);
+    let line = smooth_curve(points, w, h);
+    let area = area_path(&line, w, h);
     format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w:.0} {h:.0}\" preserveAspectRatio=\"none\">\
          <defs><linearGradient id=\"{grad_id}\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\
-         <stop offset=\"0%\" stop-color=\"{stroke_hex}\" stop-opacity=\"0.38\"/>\
+         <stop offset=\"0%\" stop-color=\"{stroke_hex}\" stop-opacity=\"0.32\"/>\
          <stop offset=\"100%\" stop-color=\"{stroke_hex}\" stop-opacity=\"0.02\"/>\
          </linearGradient></defs>\
          <path d=\"{area}\" fill=\"url(#{grad_id})\"/>\
-         <path d=\"{line}\" fill=\"none\" stroke=\"{stroke_hex}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>\
+         <path d=\"{line}\" fill=\"none\" stroke=\"{stroke_hex}\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" shape-rendering=\"geometricPrecision\"/>\
+         </svg>"
+    )
+}
+
+/// Two smooth cubic-Bézier area series sharing one band, used by the Traffic
+/// live waveform so upload and download read on the same scale without bars.
+pub(crate) fn sparkline_dual_area(
+    up: &[f32],
+    down: &[f32],
+    up_hex: &str,
+    down_hex: &str,
+    width: f32,
+    height: f32,
+) -> String {
+    let w = width.max(20.0);
+    let h = height.max(16.0);
+    let up_line = smooth_curve(up, w, h);
+    let down_line = smooth_curve(down, w, h);
+    let up_area = area_path(&up_line, w, h);
+    let down_area = area_path(&down_line, w, h);
+    format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {w:.0} {h:.0}\" preserveAspectRatio=\"none\">\
+         <defs>\
+         <linearGradient id=\"mf-traffic-up\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\
+         <stop offset=\"0%\" stop-color=\"{up_hex}\" stop-opacity=\"0.26\"/>\
+         <stop offset=\"100%\" stop-color=\"{up_hex}\" stop-opacity=\"0.02\"/>\
+         </linearGradient>\
+         <linearGradient id=\"mf-traffic-down\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\">\
+         <stop offset=\"0%\" stop-color=\"{down_hex}\" stop-opacity=\"0.24\"/>\
+         <stop offset=\"100%\" stop-color=\"{down_hex}\" stop-opacity=\"0.02\"/>\
+         </linearGradient>\
+         </defs>\
+         <path d=\"{down_area}\" fill=\"url(#mf-traffic-down)\"/>\
+         <path d=\"{up_area}\" fill=\"url(#mf-traffic-up)\"/>\
+         <path d=\"{down_line}\" fill=\"none\" stroke=\"{down_hex}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" shape-rendering=\"geometricPrecision\"/>\
+         <path d=\"{up_line}\" fill=\"none\" stroke=\"{up_hex}\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" shape-rendering=\"geometricPrecision\"/>\
          </svg>"
     )
 }
@@ -482,12 +568,37 @@ pub(crate) fn disclosure_header(
 
 #[cfg(test)]
 mod tests {
-    use super::flag_plate_height;
+    use super::{flag_plate_height, sparkline_area, sparkline_dual_area};
 
     #[test]
     fn flag_plate_height_keeps_the_4_3_rectangle() {
         assert!((flag_plate_height(22.0) / 22.0 - 0.75).abs() < f32::EPSILON);
         assert!((flag_plate_height(28.0) / 28.0 - 0.75).abs() < f32::EPSILON);
         assert_eq!(flag_plate_height(28.0), 21.0);
+    }
+
+    #[test]
+    fn sparklines_emit_finite_monotone_cubic_labels() {
+        let area = sparkline_area(
+            &[0.1, 0.9, 0.1, f32::NAN, 0.6],
+            "#22aa88",
+            "mf-test",
+            280.0,
+            62.0,
+        );
+        assert!(area.contains(" C "));
+        assert!(!area.contains("NaN"));
+        assert!(area.contains("shape-rendering=\"geometricPrecision\""));
+        let dual = sparkline_dual_area(
+            &[0.2, 0.8, 0.2],
+            &[0.8, 0.2, 0.8],
+            "#22aa88",
+            "#3366cc",
+            720.0,
+            136.0,
+        );
+        assert!(!dual.contains("NaN"));
+        assert!(dual.contains("mf-traffic-up"));
+        assert!(dual.contains("mf-traffic-down"));
     }
 }

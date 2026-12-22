@@ -13,6 +13,7 @@ use infiltrator_contract::core_capabilities::{
     CoreCapabilityScope, CoreCapabilitySnapshot, CoreOperation, EngineCapabilityDecision,
     HostCapabilityDecision,
 };
+use infiltrator_contract::protocol_fidelity::ProtocolStudioSnapshot;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
@@ -199,6 +200,7 @@ pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
     snapshot.probe_settings = RuntimeProbeSettingsState::Available {
         settings: RuntimeProbeSettings::default(),
     };
+    snapshot.protocol_studio = PageData::ready(ProtocolStudioSnapshot::default());
     snapshot.active_exit = ActiveExitSnapshot::demo_fixture();
     snapshot.traffic_topology = TrafficTopologySnapshot::demo_fixture();
 

@@ -46,6 +46,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::probe_settings::ProxiesProbeSettings;
+use super::proxies_protocol::ProxiesProtocolDialogs;
 use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
@@ -91,6 +92,7 @@ pub(crate) fn proxies() -> NavPage {
     let search = search::Search::new();
     let order_review = group_order_review::GroupOrderReview::new();
     let probe_settings = ProxiesProbeSettings::new();
+    let protocol = ProxiesProtocolDialogs::new();
     let expanded_detail = signal(Disclosure::Closed);
     let rows = computed(move || {
         let snapshot = store::snapshot();
@@ -123,93 +125,102 @@ pub(crate) fn proxies() -> NavPage {
                 .map(|p| p.show_hidden_groups)
         })
     });
-    nav_page().title(heading.clone()).child(
-        scroll().test_id("proxies-viewport").flex_1().child(
-            view()
-                .flex_col()
-                .gap_2()
-                .p(px(f32::from(PAGE_PADDING_PX)))
-                .child(
-                    ui::surface_card()
-                        .gap_2()
-                        .p_3()
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .gap_2()
-                                .child(dynamic(move || {
-                                    let row = view()
-                                        .flex_row()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .max_w(relative(1.0))
-                                        .min_w(px(0.0))
-                                        .gap_2();
-                                    if let Some(fence) = batch.get() {
-                                        row.child(
-                                            button()
-                                                .test_id("proxies-probe-all")
-                                                .px_3()
-                                                .py(px(5.0))
-                                                .rounded(px(999.0))
-                                                .bg(|| theme().primary)
-                                                .on_press(move || {
-                                                    dispatch_inventory_intent(&fence, |snapshot| {
-                                                        probe_all_intent(snapshot, &fence)
-                                                    });
-                                                })
-                                                .child(
-                                                    text(|| store::tr("runtime_delay_test_all"))
+    nav_page()
+        .title(heading.clone())
+        .child(
+            scroll().test_id("proxies-viewport").flex_1().child(
+                view()
+                    .flex_col()
+                    .gap_2()
+                    .p(px(f32::from(PAGE_PADDING_PX)))
+                    .child(
+                        ui::surface_card()
+                            .gap_2()
+                            .p_3()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(dynamic(move || {
+                                        let row = view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .max_w(relative(1.0))
+                                            .min_w(px(0.0))
+                                            .gap_2();
+                                        if let Some(fence) = batch.get() {
+                                            row.child(
+                                                button()
+                                                    .test_id("proxies-probe-all")
+                                                    .px_3()
+                                                    .py(px(5.0))
+                                                    .rounded(px(999.0))
+                                                    .bg(|| theme().primary)
+                                                    .on_press(move || {
+                                                        dispatch_inventory_intent(
+                                                            &fence,
+                                                            |snapshot| {
+                                                                probe_all_intent(snapshot, &fence)
+                                                            },
+                                                        );
+                                                    })
+                                                    .child(
+                                                        text(|| {
+                                                            store::tr("runtime_delay_test_all")
+                                                        })
                                                         .text_color(|| theme().primary_foreground),
-                                                ),
-                                        )
-                                    } else {
-                                        row
-                                    }
-                                }))
-                                .child(speedtest::band())
-                                .child(probe_settings.open_button()),
-                        )
-                        .child(search.controls())
-                        .child(
-                            view()
-                                .flex_row()
-                                .flex_wrap()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .child(sort_switcher(current_sort))
-                                .child(
-                                    view()
-                                        .flex_row()
-                                        .flex_wrap()
-                                        .items_center()
-                                        .gap_2()
-                                        .child(health_toggle(current_health))
-                                        .child(layout::toggle(current_layout))
-                                        .child(hidden_toggle(current_show_hidden)),
-                                ),
-                        ),
-                )
-                .child(
-                    text(move || {
-                        let snapshot = store::snapshot();
-                        summary_line(&store::locale(), snapshot.as_ref())
-                    })
-                    .text_color(move || theme().muted_foreground),
-                )
-                .child(probe_settings.view())
-                .child(order_review.view())
-                .child(list::row_list(
-                    rows,
-                    current_layout,
-                    expanded_detail,
-                    order_review,
-                )),
-        ),
-    )
+                                                    ),
+                                            )
+                                        } else {
+                                            row
+                                        }
+                                    }))
+                                    .child(speedtest::band())
+                                    .child(probe_settings.open_button())
+                                    .child(protocol.controls()),
+                            )
+                            .child(search.controls())
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(sort_switcher(current_sort))
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(health_toggle(current_health))
+                                            .child(layout::toggle(current_layout))
+                                            .child(hidden_toggle(current_show_hidden)),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        text(move || {
+                            let snapshot = store::snapshot();
+                            summary_line(&store::locale(), snapshot.as_ref())
+                        })
+                        .text_color(move || theme().muted_foreground),
+                    )
+                    .child(probe_settings.view())
+                    .child(order_review.view())
+                    .child(list::row_list(
+                        rows,
+                        current_layout,
+                        expanded_detail,
+                        order_review,
+                    )),
+            ),
+        )
+        .child(protocol.dialogs())
 }
 
 /// One rendered line of the page: a collection header or one member.

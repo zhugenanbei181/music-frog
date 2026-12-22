@@ -14,6 +14,7 @@ pub(crate) mod probe_settings;
 pub(crate) mod profiles;
 pub(crate) mod protocol_studio;
 pub(crate) mod proxies;
+pub(crate) mod proxies_protocol;
 pub(crate) mod rules;
 pub(crate) mod runtime;
 pub(crate) mod settings;

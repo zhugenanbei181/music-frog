@@ -9,9 +9,9 @@ use infiltrator_contract::overview_layout::{
     OverviewCardKind, OverviewCardMoveDirection, OverviewLayoutSnapshot,
 };
 use infiltrator_contract::public_ip::PublicIpProbeStatus;
-use infiltrator_contract::resources::{CoreResourceSnapshot, ResourceAvailability};
+use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_presentation::settings_status_projection::format_core_resources;
+use infiltrator_presentation::settings_status_projection::format_core_gc_status;
 use infiltrator_presentation::subscription_quota_projection::project_quota;
 use infiltrator_presentation::traffic_topology_projection::status_label;
 use infiltrator_shared::country_flags::{node_flag_code, node_plate_label};
@@ -326,6 +326,7 @@ fn metrics_body() -> impl IntoElement {
                 memory,
                 cpu_percent,
                 memory_soft_limit_bytes,
+                gc,
                 ..
             }) => {
                 let (ram_frac, ram_label) = match memory {
@@ -345,11 +346,27 @@ fn metrics_body() -> impl IntoElement {
                     }
                     _ => (0.0, "—".to_owned()),
                 };
-                (ram_frac, ram_label, cpu_frac, cpu_label)
+                let lang = Lang(&store::locale());
+                let gc_label = format_core_gc_status(gc, &lang);
+                (
+                    ram_frac,
+                    ram_label,
+                    cpu_frac,
+                    cpu_label,
+                    gc_label,
+                    gc_tone(gc),
+                )
             }
-            Some(CoreResourceSnapshot::NotObserved) | None => {
-                (0.0, "—".to_owned(), 0.0, "—".to_owned())
-            }
+            Some(CoreResourceSnapshot::NotObserved) | None => (
+                0.0,
+                "—".to_owned(),
+                0.0,
+                "—".to_owned(),
+                Lang(&store::locale())
+                    .text("shell_readout_unknown")
+                    .into_owned(),
+                Tone::Neutral,
+            ),
         })
     });
     view()
@@ -410,14 +427,41 @@ fn metrics_body() -> impl IntoElement {
                 )),
         )
         .child(
-            text(|| {
-                let locale = store::locale();
-                store::read(|s| metrics_line(&locale, s))
-            })
-            .test_id("overview-metrics-resources")
-            .text_size(ui::role_size(TextRole::Micro))
-            .text_color(|| theme().muted_foreground),
+            view()
+                .test_id("overview-metrics-resources")
+                .flex_row()
+                .items_center()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_1()
+                        .child(ui::status_dot(move || stats.with(|s| s.5)))
+                        .child(
+                            text(|| store::tr("overview_gc"))
+                                .text_size(ui::role_size(TextRole::Micro))
+                                .text_color(|| theme().muted_foreground),
+                        ),
+                )
+                .child(
+                    text(move || stats.with(|s| s.4.clone()))
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || ui::tone_ink(stats.with(|s| s.5))),
+                ),
         )
+}
+
+fn gc_tone(status: &CoreGcStatus) -> Tone {
+    match status {
+        CoreGcStatus::NotAttempted | CoreGcStatus::NotNeeded => Tone::Neutral,
+        CoreGcStatus::Collecting => Tone::Accent,
+        CoreGcStatus::Collected { .. } => Tone::Success,
+        CoreGcStatus::Failed { .. } => Tone::Danger,
+        CoreGcStatus::Unsupported => Tone::Warning,
+    }
 }
 
 /// The shared card title of one Overview card, as the product catalog names it.
@@ -472,14 +516,6 @@ fn card_slots(snapshot: Option<&SurfaceSnapshot>) -> Vec<CardSlot> {
             can_move_down: has_owner && !locked && index + 1 < total,
         })
         .collect()
-}
-
-fn metrics_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    format_core_resources(&snapshot.resources, &lang)
 }
 
 fn active_exit_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
@@ -628,10 +664,6 @@ mod tests {
         );
         assert!(
             quota_line("zh-CN", Some(&snapshot)).contains(&*lang.text("quota_status_unobserved"))
-        );
-        assert_eq!(
-            metrics_line("zh-CN", None),
-            lang.text("shell_readout_unknown")
         );
     }
 

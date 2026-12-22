@@ -236,7 +236,7 @@ pub fn format_core_resources(snapshot: &CoreResourceSnapshot, catalog: &dyn Text
                     tr(catalog, "core_resource_invalid")
                 }
             }),
-            format_gc_status(gc, catalog),
+            format_core_gc_status(gc, catalog),
             format!("{:.1}", *memory_soft_limit_bytes as f64 / 1_048_576.0),
         ),
     };
@@ -269,7 +269,7 @@ fn format_resource_availability<T>(
     }
 }
 
-fn format_gc_status(status: &CoreGcStatus, catalog: &dyn TextCatalog) -> String {
+pub fn format_core_gc_status(status: &CoreGcStatus, catalog: &dyn TextCatalog) -> String {
     match status {
         CoreGcStatus::NotAttempted => tr(catalog, "core_gc_not_attempted"),
         CoreGcStatus::NotNeeded => tr(catalog, "core_gc_not_needed"),

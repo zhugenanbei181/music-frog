@@ -5,21 +5,30 @@
 //! history is the typed `ClearTrafficHistory` intent, shown only when the owner recorded data.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::traffic_history::TrafficBarSnapshot;
-use infiltrator_presentation::traffic_readout::project_traffic_readout;
+use infiltrator_presentation::traffic_readout::{
+    TrafficFreshness, TrafficReadout, project_traffic_readout,
+};
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
-use nsh_core::{element::NavPage, prelude::*};
+use nsh_core::{element::ImageSrc, element::NavPage, prelude::*};
 use std::sync::Weak;
 
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 
 pub(crate) fn traffic() -> NavPage {
     let heading = store::tr("nav_traffic");
+    let live = computed(move || {
+        let locale = store::locale();
+        store::read(|s| live_summary(&locale, s))
+    });
     let rows = computed(move || {
         let locale = store::locale();
         store::read(|s| rows_for(&locale, s))
@@ -46,21 +55,51 @@ pub(crate) fn traffic() -> NavPage {
                         .flex_wrap()
                         .items_center()
                         .justify_between()
-                        .gap_2()
+                        .gap_3()
                         .child(
-                            text(move || {
-                                let locale = store::locale();
-                                store::read(|s| live_line(&locale, s))
-                            })
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(move || theme().foreground),
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(rate_card(
+                                    "↑",
+                                    "overview_upload",
+                                    Tone::Accent,
+                                    move || live.with(|l| l.upload.clone()),
+                                ))
+                                .child(rate_card(
+                                    "↓",
+                                    "overview_download",
+                                    Tone::Success,
+                                    move || live.with(|l| l.download.clone()),
+                                )),
                         )
                         .child(
-                            when(
-                                move || can_review_clear.get(),
-                                move || clear_button(clear_requested),
-                            )
-                            .otherwise(view),
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    when(
+                                        move || live.with(|l| !l.status.is_empty()),
+                                        move || {
+                                            ui::reactive_badge(
+                                                move || live.with(|l| l.status.clone()),
+                                                move || freshness_tone(live.with(|l| l.freshness)),
+                                            )
+                                        },
+                                    )
+                                    .otherwise(view),
+                                )
+                                .child(
+                                    when(
+                                        move || can_review_clear.get(),
+                                        move || clear_button(clear_requested),
+                                    )
+                                    .otherwise(view),
+                                ),
                         ),
                 )
                 .child(waveform())
@@ -68,27 +107,130 @@ pub(crate) fn traffic() -> NavPage {
                     move || rows.get(),
                     |row: &Row| row.key(),
                     |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().child(
+                        Row::Section { title } => view().pt_1().child(
                             text(title)
+                                .text_size(ui::role_size(TextRole::Caption))
                                 .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().foreground),
+                                .text_color(move || theme().muted_foreground),
                         ),
                         Row::Entry {
                             label,
                             detail,
                             bars,
-                        } => view()
+                        } => ui::row_card()
                             .flex_col()
-                            .gap_1()
+                            .gap_2()
                             .px_3()
-                            .py_1()
-                            .child(text(label).text_color(move || theme().foreground))
-                            .child(text(detail).text_color(move || theme().muted_foreground))
+                            .py(px(10.0))
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        text(label)
+                                            .text_size(ui::role_size(TextRole::Caption))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(move || theme().foreground),
+                                    )
+                                    .child(
+                                        text(detail)
+                                            .text_size(ui::role_size(TextRole::Micro))
+                                            .text_color(move || theme().muted_foreground),
+                                    ),
+                            )
                             .when_some(bars, |v, bars| v.child(history_chart(bars))),
                     },
                 )),
         ),
     )
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct LiveSummary {
+    upload: String,
+    download: String,
+    status: String,
+    freshness: TrafficFreshness,
+}
+
+fn live_summary(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> LiveSummary {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return LiveSummary {
+            upload: "—".into(),
+            download: "—".into(),
+            status: String::new(),
+            freshness: TrafficFreshness::Unobserved,
+        };
+    };
+    let TrafficReadout {
+        upload_display,
+        download_display,
+        freshness,
+        failure,
+        status,
+        ..
+    } = project_traffic_readout(&snapshot.shell_readout, &snapshot.traffic_waveform, &lang);
+    LiveSummary {
+        upload: upload_display,
+        download: download_display,
+        status: if failure.is_empty() { status } else { failure },
+        freshness,
+    }
+}
+
+fn freshness_tone(freshness: TrafficFreshness) -> Tone {
+    match freshness {
+        TrafficFreshness::Current => Tone::Success,
+        TrafficFreshness::Stale => Tone::Warning,
+        TrafficFreshness::Failed => Tone::Danger,
+        TrafficFreshness::Unobserved => Tone::Neutral,
+    }
+}
+
+fn rate_card(
+    arrow: &'static str,
+    label_key: &'static str,
+    tone: Tone,
+    value: impl Fn() -> String + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .gap(px(2.0))
+        .min_w(px(170.0))
+        .px_3()
+        .py_2()
+        .rounded(px(11.0))
+        .bg(move || ui::tint(tone))
+        .border_1()
+        .border_color(move || ui::tone_border(tone))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap_1()
+                .child(
+                    text(arrow)
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(move || ui::tone_ink(tone)),
+                )
+                .child(
+                    text(move || store::tr(label_key))
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(|| theme().muted_foreground),
+                ),
+        )
+        .child(
+            text(value)
+                .text_size(ui::role_size(TextRole::BodyLarge))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(|| theme().foreground),
+        )
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,22 +258,25 @@ impl Bars {
 fn history_chart(bars: Bars) -> impl IntoElement {
     view()
         .flex_col()
-        .gap_1()
+        .gap(px(4.0))
+        .w_full()
+        .child(track_bar(bars.up, Tone::Accent))
+        .child(track_bar(bars.down, Tone::Success))
+}
+
+fn track_bar(fraction: f32, tone: Tone) -> impl IntoElement {
+    view()
+        .w_full()
+        .h(px(4.0))
+        .rounded(px(999.0))
+        .bg(move || theme().muted)
+        .overflow_hidden()
         .child(
-            view().h(px(5.0)).bg(move || theme().muted).child(
-                view()
-                    .h_full()
-                    .w(relative(bars.up))
-                    .bg(move || theme().chart_1),
-            ),
-        )
-        .child(
-            view().h(px(5.0)).bg(move || theme().muted).child(
-                view()
-                    .h_full()
-                    .w(relative(bars.down))
-                    .bg(move || theme().chart_2),
-            ),
+            view()
+                .h_full()
+                .w(relative(fraction.clamp(0.0, 1.0)))
+                .rounded(px(999.0))
+                .bg(move || ui::tone_ink(tone)),
         )
 }
 
@@ -172,53 +317,58 @@ fn waveform() -> impl IntoElement {
         move || {
             view()
                 .flex_col()
-                .gap_1()
+                .gap_2()
                 .child(
                     view()
                         .flex_row()
+                        .flex_wrap()
+                        .items_center()
                         .gap_3()
-                        .child(
-                            text(move || format!("↑ {}", store::tr("overview_upload")))
-                                .text_color(move || theme().chart_1),
-                        )
-                        .child(
-                            text(move || format!("↓ {}", store::tr("overview_download")))
-                                .text_color(move || theme().chart_2),
-                        ),
+                        .child(legend_chip(Tone::Accent, "↑", "overview_upload"))
+                        .child(legend_chip(Tone::Success, "↓", "overview_download")),
                 )
                 .child(
                     view()
                         .test_id("traffic-waveform")
-                        .flex_row()
-                        .h(px(108.0))
-                        .bg(move || theme().muted)
-                        .child(each(
-                            move || samples.get(),
-                            |pair: &(usize, Bars)| pair.0,
-                            |slot, _| {
-                                view()
-                                    .flex_1()
-                                    .flex_row()
-                                    .items_end()
-                                    .h_full()
-                                    .child(
-                                        view()
-                                            .flex_1()
-                                            .h(move || relative(slot.get().1.up))
-                                            .bg(move || theme().chart_1),
-                                    )
-                                    .child(
-                                        view()
-                                            .flex_1()
-                                            .h(move || relative(slot.get().1.down))
-                                            .bg(move || theme().chart_2),
-                                    )
-                            },
-                        )),
+                        .w_full()
+                        .h(px(160.0))
+                        .p_3()
+                        .rounded(px(12.0))
+                        .bg(move || theme().card)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .child(dynamic(move || {
+                            let bars = samples.get();
+                            let up: Vec<f32> = bars.iter().map(|(_, bar)| bar.up).collect();
+                            let down: Vec<f32> = bars.iter().map(|(_, bar)| bar.down).collect();
+                            let markup = ui_widgets::sparkline_dual_area(
+                                &up,
+                                &down,
+                                &ui::tone_hex(Tone::Accent),
+                                &ui::tone_hex(Tone::Success),
+                                720.0,
+                                136.0,
+                            );
+                            svg(ImageSrc::svg_markup(&markup)).w_full().h_full()
+                        })),
                 )
         },
     )
     .otherwise(view)
+}
+
+fn legend_chip(tone: Tone, arrow: &'static str, label_key: &'static str) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap_1()
+        .child(ui::status_dot(move || tone))
+        .child(
+            text(move || format!("{arrow} {}", store::tr(label_key)))
+                .text_size(ui::role_size(TextRole::Caption))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || ui::tone_ink(tone)),
+        )
 }
 
 #[derive(Clone)]
@@ -333,40 +483,6 @@ fn history_has_data(snapshot: &SurfaceSnapshot) -> bool {
     // Only its record-presence flags distinguish that grid from real history,
     // including a recorded interval whose byte totals were actually zero.
     history.today_has_data || history.week_has_data
-}
-
-/// Live up/down rates through the shared traffic readout
-/// projection over the owner's shell readout and waveform:
-/// unobserved reads as the dash, peaks and freshness status ride
-/// along when the projection publishes them.
-fn live_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return format!(
-            "{} — · {} —",
-            lang.text("overview_upload"),
-            lang.text("overview_download")
-        );
-    };
-    let readout =
-        project_traffic_readout(&snapshot.shell_readout, &snapshot.traffic_waveform, &lang);
-    let mut line = format!(
-        "{} {} · {} {}",
-        lang.text("overview_upload"),
-        readout.upload_display,
-        lang.text("overview_download"),
-        readout.download_display
-    );
-    if let Some(peak) = readout.upload_peak {
-        line.push_str(&format!(" · ↑ {peak}"));
-    }
-    if let Some(peak) = readout.download_peak {
-        line.push_str(&format!(" · ↓ {peak}"));
-    }
-    if !readout.status.is_empty() {
-        line.push_str(&format!(" · {}", readout.status));
-    }
-    line
 }
 
 /// Today and week sections from the owner's history bars, in order.
@@ -516,7 +632,11 @@ mod tests {
         }
         assert!(history_has_data(&snapshot));
         assert_eq!(clear_intent(), CommandIntent::ClearTrafficHistory);
-        assert!(live_line("zh-CN", Some(&snapshot)).contains("KB/s"));
+        assert!(
+            live_summary("zh-CN", Some(&snapshot))
+                .upload
+                .contains("KB/s")
+        );
     }
 
     #[test]
@@ -530,7 +650,8 @@ mod tests {
         assert_eq!(rows.len(), 1);
         assert!(!history_has_data(&snapshot));
         assert!(rows_for("zh-CN", None).is_empty());
-        assert!(live_line("zh-CN", None).contains('—'));
+        let unobserved = live_summary("zh-CN", None);
+        assert!(unobserved.upload.contains('—') && unobserved.download.contains('—'));
     }
 
     #[test]

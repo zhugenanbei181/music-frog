@@ -221,6 +221,7 @@ mod tests {
     use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
     use infiltrator_contract::shell_sidebar_preference::SidebarExpansionPreference;
     use infiltrator_contract::surface::SurfaceKind;
+    use lurker_core_contract::page::PageStatus;
 
     #[test]
     fn demo_snapshot_publishes_valid_capability_readback_for_business_controls() {
@@ -327,6 +328,19 @@ mod tests {
             RuntimeProbeSettingsState::Available { ref settings }
                 if settings == &RuntimeProbeSettings::default()
         ));
+    }
+
+    #[test]
+    fn demo_snapshot_publishes_ready_protocol_studio_for_protocol_dialogs() {
+        let snapshot = demo_snapshot(
+            SurfaceKind::NshDesktop,
+            "forest",
+            SidebarExpansionPreference::Expanded,
+            LanguagePreference::English,
+            PublicIpProbeSnapshot::demo_fixture(),
+        );
+        assert!(matches!(snapshot.protocol_studio.status, PageStatus::Ready));
+        assert!(snapshot.protocol_studio.data.is_some());
     }
 
     #[test]
