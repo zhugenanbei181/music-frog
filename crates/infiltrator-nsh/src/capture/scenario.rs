@@ -274,6 +274,9 @@ impl CaptureScenario {
         static RULES_STATS_INSPECT: [Step; 1] = [Step::Press {
             target: "rules-stats-inspect",
         }];
+        static APP_ROUTING_MODE_ALL: [Step; 1] = [Step::Press {
+            target: "routing-mode-all",
+        }];
         static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
             target: "editor-diagnostic-0",
         }];
@@ -351,6 +354,12 @@ impl CaptureScenario {
                 steps: &RULES_STATS_INSPECT,
                 outcome: Changed {
                     anchor: "rules-stats-feedback",
+                },
+            }),
+            Self::AppRoutingPolicyEditor => Some(ScenarioPlan {
+                steps: &APP_ROUTING_MODE_ALL,
+                outcome: Changed {
+                    anchor: "routing-feedback",
                 },
             }),
             Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
@@ -497,6 +506,25 @@ mod tests {
             plan.outcome,
             Outcome::Changed {
                 anchor: "rules-stats-feedback",
+            }
+        );
+    }
+
+    #[test]
+    fn app_routing_policy_editor_plan_presses_a_mode_and_anchors_the_feedback() {
+        let plan = CaptureScenario::AppRoutingPolicyEditor
+            .plan()
+            .expect("app routing policy editor plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "routing-mode-all",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Changed {
+                anchor: "routing-feedback",
             }
         );
     }

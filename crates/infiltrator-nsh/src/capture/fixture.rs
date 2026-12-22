@@ -3,6 +3,7 @@
 use super::CaptureSettings;
 use crate::store::{NshHost, ProfileSnippetRequest};
 use infiltrator_composition::capture_fixtures::{self, demo_snapshot};
+use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
@@ -10,6 +11,7 @@ use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
+use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
@@ -20,8 +22,9 @@ use std::sync::{Arc, Mutex};
 
 /// The capture owner answers reads with the deterministic fixture snapshot.
 /// It only answers the typed `SetSearchQuery` preference readback needed by
-/// the local search capture and refuses every other product write with
-/// `Unsupported`; no Core or user configuration is ever touched.
+/// the local search capture and the typed `SetAppRoutingMode` readback needed
+/// by the app-routing policy capture; it refuses every other product write
+/// with `Unsupported`; no Core or user configuration is ever touched.
 pub struct CaptureHost {
     snapshot: Mutex<SurfaceSnapshot>,
 }
@@ -32,33 +35,34 @@ fn rejected(message: impl Into<String>) -> PortError {
 
 fn unsupported() -> PortError {
     PortError::Rejected(Failure::unsupported(
-        "NSH native capture fixture only answers ApplyOutboundUiPreference(SetSearchQuery)",
+        "NSH native capture fixture only answers SetSearchQuery preferences and SetAppRoutingMode policy edits",
     ))
 }
 
-#[async_trait::async_trait]
-impl NshHost for CaptureHost {
-    async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
-        Ok(self
-            .snapshot
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone())
+fn rendered_scope(
+    snapshot: &SurfaceSnapshot,
+    scope: Option<&CoreScope>,
+    operation: &str,
+) -> Result<CoreScope, PortError> {
+    let Some(core_scope) = snapshot.core.scope() else {
+        return Err(rejected(format!(
+            "NSH native capture fixture has no observed Core scope for {operation}"
+        )));
+    };
+    if scope != Some(&core_scope) {
+        return Err(rejected(format!(
+            "NSH native capture fixture rendered scope does not match the owner scope for {operation}"
+        )));
     }
+    Ok(core_scope)
+}
 
-    async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError> {
-        let scope = self.read_snapshot().await?.core.scope();
-        self.submit_rendered(scope, intent).await
-    }
-
-    async fn submit_rendered(
+impl CaptureHost {
+    fn apply_outbound_preference(
         &self,
         scope: Option<CoreScope>,
-        intent: CommandIntent,
+        request: OutboundUiPreferenceRequest,
     ) -> Result<CommandResult, PortError> {
-        let CommandIntent::ApplyOutboundUiPreference { request } = intent else {
-            return Err(unsupported());
-        };
         let query = match request.intent() {
             OutboundUiPreferenceIntent::SetSearchQuery(query) => query.clone(),
             _ => return Err(unsupported()),
@@ -68,16 +72,7 @@ impl NshHost for CaptureHost {
             .snapshot
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let Some(core_scope) = snapshot.core.scope() else {
-            return Err(rejected(
-                "NSH native capture fixture has no observed Core scope",
-            ));
-        };
-        if scope.as_ref() != Some(&core_scope) {
-            return Err(rejected(
-                "NSH native capture fixture rendered scope does not match the owner scope",
-            ));
-        }
+        let core_scope = rendered_scope(&snapshot, scope.as_ref(), "outbound preferences")?;
         let current = {
             let page = &snapshot.outbound_ui_preferences;
             if !matches!(&page.status, PageStatus::Ready) {
@@ -140,6 +135,63 @@ impl NshHost for CaptureHost {
             request_id,
             output: Box::new(CommandOutput::OutboundUiPreferencesApplied(applied)),
         })
+    }
+
+    fn set_app_routing_mode(
+        &self,
+        scope: Option<CoreScope>,
+        mode: AppRoutingMode,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "application routing policy")?;
+        let page = &mut snapshot.pages.app_routing;
+        if !matches!(page.status, PageStatus::Ready | PageStatus::Empty) {
+            return Err(rejected(
+                "NSH native capture fixture application routing policy is not ready",
+            ));
+        }
+        let Some(data) = page.data.as_mut() else {
+            return Err(rejected(
+                "NSH native capture fixture application routing policy is absent",
+            ));
+        };
+        data.mode = mode;
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Completed { request_id })
+    }
+}
+
+#[async_trait::async_trait]
+impl NshHost for CaptureHost {
+    async fn read_snapshot(&self) -> Result<SurfaceSnapshot, PortError> {
+        Ok(self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone())
+    }
+
+    async fn submit(&self, intent: CommandIntent) -> Result<CommandResult, PortError> {
+        let scope = self.read_snapshot().await?.core.scope();
+        self.submit_rendered(scope, intent).await
+    }
+
+    async fn submit_rendered(
+        &self,
+        scope: Option<CoreScope>,
+        intent: CommandIntent,
+    ) -> Result<CommandResult, PortError> {
+        match intent {
+            CommandIntent::ApplyOutboundUiPreference { request } => {
+                self.apply_outbound_preference(scope, request)
+            }
+            CommandIntent::SetAppRoutingMode { mode } => self.set_app_routing_mode(scope, mode),
+            _ => Err(unsupported()),
+        }
     }
 
     async fn insert_profile_snippet(

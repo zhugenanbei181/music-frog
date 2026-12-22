@@ -397,6 +397,13 @@ pub(super) fn translate_surface_zh(key: &str) -> Cow<'static, str> {
         "rules_editor_toggle" => "添加自定义规则".into(),
         "connections_controls_toggle" => "排序与列选项".into(),
         "profiles_custom_node_toggle" => "自定义节点与 URI".into(),
+        "app_routing_policy_observed" => "已从宿主读取分流策略".into(),
+        "app_routing_policy_pending" => "正在应用分流策略…".into(),
+        "app_routing_policy_applied" => "分流策略已更新：{value}".into(),
+        "app_routing_policy_failed" => "分流策略未更新：{reason}".into(),
+        "app_routing_policy_refreshed" => "已重新读取分流策略".into(),
+        "app_routing_policy_discarded" => "已丢弃草稿规则，未写入任何更改".into(),
+        "app_routing_policy_rule_draft" => "待应用规则：{app} → {rule}".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }

@@ -17,13 +17,17 @@ use infiltrator_presentation::routing_projection::{mode_key, routing_summary, ru
 use infiltrator_presentation::routing_projection::{uwp_state_key, uwp_summary};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
-use lurker_ui_presentation::copy::TextCatalog;
+use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::field::styled_input;
 use crate::components::ui;
 use crate::store;
+
+#[path = "app_routing_policy.rs"]
+mod policy;
+use policy::{PolicyState, policy_available};
 
 const MODES: [AppRoutingMode; 3] = [
     AppRoutingMode::ProxyAll,
@@ -41,6 +45,8 @@ pub(crate) fn app_routing() -> NavPage {
     let heading = store::tr("nav_app_routing");
     let query = signal(String::new());
     let systems = signal(SystemRows::HostDefault);
+    let state = signal(PolicyState::default());
+    let supported = computed(move || store::read(policy_available));
     let rows = computed(move || store::read(|s| rows_for(s, &query.get(), systems.get())));
     let current_mode = computed(move || {
         store::read(|s| {
@@ -56,11 +62,51 @@ pub(crate) fn app_routing() -> NavPage {
                 .p_4()
                 .child(
                     ui::surface_card().p_4().child(
-                        text(move || {
-                            let locale = store::locale();
-                            store::read(|s| summary_line(&locale, s))
-                        })
-                        .text_color(move || theme().muted_foreground),
+                        view()
+                            .flex_col()
+                            .gap_2()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        view().flex_1().child(
+                                            text(move || {
+                                                let locale = store::locale();
+                                                store::read(|s| summary_line(&locale, s))
+                                            })
+                                            .test_id("routing-summary")
+                                            .text_color(move || theme().muted_foreground),
+                                        ),
+                                    )
+                                    .child(
+                                        button()
+                                            .test_id("routing-refresh")
+                                            .disabled(move || state.with(PolicyState::is_pending))
+                                            .on_press(move || policy::refresh(state))
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(move || theme().radius)
+                                            .bg(move || theme().sidebar_accent)
+                                            .child(
+                                                text(|| store::tr("refresh"))
+                                                    .text_color(move || theme().foreground),
+                                            ),
+                                    ),
+                            )
+                            .child(
+                                text(move || {
+                                    let locale = store::locale();
+                                    let snapshot = store::snapshot();
+                                    state.with(|state| {
+                                        policy::feedback_line(&locale, snapshot.as_ref(), state)
+                                    })
+                                })
+                                .test_id("routing-feedback")
+                                .text_color(move || theme().muted_foreground),
+                            ),
                     ),
                 )
                 .child(
@@ -70,7 +116,7 @@ pub(crate) fn app_routing() -> NavPage {
                             view()
                                 .flex_col()
                                 .gap_2()
-                                .child(mode_switcher(current_mode))
+                                .child(mode_switcher(current_mode, state, supported))
                                 .child(search_controls(query, systems))
                                 .child(
                                     when(
@@ -87,6 +133,7 @@ pub(crate) fn app_routing() -> NavPage {
                                     )
                                     .otherwise(view),
                                 )
+                                .child(policy::draft_bar(state))
                                 .child(
                                     when(
                                         move || rows.with(Vec::is_empty),
@@ -100,7 +147,7 @@ pub(crate) fn app_routing() -> NavPage {
                                 .child(each(
                                     move || rows.get(),
                                     |row: &Row| row.key(),
-                                    move |row, _| app_row(row),
+                                    move |row, _| app_row(row, state, supported),
                                 ))
                                 .child(uwp_controls())
                         },
@@ -113,14 +160,20 @@ pub(crate) fn app_routing() -> NavPage {
 
 /// The three mode choices; the observed mode is selected, a press
 /// dispatches exactly that mode.
-fn mode_switcher(current_mode: Memo<Option<AppRoutingMode>>) -> impl IntoElement {
+fn mode_switcher(
+    current_mode: Memo<Option<AppRoutingMode>>,
+    state: Signal<PolicyState>,
+    supported: Memo<bool>,
+) -> impl IntoElement {
     let mut switcher = view().flex_row().flex_wrap().gap_2();
     for mode in MODES {
-        let intent = mode_intent(mode);
+        let test_id = mode_test_id(mode);
         switcher = switcher.child(
             button()
+                .test_id(test_id)
                 .selected(move || current_mode.get() == Some(mode))
-                .on_press(move || dispatch_intent(intent.clone()))
+                .disabled(move || !supported.get() || state.with(PolicyState::is_pending))
+                .on_press(move || policy::set_mode(state, mode))
                 .px_3()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -145,6 +198,22 @@ fn mode_switcher(current_mode: Memo<Option<AppRoutingMode>>) -> impl IntoElement
     switcher
 }
 
+fn mode_test_id(mode: AppRoutingMode) -> &'static str {
+    match mode {
+        AppRoutingMode::ProxyAll => "routing-mode-all",
+        AppRoutingMode::ProxySelected => "routing-mode-proxy",
+        AppRoutingMode::BypassSelected => "routing-mode-bypass",
+    }
+}
+
+fn rule_slug(rule: AppRoutingRule) -> &'static str {
+    match rule {
+        AppRoutingRule::Proxy => "proxy",
+        AppRoutingRule::Direct => "direct",
+        AppRoutingRule::Block => "block",
+    }
+}
+
 /// One app row: name/process plus the three rule choices with the
 /// observed rule selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -160,13 +229,26 @@ impl Row {
     }
 }
 
-fn app_row(row: ReadSignal<Row>) -> impl IntoElement {
+fn app_row(
+    row: ReadSignal<Row>,
+    state: Signal<PolicyState>,
+    supported: Memo<bool>,
+) -> impl IntoElement {
+    let app_id = row.get_untracked().app_id;
     let mut choices = view().flex_row().gap_2();
     for candidate in RULES {
+        let test_id = format!("routing-rule-{app_id}-{}", rule_slug(candidate));
         choices = choices.child(
             button()
+                .test_id(&test_id)
                 .selected(move || row.with(|r| r.rule == candidate))
-                .on_press(move || dispatch_intent(set_rule_intent(&row.get().app_id, candidate)))
+                .disabled(move || !supported.get() || state.with(PolicyState::is_pending))
+                .on_press(move || {
+                    let current = row.get();
+                    state.update(|model| {
+                        model.stage_rule(&current.app_id, &current.label, candidate);
+                    });
+                })
                 .px_2()
                 .py_1()
                 .rounded(move || theme().radius)
@@ -202,6 +284,8 @@ fn app_row(row: ReadSignal<Row>) -> impl IntoElement {
                 move || store::read(permits_selection),
                 move || {
                     button()
+                        .test_id(&format!("routing-remove-{app_id}"))
+                        .disabled(move || !supported.get() || state.with(PolicyState::is_pending))
                         .px_2()
                         .py_2()
                         .on_press(move || {
@@ -232,12 +316,14 @@ fn dispatch_intent(intent: CommandIntent) {
 }
 
 /// The typed mode intent for one switcher press.
+#[cfg(test)]
 fn mode_intent(mode: AppRoutingMode) -> CommandIntent {
     CommandIntent::SetAppRoutingMode { mode }
 }
 
 /// The typed rule intent for one app-row press, carrying the
 /// snapshot's own app id.
+#[cfg(test)]
 fn set_rule_intent(app_id: &str, rule: AppRoutingRule) -> CommandIntent {
     CommandIntent::SetAppRule {
         app_id: app_id.to_owned(),
@@ -255,14 +341,16 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
     let page = &snapshot.pages.app_routing;
     let Some(data) = page.data.as_ref() else {
         return match &page.status {
-            PageStatus::Failed { failure } => {
-                format!(
-                    "{}: {}",
-                    lang.text("shell_readout_unknown"),
-                    failure.message
-                )
-            }
-            _ => routing_summary(None, 0, &lang),
+            PageStatus::Failed { failure } => interpolate(
+                lang.text("surface_read_failed").as_ref(),
+                &[("message", failure.message.as_str())],
+            ),
+            PageStatus::Unavailable { failure } => interpolate(
+                lang.text("surface_host_unavailable").as_ref(),
+                &[("message", failure.message.as_str())],
+            ),
+            PageStatus::Loading => lang.text("surface_loading").into_owned(),
+            PageStatus::Ready | PageStatus::Empty => routing_summary(None, 0, &lang),
         };
     };
     routing_summary(Some(data.mode.into()), data.apps.len(), &lang)
@@ -565,141 +653,5 @@ fn row_for(app: &AppSnapshot) -> Row {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::surface_snapshot::AppRoutingPageSnapshot;
-    use lurker_core_contract::error::Failure;
-    use lurker_core_contract::page::PageData;
-
-    fn fixture_snapshot() -> SurfaceSnapshot {
-        let mut snapshot = SurfaceSnapshot::unavailable(
-            SurfaceKind::NshDesktop,
-            HostKind::Desktop,
-            Failure::unsupported("test host"),
-        );
-        snapshot.pages.app_routing = PageData {
-            status: PageStatus::Ready,
-            data: Some(AppRoutingPageSnapshot {
-                mode: AppRoutingMode::ProxySelected,
-                include_system: false,
-                apps: vec![
-                    AppSnapshot {
-                        id: "app-chrome".to_owned(),
-                        name: "Chrome".to_owned(),
-                        process_name: "chrome.exe".to_owned(),
-                        rule: AppRoutingRule::Proxy,
-                        is_system: false,
-                    },
-                    AppSnapshot {
-                        id: "app-term".to_owned(),
-                        name: "Terminal".to_owned(),
-                        process_name: "Terminal".to_owned(),
-                        rule: AppRoutingRule::Direct,
-                        is_system: false,
-                    },
-                ],
-                uwp_loopback: Default::default(),
-            }),
-        };
-        snapshot
-    }
-
-    #[test]
-    fn rows_carry_ids_labels_and_rules() {
-        let snapshot = fixture_snapshot();
-        let rows = rows_for(Some(&snapshot), "", SystemRows::HostDefault);
-        assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0].app_id, "app-chrome");
-        assert_eq!(rows[0].label, "Chrome · chrome.exe");
-        assert_eq!(rows[0].rule, AppRoutingRule::Proxy);
-        // Process repeats the display name: shown once, not duplicated.
-        assert_eq!(rows[1].label, "Terminal");
-        assert_eq!(rows[1].rule, AppRoutingRule::Direct);
-        let line = summary_line("zh-CN", Some(&snapshot));
-        assert!(line.contains('2'), "{line}");
-    }
-
-    #[test]
-    fn intents_carry_mode_and_snapshot_app_id() {
-        assert_eq!(
-            mode_intent(AppRoutingMode::BypassSelected),
-            CommandIntent::SetAppRoutingMode {
-                mode: AppRoutingMode::BypassSelected
-            }
-        );
-        assert_eq!(
-            set_rule_intent("app-chrome", AppRoutingRule::Block),
-            CommandIntent::SetAppRule {
-                app_id: "app-chrome".to_owned(),
-                rule: AppRoutingRule::Block
-            }
-        );
-    }
-
-    #[test]
-    fn selection_and_filter_use_owner_ids_without_guessing_membership_from_rules() {
-        let mut snapshot = fixture_snapshot();
-        snapshot.pages.app_routing.data.as_mut().unwrap().apps[0].is_system = true;
-        assert!(rows_for(Some(&snapshot), "Chrome", SystemRows::HostDefault).is_empty());
-        assert_eq!(
-            rows_for(Some(&snapshot), "EXE", SystemRows::Show)[0].app_id,
-            "app-chrome"
-        );
-        assert_eq!(
-            rows_for(Some(&snapshot), "app-term", SystemRows::Hide).len(),
-            1
-        );
-        let selection = AppRoutingPackageSelection::Selected;
-        assert_eq!(
-            package_intent(Some(&snapshot), " com.example ", selection),
-            Some(CommandIntent::SetAppRoutingPackageSelection {
-                app_id: "com.example".into(),
-                selection
-            })
-        );
-        assert!(package_intent(Some(&snapshot), "  ", selection).is_none());
-        snapshot.pages.app_routing.data.as_mut().unwrap().mode = AppRoutingMode::ProxyAll;
-        assert!(package_intent(Some(&snapshot), "com.example", selection).is_none());
-    }
-
-    #[test]
-    fn exemptions_require_the_exact_observed_package_and_host_support() {
-        use infiltrator_contract::uwp::UwpLoopbackSnapshot;
-        let mut snapshot = fixture_snapshot();
-        let package = UwpPackageSnapshot {
-            sid: "SID-1".into(),
-            display_name: "Example".into(),
-            package_family_name: "org.example".into(),
-            loopback_exempt: false,
-        };
-        assert_eq!(exemption(Some(&snapshot), &package), None);
-        snapshot
-            .pages
-            .app_routing
-            .data
-            .as_mut()
-            .unwrap()
-            .uwp_loopback = UwpLoopbackSnapshot::supported(7, vec![package.clone()]);
-        assert_eq!(packages(Some(&snapshot), "ORG."), vec![package.clone()]);
-        assert_eq!(
-            exemption(Some(&snapshot), &package),
-            Some(CommandIntent::SetUwpAppExemption {
-                sid: "SID-1".into(),
-                exempt: true
-            })
-        );
-        let stale = UwpPackageSnapshot {
-            loopback_exempt: true,
-            ..package
-        };
-        assert_eq!(exemption(Some(&snapshot), &stale), None);
-    }
-
-    #[test]
-    fn without_a_snapshot_the_page_is_honestly_empty() {
-        assert!(rows_for(None, "", SystemRows::HostDefault).is_empty());
-        let line = summary_line("zh-CN", None);
-        assert!(!line.is_empty());
-    }
-}
+#[path = "app_routing_tests.rs"]
+mod tests;

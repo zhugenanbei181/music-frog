@@ -392,6 +392,13 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "rules_editor_toggle" => "Add custom rule".into(),
         "connections_controls_toggle" => "Sort & columns".into(),
         "profiles_custom_node_toggle" => "Custom node & URI".into(),
+        "app_routing_policy_observed" => "Routing policy observed from the host".into(),
+        "app_routing_policy_pending" => "Applying routing policy…".into(),
+        "app_routing_policy_applied" => "Routing policy updated: {value}".into(),
+        "app_routing_policy_failed" => "Routing policy was not updated: {reason}".into(),
+        "app_routing_policy_refreshed" => "Routing policy refreshed from the host".into(),
+        "app_routing_policy_discarded" => "Draft rule discarded; no change was written".into(),
+        "app_routing_policy_rule_draft" => "Pending rule: {app} → {rule}".into(),
         _ => Cow::Owned(key.to_owned()),
     }
 }
