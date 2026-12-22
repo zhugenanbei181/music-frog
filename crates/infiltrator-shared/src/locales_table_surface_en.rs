@@ -376,6 +376,7 @@ pub(super) fn translate_surface_en(key: &str) -> Cow<'static, str> {
         "palette_cancel_action" => "Cancel Draft".into(),
         "overview_cards_section_title" => "Card layout".into(),
         "overview_gc" => "GC".into(),
+        "connections_header_active" => "Active connections".into(),
         "settings_language_label" => "Interface language".into(),
         "settings_theme_label" => "Appearance theme".into(),
         "settings_sidebar_label" => "Sidebar layout".into(),

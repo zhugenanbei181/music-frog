@@ -6,8 +6,11 @@
 //! typed workbench actions and the source-fenced reset intent, and shares the
 //! same `RuleListEditor` draft with the rule list review.
 
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_presentation::rule_list_editor::RuleListEditor;
 use infiltrator_presentation::rule_statistics_inspector_projection::{
     StatisticsInspectorProjection, StatisticsRowKey, project_inspector,
@@ -104,16 +107,9 @@ fn tab_id(tab: StatisticsTab) -> &'static str {
     }
 }
 
-fn metric(label_key: &'static str, value: impl Fn() -> String + 'static) -> impl IntoElement {
-    view()
-        .flex_col()
-        .gap_1()
-        .child(text(move || store::tr(label_key)).text_color(move || theme().muted_foreground))
-        .child(text(value).text_color(move || theme().foreground))
-}
-
 fn action_button(
     id: &'static str,
+    icon: IconSemantic,
     label_key: &'static str,
     enabled: impl Fn() -> bool + 'static,
     press: impl Fn() + 'static,
@@ -126,7 +122,12 @@ fn action_button(
         .py_1()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Body,
+            || theme().foreground,
+            move || store::tr(label_key),
+        ))
 }
 
 /// The shared statistics inspector for one observed Rules page.
@@ -148,35 +149,63 @@ pub(super) fn panel(
                 .flex_row()
                 .flex_wrap()
                 .items_center()
+                .justify_between()
                 .gap_2()
                 .child(
-                    text(move || store::tr("rule_hit_title"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap_2()
+                        .child(ui_widgets::icon_tile(
+                            IconSemantic::ListChecks,
+                            Tone::Accent,
+                            30.0,
+                        ))
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap(px(1.0))
+                                .child(
+                                    text(move || store::tr("rule_hit_title"))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(
+                                    text(move || {
+                                        projection(stats, editor, |p, _| p.status.clone())
+                                    })
+                                    .test_id("rules-stats-status")
+                                    .text_size(ui::role_size(TextRole::Caption))
+                                    .text_color(move || theme().muted_foreground),
+                                ),
+                        ),
                 )
                 .child(
                     button()
                         .test_id("rules-stats-refresh")
                         .on_press(refresh)
-                        .px_2()
+                        .px_3()
                         .py_1()
                         .rounded(move || theme().radius)
                         .bg(move || theme().sidebar_accent)
-                        .child(
-                            text(move || store::tr("refresh"))
-                                .text_color(move || theme().foreground),
-                        ),
+                        .child(ui_widgets::action_label(
+                            IconSemantic::Refresh,
+                            TextRole::Body,
+                            || theme().foreground,
+                            || store::tr("refresh"),
+                        )),
                 ),
         )
         .child(
-            text(move || projection(stats, editor, |p, _| p.status.clone()))
-                .test_id("rules-stats-status")
-                .text_color(move || theme().muted_foreground),
-        )
-        .child(
-            text(move || projection(stats, editor, |p, _| p.feedback.clone()))
-                .test_id("rules-stats-feedback")
-                .text_color(move || theme().foreground),
+            when(
+                move || !projection(stats, editor, |p, _| p.feedback.is_empty()),
+                move || {
+                    text(move || projection(stats, editor, |p, _| p.feedback.clone()))
+                        .test_id("rules-stats-feedback")
+                        .text_color(move || theme().foreground)
+                },
+            )
+            .otherwise(view),
         )
         .child(
             view()
@@ -186,73 +215,105 @@ pub(super) fn panel(
                 .gap_2()
                 .child(action_button(
                     "rules-stats-inspect",
+                    IconSemantic::ListChecks,
                     "rule_hit_btn_audit",
                     move || projection(stats, editor, |p, _| p.can_inspect),
                     move || inspect(editor, stats),
                 ))
                 .child(action_button(
                     "rules-stats-prepare",
+                    IconSemantic::Square,
                     "rule_hit_btn_clean",
                     move || projection(stats, editor, |p, _| p.can_prepare_cleanup),
                     move || prepare_cleanup(editor, stats),
                 ))
                 .child(action_button(
                     "rules-stats-reset",
+                    IconSemantic::Delete,
                     "rule_hit_btn_clear",
                     move || projection(stats, editor, |p, _| p.can_reset),
                     move || reset(stats),
                 )),
         )
         .child(
-            text(move || projection(stats, editor, |p, lang| p.metrics.summary(lang)))
+            view()
                 .test_id("rules-stats-summary")
-                .text_color(move || theme().foreground),
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(ui_widgets::metric_card(
+                    IconSemantic::Activity,
+                    Tone::Accent,
+                    "rule_hit_total_hits",
+                    move || projection(stats, editor, |p, _| p.metrics.total_hits.clone()),
+                ))
+                .child(ui_widgets::metric_card(
+                    IconSemantic::FileText,
+                    Tone::Warning,
+                    "rule_hit_dead_count",
+                    move || projection(stats, editor, |p, _| p.metrics.dead_rules.clone()),
+                ))
+                .child(ui_widgets::metric_card(
+                    IconSemantic::Network,
+                    Tone::Neutral,
+                    "rule_hit_cidr_conflicts",
+                    move || projection(stats, editor, |p, _| p.metrics.cidr_overlaps.clone()),
+                ))
+                .child(ui_widgets::metric_card(
+                    IconSemantic::Zap,
+                    Tone::Success,
+                    "rule_hit_match_latency",
+                    move || projection(stats, editor, |p, _| p.metrics.latency.clone()),
+                )),
         )
         .child(
             view()
                 .flex_row()
                 .flex_wrap()
-                .gap_4()
-                .child(metric("rule_hit_total_hits", move || {
-                    projection(stats, editor, |p, _| p.metrics.total_hits.clone())
-                }))
-                .child(metric("rule_hit_dead_count", move || {
-                    projection(stats, editor, |p, _| p.metrics.dead_rules.clone())
-                }))
-                .child(metric("rule_hit_cidr_conflicts", move || {
-                    projection(stats, editor, |p, _| p.metrics.cidr_overlaps.clone())
-                }))
-                .child(metric("rule_hit_match_latency", move || {
-                    projection(stats, editor, |p, _| p.metrics.latency.clone())
-                })),
-        )
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
+                .items_center()
                 .gap_4()
                 .child(
-                    text(move || {
-                        projection(stats, editor, |p, lang| {
-                            interpolate(
-                                lang.text("rules_stats_source").as_ref(),
-                                &[("profile", &p.source)],
-                            )
-                        })
-                    })
-                    .test_id("rules-stats-source")
-                    .text_color(move || theme().muted_foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(ui_widgets::icon_svg(IconSemantic::FileText, 13.0, || {
+                            theme().muted_foreground
+                        }))
+                        .child(
+                            text(move || {
+                                projection(stats, editor, |p, lang| {
+                                    interpolate(
+                                        lang.text("rules_stats_source").as_ref(),
+                                        &[("profile", &p.source)],
+                                    )
+                                })
+                            })
+                            .test_id("rules-stats-source")
+                            .text_size(ui::role_size(TextRole::Caption))
+                            .text_color(move || theme().muted_foreground),
+                        ),
                 )
                 .child(
-                    text(move || {
-                        format!(
-                            "{} · {}",
-                            store::tr("rule_hit_last_hit"),
-                            projection(stats, editor, |p, _| p.last_hit.clone())
-                        )
-                    })
-                    .test_id("rules-stats-last-hit")
-                    .text_color(move || theme().muted_foreground),
+                    view()
+                        .flex_row()
+                        .items_center()
+                        .gap(px(5.0))
+                        .child(ui_widgets::icon_svg(IconSemantic::Activity, 13.0, || {
+                            theme().muted_foreground
+                        }))
+                        .child(
+                            text(move || {
+                                format!(
+                                    "{} · {}",
+                                    store::tr("rule_hit_last_hit"),
+                                    projection(stats, editor, |p, _| p.last_hit.clone())
+                                )
+                            })
+                            .test_id("rules-stats-last-hit")
+                            .text_size(ui::role_size(TextRole::Caption))
+                            .text_color(move || theme().muted_foreground),
+                        ),
                 ),
         )
         .child(tabs_row(stats))
@@ -278,14 +339,46 @@ pub(super) fn panel(
                     },
                     |row: &RowView| row.key.clone(),
                     |row, _| {
-                        text(move || {
-                            let row = row.get();
-                            format!(
-                                "{}. {} · {} · {}",
-                                row.ordinal, row.raw, row.count, row.detail
+                        let row = row.get_untracked();
+                        ui::row_card()
+                            .flex_col()
+                            .gap_1()
+                            .px_3()
+                            .py_2()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(
+                                        view()
+                                            .px_2()
+                                            .py(px(2.0))
+                                            .rounded(px(6.0))
+                                            .bg(move || ui::tint(Tone::Accent))
+                                            .border_1()
+                                            .border_color(move || ui::tone_border(Tone::Accent))
+                                            .child(
+                                                text(row.ordinal.clone())
+                                                    .text_size(ui::role_size(TextRole::Micro))
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(move || ui::tone_ink(Tone::Accent)),
+                                            ),
+                                    )
+                                    .child(
+                                        text(row.raw.clone())
+                                            .flex_1()
+                                            .min_w(px(0.0))
+                                            .text_size(ui::role_size(TextRole::Mono))
+                                            .text_color(move || theme().foreground),
+                                    )
+                                    .child(ui::badge(row.count.clone(), Tone::Neutral)),
                             )
-                        })
-                        .text_color(move || theme().foreground)
+                            .child(
+                                text(row.detail.clone())
+                                    .text_size(ui::role_size(TextRole::Caption))
+                                    .text_color(move || theme().muted_foreground),
+                            )
                     },
                 ))
                 .child(
@@ -356,15 +449,22 @@ fn tabs_row(stats: Signal<RuleStatisticsWorkbench>) -> impl IntoElement {
                         theme().sidebar_accent
                     }
                 })
-                .child(
-                    text(move || store::tr(tab.label_key())).text_color(move || {
+                .child(ui_widgets::action_label(
+                    match tab {
+                        StatisticsTab::Summary => IconSemantic::LayoutGrid,
+                        StatisticsTab::TopHits => IconSemantic::Activity,
+                        StatisticsTab::Inactive => IconSemantic::FileText,
+                    },
+                    TextRole::Body,
+                    move || {
                         if stats.with(|model| model.tab == tab) {
                             theme().primary_foreground
                         } else {
                             theme().foreground
                         }
-                    }),
-                ),
+                    },
+                    move || store::tr(tab.label_key()),
+                )),
         );
     }
     tabs

@@ -1,8 +1,10 @@
 //! The inline log export review belongs to the actual Core scope shown when
 //! Prepare was pressed, not to whichever owner the Logs page shows later.
 
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::logs::LogSession;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::log_export_actions::{LogExportActions, LogExportPending};
@@ -86,7 +88,12 @@ impl ExportWorkbench {
                 .py_1()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
-                .child(text(|| store::tr("logs_export_action")).text_color(|| theme().foreground))
+                .child(ui_widgets::action_label(
+                    IconSemantic::ArrowUp,
+                    TextRole::Caption,
+                    || theme().foreground,
+                    || store::tr("logs_export_action"),
+                ))
         })
     }
 

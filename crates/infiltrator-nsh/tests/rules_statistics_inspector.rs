@@ -388,6 +388,13 @@ fn wait_for_text(app: &mut Headless, what: &str, needle: &str) {
         .unwrap();
 }
 
+/// The hit counter's cleared readback: the pre-reset total is gone from
+/// every metric card (a bare "0" needle would match unrelated zeroes).
+fn wait_for_hits_cleared(app: &mut Headless, what: &str) {
+    app.wait_until(what, WAIT, |screen| !screen_has(screen, "1661"))
+        .unwrap();
+}
+
 #[test]
 fn mounted_rules_statistics_inspector_unknown_path() {
     let fixture = start(fixture_with(None));
@@ -417,10 +424,16 @@ fn mounted_rules_statistics_inspector_success_path() {
         screen,
         "Local simulation statistics for the observed document"
     ));
-    assert!(screen_has(
-        screen,
-        "Local trace hits 1661 · Zero-hit / shadowed 1 · CIDR overlaps 0 · Match 18.5µs"
-    ));
+    for label in [
+        "Total Rule Hits",
+        "Dead & Shadowed Rules",
+        "CIDR Mask Overlaps",
+        "Avg Match Latency",
+    ] {
+        assert!(screen_has(screen, label), "metric label {label}");
+    }
+    assert!(screen_has(screen, "1661"));
+    assert!(screen_has(screen, "18.5µs"));
     assert!(screen_has(screen, "Profile: rules-statistics-fixture.yaml"));
     assert!(screen_has(screen, "Most Recent Hit · GEOIP,CN,DIRECT"));
     assert!(screen_has(screen, "Page 1/1 · 0 rows"));
@@ -431,20 +444,30 @@ fn mounted_rules_statistics_inspector_success_path() {
     wait_for_text(
         &mut fixture.app,
         "top hit row renders",
-        "1. DOMAIN-SUFFIX,github.com,PROXIES · 152 · Last hit (epoch seconds): 1700000012 · Observed payload bytes: 48233984",
+        "DOMAIN-SUFFIX,github.com,PROXIES",
     );
+    assert!(screen_has(fixture.app.screen(), "152"));
+    assert!(screen_has(
+        fixture.app.screen(),
+        "Last hit (epoch seconds): 1700000012"
+    ));
+    assert!(screen_has(
+        fixture.app.screen(),
+        "Observed payload bytes: 48233984"
+    ));
     assert!(screen_has(fixture.app.screen(), "Page 1/1 · 2 rows"));
 
     fixture.app.press(TAB_INACTIVE).unwrap();
     wait_for_text(
         &mut fixture.app,
         "inactive dead row renders",
-        "3. MATCH,PROXIES · 0 · No local simulation hits",
+        "MATCH,PROXIES",
     );
+    assert!(screen_has(fixture.app.screen(), "No local simulation hits"));
     assert!(screen_has(fixture.app.screen(), "Page 1/1 · 1 rows"));
 
     fixture.app.press(TAB_SUMMARY).unwrap();
-    wait_for_text(&mut fixture.app, "summary returns", "Local trace hits 1661");
+    wait_for_text(&mut fixture.app, "summary returns", "1661");
     assert!(screen_has(fixture.app.screen(), "Page 1/1 · 0 rows"));
     assert!(fixture.owner.submitted.lock().unwrap().is_empty());
 }
@@ -529,7 +552,7 @@ fn mounted_rules_statistics_inspector_error_path() {
         "reset refusal reaches the inspector",
         "Local counts were not cleared: reset denied",
     );
-    assert!(screen_has(fixture.app.screen(), "Local trace hits 1661"));
+    assert!(screen_has(fixture.app.screen(), "1661"));
     assert!(fixture.app.screen().enabled(RESET).unwrap());
     let submitted = owner.submitted.lock().unwrap();
     assert_eq!(submitted.len(), 1);
@@ -559,12 +582,8 @@ fn mounted_rules_statistics_inspector_retry_path() {
     );
 
     fixture.app.press(RESET).unwrap();
-    wait_for_text(
-        &mut fixture.app,
-        "retry clears the observed counts",
-        "Local trace hits 0",
-    );
-    assert!(screen_has(fixture.app.screen(), "Zero-hit / shadowed 0"));
+    wait_for_hits_cleared(&mut fixture.app, "retry clears the observed counts");
+    assert!(screen_has(fixture.app.screen(), "Dead & Shadowed Rules"));
     assert!(!fixture.app.screen().enabled(RESET).unwrap());
     let submitted = owner.submitted.lock().unwrap();
     assert_eq!(submitted.len(), 2);
@@ -584,7 +603,7 @@ fn mounted_rules_statistics_inspector_refresh_path() {
     let owner = fixture();
     let mut fixture = start(owner.clone());
     fixture.app.pause_clock().unwrap();
-    assert!(screen_has(fixture.app.screen(), "Local trace hits 1661"));
+    assert!(screen_has(fixture.app.screen(), "1661"));
 
     owner.publish_audit(7, 42);
     let before = owner.reads.load(Ordering::SeqCst);
@@ -592,7 +611,7 @@ fn mounted_rules_statistics_inspector_refresh_path() {
     wait_for_text(
         &mut fixture.app,
         "explicit refresh renders the fresh audit",
-        "Local trace hits 42",
+        "42",
     );
     assert_eq!(owner.reads.load(Ordering::SeqCst), before + 1);
     assert!(owner.submitted.lock().unwrap().is_empty());
@@ -618,7 +637,7 @@ fn mounted_rules_statistics_inspector_stale_path() {
         "failed read retains values as stale",
         "Local statistics are stale: source read failed",
     );
-    assert!(screen_has(fixture.app.screen(), "Local trace hits 1661"));
+    assert!(screen_has(fixture.app.screen(), "1661"));
     assert!(!fixture.app.screen().enabled(CLEANUP_CONFIRM).unwrap());
     assert!(!fixture.app.screen().enabled(RESET).unwrap());
     assert!(fixture.app.screen().matches(CLEANUP).unwrap());
@@ -664,7 +683,7 @@ fn mounted_rules_statistics_inspector_pending_path() {
     );
     assert!(!fixture.app.screen().enabled(RESET).unwrap());
     assert!(!fixture.app.screen().enabled(INSPECT).unwrap());
-    assert!(screen_has(fixture.app.screen(), "Local trace hits 1661"));
+    assert!(screen_has(fixture.app.screen(), "1661"));
 
     owner.hold_reset.store(false, Ordering::SeqCst);
     owner.reset_gate.notify_one();
@@ -677,11 +696,7 @@ fn mounted_rules_statistics_inspector_pending_path() {
 
     owner.publish_deferred_reset();
     fixture.app.press(REFRESH).unwrap();
-    wait_for_text(
-        &mut fixture.app,
-        "fresh readback completes the reset",
-        "Local trace hits 0",
-    );
+    wait_for_hits_cleared(&mut fixture.app, "fresh readback completes the reset");
     assert!(screen_has(
         fixture.app.screen(),
         "Local simulation statistics for the observed document"
@@ -699,7 +714,7 @@ fn mounted_rules_statistics_inspector_locale_path() {
         "Local simulation statistics for the observed document"
     ));
     assert!(screen_has(screen, "Clear Hit Counters"));
-    assert!(screen_has(screen, "Local trace hits 1661"));
+    assert!(screen_has(screen, "1661"));
 
     owner.publish_language(LanguagePreference::SimplifiedChinese);
     fixture.app.press(REFRESH).unwrap();
@@ -709,7 +724,7 @@ fn mounted_rules_statistics_inspector_locale_path() {
         "已观测文档的本地模拟统计",
     );
     let screen = fixture.app.screen();
-    assert!(screen_has(screen, "本地追踪命中 1661"));
+    assert!(screen_has(screen, "1661"));
     assert!(screen_has(screen, "清空命中计数"));
     assert!(screen_has(screen, "本地追踪命中统计与规则审计"));
     assert!(!screen_has(

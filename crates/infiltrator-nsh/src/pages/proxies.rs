@@ -19,6 +19,7 @@
 //! and the wrapping grid the preference publishes.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::responsive_viewport::PAGE_PADDING_PX;
 use infiltrator_contract::runtime_settings::RuntimeProbeSettingsState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -167,12 +168,12 @@ pub(crate) fn proxies() -> NavPage {
                                                             },
                                                         );
                                                     })
-                                                    .child(
-                                                        text(|| {
-                                                            store::tr("runtime_delay_test_all")
-                                                        })
-                                                        .text_color(|| theme().primary_foreground),
-                                                    ),
+                                                    .child(ui_widgets::action_label(
+                                                        IconSemantic::Zap,
+                                                        TextRole::Body,
+                                                        || theme().primary_foreground,
+                                                        || store::tr("runtime_delay_test_all"),
+                                                    )),
                                             )
                                         } else {
                                             row

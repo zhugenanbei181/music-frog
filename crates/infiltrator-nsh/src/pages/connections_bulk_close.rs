@@ -3,9 +3,11 @@
 
 use super::close::{Phase, can_close, observed_rows, same_activation};
 use super::{FeedPhase, close_all_intent};
+use crate::components::ui_widgets;
 use crate::store;
 use crate::store::local;
 use infiltrator_contract::command::CommandResult;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::surface_snapshot::{ConnectionSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
@@ -251,9 +253,15 @@ impl CloseAll {
                     .px_3()
                     .py_1()
                     .rounded(|| theme().radius)
+                    .bg(|| theme().sidebar_accent)
+                    .border_1()
+                    .border_color(|| theme().border)
                     .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
-                    .child(
-                        text(move || {
+                    .child(ui_widgets::action_label(
+                        IconSemantic::Plug,
+                        TextRole::Body,
+                        || theme().foreground,
+                        move || {
                             store::tr(
                                 if matches!(
                                     self.feedback_phase(),
@@ -264,9 +272,8 @@ impl CloseAll {
                                     "connections_close_all_action"
                                 },
                             )
-                        })
-                        .text_color(|| theme().foreground),
-                    )
+                        },
+                    ))
             },
         )
     }

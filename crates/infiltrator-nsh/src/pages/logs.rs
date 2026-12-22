@@ -11,7 +11,7 @@
 //! exactly as the owner published them.
 
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::logs::{LogLevel, LogStreamState};
 use infiltrator_contract::surface_snapshot::{LogSnapshot, SurfaceSnapshot};
 use infiltrator_presentation::log_page_model::{LogLevelFilter, LogsPageModel};
@@ -96,13 +96,16 @@ pub(crate) fn logs() -> NavPage {
                                     .bg(|| theme().card)
                                     .border_1()
                                     .border_color(|| theme().border)
-                                    .child(
-                                        text(move || {
-                                            store::tr(follow.with(LogFollowState::label_key))
-                                        })
-                                        .text_size(ui::role_size(TextRole::Caption))
-                                        .text_color(|| theme().foreground),
-                                    ),
+                                    .child(ui_widgets::action_label(
+                                        if follow.with(LogFollowState::should_follow) {
+                                            IconSemantic::ChevronDown
+                                        } else {
+                                            IconSemantic::Pin
+                                        },
+                                        TextRole::Caption,
+                                        || theme().foreground,
+                                        move || store::tr(follow.with(LogFollowState::label_key)),
+                                    )),
                             )
                             .child(export.control())
                             .child(
@@ -114,11 +117,12 @@ pub(crate) fn logs() -> NavPage {
                                     .bg(|| ui::tint(ui::Tone::Danger))
                                     .border_1()
                                     .border_color(|| ui::tone_border(ui::Tone::Danger))
-                                    .child(
-                                        text(move || store::tr("logs_clear_buffer"))
-                                            .text_size(ui::role_size(TextRole::Caption))
-                                            .text_color(|| ui::tone_ink(ui::Tone::Danger)),
-                                    ),
+                                    .child(ui_widgets::action_label(
+                                        IconSemantic::Delete,
+                                        TextRole::Caption,
+                                        || ui::tone_ink(ui::Tone::Danger),
+                                        || store::tr("logs_clear_buffer"),
+                                    )),
                             )
                     },
                 )

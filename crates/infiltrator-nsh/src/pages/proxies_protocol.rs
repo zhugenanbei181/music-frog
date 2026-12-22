@@ -7,8 +7,10 @@
 //! are typed intents, and the UI only transitions after the owner answers and
 //! its readback confirms the result.
 
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::{CommandIntent, CommandResult};
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::protocol_fidelity::{ProtocolDraft, ProtocolStudioSnapshot};
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -556,10 +558,12 @@ impl ProxiesProtocolDialogs {
                     .py_1()
                     .rounded(move || theme().radius)
                     .bg(move || theme().sidebar_accent)
-                    .child(
-                        text(|| store::tr("custom_node_btn_add"))
-                            .text_color(move || theme().foreground),
-                    ),
+                    .child(ui_widgets::action_label(
+                        IconSemantic::Plus,
+                        TextRole::Body,
+                        || theme().foreground,
+                        || store::tr("custom_node_btn_add"),
+                    )),
             )
             .child(
                 button()
@@ -573,10 +577,12 @@ impl ProxiesProtocolDialogs {
                     .py_1()
                     .rounded(move || theme().radius)
                     .bg(move || theme().sidebar_accent)
-                    .child(
-                        text(|| store::tr("custom_node_btn_import_uri"))
-                            .text_color(move || theme().foreground),
-                    ),
+                    .child(ui_widgets::action_label(
+                        IconSemantic::Copy,
+                        TextRole::Body,
+                        || theme().foreground,
+                        || store::tr("custom_node_btn_import_uri"),
+                    )),
             )
     }
 

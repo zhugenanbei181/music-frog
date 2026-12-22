@@ -4,7 +4,7 @@ use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::ConnectionsPageSnapshot;
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};
-use lurker_core_contract::page::PageData;
+use lurker_core_contract::page::{PageData, PageStatus};
 
 fn connection(id: &str, host: &str, process: &str) -> ConnectionSnapshot {
     ConnectionSnapshot {
@@ -84,8 +84,11 @@ fn rows_carry_endpoint_process_chain_and_rates() {
         Row::Connection { label, .. } => assert_eq!(label, "dest.example"),
         other => panic!("second row must be the second connection: {other:?}"),
     }
-    assert!(summary_line("zh-CN", Some(&snapshot)).contains('2'));
-    assert!(traffic_line("zh-CN", Some(&snapshot)).contains("KB"));
+    let header = header_facts("zh-CN", Some(&snapshot));
+    assert_eq!(header.active, "2");
+    assert!(header.upload.contains("KB"), "{}", header.upload);
+    assert!(header.download.contains("KB"), "{}", header.download);
+    assert!(header.failure.is_empty());
 }
 
 #[test]
@@ -122,10 +125,10 @@ fn without_a_snapshot_the_page_is_honestly_empty() {
         )
         .is_empty()
     );
-    assert_eq!(
-        summary_line("zh-CN", None),
-        Lang("zh-CN").text("shell_readout_unknown")
-    );
+    let header = header_facts("zh-CN", None);
+    assert_eq!(header.active, Lang("zh-CN").text("shell_readout_unknown"));
+    assert_eq!(header.upload, Lang("zh-CN").text("shell_readout_unknown"));
+    assert!(header.failure.is_empty());
 }
 
 #[test]
@@ -430,11 +433,16 @@ fn sample_row(id: &str) -> Row {
 
 #[test]
 fn pause_freezes_the_rendered_rows_and_resume_returns_to_live() {
+    let header = HeaderFacts {
+        active: "2".to_owned(),
+        upload: "1 KB".to_owned(),
+        download: "3 KB".to_owned(),
+        failure: String::new(),
+    };
     let frozen = toggled_phase(
         &FeedPhase::Live,
         vec![sample_row("c1")],
-        "sum".to_owned(),
-        "traf".to_owned(),
+        header.clone(),
         "search".to_owned(),
     );
     assert!(frozen.is_paused());
@@ -445,24 +453,16 @@ fn pause_freezes_the_rendered_rows_and_resume_returns_to_live() {
     );
     match &frozen {
         FeedPhase::Paused {
-            summary,
-            traffic,
+            header: frozen_header,
             search,
             ..
         } => {
-            assert_eq!(summary, "sum");
-            assert_eq!(traffic, "traf");
+            assert_eq!(*frozen_header, header);
             assert_eq!(search, "search");
         }
         FeedPhase::Live => panic!("the toggle from live must freeze"),
     }
-    let resumed = toggled_phase(
-        &frozen,
-        vec![sample_row("c9")],
-        "x".into(),
-        "y".into(),
-        String::new(),
-    );
+    let resumed = toggled_phase(&frozen, vec![sample_row("c9")], header, String::new());
     assert_eq!(resumed, FeedPhase::Live);
     assert_eq!(
         rows_at(&resumed, vec![sample_row("c9")]),

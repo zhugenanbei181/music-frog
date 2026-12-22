@@ -18,8 +18,10 @@ use nsh_core::prelude::*;
 use std::collections::HashMap;
 
 use super::FeedPhase;
+use crate::components::ui_widgets;
 use crate::store;
 use crate::store::local;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) struct CloseTarget {
@@ -311,16 +313,23 @@ impl CloseActions {
                             .px_3()
                             .py_1()
                             .rounded(move || theme().radius)
-                            .child(
-                                text(move || store::tr(if !allowed() {
-                                    "common_unavailable"
-                                } else if state.with(|state| matches!(&state.1, Some(Phase::Failed(error)) if error.retryable)) {
-                                    SharedCopyKey::CommonRetry.key()
-                                } else {
-                                    "connections_disconnect_action"
-                                }))
-                                .text_color(move || theme().foreground),
-                            ),
+                            .bg(move || theme().sidebar_accent)
+                            .border_1()
+                            .border_color(move || theme().border)
+                            .child(ui_widgets::action_label(
+                                IconSemantic::Plug,
+                                TextRole::Body,
+                                || theme().foreground,
+                                move || {
+                                    store::tr(if !allowed() {
+                                        "common_unavailable"
+                                    } else if state.with(|state| matches!(&state.1, Some(Phase::Failed(error)) if error.retryable)) {
+                                        SharedCopyKey::CommonRetry.key()
+                                    } else {
+                                        "connections_disconnect_action"
+                                    })
+                                },
+                            )),
                     )
                     .child(
                         when(

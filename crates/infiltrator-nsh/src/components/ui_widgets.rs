@@ -3,6 +3,7 @@
 //! No business state lives here; every interactive widget forwards intents.
 
 use crate::components::ui::{self, Tone};
+use crate::store;
 use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_shared::assets::mascot_hero_png;
 use infiltrator_shared::country_flags::country_flag_svg;
@@ -41,6 +42,64 @@ pub(crate) fn icon_tile(semantic: IconSemantic, tone: Tone, size_px: f32) -> imp
         .border_1()
         .border_color(move || ui::tone_border(tone))
         .child(icon_svg(semantic, icon_size, move || ui::tone_ink(tone)))
+}
+
+/// Icon + label row for button content: the canonical glyph carries the
+/// affordance while the label text node keeps the button's accessible name.
+/// `ink` tints both glyph and text so a press target reads as one unit.
+pub(crate) fn action_label(
+    icon: IconSemantic,
+    role: TextRole,
+    ink: impl Fn() -> AdaptiveColor + Copy + 'static,
+    label: impl Fn() -> String + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(5.0))
+        .child(icon_svg(icon, 13.0, ink))
+        .child(text(label).text_size(ui::role_size(role)).text_color(ink))
+}
+
+/// One metric as a tinted card: canonical icon + caption label over a large
+/// semibold value. Shared by the Rules statistics grid and the Connections
+/// header so live counters never render as concatenated prose lines.
+pub(crate) fn metric_card(
+    icon: IconSemantic,
+    tone: Tone,
+    label_key: &'static str,
+    value: impl Fn() -> String + 'static,
+) -> impl IntoElement {
+    view()
+        .flex_col()
+        .flex_1()
+        .min_w(px(150.0))
+        .gap(px(3.0))
+        .px_3()
+        .py_2()
+        .rounded(px(11.0))
+        .bg(move || ui::tint(tone))
+        .border_1()
+        .border_color(move || ui::tone_border(tone))
+        .child(
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(5.0))
+                .child(icon_svg(icon, 14.0, move || ui::tone_ink(tone)))
+                .child(
+                    text(move || store::tr(label_key))
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().muted_foreground),
+                ),
+        )
+        .child(
+            text(value)
+                .text_size(ui::role_size(TextRole::NumericDense))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(move || theme().foreground),
+        )
 }
 
 /// Reusable visual pill switch track & thumb (reactive across all 4 skins).

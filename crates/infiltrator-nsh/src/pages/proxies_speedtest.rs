@@ -6,6 +6,7 @@
 //! progress or concurrency of its own.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::speedtest::{
     SpeedtestConcurrency, SpeedtestPhase, SpeedtestRounds, SpeedtestSnapshot, SpeedtestTarget,
 };
@@ -16,6 +17,8 @@ use lurker_core_contract::outbound::probe::OutboundProbeBatchScope;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 
 const MAX_CONCURRENCY: u8 = 30;
@@ -72,6 +75,21 @@ fn phase_copy(catalog: &Lang<'_>, snapshot: Option<&SpeedtestSnapshot>) -> Strin
         .into_owned()
 }
 
+/// The badge tone of the owner's published phase (typed, never parsed
+/// back out of the localized phase copy).
+fn phase_tone(snapshot: Option<&SpeedtestSnapshot>) -> Tone {
+    let Some(snapshot) = snapshot else {
+        return Tone::Neutral;
+    };
+    match snapshot.state.phase() {
+        SpeedtestPhase::Idle | SpeedtestPhase::Cancelled => Tone::Neutral,
+        SpeedtestPhase::Probing => Tone::Accent,
+        SpeedtestPhase::CancelRequested => Tone::Warning,
+        SpeedtestPhase::Completed => Tone::Success,
+        SpeedtestPhase::Failed { .. } | SpeedtestPhase::Unavailable { .. } => Tone::Danger,
+    }
+}
+
 pub(super) fn band() -> impl IntoElement {
     let busy = signal(false);
     let snapshot = computed(store::snapshot);
@@ -89,12 +107,15 @@ pub(super) fn band() -> impl IntoElement {
                 .text_color(|| theme().foreground),
         )
         .child(
-            text(move || {
-                let locale = store::locale();
-                phase_copy(&Lang(&locale), speedtest.get().as_ref())
-            })
-            .test_id("proxies-speedtest-phase")
-            .text_color(|| theme().muted_foreground),
+            view()
+                .test_id("proxies-speedtest-phase")
+                .child(ui::reactive_badge(
+                    move || {
+                        let locale = store::locale();
+                        phase_copy(&Lang(&locale), speedtest.get().as_ref())
+                    },
+                    move || phase_tone(speedtest.get().as_ref()),
+                )),
         )
         .child(
             button()
@@ -117,8 +138,13 @@ pub(super) fn band() -> impl IntoElement {
                 .px_3()
                 .py_1()
                 .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text(|| store::tr("speedtest_btn_start")).text_color(|| theme().foreground)),
+                .bg(|| theme().primary)
+                .child(ui_widgets::action_label(
+                    IconSemantic::Zap,
+                    TextRole::Body,
+                    || theme().primary_foreground,
+                    || store::tr("speedtest_btn_start"),
+                )),
         )
         .child(
             button()
@@ -147,87 +173,100 @@ pub(super) fn band() -> impl IntoElement {
                 .py_1()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
-                .child(text(|| store::tr("speedtest_cancel")).text_color(|| theme().foreground)),
+                .child(ui_widgets::action_label(
+                    IconSemantic::Square,
+                    TextRole::Body,
+                    || theme().foreground,
+                    || store::tr("speedtest_cancel"),
+                )),
         )
         .child(
-            button()
-                .test_id("proxies-speedtest-concurrency-down")
-                .disabled(move || {
-                    busy.get() || !speedtest.get().is_some_and(|s| s.concurrency.get() > 1)
-                })
-                .on_press(move || {
-                    if busy.get_untracked() {
-                        return;
-                    }
-                    let Some(concurrency) = speedtest.get().map(|s| s.concurrency) else {
-                        return;
-                    };
-                    let Some(next) =
-                        SpeedtestConcurrency::new(concurrency.get().saturating_sub(1)).ok()
-                    else {
-                        return;
-                    };
-                    busy.set(true);
-                    let command = store::dispatch(CommandIntent::SetSpeedtestConcurrency {
-                        concurrency: next,
-                    });
-                    spawn(async move {
-                        let _ = command.await;
-                        busy.set(false);
-                    });
-                })
-                .px_2()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text("-").text_color(|| theme().foreground)),
-        )
-        .child(
-            text(move || {
-                let concurrency = speedtest
-                    .get()
-                    .map(|speedtest| speedtest.concurrency.get())
-                    .unwrap_or_default();
-                format!("{} {concurrency}", store::tr("speedtest_concurrency_label"))
-            })
-            .test_id("proxies-speedtest-concurrency")
-            .text_color(|| theme().muted_foreground),
-        )
-        .child(
-            button()
-                .test_id("proxies-speedtest-concurrency-up")
-                .disabled(move || {
-                    busy.get()
-                        || !speedtest
+            view()
+                .flex_row()
+                .items_center()
+                .gap(px(2.0))
+                .px(px(2.0))
+                .py(px(2.0))
+                .rounded(px(999.0))
+                .bg(|| theme().background)
+                .border_1()
+                .border_color(|| theme().border)
+                .child(
+                    button()
+                        .test_id("proxies-speedtest-concurrency-down")
+                        .disabled(move || {
+                            busy.get() || !speedtest.get().is_some_and(|s| s.concurrency.get() > 1)
+                        })
+                        .on_press(move || {
+                            if busy.get_untracked() {
+                                return;
+                            }
+                            let Some(concurrency) = speedtest.get().map(|s| s.concurrency) else {
+                                return;
+                            };
+                            let Some(next) =
+                                SpeedtestConcurrency::new(concurrency.get().saturating_sub(1)).ok()
+                            else {
+                                return;
+                            };
+                            busy.set(true);
+                            let command = store::dispatch(CommandIntent::SetSpeedtestConcurrency {
+                                concurrency: next,
+                            });
+                            spawn(async move {
+                                let _ = command.await;
+                                busy.set(false);
+                            });
+                        })
+                        .px_2()
+                        .py(px(2.0))
+                        .child(text("-").text_color(|| theme().foreground)),
+                )
+                .child(
+                    text(move || {
+                        let concurrency = speedtest
                             .get()
-                            .is_some_and(|s| s.concurrency.get() < MAX_CONCURRENCY)
-                })
-                .on_press(move || {
-                    if busy.get_untracked() {
-                        return;
-                    }
-                    let Some(concurrency) = speedtest.get().map(|s| s.concurrency) else {
-                        return;
-                    };
-                    let Some(next) =
-                        SpeedtestConcurrency::new(concurrency.get().saturating_add(1)).ok()
-                    else {
-                        return;
-                    };
-                    busy.set(true);
-                    let command = store::dispatch(CommandIntent::SetSpeedtestConcurrency {
-                        concurrency: next,
-                    });
-                    spawn(async move {
-                        let _ = command.await;
-                        busy.set(false);
-                    });
-                })
-                .px_2()
-                .py_1()
-                .rounded(|| theme().radius)
-                .bg(|| theme().sidebar_accent)
-                .child(text("+").text_color(|| theme().foreground)),
+                            .map(|speedtest| speedtest.concurrency.get())
+                            .unwrap_or_default();
+                        format!("{} {concurrency}", store::tr("speedtest_concurrency_label"))
+                    })
+                    .test_id("proxies-speedtest-concurrency")
+                    .text_color(|| theme().muted_foreground),
+                )
+                .child(
+                    button()
+                        .test_id("proxies-speedtest-concurrency-up")
+                        .disabled(move || {
+                            busy.get()
+                                || !speedtest
+                                    .get()
+                                    .is_some_and(|s| s.concurrency.get() < MAX_CONCURRENCY)
+                        })
+                        .on_press(move || {
+                            if busy.get_untracked() {
+                                return;
+                            }
+                            let Some(concurrency) = speedtest.get().map(|s| s.concurrency) else {
+                                return;
+                            };
+                            let Some(next) =
+                                SpeedtestConcurrency::new(concurrency.get().saturating_add(1)).ok()
+                            else {
+                                return;
+                            };
+                            busy.set(true);
+                            let command = store::dispatch(CommandIntent::SetSpeedtestConcurrency {
+                                concurrency: next,
+                            });
+                            spawn(async move {
+                                let _ = command.await;
+                                busy.set(false);
+                            });
+                        })
+                        .px_2()
+                        .py(px(2.0))
+                        .child(text("+").text_color(|| theme().foreground)),
+                ),
         )
 }
 
@@ -255,6 +294,13 @@ mod tests {
             phase_copy(&lang, None),
             lang.tr("speedtest_phase_idle").into_owned()
         );
+    }
+
+    #[test]
+    fn phase_tones_follow_the_typed_phase_not_the_copy() {
+        assert_eq!(phase_tone(None), Tone::Neutral);
+        let snapshot = snapshot_with_speedtest(4);
+        assert_eq!(phase_tone(Some(&snapshot.speedtest)), Tone::Neutral);
     }
 
     #[test]

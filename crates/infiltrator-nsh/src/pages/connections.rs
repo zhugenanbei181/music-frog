@@ -24,7 +24,6 @@ use infiltrator_presentation::connection_search::ConnectionSearchRow;
 use infiltrator_shared::byte_units::format_bytes;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::identity::CoreScope;
-use lurker_core_contract::page::PageStatus;
 use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
@@ -41,6 +40,8 @@ mod bulk_close;
 mod close;
 #[path = "connections_details.rs"]
 mod details;
+#[path = "connections_header.rs"]
+mod header;
 #[path = "connections_highlight.rs"]
 mod highlight;
 #[path = "connections_view_controls.rs"]
@@ -48,6 +49,7 @@ mod view_controls;
 use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
 use details::DetailKey;
+use header::{HeaderFacts, header_facts};
 
 pub(crate) fn connections() -> NavPage {
     let heading = store::tr("nav_connections");
@@ -101,33 +103,7 @@ pub(crate) fn connections() -> NavPage {
                             .items_center()
                             .justify_between()
                             .gap_3()
-                            .child(
-                                view()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .child(
-                                        text(move || match phase.get() {
-                                            FeedPhase::Paused { summary, .. } => summary,
-                                            FeedPhase::Live => {
-                                                let snapshot = store::snapshot();
-                                                summary_line(&store::locale(), snapshot.as_ref())
-                                            }
-                                        })
-                                        .text_size(ui::role_size(TextRole::Caption))
-                                        .text_color(move || theme().muted_foreground),
-                                    )
-                                    .child(
-                                        text(move || match phase.get() {
-                                            FeedPhase::Paused { traffic, .. } => traffic,
-                                            FeedPhase::Live => {
-                                                let snapshot = store::snapshot();
-                                                traffic_line(&store::locale(), snapshot.as_ref())
-                                            }
-                                        })
-                                        .text_size(ui::role_size(TextRole::Caption))
-                                        .text_color(move || theme().muted_foreground),
-                                    ),
-                            )
+                            .child(header::header_cards(phase))
                             .child(
                                 view()
                                     .flex_row()
@@ -156,11 +132,7 @@ pub(crate) fn connections() -> NavPage {
                                                         let next = toggled_phase(
                                                             &phase.get(),
                                                             live_rows,
-                                                            summary_line(
-                                                                &locale,
-                                                                snapshot.as_ref(),
-                                                            ),
-                                                            traffic_line(
+                                                            header_facts(
                                                                 &locale,
                                                                 snapshot.as_ref(),
                                                             ),
@@ -509,14 +481,13 @@ fn closed_delete_button(id: String, phase: Signal<FeedPhase>) -> impl IntoElemen
 
 /// The sealed pause phase of the connections feed, mirroring the
 /// other surfaces: live rows follow the snapshot; paused rows are
-/// exactly the rows and summary lines frozen at the press.
+/// exactly the rows and header facts frozen at the press.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum FeedPhase {
     Live,
     Paused {
         frozen: Vec<Row>,
-        summary: String,
-        traffic: String,
+        header: HeaderFacts,
         search: String,
     },
 }
@@ -533,15 +504,13 @@ impl FeedPhase {
 fn toggled_phase(
     current: &FeedPhase,
     live_rows: Vec<Row>,
-    summary: String,
-    traffic: String,
+    header: HeaderFacts,
     search: String,
 ) -> FeedPhase {
     match current {
         FeedPhase::Live => FeedPhase::Paused {
             frozen: live_rows,
-            summary,
-            traffic,
+            header,
             search,
         },
         FeedPhase::Paused { .. } => FeedPhase::Live,
@@ -587,48 +556,6 @@ fn search_summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>, query: 
         &[
             ("matched", &model.matched_count().to_string()),
             ("total", &model.source_count().to_string()),
-        ],
-    )
-}
-
-fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let page = &snapshot.pages.connections;
-    let Some(data) = page.data.as_ref() else {
-        return match &page.status {
-            PageStatus::Failed { failure } => {
-                format!(
-                    "{}: {}",
-                    lang.text("shell_readout_unknown"),
-                    failure.message
-                )
-            }
-            _ => lang.text("shell_readout_unknown").into_owned(),
-        };
-    };
-    interpolate(
-        lang.text("connections_active_summary").as_ref(),
-        &[("count", &data.total_connections.to_string())],
-    )
-}
-
-/// Cumulative traffic from the snapshot totals, shared byte ladder.
-fn traffic_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let Some(data) = snapshot.pages.connections.data.as_ref() else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    interpolate(
-        lang.text("connections_traffic_summary").as_ref(),
-        &[
-            ("upload", &format_bytes(data.total_upload_bytes)),
-            ("download", &format_bytes(data.total_download_bytes)),
         ],
     )
 }

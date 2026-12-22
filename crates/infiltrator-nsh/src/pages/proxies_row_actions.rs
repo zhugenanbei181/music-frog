@@ -8,8 +8,9 @@ use super::{
     favorite_intent, group_expansion_intent, node_probe_intent,
 };
 use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use lurker_core_contract::outbound::identity::OutboundId;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
@@ -52,17 +53,18 @@ pub(super) fn group_toggle_button(
                 theme().border
             }
         })
-        .child(
-            text(move || store::tr(key))
-                .text_size(ui::role_size(TextRole::Micro))
-                .text_color(move || {
-                    if expanded {
-                        ui::tone_ink(Tone::Accent)
-                    } else {
-                        theme().muted_foreground
-                    }
-                }),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Expand,
+            TextRole::Micro,
+            move || {
+                if expanded {
+                    ui::tone_ink(Tone::Accent)
+                } else {
+                    theme().muted_foreground
+                }
+            },
+            move || store::tr(key),
+        ))
 }
 
 /// One member's probe button, fenced to the inventory revision its
@@ -80,11 +82,12 @@ pub(super) fn probe_button(outbound_id: OutboundId, fence: InventoryFence) -> im
         .bg(|| theme().background)
         .border_1()
         .border_color(|| theme().border)
-        .child(
-            text(|| store::tr("runtime_delay_test_one"))
-                .text_size(ui::role_size(TextRole::Micro))
-                .text_color(|| theme().muted_foreground),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Zap,
+            TextRole::Micro,
+            || theme().muted_foreground,
+            || store::tr("runtime_delay_test_one"),
+        ))
 }
 
 /// Keep the GTK favorite button on the keyed member while a confirmed
@@ -161,17 +164,18 @@ pub(super) fn focusable_favorite(
             }
         })
         .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
-        .child(
-            text(|| store::tr("proxies_favorite"))
-                .text_size(ui::role_size(TextRole::Micro))
-                .text_color(move || {
-                    if row.with(|item| matches!(item, Row::Member { favorite: true, .. })) {
-                        ui::tone_ink(Tone::Warning)
-                    } else {
-                        theme().muted_foreground
-                    }
-                }),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Pin,
+            TextRole::Micro,
+            move || {
+                if row.with(|item| matches!(item, Row::Member { favorite: true, .. })) {
+                    ui::tone_ink(Tone::Warning)
+                } else {
+                    theme().muted_foreground
+                }
+            },
+            || store::tr("proxies_favorite"),
+        ))
 }
 
 /// One member's favourite pin; selected exactly while the owner's
@@ -206,17 +210,18 @@ pub(super) fn favorite_button(
                 theme().border
             }
         })
-        .child(
-            text(move || store::tr("proxies_favorite"))
-                .text_size(ui::role_size(TextRole::Micro))
-                .text_color(move || {
-                    if favorite {
-                        ui::tone_ink(Tone::Warning)
-                    } else {
-                        theme().muted_foreground
-                    }
-                }),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Pin,
+            TextRole::Micro,
+            move || {
+                if favorite {
+                    ui::tone_ink(Tone::Warning)
+                } else {
+                    theme().muted_foreground
+                }
+            },
+            move || store::tr("proxies_favorite"),
+        ))
 }
 
 /// A GTK disclosure is part of the retained member, not part of the
@@ -293,23 +298,24 @@ pub(super) fn focusable_details(
             }
         })
         .focus_visible(|style| style.ring(px(2.)).ring_color(|| theme().ring))
-        .child(
-            text(move || {
-                store::tr(if expanded() {
-                    "rules_collapse"
-                } else {
-                    "rules_expand"
-                })
-            })
-            .text_size(ui::role_size(TextRole::Micro))
-            .text_color(move || {
+        .child(ui_widgets::action_label(
+            IconSemantic::Expand,
+            TextRole::Micro,
+            move || {
                 if expanded() {
                     ui::tone_ink(Tone::Accent)
                 } else {
                     theme().muted_foreground
                 }
-            }),
-        )
+            },
+            move || {
+                store::tr(if expanded() {
+                    "rules_collapse"
+                } else {
+                    "rules_expand"
+                })
+            },
+        ))
 }
 
 /// One member's detail-lines toggle; its word states the move the
@@ -349,17 +355,18 @@ pub(super) fn detail_toggle_button(
                 theme().border
             }
         })
-        .child(
-            text(move || store::tr(key))
-                .text_size(ui::role_size(TextRole::Micro))
-                .text_color(move || {
-                    if expanded {
-                        ui::tone_ink(Tone::Accent)
-                    } else {
-                        theme().muted_foreground
-                    }
-                }),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::Expand,
+            TextRole::Micro,
+            move || {
+                if expanded {
+                    ui::tone_ink(Tone::Accent)
+                } else {
+                    theme().muted_foreground
+                }
+            },
+            move || store::tr(key),
+        ))
 }
 
 fn toggle_member_detail(
@@ -387,7 +394,11 @@ pub(super) fn group_move_button(
     order_review: GroupOrderReview,
 ) -> impl IntoElement {
     let direction = if up { "up" } else { "down" };
-    let glyph = if up { "\u{2191}" } else { "\u{2193}" };
+    let icon = if up {
+        IconSemantic::ArrowUp
+    } else {
+        IconSemantic::ArrowDown
+    };
     button()
         .test_id(&format!("proxies-group-{direction}-{}", group_id.value()))
         .on_press(move || order_review.move_group(&group_id, up))
@@ -395,5 +406,5 @@ pub(super) fn group_move_button(
         .py_1()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(glyph).text_color(move || theme().foreground))
+        .child(ui_widgets::icon_svg(icon, 13.0, || theme().foreground))
 }
