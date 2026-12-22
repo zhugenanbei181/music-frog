@@ -15,6 +15,7 @@ use infiltrator_contract::core_capabilities::{
 };
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
+use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
 use infiltrator_contract::shell_readout::{ShellObservation, ShellProfile};
 use infiltrator_contract::snapshot::CoreSessionObservation;
 use infiltrator_contract::speedtest::{
@@ -195,6 +196,9 @@ pub fn apply_runtime_baseline(snapshot: &mut SurfaceSnapshot) {
         gc: Box::new(CoreGcStatus::NotAttempted),
     };
 
+    snapshot.probe_settings = RuntimeProbeSettingsState::Available {
+        settings: RuntimeProbeSettings::default(),
+    };
     snapshot.active_exit = ActiveExitSnapshot::demo_fixture();
     snapshot.traffic_topology = TrafficTopologySnapshot::demo_fixture();
 

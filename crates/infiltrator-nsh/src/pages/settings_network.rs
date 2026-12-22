@@ -2,6 +2,7 @@
 //! control can read or write secret material. Probe results and PAC state
 //! are displayed from the host independently of in-flight actions.
 use crate::components::field::styled_input;
+use crate::pages::probe_settings;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::command_output::CommandOutput;
@@ -28,11 +29,8 @@ use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
-#[path = "settings_probe.rs"]
-mod probe;
-
 pub(super) fn runtime_probe_settings() -> impl IntoElement {
-    probe::runtime_probe_settings()
+    probe_settings::settings_panel()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

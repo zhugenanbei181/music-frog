@@ -310,6 +310,26 @@ mod tests {
     }
 
     #[test]
+    fn demo_snapshot_publishes_available_probe_settings_for_probe_controls() {
+        use infiltrator_contract::runtime_settings::{
+            RuntimeProbeSettings, RuntimeProbeSettingsState,
+        };
+
+        let snapshot = demo_snapshot(
+            SurfaceKind::NshDesktop,
+            "forest",
+            SidebarExpansionPreference::Expanded,
+            LanguagePreference::English,
+            PublicIpProbeSnapshot::demo_fixture(),
+        );
+        assert!(matches!(
+            snapshot.probe_settings,
+            RuntimeProbeSettingsState::Available { ref settings }
+                if settings == &RuntimeProbeSettings::default()
+        ));
+    }
+
+    #[test]
     fn demo_connections_publish_endpoints_as_the_product_projection_does() {
         use infiltrator_domain::connection_view::display_endpoint;
 

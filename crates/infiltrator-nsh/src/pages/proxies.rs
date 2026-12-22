@@ -45,6 +45,7 @@ use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
+use super::probe_settings::ProxiesProbeSettings;
 use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
@@ -89,6 +90,7 @@ pub(crate) fn proxies() -> NavPage {
     let heading = store::tr("nav_proxies");
     let search = search::Search::new();
     let order_review = group_order_review::GroupOrderReview::new();
+    let probe_settings = ProxiesProbeSettings::new();
     let expanded_detail = signal(Disclosure::Closed);
     let rows = computed(move || {
         let snapshot = store::snapshot();
@@ -167,7 +169,8 @@ pub(crate) fn proxies() -> NavPage {
                                         row
                                     }
                                 }))
-                                .child(speedtest::band()),
+                                .child(speedtest::band())
+                                .child(probe_settings.open_button()),
                         )
                         .child(search.controls())
                         .child(
@@ -197,6 +200,7 @@ pub(crate) fn proxies() -> NavPage {
                     })
                     .text_color(move || theme().muted_foreground),
                 )
+                .child(probe_settings.view())
                 .child(order_review.view())
                 .child(list::row_list(
                     rows,

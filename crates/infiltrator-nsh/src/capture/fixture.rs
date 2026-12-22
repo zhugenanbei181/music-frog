@@ -7,6 +7,7 @@ use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
+use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
@@ -22,9 +23,11 @@ use std::sync::{Arc, Mutex};
 
 /// The capture owner answers reads with the deterministic fixture snapshot.
 /// It only answers the typed `SetSearchQuery` preference readback needed by
-/// the local search capture and the typed `SetAppRoutingMode` readback needed
-/// by the app-routing policy capture; it refuses every other product write
-/// with `Unsupported`; no Core or user configuration is ever touched.
+/// the local search capture, the typed `SetAppRoutingMode` readback needed by
+/// the app-routing policy capture, and the typed `SetRuntimeProbeSettings`
+/// readback needed by the Proxies probe-settings capture; it refuses every
+/// other product write with `Unsupported`; no Core or user configuration is
+/// ever touched.
 pub struct CaptureHost {
     snapshot: Mutex<SurfaceSnapshot>,
 }
@@ -35,7 +38,7 @@ fn rejected(message: impl Into<String>) -> PortError {
 
 fn unsupported() -> PortError {
     PortError::Rejected(Failure::unsupported(
-        "NSH native capture fixture only answers SetSearchQuery preferences and SetAppRoutingMode policy edits",
+        "NSH native capture fixture only answers SetSearchQuery preferences, SetAppRoutingMode policy edits and SetRuntimeProbeSettings writes",
     ))
 }
 
@@ -163,6 +166,33 @@ impl CaptureHost {
         let request_id = RequestId(snapshot.revision);
         Ok(CommandResult::Completed { request_id })
     }
+
+    fn set_runtime_probe_settings(
+        &self,
+        scope: Option<CoreScope>,
+        settings: RuntimeProbeSettings,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "runtime probe settings")?;
+        if !matches!(
+            snapshot.probe_settings,
+            RuntimeProbeSettingsState::Available { .. }
+        ) {
+            return Err(rejected(
+                "NSH native capture fixture runtime probe settings are not available",
+            ));
+        }
+        snapshot.probe_settings = RuntimeProbeSettingsState::Available { settings };
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Produced {
+            request_id,
+            output: Box::new(CommandOutput::Unit),
+        })
+    }
 }
 
 #[async_trait::async_trait]
@@ -190,6 +220,9 @@ impl NshHost for CaptureHost {
                 self.apply_outbound_preference(scope, request)
             }
             CommandIntent::SetAppRoutingMode { mode } => self.set_app_routing_mode(scope, mode),
+            CommandIntent::SetRuntimeProbeSettings { settings } => {
+                self.set_runtime_probe_settings(scope, settings)
+            }
             _ => Err(unsupported()),
         }
     }

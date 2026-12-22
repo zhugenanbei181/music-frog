@@ -10,6 +10,7 @@ pub(crate) mod editor;
 pub(crate) mod licenses;
 pub(crate) mod logs;
 pub(crate) mod overview;
+pub(crate) mod probe_settings;
 pub(crate) mod profiles;
 pub(crate) mod protocol_studio;
 pub(crate) mod proxies;

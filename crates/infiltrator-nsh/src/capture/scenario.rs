@@ -277,6 +277,9 @@ impl CaptureScenario {
         static APP_ROUTING_MODE_ALL: [Step; 1] = [Step::Press {
             target: "routing-mode-all",
         }];
+        static PROXIES_PROBE_SETTINGS_OPEN: [Step; 1] = [Step::Press {
+            target: "proxies-probe-settings-open",
+        }];
         static EDITOR_YAML_ERROR_JUMP: [Step; 1] = [Step::Press {
             target: "editor-diagnostic-0",
         }];
@@ -360,6 +363,12 @@ impl CaptureScenario {
                 steps: &APP_ROUTING_MODE_ALL,
                 outcome: Changed {
                     anchor: "routing-feedback",
+                },
+            }),
+            Self::ProxiesProbeSettings => Some(ScenarioPlan {
+                steps: &PROXIES_PROBE_SETTINGS_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "proxies-probe-settings-editor",
                 },
             }),
             Self::EditorYamlErrorNavigation => Some(ScenarioPlan {
@@ -525,6 +534,25 @@ mod tests {
             plan.outcome,
             Outcome::Changed {
                 anchor: "routing-feedback",
+            }
+        );
+    }
+
+    #[test]
+    fn proxies_probe_settings_plan_opens_the_typed_editor() {
+        let plan = CaptureScenario::ProxiesProbeSettings
+            .plan()
+            .expect("probe settings plan exists");
+        assert_eq!(
+            plan.steps,
+            &[Step::Press {
+                target: "proxies-probe-settings-open",
+            }]
+        );
+        assert_eq!(
+            plan.outcome,
+            Outcome::Visible {
+                anchor: "proxies-probe-settings-editor",
             }
         );
     }
