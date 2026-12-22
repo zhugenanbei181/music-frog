@@ -378,57 +378,77 @@ fn metrics_body() -> impl IntoElement {
         .gap_2()
         .child(
             view()
-                .flex_col()
-                .gap(px(4.0))
+                .grid()
+                .grid_cols(2u16)
+                .gap_2()
                 .child(
                     view()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .px_3()
+                        .py_2()
+                        .rounded(px(11.0))
+                        .bg(|| theme().card)
+                        .border_1()
+                        .border_color(|| theme().border)
                         .child(
-                            text(|| store::tr("overview_memory"))
-                                .text_size(ui::role_size(TextRole::Micro))
-                                .text_color(|| theme().muted_foreground),
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    text(|| store::tr("overview_memory"))
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .text_color(|| theme().muted_foreground),
+                                )
+                                .child(
+                                    text(move || stats.with(|s| s.1.clone()))
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .tabular_nums()
+                                        .text_color(|| theme().foreground),
+                                ),
                         )
-                        .child(
-                            text(move || stats.with(|s| s.1.clone()))
-                                .text_size(ui::role_size(TextRole::Micro))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(|| theme().foreground),
-                        ),
+                        .child(ui_widgets::progress_bar(
+                            move || stats.with(|s| s.0),
+                            Tone::Accent,
+                            6.0,
+                        )),
                 )
-                .child(ui_widgets::progress_bar(
-                    move || stats.with(|s| s.0),
-                    Tone::Accent,
-                    6.0,
-                )),
-        )
-        .child(
-            view()
-                .flex_col()
-                .gap(px(4.0))
                 .child(
                     view()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
+                        .flex_col()
+                        .gap(px(4.0))
+                        .px_3()
+                        .py_2()
+                        .rounded(px(11.0))
+                        .bg(|| theme().card)
+                        .border_1()
+                        .border_color(|| theme().border)
                         .child(
-                            text(|| store::tr("overview_cpu"))
-                                .text_size(ui::role_size(TextRole::Micro))
-                                .text_color(|| theme().muted_foreground),
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .child(
+                                    text(|| store::tr("overview_cpu"))
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .text_color(|| theme().muted_foreground),
+                                )
+                                .child(
+                                    text(move || stats.with(|s| s.3.clone()))
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .tabular_nums()
+                                        .text_color(|| theme().foreground),
+                                ),
                         )
-                        .child(
-                            text(move || stats.with(|s| s.3.clone()))
-                                .text_size(ui::role_size(TextRole::Micro))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(|| theme().foreground),
-                        ),
-                )
-                .child(ui_widgets::progress_bar(
-                    move || stats.with(|s| s.2),
-                    Tone::Success,
-                    4.0,
-                )),
+                        .child(ui_widgets::progress_bar(
+                            move || stats.with(|s| s.2),
+                            Tone::Success,
+                            4.0,
+                        )),
+                ),
         )
         .child(
             view()

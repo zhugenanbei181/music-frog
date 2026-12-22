@@ -253,9 +253,58 @@ pub(super) fn leak_section() -> impl IntoElement {
         .gap_2()
         .p_4()
         .child(
-            text(|| store::tr("dns_leak_probe_title"))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(|| theme().foreground),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .justify_between()
+                .gap_2()
+                .child(
+                    text(|| store::tr("dns_leak_probe_title"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(|| theme().foreground),
+                )
+                .child(
+                    when(
+                        move || report.with(|r| r.as_ref().and_then(leak_intent).is_some()),
+                        move || {
+                            button()
+                                .px_3()
+                                .py_2()
+                                .rounded(|| theme().radius)
+                                .bg(|| theme().sidebar_accent)
+                                .border_1()
+                                .border_color(|| theme().border)
+                                .on_press(move || {
+                                    if let Some(intent) =
+                                        report.with(|r| r.as_ref().and_then(leak_intent))
+                                    {
+                                        super::dispatch_intent(intent);
+                                    }
+                                })
+                                .child(ui_widgets::action_label(
+                                    IconSemantic::Target,
+                                    TextRole::Body,
+                                    || theme().foreground,
+                                    move || {
+                                        store::tr(
+                                            if report.with(|r| {
+                                                matches!(
+                                                    r.as_ref().map(|r| &r.operation),
+                                                    Some(DnsLeakOperation::Failed { .. })
+                                                )
+                                            }) {
+                                                "dns_leak_btn_retry"
+                                            } else {
+                                                "dns_leak_btn_run"
+                                            },
+                                        )
+                                    },
+                                ))
+                        },
+                    )
+                    .otherwise(view),
+                ),
         )
         .child(
             view()
@@ -314,47 +363,6 @@ pub(super) fn leak_section() -> impl IntoElement {
                             )
                     },
                 ))),
-        )
-        .child(
-            when(
-                move || report.with(|r| r.as_ref().and_then(leak_intent).is_some()),
-                move || {
-                    button()
-                        .self_start()
-                        .px_3()
-                        .py_2()
-                        .rounded(|| theme().radius)
-                        .bg(|| theme().sidebar_accent)
-                        .border_1()
-                        .border_color(|| theme().border)
-                        .on_press(move || {
-                            if let Some(intent) = report.with(|r| r.as_ref().and_then(leak_intent))
-                            {
-                                super::dispatch_intent(intent);
-                            }
-                        })
-                        .child(ui_widgets::action_label(
-                            IconSemantic::Target,
-                            TextRole::Body,
-                            || theme().foreground,
-                            move || {
-                                store::tr(
-                                    if report.with(|r| {
-                                        matches!(
-                                            r.as_ref().map(|r| &r.operation),
-                                            Some(DnsLeakOperation::Failed { .. })
-                                        )
-                                    }) {
-                                        "dns_leak_btn_retry"
-                                    } else {
-                                        "dns_leak_btn_run"
-                                    },
-                                )
-                            },
-                        ))
-                },
-            )
-            .otherwise(view),
         )
 }
 

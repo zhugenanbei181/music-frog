@@ -72,27 +72,33 @@ pub(crate) fn dns() -> NavPage {
                 .child(
                     ui::surface_card()
                         .gap_3()
-                        .p_4()
+                        .p_3()
                         .child(
-                            view().flex_row().flex_wrap().gap_2().child(
-                                button()
-                                    .on_press(move || {
-                                        cache_actions.update(|actions| actions.show())
-                                    })
-                                    .disabled(move || cache_actions.with(|m| m.is_open()))
-                                    .px_3()
-                                    .py_2()
-                                    .bg(|| theme().sidebar_accent)
-                                    .border_1()
-                                    .border_color(|| theme().border)
-                                    .rounded(|| theme().radius)
-                                    .child(ui_widgets::action_label(
-                                        IconSemantic::Delete,
-                                        TextRole::Body,
-                                        || theme().foreground,
-                                        || store::tr("dns_clear_cache_action"),
-                                    )),
-                            ),
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    button()
+                                        .on_press(move || {
+                                            cache_actions.update(|actions| actions.show())
+                                        })
+                                        .disabled(move || cache_actions.with(|m| m.is_open()))
+                                        .px_3()
+                                        .py_2()
+                                        .bg(|| theme().sidebar_accent)
+                                        .border_1()
+                                        .border_color(|| theme().border)
+                                        .rounded(|| theme().radius)
+                                        .child(ui_widgets::action_label(
+                                            IconSemantic::Delete,
+                                            TextRole::Body,
+                                            || theme().foreground,
+                                            || store::tr("dns_clear_cache_action"),
+                                        )),
+                                )
+                                .child(editors::query()),
                         )
                         .child(
                             when(
@@ -101,7 +107,6 @@ pub(crate) fn dns() -> NavPage {
                             )
                             .otherwise(view),
                         )
-                        .child(editors::query())
                         .child(editors::hosts()),
                 )
                 .child(panels::leak_section())
@@ -375,10 +380,19 @@ fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoE
         .flex_row()
         .flex_wrap()
         .items_center()
-        .gap_3()
+        .justify_between()
+        .gap_2()
         .px_3()
         .py_2()
-        .child(text(label).text_color(move || theme().foreground))
+        .rounded(move || theme().radius)
+        .bg(move || theme().card)
+        .border_1()
+        .border_color(move || theme().border)
+        .child(
+            text(label)
+                .text_size(ui::role_size(TextRole::Body))
+                .text_color(move || theme().foreground),
+        )
         .child(
             button()
                 .on_press(move || {
@@ -394,7 +408,11 @@ fn switch_row(field: DnsSwitchField, label: String, enabled: bool) -> impl IntoE
                 .py_1()
                 .rounded(move || theme().radius)
                 .bg(move || theme().sidebar_accent)
-                .child(text(move || store::tr(word)).text_color(move || theme().foreground)),
+                .child(
+                    text(move || store::tr(word))
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .text_color(move || theme().foreground),
+                ),
         )
 }
 

@@ -6,9 +6,11 @@
 //! share-link preview or a certificate-trust state locally.
 
 use crate::components::field::styled_input;
-use crate::components::ui;
+use crate::components::ui::{self, Tone};
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::protocol_fidelity::{ProtocolDraft, ProtocolStudioSnapshot};
 use infiltrator_contract::protocol_trust::TlsTrustParams;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -328,6 +330,21 @@ pub(super) fn create_form() -> impl IntoElement {
             view()
                 .flex_row()
                 .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(ui_widgets::icon_svg(IconSemantic::Plus, 13.0, || {
+                    ui::tone_ink(Tone::Accent)
+                }))
+                .child(
+                    text(|| store::tr("profiles_custom_node_toggle"))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(|| theme().foreground),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
                 .gap_2()
                 .child(
                     styled_input()
@@ -389,10 +406,12 @@ pub(super) fn create_form() -> impl IntoElement {
                         .py_2()
                         .rounded(move || theme().radius)
                         .bg(move || theme().primary)
-                        .child(
-                            text(|| store::tr("protocol_form_prepare"))
-                                .text_color(move || theme().primary_foreground),
-                        ),
+                        .child(ui_widgets::action_label(
+                            IconSemantic::Check,
+                            TextRole::Body,
+                            || theme().primary_foreground,
+                            || store::tr("protocol_form_prepare"),
+                        )),
                 ),
         )
 }

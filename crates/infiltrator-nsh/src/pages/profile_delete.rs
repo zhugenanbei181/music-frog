@@ -363,12 +363,12 @@ fn review_button(
         .disabled(disabled)
         .on_press(press)
         .px_2()
-        .py(px(4.0))
+        .py(px(3.0))
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
         .child(
             text(move || store::tr(label))
-                .text_size(ui::role_size(TextRole::Caption))
+                .text_size(ui::role_size(TextRole::Micro))
                 .text_color(|| theme().foreground),
         )
 }

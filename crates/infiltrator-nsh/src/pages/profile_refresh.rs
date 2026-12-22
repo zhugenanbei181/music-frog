@@ -371,12 +371,12 @@ impl Refresh {
                     .disabled(move || !self.enabled(&target(), scope().as_ref()))
                     .busy(move || job().is_some_and(|job| job.phase.busy()))
                     .px_2()
-                    .py(px(4.0))
+                    .py(px(3.0))
                     .rounded(|| theme().radius)
                     .bg(|| theme().sidebar_accent)
                     .child(ui_widgets::action_label(
                         IconSemantic::Refresh,
-                        TextRole::Caption,
+                        TextRole::Micro,
                         || theme().foreground,
                         move || store::tr(label()),
                     ))

@@ -2,11 +2,12 @@
 //! Bind a typed outcome and a fresh catalog observation to one reviewed attempt.
 
 use super::{Row, RowAction, operation_failure};
+use crate::components::ui;
 use crate::store::local;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::{CommandOutput, SubscriptionBackupRestoreOutcome};
-use infiltrator_contract::design_resources::IconSemantic;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::surface_snapshot::{ProfileSnapshot, SurfaceSnapshot};
 use lurker_core_contract::error::Failure;
 use lurker_core_contract::identity::CoreScope;
@@ -597,9 +598,13 @@ fn control(
         .test_id(&id)
         .disabled(disabled)
         .on_press(press)
-        .px_3()
-        .py_2()
+        .px_2()
+        .py(px(3.0))
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
-        .child(text(move || store::tr(label)).text_color(|| theme().foreground))
+        .child(
+            text(move || store::tr(label))
+                .text_size(ui::role_size(TextRole::Micro))
+                .text_color(|| theme().foreground),
+        )
 }

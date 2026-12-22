@@ -88,10 +88,18 @@ pub(crate) fn runtime() -> NavPage {
                 .gap_3()
                 .p_4()
                 .child(
-                    text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
-                        .text_color(|| theme().foreground),
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .justify_between()
+                        .gap_2()
+                        .child(
+                            text(|| store::read(|s| lifecycle_line(&store::locale(), s)))
+                                .text_color(|| theme().foreground),
+                        )
+                        .child(version_actions()),
                 )
-                .child(version_actions())
                 .child(speedtest::section())
                 .child(each(
                     move || rows.get(),
@@ -102,13 +110,33 @@ pub(crate) fn runtime() -> NavPage {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(|| theme().foreground),
                         ),
-                        Row::Entry { label, detail } => ui::row_card()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_2()
-                            .child(text(label).text_color(|| theme().foreground))
-                            .child(text(detail).text_color(|| theme().muted_foreground)),
+                        Row::Facts { items } => {
+                            let mut grid = view().flex_row().flex_wrap().gap_2();
+                            for fact in items {
+                                grid = grid.child(
+                                    ui::row_card()
+                                        .flex_col()
+                                        .flex_1()
+                                        .min_w(px(180.0))
+                                        .gap_1()
+                                        .px_3()
+                                        .py_2()
+                                        .child(
+                                            text(fact.label)
+                                                .text_size(ui::role_size(TextRole::Micro))
+                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_color(|| theme().muted_foreground),
+                                        )
+                                        .child(
+                                            text(fact.detail)
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .tabular_nums()
+                                                .text_color(|| theme().foreground),
+                                        ),
+                                );
+                            }
+                            grid
+                        }
                         Row::Offline { label, facts } => ui::row_card()
                             .flex_col()
                             .gap_2()
@@ -117,8 +145,8 @@ pub(crate) fn runtime() -> NavPage {
                             .child(text(label).text_color(|| theme().foreground))
                             .child(
                                 view()
-                                    .flex_row()
-                                    .flex_wrap()
+                                    .grid()
+                                    .grid_cols(3u16)
                                     .gap_2()
                                     .child(ui_widgets::metric_card(
                                         IconSemantic::Shield,
@@ -353,14 +381,24 @@ fn version_actions() -> impl IntoElement {
         )
 }
 
+/// One label/value fact. Consecutive facts render in a wrapped tile grid
+/// so a page of single-line readbacks does not become a column of
+/// full-width cards.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Fact {
+    label: String,
+    detail: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Row {
     Section {
         title: String,
     },
-    Entry {
-        label: String,
-        detail: String,
+    /// Consecutive facts share one tile grid; a section or a metric block
+    /// starts a new one.
+    Facts {
+        items: Vec<Fact>,
     },
     /// The observed core resources, each fact in its own metric card.
     Resources {
@@ -378,10 +416,29 @@ impl Row {
     fn key(&self) -> String {
         match self {
             Self::Section { title } => format!("section:{title}"),
-            Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
+            Self::Facts { items } => format!(
+                "facts:{}",
+                items
+                    .iter()
+                    .map(|fact| fact.label.as_str())
+                    .collect::<Vec<_>>()
+                    .join("|")
+            ),
             Self::Resources { label, .. } => format!("resources:{label}"),
             Self::Offline { label, .. } => format!("offline:{label}"),
         }
+    }
+}
+
+/// Append one fact to the trailing grid, or open a new one when the last
+/// row is not a fact grid.
+fn push_fact(rows: &mut Vec<Row>, label: String, detail: String) {
+    if let Some(Row::Facts { items }) = rows.last_mut() {
+        items.push(Fact { label, detail });
+    } else {
+        rows.push(Row::Facts {
+            items: vec![Fact { label, detail }],
+        });
     }
 }
 
@@ -390,11 +447,11 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     let Some(s) = snapshot else {
         return Vec::new();
     };
-    let entry = |key: &str, detail: String| Row::Entry {
-        label: lang.text(key).into_owned(),
-        detail,
+    let entry = |rows: &mut Vec<Row>, key: &str, detail: String| {
+        push_fact(rows, lang.text(key).into_owned(), detail);
     };
-    let mut rows = vec![entry("overview_core", version_line(locale, Some(s)))];
+    let mut rows = Vec::new();
+    entry(&mut rows, "overview_core", version_line(locale, Some(s)));
     if let Some(settings) = s
         .pages
         .settings
@@ -402,10 +459,11 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         .as_ref()
         .filter(|data| !data.core_channel.trim().is_empty())
     {
-        rows.push(entry(
+        entry(
+            &mut rows,
             "settings_core_channel_title",
             settings.core_channel.clone(),
-        ));
+        );
     }
     let versions = &s.versions;
     let same_engine = s
@@ -422,29 +480,33 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                 CoreChannelStatus::Ready { release } => release.version.clone(),
                 CoreChannelStatus::Failed { failure } => redact_line(&failure.message, &[]),
             };
-            rows.push(Row::Entry {
-                label: channel.engine_id.as_str().to_owned(),
-                detail: format!("{} · {detail}", channel.channel.channel_id.as_str()),
-            });
+            push_fact(
+                &mut rows,
+                channel.engine_id.as_str().to_owned(),
+                format!("{} · {detail}", channel.channel.channel_id.as_str()),
+            );
         }
     }
     if same_engine {
         if let Some(failure) = &versions.channel_failure {
-            rows.push(entry(
+            entry(
+                &mut rows,
                 "settings_check_update",
                 redact_line(&failure.message, &[]),
-            ));
+            );
         }
         if versions.rollback.engine_id == versions.engine_id {
-            rows.push(entry(
+            entry(
+                &mut rows,
                 "settings_core_rollback_title",
                 format_rollback_target(versions, &lang),
-            ));
+            );
         }
-        rows.push(entry(
+        entry(
+            &mut rows,
             "settings_artifact_integrity_title",
             format_integrity(&versions.verification, &lang),
-        ));
+        );
     }
     rows.push(Row::Resources {
         label: lang.text("settings_core_resources_title").into_owned(),
@@ -496,17 +558,17 @@ mod tests {
     fn rows_carry_version_and_channel_facts() {
         let snapshot = fixture_snapshot();
         let rows = rows_for("zh-CN", Some(&snapshot));
-        assert!(rows.len() >= 6);
+        assert!(rows.len() >= 5);
         match &rows[0] {
-            Row::Entry { detail, .. } => {
-                assert!(detail.contains("1.19.0"), "{detail}");
+            Row::Facts { items } => {
+                assert!(items[0].detail.contains("1.19.0"), "{}", items[0].detail);
             }
-            other => panic!("first row must be the version entry: {other:?}"),
+            other => panic!("first row must be the version facts: {other:?}"),
         }
         match &rows[2] {
-            Row::Entry { label, detail } => {
-                assert_eq!(label, "mihomo");
-                assert!(detail.contains("1.19.1"), "{detail}");
+            Row::Facts { items } => {
+                assert_eq!(items[0].label, "mihomo");
+                assert!(items[0].detail.contains("1.19.1"), "{}", items[0].detail);
             }
             other => panic!("last row must be the channel: {other:?}"),
         }
@@ -534,9 +596,10 @@ mod tests {
         ));
         assert!(rollback(&s).is_none());
         let rendered = rows_for("zh-CN", Some(&s));
-        let Row::Entry { detail, .. } = &rendered[0] else {
+        let Row::Facts { items } = &rendered[0] else {
             panic!()
         };
+        let detail = &items[0].detail;
         assert!(
             detail.contains("concord") && detail.contains("0.80"),
             "{detail}"

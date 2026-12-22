@@ -256,6 +256,28 @@ pub(super) fn action(
         ))
 }
 
+/// A dense action for a row that already carries many controls: the
+/// canonical glyph shows the affordance, and the label stays the
+/// button's accessible name so a text-driven press still finds it.
+pub(super) fn compact_action(
+    icon: IconSemantic,
+    label: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .on_press(press)
+        .px_2()
+        .py(px(3.0))
+        .rounded(move || theme().radius)
+        .bg(move || theme().sidebar_accent)
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Micro,
+            || theme().foreground,
+            move || store::tr(label),
+        ))
+}
+
 /// The typed intent that deletes exactly this catalog row.
 fn delete_intent(profile_id: &str) -> CommandIntent {
     CommandIntent::DeleteProfile {

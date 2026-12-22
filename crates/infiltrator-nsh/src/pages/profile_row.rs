@@ -5,7 +5,9 @@ use super::catalog::observed;
 use super::delete::Delete;
 use super::rename::Rename;
 use super::restore::Restore;
-use super::{Row, RowAction, action, dispatch_intent, filter, move_intent, refresh, settings};
+use super::{
+    Row, RowAction, action, compact_action, dispatch_intent, filter, move_intent, refresh, settings,
+};
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::nav;
@@ -94,7 +96,7 @@ pub(super) fn profile_row(
         .px_1()
         .child(refresh.row(row))
         .child(edit)
-        .child(action(
+        .child(compact_action(
             IconSemantic::Edit,
             "profiles_rename_action",
             move || {
@@ -102,7 +104,7 @@ pub(super) fn profile_row(
                 rename.toggle(&profile, scope.as_ref());
             },
         ))
-        .child(action(
+        .child(compact_action(
             IconSemantic::Settings,
             "profiles_subscription_settings_title",
             move || selection.set(RowAction::Settings(id())),
@@ -313,12 +315,12 @@ fn clear_active_button(profile_id: String) -> impl IntoElement {
             dispatch_intent(CommandIntent::ClearActiveProfile);
         })
         .px_2()
-        .py(px(4.0))
+        .py(px(3.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .child(ui_widgets::action_label(
             IconSemantic::Close,
-            TextRole::Caption,
+            TextRole::Micro,
             || theme().foreground,
             || Lang(&store::locale()).tr("取消当前配置").into_owned(),
         ))
@@ -404,12 +406,12 @@ fn edit_button(row: ReadSignal<Row>) -> impl IntoElement {
                 });
             })
             .px_2()
-            .py(px(4.0))
+            .py(px(3.0))
             .rounded(move || theme().radius)
             .bg(move || theme().sidebar_accent)
             .child(ui_widgets::action_label(
                 IconSemantic::Edit,
-                TextRole::Caption,
+                TextRole::Micro,
                 || theme().foreground,
                 || store::tr("edit"),
             ))

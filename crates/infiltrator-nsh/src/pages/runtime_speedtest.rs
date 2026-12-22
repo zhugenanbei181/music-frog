@@ -3,7 +3,7 @@
 //! Both views are read-only projections of the shared speedtest data; the
 //! only local state is which modal the user opened.
 
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_presentation::speedtest_detail_projection::{listing, project_details};
 use infiltrator_presentation::speedtest_summary_projection::{history_lines, metrics_label};
 use infiltrator_shared::locales::Lang;
@@ -13,6 +13,7 @@ use nsh_core::prelude::*;
 use nsh_core::{AccessibilityRole, Color};
 
 use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -102,11 +103,13 @@ pub(super) fn section() -> impl IntoElement {
                                 .gap_2()
                                 .child(action_button(
                                     "runtime-speedtest-details-open",
+                                    IconSemantic::ListChecks,
                                     "speedtest_detail_open",
                                     move || open_dialog.set(SpeedtestDialog::Details),
                                 ))
                                 .child(action_button(
                                     "runtime-speedtest-history-open",
+                                    IconSemantic::Activity,
                                     "speedtest_history_title",
                                     move || open_dialog.set(SpeedtestDialog::History),
                                 )),
@@ -131,6 +134,7 @@ pub(super) fn section() -> impl IntoElement {
 
 fn action_button(
     test_id: &'static str,
+    icon: IconSemantic,
     label_key: &'static str,
     on_press: impl Fn() + 'static,
 ) -> impl IntoElement {
@@ -142,12 +146,12 @@ fn action_button(
         .rounded(|| theme().radius)
         .bg(|| theme().sidebar_accent)
         .focus_visible(|style| style.ring(px(2.0)).ring_color(|| theme().ring))
-        .child(
-            text(move || store::tr(label_key))
-                .text_size(ui::role_size(TextRole::Caption))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(|| theme().foreground),
-        )
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Caption,
+            || theme().foreground,
+            move || store::tr(label_key),
+        ))
 }
 
 fn close_button(open_dialog: Signal<SpeedtestDialog>) -> impl IntoElement {

@@ -46,7 +46,9 @@ pub(super) fn hosts() -> impl IntoElement {
         }
     });
     view()
-        .flex_col()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
         .gap_2()
         .child(
             text(move || editor.with(|m| summary(m, &Lang(&store::locale()))))
@@ -74,6 +76,8 @@ fn host_form(editor: Signal<DnsHostsEditor>) -> impl IntoElement {
     let rows = computed(move || editor.with(|m| m.rows.clone()));
     view()
         .flex_col()
+        .flex_1()
+        .min_w(px(320.0))
         .gap_2()
         .p_3()
         .rounded(|| theme().radius)
@@ -414,6 +418,8 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
     }
     view()
         .flex_col()
+        .flex_1()
+        .min_w(px(280.0))
         .gap_2()
         .p_3()
         .rounded(|| theme().radius)

@@ -2,7 +2,7 @@
 //! filter editor. It owns validation, staleness and correlated receipts.
 use super::{Row, RowAction, action};
 use crate::components::field::styled_input;
-use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::pages::workspace_status::ready;
 use crate::store::{self, NshHost};
 use infiltrator_contract::command::CommandIntent;
@@ -124,14 +124,15 @@ pub(super) fn trigger(row: ReadSignal<Row>, selection: Signal<RowAction>) -> imp
             }));
         })
         .px_2()
-        .py(px(4.0))
+        .py(px(3.0))
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(
-            text(move || store::tr("editor_pane_filter"))
-                .text_size(ui::role_size(TextRole::Caption))
-                .text_color(move || theme().foreground),
-        )
+        .child(ui_widgets::action_label(
+            IconSemantic::ListChecks,
+            TextRole::Micro,
+            || theme().foreground,
+            move || store::tr("editor_pane_filter"),
+        ))
 }
 
 pub(super) fn inline_panel(profile: String, selection: Signal<RowAction>) -> impl IntoElement {
