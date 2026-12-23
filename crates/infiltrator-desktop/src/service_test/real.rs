@@ -22,7 +22,8 @@ async fn test_real_unix_socket_client_server_lifecycle() {
     let socket_path = PathBuf::from(format!("target/tmp/mf_{}.sock", id()));
     let endpoint = IpcEndpoint::from_unix_path(&socket_path);
 
-    let auth_token = AuthToken::generate();
+    let auth_token =
+        AuthToken::generate().expect("OS randomness is required for IPC authentication");
     let handler = Arc::new(DefaultServiceCommandHandler::new(PrivilegeLevel::Root));
     let server = ServiceServer::new(endpoint.clone(), auth_token.clone(), handler.clone());
 

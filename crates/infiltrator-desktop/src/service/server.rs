@@ -159,7 +159,7 @@ pub struct MockServiceHarness<H> {
 impl MockServiceHarness<DefaultServiceCommandHandler> {
     pub fn with_privilege(privilege: PrivilegeLevel) -> Self {
         Self::new(
-            AuthToken::generate(),
+            AuthToken::generate().expect("OS randomness is required for IPC authentication"),
             DefaultServiceCommandHandler::new(privilege),
         )
     }

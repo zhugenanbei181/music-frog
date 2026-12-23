@@ -8,7 +8,10 @@ async fn test_client_graceful_degradation_non_existent_service() {
     let temp_dir = TempDir::new().unwrap();
     let missing_socket = temp_dir.path().join("non_existent_infiltrator.sock");
     let endpoint = IpcEndpoint::from_unix_path(missing_socket);
-    let client = ServiceClient::new(endpoint, AuthToken::generate());
+    let client = ServiceClient::new(
+        endpoint,
+        AuthToken::generate().expect("OS randomness is required for IPC authentication"),
+    );
 
     assert!(!client.is_service_available().await);
     assert_eq!(client.check_state().await, ServiceState::Stopped);
