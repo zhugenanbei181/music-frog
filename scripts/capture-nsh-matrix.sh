@@ -91,6 +91,7 @@ MARKER_TIMEOUT_ITERS=120
 WINDOW_TIMEOUT_ITERS=80
 KWIN_START_ITERS=40
 NIRI_START_ITERS=60
+BUILD_TIMEOUT="${MUSICFROG_CAPTURE_BUILD_TIMEOUT:-60m}"
 
 source "$REPO/scripts/parity/process_ownership.sh"
 
@@ -204,11 +205,11 @@ SCENARIO_COUNT="$(awk -F '\t' 'NR > 1 && $1 != "" { count += 1 } END { print cou
 
 SOURCE_FINGERPRINT="$(python3 scripts/parity/visual_receipts.py --fingerprint)"
 if [ "$NSH_CAPTURE_PROFILE" = release ]; then
-  timeout --kill-after=10s 20m env TMPDIR="$BUILD_TMP" \
+  timeout --kill-after=10s "$BUILD_TIMEOUT" env TMPDIR="$BUILD_TMP" \
     cargo build --locked --quiet -p infiltrator-nsh --features "$NSH_CAPTURE_FEATURES" \
     --release --bin infiltrator-nsh
 else
-  timeout --kill-after=10s 20m env TMPDIR="$BUILD_TMP" \
+  timeout --kill-after=10s "$BUILD_TIMEOUT" env TMPDIR="$BUILD_TMP" \
     cargo build --locked --quiet -p infiltrator-nsh --features "$NSH_CAPTURE_FEATURES" \
     --bin infiltrator-nsh
 fi

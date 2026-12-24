@@ -51,6 +51,8 @@ MATRIX_HEADER = {
 }
 VIEWPORT_SIZES = {"standard": (1180, 780), "compact": (720, 480)}
 VIEWPORTS = tuple(VIEWPORT_SIZES)
+BUILD_JOBS = os.environ.get("MUSICFROG_BUILD_JOBS", "2")
+TEST_THREADS = os.environ.get("MUSICFROG_TEST_THREADS", "2")
 # The catalogue names the business page; the capture marker publishes the
 # mounted route.  These are the only renames the surfaces apply.
 MARKER_ROUTES = {surface: {} for surface in SURFACE_PACKAGES}
@@ -101,7 +103,7 @@ def anchor_selection(evidence, features, surfaces=None):
 def discovery_index(package, attempts=8):
     """The runnable tests of one package: the exact nextest identity of every case."""
     command = ["cargo", "nextest", "list", "--locked", "-p", package]
-    command += ["--build-jobs", "4", "--message-format", "json"]
+    command += ["--build-jobs", BUILD_JOBS, "--message-format", "json"]
     last = None
     for attempt in range(attempts):
         try:
@@ -117,7 +119,13 @@ def discovery_index(package, attempts=8):
             for name, case in suite.get("testcases", {}).items():
                 if case.get("ignored", False):
                     continue
-                index[f"{binary_id}::{name}"] = (suite.get("binary-name"), name)
+                # Evidence anchors are keyed by Cargo package, while nextest's
+                # JSON suite key is the test binary. Keep the binary spelling
+                # for diagnostics and add the package-qualified spelling used
+                # by the contract/evidence registry.
+                binary_name = suite.get("binary-name")
+                index[f"{binary_id}::{name}"] = (binary_name, name)
+                index[f"{package}::{name}"] = (binary_name, name)
         return payload, index
     raise last
 
@@ -156,7 +164,7 @@ def run_anchors(output, wanted, owners):
                                  "tests": {test_id: "unknown" for test_id in sorted(tests)}}
             continue
         command = ["cargo", "nextest", "run", "--locked", "-p", package]
-        command += ["--build-jobs", "4", "--test-threads", "4", "--no-fail-fast", "-E", " | ".join(filters)]
+        command += ["--build-jobs", BUILD_JOBS, "--test-threads", TEST_THREADS, "--no-fail-fast", "-E", " | ".join(filters)]
         completed = None
         for attempt in range(4):
             completed = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
