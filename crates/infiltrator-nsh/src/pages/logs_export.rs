@@ -78,6 +78,7 @@ impl ExportWorkbench {
         dynamic(move || {
             let rendered = self.scope.get();
             button()
+                .test_id("logs-export")
                 .disabled(rendered.is_none())
                 .on_press(move || {
                     if let Some(scope) = rendered.clone() {
@@ -256,6 +257,7 @@ fn export_panel(workbench: ExportWorkbench, review: Review) -> impl IntoElement 
         };
         actions = actions.child(
             button()
+                .test_id("logs-export-cancel")
                 .on_press(move || workbench.transition(&key, LogExportActions::cancel))
                 .px_3()
                 .py_1()
@@ -267,6 +269,7 @@ fn export_panel(workbench: ExportWorkbench, review: Review) -> impl IntoElement 
         let key = review.key.clone();
         actions = actions.child(
             button()
+                .test_id("logs-export-confirm")
                 .on_press(move || workbench.transition(&key, LogExportActions::confirm))
                 .px_3()
                 .py_1()
@@ -282,6 +285,7 @@ fn export_panel(workbench: ExportWorkbench, review: Review) -> impl IntoElement 
         let key = review.key;
         actions = actions.child(
             button()
+                .test_id("logs-export-retry")
                 .on_press(move || workbench.transition(&key, LogExportActions::retry))
                 .px_3()
                 .py_1()

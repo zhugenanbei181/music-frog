@@ -623,12 +623,10 @@ mod tests {
         let (token, draft) = form.begin_prepare().expect("complete fields prepare");
         assert_eq!(draft.name, "Edge");
         assert!(form.is_pending());
-        assert!(
-            !form.finish_prepare(
-                token + 1,
-                Err(Failure::new(ErrorCode::InvalidState, "stale", false))
-            )
-        );
+        assert!(!form.finish_prepare(
+            token + 1,
+            Err(Failure::new(ErrorCode::InvalidState, "stale", false))
+        ));
         assert!(form.finish_prepare(token, Ok(())));
         assert_eq!(form.phase, CustomNodePhase::Staged);
         assert!(!form.can_prepare());

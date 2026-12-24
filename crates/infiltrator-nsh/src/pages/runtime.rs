@@ -82,7 +82,7 @@ pub(super) fn entry() -> impl IntoElement {
 pub(crate) fn runtime() -> NavPage {
     let rows = computed(|| store::read(|s| rows_for(&store::locale(), s)));
     nav_page().title(store::tr("settings_kernel_mgmt")).child(
-        scroll().flex_1().child(
+        scroll().test_id("runtime-viewport").flex_1().child(
             view()
                 .flex_col()
                 .gap_3()

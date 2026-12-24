@@ -89,6 +89,7 @@ pub(super) fn cache_panel(actions: Signal<DnsCacheActions>, page: Owner) -> impl
     if view_model.confirm {
         row = row.child(
             button()
+                .test_id("dns-fake-ip-flush-confirm")
                 .on_press(move || page.run(|| run_cache_step(actions, DnsCacheActions::confirm)))
                 .px_3()
                 .py_1()
@@ -103,6 +104,7 @@ pub(super) fn cache_panel(actions: Signal<DnsCacheActions>, page: Owner) -> impl
     if view_model.retry {
         row = row.child(
             button()
+                .test_id("dns-fake-ip-flush-retry")
                 .on_press(move || page.run(|| run_cache_step(actions, DnsCacheActions::retry)))
                 .px_3()
                 .py_1()

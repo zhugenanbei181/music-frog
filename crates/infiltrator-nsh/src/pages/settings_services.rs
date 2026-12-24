@@ -49,6 +49,7 @@ pub(super) fn port_conflict_section(lines: Memo<Vec<String>>) -> impl IntoElemen
                 )
                 .child(
                     button()
+                        .test_id("settings-port-conflict-repair")
                         .disabled(move || busy.get() || !store::read(|s| s.is_some()))
                         .on_press(move || store::run_once(busy, port_conflict_intent()))
                         .px_3()

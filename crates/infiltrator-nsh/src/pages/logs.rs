@@ -85,6 +85,7 @@ pub(crate) fn logs() -> NavPage {
                             .gap_2()
                             .child(
                                 button()
+                                    .test_id("logs-follow-toggle")
                                     .on_press(move || {
                                         follow.update(LogFollowState::toggle_follow);
                                         follow_tail(viewport, follow);
@@ -109,6 +110,7 @@ pub(crate) fn logs() -> NavPage {
                             .child(export.control())
                             .child(
                                 button()
+                                    .test_id("logs-clear")
                                     .on_press(|| dispatch_intent(clear_intent()))
                                     .px_3()
                                     .py(px(5.0))

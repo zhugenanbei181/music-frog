@@ -213,7 +213,9 @@ impl Buffer {
                 && let Some(key) = buffer.draft_key(session.source())
                 && let Some(text) = draft_cache::restore(&key)
             {
-                buffer.author.set(DraftAuthor::Scoped(Box::new(key.clone())));
+                buffer
+                    .author
+                    .set(DraftAuthor::Scoped(Box::new(key.clone())));
                 buffer.draft.set(text);
                 buffer.retained.set(Some(key));
             }
@@ -256,10 +258,10 @@ impl Buffer {
             });
             if dirty {
                 if !was_dirty {
-                    self.author.set(
-                        key.clone()
-                            .map_or(DraftAuthor::Unscoped, |key| DraftAuthor::Scoped(Box::new(key))),
-                    );
+                    self.author
+                        .set(key.clone().map_or(DraftAuthor::Unscoped, |key| {
+                            DraftAuthor::Scoped(Box::new(key))
+                        }));
                 }
                 // A refresh can leave the same document identity but replace
                 // the Core. Never adopt any part of another activation's

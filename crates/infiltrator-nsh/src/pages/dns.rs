@@ -81,6 +81,7 @@ pub(crate) fn dns() -> NavPage {
                                 .gap_2()
                                 .child(
                                     button()
+                                        .test_id("dns-fake-ip-flush-open")
                                         .on_press(move || {
                                             cache_actions.update(|actions| actions.show())
                                         })

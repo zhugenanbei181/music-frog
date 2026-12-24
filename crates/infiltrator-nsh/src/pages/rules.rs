@@ -409,7 +409,12 @@ fn move_button(
         RuleMoveDirection::Up => IconSemantic::ArrowUp,
         RuleMoveDirection::Down => IconSemantic::ArrowDown,
     };
+    let test_id = match direction {
+        RuleMoveDirection::Up => format!("rules-move-up-{index}"),
+        RuleMoveDirection::Down => format!("rules-move-down-{index}"),
+    };
     button()
+        .test_id(&test_id)
         .disabled(move || edit_id.is_some() && !editor.with(|model| model.editable()))
         .on_press(move || match edit_id {
             Some(id) => editor.update(|model| {
@@ -456,6 +461,7 @@ fn purge_cache_intent() -> CommandIntent {
 /// The purge-cache page-head button.
 fn purge_cache_button() -> impl IntoElement {
     button()
+        .test_id("rules-purge-cache")
         .on_press(|| dispatch_intent(purge_cache_intent()))
         .px_3()
         .py_1()
@@ -506,8 +512,13 @@ fn add_rule_intent(rule_type: &str, payload: &str, target: &str) -> Option<Comma
 }
 
 /// One draft text field bound to its signal.
-fn draft_input(draft: Signal<String>, placeholder_key: &'static str) -> impl IntoElement {
+fn draft_input(
+    draft: Signal<String>,
+    placeholder_key: &'static str,
+    test_id: &'static str,
+) -> impl IntoElement {
     styled_input()
+        .test_id(test_id)
         .value(move || draft.get())
         .on_change(move |text: &str| draft.set(text.to_owned()))
         .placeholder(store::tr(placeholder_key))
@@ -588,8 +599,12 @@ fn add_form(
                 .flex_row()
                 .flex_wrap()
                 .gap_2()
-                .child(draft_input(draft_type, "rules_type"))
-                .child(draft_input(draft_payload, "rules_payload")),
+                .child(draft_input(draft_type, "rules_type", "rules-add-type"))
+                .child(draft_input(
+                    draft_payload,
+                    "rules_payload",
+                    "rules-add-payload",
+                )),
         )
         .child(text(|| store::tr("rules_target")).text_color(|| theme().muted_foreground))
         .child(
@@ -608,6 +623,7 @@ fn add_form(
                         let active =
                             computed(move || draft_target.get().as_ref() == Some(&choice.get()));
                         button()
+                            .test_id(&format!("rules-add-target-{}", choice.get().target))
                             .selected(move || active.get())
                             .disabled(move || busy.get())
                             .on_press(move || draft_target.set(Some(choice.get())))
@@ -641,6 +657,7 @@ fn add_form(
                 .gap_2()
                 .child(
                     button()
+                        .test_id("rules-add-submit")
                         .disabled(move || busy.get() || add.with(Option::is_none))
                         .on_press(move || {
                             let Some(intent) = add.get() else {
@@ -680,6 +697,7 @@ fn add_form(
                 )
                 .child(
                     button()
+                        .test_id("rules-add-presets")
                         .disabled(move || busy.get() || presets.with(Option::is_none))
                         .on_press(move || {
                             if let Some(intent) = presets.get() {

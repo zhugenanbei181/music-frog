@@ -94,8 +94,14 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
         SubscriptionImportChannel::LocalFile,
         SubscriptionImportChannel::Clipboard,
     ] {
+        let choice_id = match choice {
+            SubscriptionImportChannel::Url => "profile-import-channel-url",
+            SubscriptionImportChannel::LocalFile => "profile-import-channel-file",
+            SubscriptionImportChannel::Clipboard => "profile-import-channel-clipboard",
+        };
         channels = channels.child(
             button()
+                .test_id(choice_id)
                 .selected(move || channel.get() == choice)
                 .disabled(move || !editable())
                 .px_2()
