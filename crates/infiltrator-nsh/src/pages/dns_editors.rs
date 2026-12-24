@@ -22,6 +22,7 @@ use crate::{nav, route::Route, store};
 /// affordance and the label text node stays the button's accessible name.
 fn action(icon: IconSemantic, key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
     button()
+        .test_id(key)
         .on_press(press)
         .px_3()
         .py_2()

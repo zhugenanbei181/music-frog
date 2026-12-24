@@ -434,26 +434,26 @@ fn language_switcher(current_language: Memo<Option<LanguagePreference>>) -> impl
     let mut switcher = ui_widgets::segmented_track();
     for choice in LanguagePreference::ALL {
         let label_key = choice.label_key();
-        switcher = switcher
-            .child(ui_widgets::segmented_item(
-                move || store::tr(label_key),
-                move || current_language.get() == Some(choice),
-                move || {
-                    busy.get()
-                        || current_language.get().is_none()
-                        || current_language.get() == Some(choice)
-                        || !store::read(|s| s.is_some_and(|s| s.language_settings.can_persist))
-                },
-                move || {
-                    let snapshot = store::snapshot();
-                    let Some(intent) = snapshot.as_ref().and_then(|s| language_intent(s, choice))
-                    else {
-                        return;
-                    };
-                    store::run_once(busy, intent);
-                },
-            ))
-            .test_id(&format!("settings-language-{}", label_key));
+        let item = ui_widgets::segmented_item(
+            move || store::tr(label_key),
+            move || current_language.get() == Some(choice),
+            move || {
+                busy.get()
+                    || current_language.get().is_none()
+                    || current_language.get() == Some(choice)
+                    || !store::read(|s| s.is_some_and(|s| s.language_settings.can_persist))
+            },
+            move || {
+                let snapshot = store::snapshot();
+                let Some(intent) = snapshot.as_ref().and_then(|s| language_intent(s, choice))
+                else {
+                    return;
+                };
+                store::run_once(busy, intent);
+            },
+        )
+        .test_id(&format!("settings-language-{}", label_key));
+        switcher = switcher.child(item);
     }
     switcher
 }
