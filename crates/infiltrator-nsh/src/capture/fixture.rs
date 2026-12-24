@@ -11,6 +11,7 @@ use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeS
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::session::SessionToken;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
@@ -284,11 +285,12 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
             snapshot.pages.doctor = PageData::failed(Failure::new(
                 ErrorCode::Permission,
                 "Allow diagnostic access, then retry this check.",
-                false,
+                true,
             ));
         }
         Some("logs-redacted-export") => {
             snapshot.core.lifecycle = lurker_core_contract::lifecycle::CoreLifecycle::Running;
+            snapshot.core.session_token = Some(SessionToken::new(1));
             snapshot.pages.logs = PageData::ready(capture_fixtures::demo_pages::logs_page());
         }
         _ => {}
