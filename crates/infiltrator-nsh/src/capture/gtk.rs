@@ -47,6 +47,13 @@ enum Phase {
         last_frame: Option<RenderedFrame>,
         last_issue: String,
         scroll_attempts: u32,
+        /// Index of the next plan step to perform. A step that is not
+        /// reachable on one frame (the panel a previous press opened has
+        /// not rendered yet, or the control is below the fold) resumes
+        /// here instead of replaying the steps that already succeeded:
+        /// replaying a press whose control the first press replaced would
+        /// fail on a control that no longer exists.
+        next_step: usize,
     },
     Awaiting {
         deadline: Instant,
@@ -98,6 +105,7 @@ impl Driver {
                 last_frame: None,
                 last_issue: "capture window not ready".to_owned(),
                 scroll_attempts: 0,
+                next_step: 0,
             },
         }
     }
@@ -270,6 +278,7 @@ impl Driver {
                 last_frame,
                 last_issue,
                 scroll_attempts,
+                next_step,
             } => {
                 if now >= *deadline {
                     return Next::Failed(format!("timed out waiting for {last_issue}"));
@@ -288,8 +297,8 @@ impl Driver {
                 }
                 if let Some(plan) = plan {
                     let baseline_anchor = anchor_bounds(&content, plan_anchor(plan.outcome));
-                    match perform_steps(&content, plan) {
-                        Ok(()) => {
+                    match perform_steps(&content, plan, *next_step) {
+                        StepOutcome::Complete => {
                             log::info!("native capture: activated {scenario_name}");
                             Next::Activated {
                                 baseline: frame,
@@ -298,7 +307,7 @@ impl Driver {
                                 deadline: (now + SETTLING_TIMEOUT).min(total_deadline),
                             }
                         }
-                        Err(StepError::NeedsScroll(target)) => {
+                        StepOutcome::RetryAt { index, target } => {
                             if *scroll_attempts >= MAX_SCROLL_STEPS {
                                 return Next::Failed(format!(
                                     "scenario {scenario_name} could not execute: control \
@@ -306,16 +315,17 @@ impl Driver {
                                 ));
                             }
                             *scroll_attempts += 1;
+                            *next_step = index;
                             keyboard::page_down(&window);
                             *stable = 0;
                             *last_frame = None;
                             *last_issue = format!("control {target:?} to scroll into view");
                             Next::Pending
                         }
-                        Err(StepError::Failed(error)) => {
-                            log::warn!("native capture: {scenario_name}: {error}");
+                        StepOutcome::Failed { reason, .. } => {
+                            log::warn!("native capture: {scenario_name}: {reason}");
                             Next::Failed(format!(
-                                "scenario {scenario_name} could not execute: {error}"
+                                "scenario {scenario_name} could not execute: {reason}"
                             ))
                         }
                     }
@@ -524,16 +534,32 @@ enum StepError {
     Failed(String),
 }
 
-fn perform_steps(content: &gtk4::Widget, plan: ScenarioPlan) -> Result<(), StepError> {
-    for step in plan.steps {
-        match *step {
-            Step::Type { target, value } => {
-                type_into(content, target, value).map_err(StepError::Failed)?
-            }
-            Step::Press { target } => press(content, target)?,
+/// The result of performing plan steps from a resume index.
+enum StepOutcome {
+    /// Every step was performed.
+    Complete,
+    /// Step `index` is not reachable on this frame (its panel has not
+    /// rendered yet, or it lies below the fold); scroll, settle, and
+    /// resume at that step without replaying the completed prefix.
+    RetryAt { index: usize, target: String },
+    /// Step `index` refused permanently.
+    Failed { reason: String },
+}
+
+fn perform_steps(content: &gtk4::Widget, plan: ScenarioPlan, start: usize) -> StepOutcome {
+    for (index, step) in plan.steps.iter().enumerate().skip(start) {
+        let result = match *step {
+            Step::Type { target, value } => type_into(content, target, value),
+            Step::Press { target } => press(content, target),
+        };
+        if let Err(error) = result {
+            return match error {
+                StepError::NeedsScroll(target) => StepOutcome::RetryAt { index, target },
+                StepError::Failed(reason) => StepOutcome::Failed { reason },
+            };
         }
     }
-    Ok(())
+    StepOutcome::Complete
 }
 
 fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
@@ -562,10 +588,15 @@ fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
     Ok(())
 }
 
-fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), String> {
-    let host = find_widget(content, target)
-        .filter(|widget| widget.is_visible() && widget.is_mapped())
-        .ok_or_else(|| format!("input {target:?} is not visible"))?;
+fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), StepError> {
+    let Some(host) =
+        find_widget(content, target).filter(|widget| widget.is_visible() && widget.is_mapped())
+    else {
+        // The target may not exist yet on this tick: a preceding `Press`
+        // that opened a panel renders its form on the next flush. Mirror
+        // `press` and let the driver retry after the frame settles.
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    };
     let widgets = descendants(&host);
     if let Some(text) = widgets.iter().find_map(|w| w.downcast_ref::<gtk4::Text>()) {
         text.grab_focus();
@@ -589,7 +620,9 @@ fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), St
         buffer.insert(&mut end, value);
         return Ok(());
     }
-    Err(format!("input {target:?} has no native text editor"))
+    Err(StepError::Failed(format!(
+        "input {target:?} has no native text editor"
+    )))
 }
 
 fn capture_window() -> Option<gtk4::Window> {

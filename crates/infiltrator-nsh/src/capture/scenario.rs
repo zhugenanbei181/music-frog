@@ -310,15 +310,9 @@ impl CaptureScenario {
         static SHELL_PALETTE: [Step; 1] = [Step::Press {
             target: "shell-navigation-search",
         }];
-        static SETTINGS_PORT_CONFLICT_REPAIR: [Step; 2] = [
-            Type {
-                target: "controller-port",
-                value: "9090",
-            },
-            Step::Press {
-                target: "controller-apply",
-            },
-        ];
+        static SETTINGS_PORT_CONFLICT_REPAIR: [Step; 1] = [Step::Press {
+            target: "settings-port-conflict-repair",
+        }];
         static SETTINGS_TUN_PERMISSION: [Step; 2] = [
             Step::Press {
                 target: "settings-tun-permission-open",
@@ -328,9 +322,12 @@ impl CaptureScenario {
             },
         ];
         static SETTINGS_LANGUAGE_CHOICE: [Step; 1] = [Step::Press {
-            target: "settings-language-language_english",
+            target: "settings-language-language_simplified_chinese",
         }];
-        static DNS_QUERY_DETAILS: [Step; 2] = [
+        static DNS_QUERY_DETAILS: [Step; 3] = [
+            Step::Press {
+                target: "dns-query-open",
+            },
             Type {
                 target: "dns-query-name",
                 value: "example.com",
@@ -514,7 +511,7 @@ impl CaptureScenario {
             Self::SettingsPortConflictRepair => Some(ScenarioPlan {
                 steps: &SETTINGS_PORT_CONFLICT_REPAIR,
                 outcome: Changed {
-                    anchor: "controller-apply",
+                    anchor: "settings-port-conflict-lines",
                 },
             }),
             Self::SettingsTunPermission => Some(ScenarioPlan {
@@ -526,7 +523,7 @@ impl CaptureScenario {
             Self::SettingsLanguageChoice => Some(ScenarioPlan {
                 steps: &SETTINGS_LANGUAGE_CHOICE,
                 outcome: Changed {
-                    anchor: "settings-language-language_english",
+                    anchor: "settings-language-language_simplified_chinese",
                 },
             }),
             Self::DnsQueryDetails => Some(ScenarioPlan {
@@ -725,17 +722,11 @@ mod tests {
         let cases = [
             (
                 CaptureScenario::SettingsPortConflictRepair,
-                &[
-                    Step::Type {
-                        target: "controller-port",
-                        value: "9090",
-                    },
-                    Step::Press {
-                        target: "controller-apply",
-                    },
-                ][..],
+                &[Step::Press {
+                    target: "settings-port-conflict-repair",
+                }][..],
                 Outcome::Changed {
-                    anchor: "controller-apply",
+                    anchor: "settings-port-conflict-lines",
                 },
             ),
             (
@@ -755,15 +746,18 @@ mod tests {
             (
                 CaptureScenario::SettingsLanguageChoice,
                 &[Step::Press {
-                    target: "settings-language-language_english",
+                    target: "settings-language-language_simplified_chinese",
                 }][..],
                 Outcome::Changed {
-                    anchor: "settings-language-language_english",
+                    anchor: "settings-language-language_simplified_chinese",
                 },
             ),
             (
                 CaptureScenario::DnsQueryDetails,
                 &[
+                    Step::Press {
+                        target: "dns-query-open",
+                    },
                     Step::Type {
                         target: "dns-query-name",
                         value: "example.com",

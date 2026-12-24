@@ -3,12 +3,21 @@
 use super::CaptureSettings;
 use crate::store::{NshHost, ProfileSnippetRequest};
 use infiltrator_composition::capture_fixtures::{self, demo_snapshot};
+use infiltrator_contract::android_control::{
+    VpnOwnerCoreReadback, VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceFact,
+    VpnOwnerResourceKind, VpnOwnerResourceState, VpnOwnerSnapshot,
+};
 use infiltrator_contract::app_routing::AppRoutingMode;
+use infiltrator_contract::capability::{Availability, CapabilityStatus};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
+use infiltrator_contract::port_conflict::PortConflictSnapshot;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
+use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
+use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
@@ -25,10 +34,12 @@ use std::sync::{Arc, Mutex};
 /// The capture owner answers reads with the deterministic fixture snapshot.
 /// It only answers the typed `SetSearchQuery` preference readback needed by
 /// the local search capture, the typed `SetAppRoutingMode` readback needed by
-/// the app-routing policy capture, and the typed `SetRuntimeProbeSettings`
-/// readback needed by the Proxies probe-settings capture; it refuses every
-/// other product write with `Unsupported`; no Core or user configuration is
-/// ever touched.
+/// the app-routing policy capture, the typed `SetRuntimeProbeSettings`
+/// readback needed by the Proxies probe-settings capture, and the
+/// settings-channel readbacks exercised by the language-choice,
+/// port-conflict-repair and tun-permission captures; it refuses every other
+/// product write with `Unsupported`; no Core or user configuration is ever
+/// touched.
 pub struct CaptureHost {
     snapshot: Mutex<SurfaceSnapshot>,
 }
@@ -39,7 +50,7 @@ fn rejected(message: impl Into<String>) -> PortError {
 
 fn unsupported() -> PortError {
     PortError::Rejected(Failure::unsupported(
-        "NSH native capture fixture only answers SetSearchQuery preferences, SetAppRoutingMode policy edits and SetRuntimeProbeSettings writes",
+        "NSH native capture fixture only answers SetSearchQuery preferences, SetAppRoutingMode policy edits, SetRuntimeProbeSettings writes and the settings-channel readbacks exercised by the language-choice, port-conflict-repair and tun-permission captures",
     ))
 }
 
@@ -194,6 +205,69 @@ impl CaptureHost {
             output: Box::new(CommandOutput::Unit),
         })
     }
+
+    /// The capture owner answers the language preference write: it publishes
+    /// the chosen preference as the owner readback so the switcher's
+    /// selection moves (the fixture never touches user configuration).
+    fn set_language(
+        &self,
+        preference: infiltrator_contract::language::LanguagePreference,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if snapshot.core.scope().is_none() {
+            return Err(rejected(
+                "NSH native capture fixture has no observed Core scope for language settings",
+            ));
+        }
+        snapshot.language_settings.preference = Some(preference);
+        snapshot.language_settings.can_persist = true;
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Completed { request_id })
+    }
+
+    /// The capture owner answers the port-conflict repair: it publishes the
+    /// repaired readback (the occupied binding becomes available) so the
+    /// section's conflict lines change after the gesture.
+    fn repair_port_conflicts(&self) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        if snapshot.core.scope().is_none() {
+            return Err(rejected(
+                "NSH native capture fixture has no observed Core scope for port-conflict repair",
+            ));
+        }
+        for conflict in &mut snapshot.port_conflicts.conflicts {
+            if conflict.can_release {
+                conflict.available = true;
+            }
+        }
+        snapshot.port_conflicts.revision = snapshot.port_conflicts.revision.saturating_add(1);
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Completed { request_id })
+    }
+
+    /// The capture owner answers the VPN-authorization check: the Android
+    /// owner has granted consent, so the panel reaches its granted terminal.
+    fn check_vpn_authorization(
+        &self,
+        scope: Option<CoreScope>,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "VPN authorization")?;
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Completed { request_id })
+    }
 }
 
 #[async_trait::async_trait]
@@ -224,6 +298,9 @@ impl NshHost for CaptureHost {
             CommandIntent::SetRuntimeProbeSettings { settings } => {
                 self.set_runtime_probe_settings(scope, settings)
             }
+            CommandIntent::SetLanguage { preference } => self.set_language(preference),
+            CommandIntent::RepairPortConflicts => self.repair_port_conflicts(),
+            CommandIntent::CheckVpnAuthorization => self.check_vpn_authorization(scope),
             _ => Err(unsupported()),
         }
     }
@@ -276,6 +353,11 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
     snapshot.origin = SurfaceOrigin::Live;
     snapshot.revision = 1;
 
+    // The language owner publishes that it can persist the choice, so the
+    // language switcher is actionable (a preference alone is only a display
+    // value; the owner has to confirm persistence before any intent is built).
+    snapshot.language_settings.can_persist = true;
+
     // These two captures exercise owner-readback branches rather than merely
     // rendering the healthy demo baseline. Publish the facts the real owner
     // would publish before the gesture: a failed doctor observation and a
@@ -292,6 +374,59 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
             snapshot.core.lifecycle = lurker_core_contract::lifecycle::CoreLifecycle::Running;
             snapshot.core.session_token = Some(SessionToken::new(1));
             snapshot.pages.logs = PageData::ready(capture_fixtures::demo_pages::logs_page());
+        }
+        Some("settings-port-conflict-repair") => {
+            // Publish a real occupied binding so the repair section shows a
+            // conflict line and the repair button is a meaningful action.
+            snapshot.port_conflicts = PortConflictSnapshot {
+                revision: 1,
+                conflicts: vec![infiltrator_contract::port_conflict::PortConflict {
+                    binding: infiltrator_contract::port_conflict::PortBinding::MixedProxy,
+                    port: 7890,
+                    available: false,
+                    owner_pid: Some(1234),
+                    owner_name: Some("some-process".to_owned()),
+                    can_release: true,
+                }],
+            };
+        }
+        Some("settings-tun-permission") => {
+            // The tun-permission business is an Android-owner flow: the panel
+            // only offers consent checks on an Android host with a VpnService
+            // capability and a valid owner binding (the same readback the
+            // headless scenario anchor mounts). Publish that owner readback
+            // so the real panel exercises Review -> confirm -> terminal.
+            let core = snapshot.core.lifecycle_snapshot();
+            snapshot.capabilities.host = HostKind::Android;
+            snapshot.capabilities.entries.push(CapabilityStatus {
+                capability: Capability::VpnService,
+                availability: Availability::Supported,
+            });
+            snapshot.vpn = VpnSurfaceObservation::from_android_owner(VpnOwnerSnapshot {
+                owner_session_id: "android-vpn-capture".into(),
+                revision: 4,
+                vpn_generation: VpnGeneration::new(8),
+                vpn_state: VpnOwnerLifecycle::PermissionRequired,
+                readiness: VpnOwnerReadiness::PermissionRequired,
+                resources: [
+                    VpnOwnerResourceKind::PreparedConfiguration,
+                    VpnOwnerResourceKind::Worker,
+                    VpnOwnerResourceKind::TunnelDescriptor,
+                    VpnOwnerResourceKind::RoutingLease,
+                ]
+                .into_iter()
+                .map(|kind| VpnOwnerResourceFact {
+                    kind,
+                    state: VpnOwnerResourceState::Absent,
+                })
+                .collect(),
+                foreground: false,
+                mtu: None,
+                route_count: 0,
+                dns_servers: Vec::new(),
+                ipv6: false,
+                core: VpnOwnerCoreReadback::Available(core),
+            });
         }
         _ => {}
     }

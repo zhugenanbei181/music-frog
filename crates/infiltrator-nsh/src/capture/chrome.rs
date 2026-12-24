@@ -282,12 +282,9 @@ fn shell_air(content: &gtk4::Widget, body: &gtk4::Widget) -> (u16, u16) {
 
 /// The first visible, mapped widget with this name.
 fn find_visible(root: &gtk4::Widget, name: &str) -> Option<gtk4::Widget> {
-    for widget in descendants(root) {
-        if widget.widget_name() == name && widget.is_visible() && widget.is_mapped() {
-            return Some(widget);
-        }
-    }
-    None
+    descendants(root)
+        .into_iter()
+        .find(|widget| widget.widget_name() == name && widget.is_visible() && widget.is_mapped())
 }
 
 /// The widget tree under this one, parents before children.

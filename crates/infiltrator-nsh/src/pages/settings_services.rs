@@ -62,11 +62,11 @@ pub(super) fn port_conflict_section(lines: Memo<Vec<String>>) -> impl IntoElemen
                         ),
                 ),
         )
-        .child(each(
+        .child(view().test_id("settings-port-conflict-lines").child(each(
             move || lines.get(),
             |line: &String| line.clone(),
             |line, _depth| text(line.get_untracked()).text_color(move || theme().muted_foreground),
-        ))
+        )))
 }
 
 /// The typed service-mode preparation intent.
