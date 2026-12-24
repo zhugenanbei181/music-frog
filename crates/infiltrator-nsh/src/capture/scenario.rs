@@ -347,7 +347,7 @@ impl CaptureScenario {
                 target: "dns-fake-ip-flush-confirm",
             },
         ];
-        static DNS_HOSTS_EDITOR: [Step; 4] = [
+        static DNS_HOSTS_EDITOR: [Step; 5] = [
             Step::Press {
                 target: "dns-hosts-open",
             },
