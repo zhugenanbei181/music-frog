@@ -11,13 +11,13 @@ use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeS
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
-use lurker_core_contract::session::SessionToken;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
 use lurker_core_contract::page::{PageData, PageStatus, SurfaceOrigin};
+use lurker_core_contract::session::SessionToken;
 use lurker_core_ports::error::PortError;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 use std::sync::{Arc, Mutex};
