@@ -432,8 +432,8 @@ impl CaptureScenario {
             }),
             Self::LogsScrollLock => Some(ScenarioPlan {
                 steps: &LOGS_FOLLOW,
-                outcome: Outcome::Visible {
-                    anchor: "log-viewport",
+                outcome: Changed {
+                    anchor: "logs-follow-toggle",
                 },
             }),
             Self::LogsRedactedExport => Some(ScenarioPlan {
