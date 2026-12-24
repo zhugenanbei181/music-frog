@@ -302,7 +302,7 @@ impl CaptureScenario {
             target: "logs-export",
         }];
         static DOCTOR_RETRY: [Step; 1] = [Step::Press {
-            target: "doctor-retry",
+            target: "doctor-diagnose",
         }];
         static DOCTOR_REPAIR: [Step; 1] = [Step::Press {
             target: "doctor-repair-all",
@@ -600,7 +600,7 @@ mod tests {
             ),
             (CaptureScenario::LogsScrollLock, "logs-follow-toggle"),
             (CaptureScenario::LogsRedactedExport, "logs-export"),
-            (CaptureScenario::DoctorFailureRecovery, "doctor-retry"),
+            (CaptureScenario::DoctorFailureRecovery, "doctor-diagnose"),
             (CaptureScenario::DoctorRepairProgress, "doctor-repair-all"),
             (
                 CaptureScenario::ShellCommandPalette,
