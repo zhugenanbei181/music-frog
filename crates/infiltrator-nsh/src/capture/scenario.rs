@@ -298,14 +298,9 @@ impl CaptureScenario {
         static LOGS_FOLLOW: [Step; 1] = [Step::Press {
             target: "logs-follow-toggle",
         }];
-        static LOGS_EXPORT: [Step; 2] = [
-            Step::Press {
-                target: "logs-export",
-            },
-            Step::Press {
-                target: "logs-export-confirm",
-            },
-        ];
+        static LOGS_EXPORT: [Step; 1] = [Step::Press {
+            target: "logs-export",
+        }];
         static DOCTOR_RETRY: [Step; 1] = [Step::Press {
             target: "doctor-retry",
         }];
