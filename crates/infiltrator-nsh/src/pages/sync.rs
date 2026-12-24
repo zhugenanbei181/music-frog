@@ -71,6 +71,7 @@ pub(crate) fn sync() -> NavPage {
                                 .gap_2()
                                 .child(manual.button())
                                 .child(header_button(
+                                    "sync-create-backup",
                                     IconSemantic::Copy,
                                     "common_create_backup",
                                     backup_snapshot_intent(),
@@ -222,6 +223,7 @@ pub(crate) fn sync() -> NavPage {
                         move || history.allows_actions(),
                         move || {
                             header_button_when(
+                                "sync-prune-now",
                                 IconSemantic::Delete,
                                 "editor_prune_now",
                                 prune_intent(),
@@ -426,20 +428,23 @@ fn dispatch_intent(intent: CommandIntent) {
 
 /// One header/conflict-row action button over a typed intent.
 fn header_button(
+    test_id: &'static str,
     icon: IconSemantic,
     label_key: &'static str,
     intent: CommandIntent,
 ) -> impl IntoElement {
-    header_button_when(icon, label_key, intent, || true)
+    header_button_when(test_id, icon, label_key, intent, || true)
 }
 
 fn header_button_when(
+    test_id: &'static str,
     icon: IconSemantic,
     label_key: &'static str,
     intent: CommandIntent,
     can_press: impl Fn() -> bool + 'static,
 ) -> impl IntoElement {
     button()
+        .test_id(test_id)
         .on_press(move || {
             // Reject gestures from a stale still-mounted action after the
             // owner withdraws the corresponding page or history.

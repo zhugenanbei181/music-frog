@@ -530,6 +530,7 @@ fn connection_row(
                         .max_w(relative(1.0))
                         .selected(expanded)
                         .disabled(move || close.paused())
+                        .test_id("connections-details-drawer")
                         .on_press(move || {
                             if close.paused()
                                 || !store::read(|snapshot| detail_key.observed(snapshot))

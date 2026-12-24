@@ -108,6 +108,7 @@ pub(crate) fn profiles() -> NavPage {
                             .child(refresh.all())
                             .child(
                                 button()
+                                    .test_id("profiles-import-open")
                                     .on_press(move || importing.set(true))
                                     .px_3()
                                     .py(px(4.0))

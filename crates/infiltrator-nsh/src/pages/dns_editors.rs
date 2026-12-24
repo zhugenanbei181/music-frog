@@ -37,6 +37,27 @@ fn action(icon: IconSemantic, key: &'static str, press: impl Fn() + 'static) -> 
         ))
 }
 
+fn action_with_id(
+    icon: IconSemantic,
+    key: &'static str,
+    test_id: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    button()
+        .test_id(test_id)
+        .on_press(press)
+        .px_3()
+        .py_2()
+        .rounded(|| theme().radius)
+        .bg(|| theme().sidebar_accent)
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Body,
+            || theme().foreground,
+            move || store::tr(key),
+        ))
+}
+
 pub(super) fn hosts() -> impl IntoElement {
     let editor = signal_with(DnsHostsEditor::default(), SignalEquals::Never);
     let observed = computed(|| store::read(|s| s.map(|s| s.dns_hosts.clone())));
@@ -60,11 +81,12 @@ pub(super) fn hosts() -> impl IntoElement {
                 move || host_form(editor),
             )
             .otherwise(move || {
-                view()
-                    .self_start()
-                    .child(action(IconSemantic::Edit, "dns_hosts_open", move || {
-                        editor.update(DnsHostsEditor::show)
-                    }))
+                view().self_start().child(action_with_id(
+                    IconSemantic::Edit,
+                    "dns_hosts_open",
+                    "dns-hosts-open",
+                    move || editor.update(DnsHostsEditor::show),
+                ))
             }),
         )
 }
@@ -394,6 +416,7 @@ fn query_form(panel: Signal<QueryPanel>, page: Owner) -> impl IntoElement {
     for kind in DnsRecordType::ALL {
         types = types.child(
             button()
+                .test_id(&format!("dns-query-type-{}", kind.wire()))
                 .on_press(move || panel.update(|m| m.actions.set_type(kind)))
                 .disabled(move || panel.with(|m| m.actions.is_pending()))
                 .selected(move || panel.with(|m| m.actions.record_type == kind))

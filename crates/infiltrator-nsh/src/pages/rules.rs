@@ -252,7 +252,11 @@ fn section_switcher(tab: Signal<RulesTab>) -> impl IntoElement {
             .test_id(id),
         );
     }
-    view().px_4().py_2().child(row)
+    view()
+        .test_id("rules-section-switcher")
+        .px_4()
+        .py_2()
+        .child(row)
 }
 
 fn search_bar(search: Signal<String>) -> impl IntoElement {

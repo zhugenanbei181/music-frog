@@ -292,6 +292,29 @@ impl CaptureScenario {
         static EDITOR_SNIPPET_INSERT: [Step; 1] = [Step::Press {
             target: "editor-snippet-ss",
         }];
+        static CONNECTIONS_DETAILS: [Step; 1] = [Step::Press {
+            target: "connections-details-drawer",
+        }];
+        static LOGS_FOLLOW: [Step; 1] = [Step::Press {
+            target: "logs-follow-toggle",
+        }];
+        static LOGS_EXPORT: [Step; 2] = [
+            Step::Press {
+                target: "logs-export",
+            },
+            Step::Press {
+                target: "logs-export-confirm",
+            },
+        ];
+        static DOCTOR_RETRY: [Step; 1] = [Step::Press {
+            target: "doctor-retry",
+        }];
+        static DOCTOR_REPAIR: [Step; 1] = [Step::Press {
+            target: "doctor-repair-all",
+        }];
+        static SHELL_PALETTE: [Step; 1] = [Step::Press {
+            target: "shell-navigation-search",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -399,6 +422,42 @@ impl CaptureScenario {
                 steps: &EDITOR_SNIPPET_INSERT,
                 outcome: Changed {
                     anchor: "editor-buffer-panel",
+                },
+            }),
+            Self::ConnectionsDetailsDrawer => Some(ScenarioPlan {
+                steps: &CONNECTIONS_DETAILS,
+                outcome: Outcome::Visible {
+                    anchor: "connections-rows",
+                },
+            }),
+            Self::LogsScrollLock => Some(ScenarioPlan {
+                steps: &LOGS_FOLLOW,
+                outcome: Changed {
+                    anchor: "log-viewport",
+                },
+            }),
+            Self::LogsRedactedExport => Some(ScenarioPlan {
+                steps: &LOGS_EXPORT,
+                outcome: Outcome::Visible {
+                    anchor: "logs-export-confirm",
+                },
+            }),
+            Self::DoctorFailureRecovery => Some(ScenarioPlan {
+                steps: &DOCTOR_RETRY,
+                outcome: Changed {
+                    anchor: "doctor-feedback",
+                },
+            }),
+            Self::DoctorRepairProgress => Some(ScenarioPlan {
+                steps: &DOCTOR_REPAIR,
+                outcome: Changed {
+                    anchor: "doctor-feedback",
+                },
+            }),
+            Self::ShellCommandPalette => Some(ScenarioPlan {
+                steps: &SHELL_PALETTE,
+                outcome: Outcome::Visible {
+                    anchor: "shell-navigation-preview",
                 },
             }),
             _ => None,
@@ -534,6 +593,43 @@ mod tests {
             Outcome::Changed {
                 anchor: "rules-stats-feedback",
             }
+        );
+    }
+
+    #[test]
+    fn batch_one_plans_have_real_controls_and_outcomes() {
+        for (scenario, target) in [
+            (
+                CaptureScenario::ConnectionsDetailsDrawer,
+                "connections-details-drawer",
+            ),
+            (CaptureScenario::LogsScrollLock, "logs-follow-toggle"),
+            (CaptureScenario::LogsRedactedExport, "logs-export"),
+            (CaptureScenario::DoctorFailureRecovery, "doctor-retry"),
+            (CaptureScenario::DoctorRepairProgress, "doctor-repair-all"),
+            (
+                CaptureScenario::ShellCommandPalette,
+                "shell-navigation-search",
+            ),
+        ] {
+            let plan = scenario.plan().expect("batch one plan exists");
+            assert!(
+                plan.steps
+                    .iter()
+                    .any(|step| matches!(step, Step::Press { target: found } if *found == target))
+            );
+        }
+        assert!(CaptureScenario::ConnectionsGrouping.plan().is_none());
+        assert!(
+            CaptureScenario::RuntimeTelemetryObservation
+                .plan()
+                .is_none()
+        );
+        assert!(CaptureScenario::ShellRoutingIntentControl.plan().is_none());
+        assert!(
+            CaptureScenario::ShellRoutingIntentAuthentication
+                .plan()
+                .is_none()
         );
     }
 
