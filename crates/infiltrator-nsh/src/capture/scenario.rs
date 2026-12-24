@@ -434,7 +434,7 @@ impl CaptureScenario {
             Self::LogsRedactedExport => Some(ScenarioPlan {
                 steps: &LOGS_EXPORT,
                 outcome: Outcome::Visible {
-                    anchor: "logs-export-confirm",
+                    anchor: "logs-export",
                 },
             }),
             Self::DoctorFailureRecovery => Some(ScenarioPlan {
