@@ -310,6 +310,62 @@ impl CaptureScenario {
         static SHELL_PALETTE: [Step; 1] = [Step::Press {
             target: "shell-navigation-search",
         }];
+        static SETTINGS_PORT_CONFLICT_REPAIR: [Step; 2] = [
+            Type {
+                target: "controller-port",
+                value: "9090",
+            },
+            Step::Press {
+                target: "controller-apply",
+            },
+        ];
+        static SETTINGS_TUN_PERMISSION: [Step; 2] = [
+            Step::Press {
+                target: "settings-tun-permission-open",
+            },
+            Step::Press {
+                target: "settings-tun-permission-confirm",
+            },
+        ];
+        static SETTINGS_LANGUAGE_CHOICE: [Step; 1] = [Step::Press {
+            target: "settings-language-language_english",
+        }];
+        static DNS_QUERY_DETAILS: [Step; 2] = [
+            Type {
+                target: "dns-query-name",
+                value: "example.com",
+            },
+            Step::Press {
+                target: "dns-query-run",
+            },
+        ];
+        static DNS_FAKE_IP_FLUSH_CONFIRM: [Step; 2] = [
+            Step::Press {
+                target: "dns-fake-ip-flush-open",
+            },
+            Step::Press {
+                target: "dns-fake-ip-flush-confirm",
+            },
+        ];
+        static DNS_HOSTS_EDITOR: [Step; 4] = [
+            Step::Press {
+                target: "dns-hosts-open",
+            },
+            Type {
+                target: "dns-host-domain",
+                value: "example.com",
+            },
+            Type {
+                target: "dns-host-address",
+                value: "192.0.2.1",
+            },
+            Step::Press {
+                target: "dns-host-commit",
+            },
+            Step::Press {
+                target: "dns-host-apply",
+            },
+        ];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -453,6 +509,42 @@ impl CaptureScenario {
                 steps: &SHELL_PALETTE,
                 outcome: Outcome::Visible {
                     anchor: "shell-navigation-preview",
+                },
+            }),
+            Self::SettingsPortConflictRepair => Some(ScenarioPlan {
+                steps: &SETTINGS_PORT_CONFLICT_REPAIR,
+                outcome: Changed {
+                    anchor: "controller-apply",
+                },
+            }),
+            Self::SettingsTunPermission => Some(ScenarioPlan {
+                steps: &SETTINGS_TUN_PERMISSION,
+                outcome: Changed {
+                    anchor: "settings-tun-permission-status",
+                },
+            }),
+            Self::SettingsLanguageChoice => Some(ScenarioPlan {
+                steps: &SETTINGS_LANGUAGE_CHOICE,
+                outcome: Changed {
+                    anchor: "settings-language-language_english",
+                },
+            }),
+            Self::DnsQueryDetails => Some(ScenarioPlan {
+                steps: &DNS_QUERY_DETAILS,
+                outcome: Changed {
+                    anchor: "dns-query-status",
+                },
+            }),
+            Self::DnsFakeIpFlushConfirm => Some(ScenarioPlan {
+                steps: &DNS_FAKE_IP_FLUSH_CONFIRM,
+                outcome: Changed {
+                    anchor: "dns-viewport",
+                },
+            }),
+            Self::DnsHostsEditor => Some(ScenarioPlan {
+                steps: &DNS_HOSTS_EDITOR,
+                outcome: Changed {
+                    anchor: "dns-host-apply",
                 },
             }),
             _ => None,
@@ -626,6 +718,109 @@ mod tests {
                 .plan()
                 .is_none()
         );
+    }
+
+    #[test]
+    fn batch_two_settings_and_dns_plans_use_verified_controls_and_anchors() {
+        let cases = [
+            (
+                CaptureScenario::SettingsPortConflictRepair,
+                &[
+                    Step::Type {
+                        target: "controller-port",
+                        value: "9090",
+                    },
+                    Step::Press {
+                        target: "controller-apply",
+                    },
+                ][..],
+                Outcome::Changed {
+                    anchor: "controller-apply",
+                },
+            ),
+            (
+                CaptureScenario::SettingsTunPermission,
+                &[
+                    Step::Press {
+                        target: "settings-tun-permission-open",
+                    },
+                    Step::Press {
+                        target: "settings-tun-permission-confirm",
+                    },
+                ][..],
+                Outcome::Changed {
+                    anchor: "settings-tun-permission-status",
+                },
+            ),
+            (
+                CaptureScenario::SettingsLanguageChoice,
+                &[Step::Press {
+                    target: "settings-language-language_english",
+                }][..],
+                Outcome::Changed {
+                    anchor: "settings-language-language_english",
+                },
+            ),
+            (
+                CaptureScenario::DnsQueryDetails,
+                &[
+                    Step::Type {
+                        target: "dns-query-name",
+                        value: "example.com",
+                    },
+                    Step::Press {
+                        target: "dns-query-run",
+                    },
+                ][..],
+                Outcome::Changed {
+                    anchor: "dns-query-status",
+                },
+            ),
+            (
+                CaptureScenario::DnsFakeIpFlushConfirm,
+                &[
+                    Step::Press {
+                        target: "dns-fake-ip-flush-open",
+                    },
+                    Step::Press {
+                        target: "dns-fake-ip-flush-confirm",
+                    },
+                ][..],
+                Outcome::Changed {
+                    anchor: "dns-viewport",
+                },
+            ),
+            (
+                CaptureScenario::DnsHostsEditor,
+                &[
+                    Step::Press {
+                        target: "dns-hosts-open",
+                    },
+                    Step::Type {
+                        target: "dns-host-domain",
+                        value: "example.com",
+                    },
+                    Step::Type {
+                        target: "dns-host-address",
+                        value: "192.0.2.1",
+                    },
+                    Step::Press {
+                        target: "dns-host-commit",
+                    },
+                    Step::Press {
+                        target: "dns-host-apply",
+                    },
+                ][..],
+                Outcome::Changed {
+                    anchor: "dns-host-apply",
+                },
+            ),
+        ];
+        for (scenario, steps, outcome) in cases {
+            let plan = scenario.plan().expect("batch two plan exists");
+            assert_eq!(plan.steps, steps);
+            assert_eq!(plan.outcome, outcome);
+        }
     }
 
     #[test]
