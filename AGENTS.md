@@ -60,3 +60,19 @@ Core-first 顺序同样是硬门：先完成所有可独立于 UI 推进的底�
 - **跨表面空间利用率强制标准（2026-11-08 起强制，b146 按 FlClash 桌面重裁，b149 按页面形态重定阈值，b203 侧栏上限收归契约导出，b204 用参照物像素重定 `void`，b226 补栈尾比例，b228 按两张真实桌面场景复裁，b233 按窗口高度分档，b244 把外壳自留的底部保留带也纳入比例标准）：** 留白比例上限按 [空间利用率强制标准](docs/SPACE_UTILIZATION_STANDARD.md) 落地：判定入口唯一是 `scripts/parity/space_utilization.py`，测量盒是页身而非窗口，页面底色取自页身左缘 margin 条、绝不用盒内多数色自证。`unused`（尾部地面与内容跨度内部死带的较差者）的上限**按页面形态给定**：帧式列表页 `framed` 4%（卡必须填满页身）、密铺卡片页 `dense` 12%、按内容排布页 `content` 82%（参考产品同形态实测留白 80.6%，一刀切阈值会把参考产品自己判违规）；形态与上限的唯一真源是共享契约 `page_structure` 模块，导出为 `crates/infiltrator-contract/assets/page-structure.json` 供判定器消费，页面与判定器都不得保存第二份数字。**桌面侧栏对标开源 FlClash：侧栏只放导航，选中态是全宽淡底 + 指示条，栈尾空地是合法呼吸位，`pill_tail` 判据已作废**；三项判据是 `chrome_band` 0%（不得混入状态卡/品牌/版本等非导航区块，这些事实只能由标题栏与仪表盘单一真源发布）、`void` **8%**（两张 tracked 桌面图实测行间最大死带 3.06% / 3.49%，短窗口 8 项对 5 项给 2.3x 有界缩放余量）与 `nav_tail_pct` **按窗口高度分档 18% / 50% / 60% / 73%**（同样 y579 的导航栈在 1665px 仪表盘与 1949px 代理页分别留 65.17% / 70.24% 合法尾空，高窗口档取最坏真实场景加 2.76pp 有界余量；短档按已发布 480/780/800px 帧加有界余量收紧）。b203 起上限由契约常量导出，v19 的 `navigation_limits` 三键与 `nav_tail_limits` 高度带是唯一真源；判定器逐帧按真实窗口高度只读导出、缺键或缺档即拒判，`flclash-sidebar-void-guard.py` 必须逐像素复量**全部 tracked 场景**并钉住各自 SHA-256，不得留 Python 私有镜像或只挑一张图。**数据量小不构成豁免，但 `content` 形态按 §3.1 允许止于最后一块**，超标只有三种收口：填满（`CardHeight.page-body` + `ListBody`）、合并同族区块、提升密度并只读 `LumenTheme` 令牌；严禁在 UI 层加布尔开关或私有推导让测量通过。超标帧必须登记 `scripts/quality/space_utilization_debt.json`，`--update-debt` 只允许收紧；两条腿必须随结构门与 CI 通过。**外壳自己占掉的房间同样受约束（b244，§3.6）**：§2 把外壳空气排除在测量盒外是为了不冤枉填满视口的卡，但那条带本身此前无人测量——参照物实测底部保留 39px = 20.00dp，故上限由契约 `page_structure` 一处发布为`shell_air`（实测 20 + 有界余量 8 = 28px，是**长度**不是比例），由 `flclash-shell-reserve-guard.py` 逐像素复量并钉住参照图 SHA-256；横向列宽的比例条款仍归 §3.3，两者不得互相代答。
 - 修改 Iced/Bevy 通用组件前，先读 [跨产品共享包契约](docs/SHARED_UI_PACKAGES.md)：
   优先扩展共享 owner，保留必要差异，检查其他消费者和版本兼容性。
+
+## Rust 测试运行器：nextest 唯一（机器门禁）
+
+本机所有带 Rust 的仓库统一执行这条硬约束，**`cargo test` 不得作为测试运行器**。
+入口由 `~/.cargo/bin/cargo`（`cargo-gate`）与 `~/.local/bin/cargo` 共同把关，
+无论用 PATH 还是绝对路径调用 cargo 都会被拦截；`CARGO_MAKEFLAGS` 等环境变量
+不能绕过。测试一律走 `cargo nextest run`（本仓的具体参数见下文/现有章节）。
+
+两个例外是 nextest 自身的实现细节与 nextest 0.9 不支持的能力，不算违规：
+- `cargo test --no-run`：nextest list 阶段用它编译测试二进制；
+- `cargo test --doc`：doctest 没有 nextest 等价路径。
+
+`cargo check --test` / `cargo build --tests` 只编译测试目标、不执行测试，
+但必须显式选包（`-p` / `--package` / `--workspace`）。
+机器级实施细则与自检见 `~/.local/share/dev-cpu/rust_budget.py` 与
+`~/.local/share/dev-cpu/test_rust_budget.py`。
