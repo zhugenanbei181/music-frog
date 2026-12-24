@@ -99,8 +99,9 @@ EXPECTED_EVENTS = {
     # is expensive, so only a controlled `v*` tag starts a job.
     "ecosystem-gate.yml": {"workflow_dispatch"},
     "release-neutral-crates.yml": {"push", "workflow_dispatch"},
-    "test.yml": {"workflow_call"},
-    "main-gate.yml": {"push"},
+    "test.yml": {"workflow_call", "workflow_dispatch"},
+    "main-gate.yml": {"push", "pull_request"},
+    "pr-long-gate.yml": {"pull_request"},
 }
 TAG_JOB_CONDITION = "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')"
 
@@ -368,10 +369,16 @@ def source_problems(root: Path = ROOT) -> list[str]:
         if filename == DEV_GATE:
             problems.extend(dev_acceptance_problems(text, filename))
             continue
+        if filename == "pr-long-gate.yml":
+            if "uses: ./.github/workflows/test.yml" not in text:
+                problems.append(".github/workflows/pr-long-gate.yml must call the long test workflow")
+            continue
         if filename == "main-gate.yml":
-            if not re.search(r"(?m)^  push:\s*\n    branches:\s*\[main\]", text):
+            if not re.search(r"(?m)^  push:\s*\n    branches:\s*\[main\]", text) or not re.search(
+                r"(?m)^  pull_request:\s*\n    branches:\s*\[main\]", text
+            ):
                 problems.append(
-                    ".github/workflows/main-gate.yml must trigger on push to main only"
+                    ".github/workflows/main-gate.yml must trigger on push and pull_request to main"
                 )
             gate_script = root / "scripts/quality/check-structure.sh"
             gate_text = (gate_script.read_text(encoding="utf-8")
@@ -409,6 +416,18 @@ def source_problems(root: Path = ROOT) -> list[str]:
                     problems.append(
                         f".github/workflows/release.yml {build_job} must wait for the validated test gate"
                     )
+        elif filename == "test.yml":
+            jobs = job_blocks(text)
+            if not jobs:
+                problems.append(f".github/workflows/{filename} must declare at least one job")
+            for job_name, lines in jobs.items():
+                if not any("github.event_name == 'workflow_dispatch'" in line for line in lines) or not any(
+                    "github.ref_type == 'tag' && startsWith(github.ref_name, 'v')" in line
+                    for line in lines
+                ):
+                    problems.append(
+                        f".github/workflows/{filename} job '{job_name}' must be explicit/manual or v* tag gated"
+                    )
         else:
             jobs = job_blocks(text)
             if not jobs:
@@ -425,9 +444,9 @@ def source_problems(root: Path = ROOT) -> list[str]:
         for path in workflow_dir.glob("*.y*ml")
         if "uses: ./.github/workflows/test.yml" in path.read_text(encoding="utf-8")
     ]
-    if test_callers != ["release.yml"]:
+    if sorted(test_callers) != ["pr-long-gate.yml", "release.yml"]:
         problems.append(
-            f"test workflow must only be called by release.yml; found {sorted(test_callers)}"
+            f"test workflow must only be called by PR long gate and release.yml; found {sorted(test_callers)}"
         )
 
     for filename in sorted(actual_files):

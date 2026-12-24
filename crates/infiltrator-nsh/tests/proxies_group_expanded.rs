@@ -160,7 +160,7 @@ impl NshHost for Owner {
             OutboundUiPreferenceIntent::SetGroupExpansion {
                 group_id,
                 expansion,
-            } => (group_id.clone(), expansion.clone()),
+            } => (group_id.clone(), *expansion),
             other => panic!("expected SetGroupExpansion, received {other:?}"),
         };
         {
@@ -179,7 +179,7 @@ impl NshHost for Owner {
         self.submitted.lock().unwrap().push((
             request.expected_revision(),
             group_id.clone(),
-            expansion.clone(),
+            expansion,
         ));
         let mut current = self.snapshot.lock().unwrap();
         let scope = current.core.scope().unwrap();

@@ -388,7 +388,7 @@ pub(crate) fn connections() -> NavPage {
 enum Row {
     Connection {
         connection_id: String,
-        target: Option<CloseTarget>,
+        target: Box<Option<CloseTarget>>,
         detail_key: Arc<DetailKey>,
         label: String,
         process: Option<String>,
@@ -564,7 +564,7 @@ fn connection_row(
                                 .child(fact_row),
                         ),
                 )
-                .child(close.control(connection_id, target)),
+                .child(close.control(connection_id, *target)),
         );
     if expanded {
         let mut lines = view().flex_col().gap_1().px_3().py_1();
@@ -719,7 +719,7 @@ fn connection_data(
     let expanded = selected.is_some_and(|selected| selected.matches(&detail_key));
     Row::Connection {
         connection_id: connection.id.clone(),
-        target: scope.and_then(|scope| CloseTarget::rendered(scope, connection)),
+        target: Box::new(scope.and_then(|scope| CloseTarget::rendered(scope, connection))),
         detail_key: Arc::new(detail_key),
         label: endpoint.to_owned(),
         process: non_empty(&connection.process),

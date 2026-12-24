@@ -20,6 +20,10 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: 0
   RUST_BACKTRACE: 1
+  # CI deliberately opts into four-way parallelism; scripts default to 2
+  # for local machines with less capacity.
+  MUSICFROG_BUILD_JOBS: "4"
+  MUSICFROG_TEST_THREADS: "4"
 
 jobs:
   nsh:

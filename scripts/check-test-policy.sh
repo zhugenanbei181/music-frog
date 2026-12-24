@@ -37,7 +37,8 @@ if git grep --untracked -n -I -i -E \
   note "forbidden raw cargo test command found"
 fi
 
-# B. nextest must pin the thread count. Parse the TOML instead of text-matching.
+# B. nextest's checked-in profile remains pinned for CI; runner scripts may
+# override concurrency through MUSICFROG_* variables for smaller local hosts.
 if ! python3 - <<'PY'
 import sys, tomllib
 cfg = tomllib.load(open(".config/nextest.toml", "rb"))
@@ -59,10 +60,10 @@ for runner in scripts/test.sh scripts/test-nsh.sh; do
   require "$runner" '--guards-only'
 done
 require scripts/test.sh '--workspace'
-require scripts/test.sh '--build-jobs[[:space:]]+4'
-require scripts/test.sh '--test-threads[[:space:]]+4'
-require scripts/test-nsh.sh '--build-jobs[[:space:]]+4'
-require scripts/test-nsh.sh '--test-threads[[:space:]]+4'
+require scripts/test.sh 'MUSICFROG_BUILD_JOBS:-2'
+require scripts/test.sh 'MUSICFROG_TEST_THREADS:-2'
+require scripts/test-nsh.sh 'MUSICFROG_BUILD_JOBS:-2'
+require scripts/test-nsh.sh 'MUSICFROG_TEST_THREADS:-2'
 
 # E/F. CI workflows invoke the entry points (shape, not an inlined guard list).
 require .github/workflows/test.yml 'check-test-policy\.sh'

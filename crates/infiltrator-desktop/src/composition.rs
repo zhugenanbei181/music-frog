@@ -182,12 +182,12 @@ async fn open_product_backend_with_source(
     let policy = provider.binary_selection_policy(bundled_source);
     let selection = select_product_binary(version_factory, &engine_id, policy).await?;
     let request = match engine_id.as_str() {
-        "mihomo" => DesktopRuntimeRequest::MihomoProduct {
+        "mihomo" => DesktopRuntimeRequest::Mihomo {
             surface,
             config_manager,
             preflight,
         },
-        EngineId::CONCORD => DesktopRuntimeRequest::ConcordProduct {
+        EngineId::CONCORD => DesktopRuntimeRequest::Concord {
             surface,
             reference_store: config_manager.shared_engine_profile_store(),
             profile_store: profile_stores.for_engine(&engine_id)?,
@@ -200,7 +200,7 @@ async fn open_product_backend_with_source(
                 .await?;
             let reference_store: Arc<dyn ActiveProfileReferenceStore> =
                 config_manager.shared_engine_profile_store();
-            DesktopRuntimeRequest::SingBoxProduct {
+            DesktopRuntimeRequest::SingBox {
                 surface,
                 reference_store,
                 profile_store: profile_stores.for_engine(&engine_id)?,

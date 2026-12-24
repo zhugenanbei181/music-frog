@@ -323,6 +323,12 @@ fi
 
 capture_one() {
   local name="$1" page="$2" manifest_page="$3" skin="$4" window_size="$5" interaction="$6" sidebar_expansion="${7:-expanded}"
+  # Only this candidate's app child gets the extra owner preferences.
+  local -a node_grid_env=()
+  if [[ "$name" == proxies-node-grid-medium ]]; then
+    [[ "$page" == proxies && "$skin" == forest && "$window_size" == 720x480 ]] || return 1
+    node_grid_env=(env INFILTRATOR_CAPTURE_OUTBOUND_FIXTURE=shared INFILTRATOR_CAPTURE_OUTBOUND_LAYOUT=grid)
+  fi
   local scenario_dir="$RUN_DIR/$name"
   local log="$scenario_dir/app.log"
   local marker="$scenario_dir/marker.log"
@@ -349,7 +355,7 @@ capture_one() {
     INFILTRATOR_SIDEBAR_EXPANSION="$sidebar_expansion" \
     INFILTRATOR_CAPTURE_MARKER="$marker" \
     INFILTRATOR_CAPTURE_RENDERED_FRAME="$rendered" \
-    setsid "$APP" >"$log" 2>&1 &
+    "${node_grid_env[@]}" setsid "$APP" >"$log" 2>&1 &
   APP_PID=$!
   APP_PGID="$(process_group "$APP_PID")"
 

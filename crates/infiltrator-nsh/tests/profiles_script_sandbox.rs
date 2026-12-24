@@ -367,7 +367,7 @@ fn mounted_script_sandbox_runs_preset_clears_and_keeps_draft_across_locale() {
         UNOBSERVED_EN,
     );
 
-    select_preset(&mut mounted.app, &preset.script_code);
+    select_preset(&mut mounted.app, preset.script_code);
     let (code_editor, yaml_editor) = mounted_editors(&mut mounted.app);
     assert_eq!(code_editor.value, preset.script_code);
     assert_eq!(yaml_editor.value, "");
@@ -475,7 +475,7 @@ fn mounted_script_sandbox_runs_preset_clears_and_keeps_draft_across_locale() {
 fn mounted_script_sandbox_failure_offers_retry_of_the_same_run() {
     let preset = ScriptEngine::find_preset(PRESET_ID).expect("built-in preset");
     let mut mounted = Mounted::new();
-    select_preset(&mut mounted.app, &preset.script_code);
+    select_preset(&mut mounted.app, preset.script_code);
     let (_, yaml_editor) = mounted_editors(&mut mounted.app);
     mounted
         .app

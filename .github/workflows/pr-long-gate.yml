@@ -1,0 +1,19 @@
+name: pr-long-gate
+
+# Explicit opt-in long validation for pull requests. The required short gate
+# remains main-gate.yml; this workflow is intentionally separate and visible.
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-long-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: long nextest gate
+    uses: ./.github/workflows/test.yml

@@ -33,7 +33,7 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
             (ROOT / ".github/workflows" / filename).read_text(encoding="utf-8"), encoding="utf-8"
         )
     (workflows / "main-gate.yml").write_text(
-        "on:\n  push:\n    branches: [main]\njobs:\n  guards:\n"
+        "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\njobs:\n  guards:\n"
         f'    env:\n      {OWNERSHIP.NO_COMPILE_GATE_ENV}: "1"\n'
         "    steps:\n      - run: bash scripts/quality/check-structure.sh\n",
         encoding="utf-8",
@@ -56,8 +56,12 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
         '    needs: [test-gate]\n', encoding="utf-8"
     )
     (workflows / "test.yml").write_text(
-        "on:\n  workflow_call:\njobs:\n  test:\n"
-        "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
+        "on:\n  workflow_call:\n  workflow_dispatch:\njobs:\n  test:\n"
+        "    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
+        encoding="utf-8",
+    )
+    (workflows / "pr-long-gate.yml").write_text(
+        "on:\n  pull_request:\n    branches: [main]\njobs:\n  test:\n    uses: ./.github/workflows/test.yml\n",
         encoding="utf-8",
     )
     (workflows / "ecosystem-gate.yml").write_text(
@@ -418,7 +422,7 @@ class NoCompileGateRules(unittest.TestCase):
 def history_job_text(checkout_with: str) -> str:
     """One job that runs the structure gate, with the given checkout options."""
     return (
-        "on:\n  push:\n    branches: [main]\njobs:\n  guards:\n"
+        "on:\n  push:\n    branches: [main]\n  pull_request:\n    branches: [main]\njobs:\n  guards:\n"
         "    steps:\n"
         "      - name: Checkout\n"
         "        uses: actions/checkout@v7.0.1\n"

@@ -280,9 +280,7 @@ impl State {
     /// draft is remembered; it is sent after the current reply with the new
     /// revision, never concurrently against the same old revision.
     pub(super) fn edit(&mut self, text: String) -> Option<Outgoing> {
-        let Some(now) = self.observed.clone() else {
-            return None;
-        };
+        let now = self.observed.clone()?;
         self.draft = text.clone();
         let phase = mem::take(&mut self.phase);
         match phase {
@@ -312,9 +310,7 @@ impl State {
             Phase::Failed(failed) if failed.failure.retryable => failed.clone(),
             _ => return None,
         };
-        let Some(now) = self.observed.clone() else {
-            return None;
-        };
+        let now = self.observed.clone()?;
         if now.scope != failed.scope || now.revision != failed.revision {
             self.phase = Phase::Idle;
             self.draft = now.query;

@@ -263,7 +263,7 @@ fn conflict_detail(review: Signal<ConflictReview>) -> impl IntoElement {
             text(|| store::tr("sync_conflict_hint")).text_color(move || theme().muted_foreground),
         )
         .child(
-            text(move || conflict_line())
+            text(conflict_line)
                 .test_id("sync-conflict-line")
                 .text_color(move || theme().foreground),
         )

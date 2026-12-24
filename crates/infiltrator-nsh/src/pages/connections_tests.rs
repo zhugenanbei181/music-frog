@@ -436,7 +436,7 @@ fn group_key_uses_the_shared_domain_key_functions() {
 fn sample_row(id: &str) -> Row {
     Row::Connection {
         connection_id: id.to_owned(),
-        target: None,
+        target: Box::new(None),
         detail_key: Arc::new(DetailKey::rendered(None, &connection(id, id, ""))),
         label: id.to_owned(),
         process: None,

@@ -304,7 +304,7 @@ fn mounted_rules_list_editor_stages_and_commits_the_whole_list() {
         .wait_until(
             "the committed list settles from owner readback",
             WAIT,
-            |screen| commit_disabled(screen),
+            commit_disabled,
         )
         .unwrap();
     fixture.app.wait_for_gone(PREVIEW, WAIT).unwrap();

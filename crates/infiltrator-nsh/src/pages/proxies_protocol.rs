@@ -624,10 +624,10 @@ mod tests {
         assert_eq!(draft.name, "Edge");
         assert!(form.is_pending());
         assert!(
-            form.finish_prepare(
+            !form.finish_prepare(
                 token + 1,
                 Err(Failure::new(ErrorCode::InvalidState, "stale", false))
-            ) == false
+            )
         );
         assert!(form.finish_prepare(token, Ok(())));
         assert_eq!(form.phase, CustomNodePhase::Staged);

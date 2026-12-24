@@ -48,18 +48,18 @@ pub(crate) trait DesktopEngineRuntimeProvider: Send + Sync {
 }
 
 pub(crate) enum DesktopRuntimeRequest {
-    MihomoProduct {
+    Mihomo {
         surface: SurfaceKind,
         config_manager: Arc<ConfigManager<DefaultCredentialStore>>,
         preflight: ActiveProfileSelectionPreflight,
     },
-    ConcordProduct {
+    Concord {
         surface: SurfaceKind,
         reference_store: Arc<dyn ActiveProfileReferenceStore>,
         profile_store: Arc<dyn ProfileStore>,
         preflight: ActiveProfileSelectionPreflight,
     },
-    SingBoxProduct {
+    SingBox {
         surface: SurfaceKind,
         reference_store: Arc<dyn ActiveProfileReferenceStore>,
         profile_store: Arc<dyn ProfileStore>,
@@ -149,7 +149,7 @@ impl DesktopEngineRuntimeProvider for DesktopMihomoRuntimeProvider {
         }
 
         match request {
-            DesktopRuntimeRequest::MihomoProduct {
+            DesktopRuntimeRequest::Mihomo {
                 surface,
                 config_manager,
                 preflight,
@@ -181,8 +181,7 @@ impl DesktopEngineRuntimeProvider for DesktopMihomoRuntimeProvider {
                     surface_pump,
                 }))
             }
-            DesktopRuntimeRequest::ConcordProduct { .. }
-            | DesktopRuntimeRequest::SingBoxProduct { .. } => {
+            DesktopRuntimeRequest::Concord { .. } | DesktopRuntimeRequest::SingBox { .. } => {
                 Err(anyhow::Error::new(PortError::Failed(
                     "Mihomo runtime provider received another engine’s product request".to_owned(),
                 )))
@@ -212,7 +211,7 @@ impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
         request: DesktopRuntimeRequest,
     ) -> anyhow::Result<DesktopRuntimeOutcome> {
         match request {
-            DesktopRuntimeRequest::SingBoxProduct {
+            DesktopRuntimeRequest::SingBox {
                 surface,
                 reference_store,
                 profile_store,
@@ -249,8 +248,7 @@ impl DesktopEngineRuntimeProvider for DesktopSingBoxRuntimeProvider {
                     surface_pump,
                 }))
             }
-            DesktopRuntimeRequest::ConcordProduct { .. }
-            | DesktopRuntimeRequest::MihomoProduct { .. } => {
+            DesktopRuntimeRequest::Concord { .. } | DesktopRuntimeRequest::Mihomo { .. } => {
                 Err(anyhow::Error::new(PortError::Failed(
                     "sing-box runtime provider received another engine’s product request"
                         .to_owned(),
@@ -280,7 +278,7 @@ impl DesktopEngineRuntimeProvider for DesktopConcordRuntimeProvider {
         selection: CoreBinarySelection,
         request: DesktopRuntimeRequest,
     ) -> anyhow::Result<DesktopRuntimeOutcome> {
-        let DesktopRuntimeRequest::ConcordProduct {
+        let DesktopRuntimeRequest::Concord {
             surface,
             reference_store,
             profile_store,

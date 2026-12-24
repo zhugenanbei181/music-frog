@@ -88,7 +88,7 @@ pub(super) fn preview(open: Signal<bool>, opener: ElementRef) -> impl IntoElemen
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(move || ui::modal_scrim())
+                .bg(ui::modal_scrim)
                 .child(
                     view()
                         .w_full()

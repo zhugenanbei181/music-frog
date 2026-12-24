@@ -14,7 +14,10 @@ if [[ "${1:-}" == "--guards-only" ]]; then exit 0; fi
 if [[ "${MUSICFROG_SKIP_PARITY:-0}" != "1" ]]; then
   python3 scripts/parity/resolve_surface_evidence.py --report-json target/parity/evidence.json
 fi
+# Keep local runs conservative; CI sets these to 4 explicitly in its workflow env.
+build_jobs="${MUSICFROG_BUILD_JOBS:-2}"
+test_threads="${MUSICFROG_TEST_THREADS:-2}"
 if [[ "${1:-}" == "--no-run" ]]; then
-  exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --build-jobs 4 --test-threads 4 --no-run
+  exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --build-jobs "$build_jobs" --test-threads "$test_threads" --no-run
 fi
-exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --no-fail-fast --build-jobs 4 --test-threads 4
+exec cargo nextest run --locked --workspace --features infiltrator-slint/capture-tools --no-fail-fast --build-jobs "$build_jobs" --test-threads "$test_threads"

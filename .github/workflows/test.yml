@@ -3,7 +3,10 @@ name: test
 # 仅供 release.yml 的版本 tag 发布流程调用；普通 push、普通 PR 和版本分支
 # 均不会启动 workspace 编译或测试。
 on:
+  # Long nextest is explicit: release.yml calls it for version tags, or an
+  # operator starts it manually. It is intentionally not a pull_request gate.
   workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,7 +25,9 @@ jobs:
   test:
     # Reusable workflows inherit the caller's ref. Fail closed if a future
     # caller tries to run this expensive suite from a branch.
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    # Release callers remain tag-validated by release.yml; explicit manual and
+    # PR callers are also allowed to run this reusable long gate.
+    if: github.event_name == 'workflow_call' || github.event_name == 'workflow_dispatch' || (github.ref_type == 'tag' && startsWith(github.ref_name, 'v'))
     name: nextest (network-isolated, 4 threads)
     # 显式钉最新 LTS（ubuntu-26.04 已 GA），不跟 ubuntu-latest 的静默迁移走。
     runs-on: ubuntu-26.04
@@ -31,6 +36,10 @@ jobs:
     timeout-minutes: 60
 
     env:
+      # CI deliberately opts into four-way parallelism; scripts default to 2
+      # for local machines with less capacity.
+      MUSICFROG_BUILD_JOBS: "4"
+      MUSICFROG_TEST_THREADS: "4"
       # The runner's root volume cannot hold the workspace's debug info for
       # every test binary: the build alone filled the disk and the runner
       # could not write its own log. Line tables keep every backtrace's line

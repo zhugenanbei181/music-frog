@@ -189,12 +189,12 @@ impl Review {
     fn draft_lines(&self, snapshot: Option<&SurfaceSnapshot>) -> Vec<String> {
         let names = snapshot.map(|snapshot| {
             let mut names = HashMap::new();
-            if let Some(inventory) = observed_inventory(snapshot) {
-                if let OutboundInventoryState::Ready { entries, .. } = inventory.inventory() {
-                    for entry in entries {
-                        if let Some(name) = entry.display_name.clone() {
-                            names.insert(entry.id.clone(), name);
-                        }
+            if let Some(inventory) = observed_inventory(snapshot)
+                && let OutboundInventoryState::Ready { entries, .. } = inventory.inventory()
+            {
+                for entry in entries {
+                    if let Some(name) = entry.display_name.clone() {
+                        names.insert(entry.id.clone(), name);
                     }
                 }
             }

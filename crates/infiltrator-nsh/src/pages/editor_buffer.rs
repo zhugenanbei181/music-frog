@@ -127,7 +127,7 @@ enum DraftAuthor {
     #[default]
     Clean,
     Unscoped,
-    Scoped(draft_cache::Key),
+    Scoped(Box<draft_cache::Key>),
 }
 
 struct RejectedDraftOrigin {
@@ -198,13 +198,12 @@ impl Buffer {
         effect(move || {
             let snapshot = editor.get();
             let mut session = buffer.session.get_untracked();
-            if let Some((identity, content)) = source(&snapshot, target) {
-                if session.observe(identity, content, &buffer.draft.get_untracked())
+            if let Some((identity, content)) = source(&snapshot, target)
+                && session.observe(identity, content, &buffer.draft.get_untracked())
                     == ProfileEditObservation::Updated
-                {
-                    buffer.draft.set(content.to_owned());
-                    buffer.snippet_phase.set(SnippetPhase::Idle);
-                }
+            {
+                buffer.draft.set(content.to_owned());
+                buffer.snippet_phase.set(SnippetPhase::Idle);
             }
             session.observe_read_status(&snapshot.read, target);
             // Load a draft only after a matching Ready observation has
@@ -214,7 +213,7 @@ impl Buffer {
                 && let Some(key) = buffer.draft_key(session.source())
                 && let Some(text) = draft_cache::restore(&key)
             {
-                buffer.author.set(DraftAuthor::Scoped(key.clone()));
+                buffer.author.set(DraftAuthor::Scoped(Box::new(key.clone())));
                 buffer.draft.set(text);
                 buffer.retained.set(Some(key));
             }
@@ -259,7 +258,7 @@ impl Buffer {
                 if !was_dirty {
                     self.author.set(
                         key.clone()
-                            .map_or(DraftAuthor::Unscoped, DraftAuthor::Scoped),
+                            .map_or(DraftAuthor::Unscoped, |key| DraftAuthor::Scoped(Box::new(key))),
                     );
                 }
                 // A refresh can leave the same document identity but replace
