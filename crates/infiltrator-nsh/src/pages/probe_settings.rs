@@ -10,8 +10,10 @@
 //! a fresh snapshot.
 
 use crate::components::field::styled_input;
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::runtime_settings::RuntimeProbeSettings;
 use infiltrator_presentation::runtime_probe_settings_editor::{
     RuntimeProbeSettingsEditor, RuntimeProbeSettingsWriteOutcome,
@@ -130,37 +132,63 @@ fn probe_editor_signal() -> Signal<RuntimeProbeSettingsEditor> {
     editor
 }
 
-fn status_text(locale: &str, editor: &RuntimeProbeSettingsEditor, notice: &ProbeNotice) -> String {
+/// One status readback: the sentence the editor publishes, plus the timeout
+/// as its own numeric fact when the last write carried settings. The two are
+/// rendered as separate fields, never glued into one string.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct StatusLine {
+    message: String,
+    timeout_ms: Option<u32>,
+}
+
+impl StatusLine {
+    fn message(message: String) -> Self {
+        Self {
+            message,
+            timeout_ms: None,
+        }
+    }
+}
+
+fn status_text(
+    locale: &str,
+    editor: &RuntimeProbeSettingsEditor,
+    notice: &ProbeNotice,
+) -> StatusLine {
     let lang = Lang(locale);
     if let Some(failure) = editor.failure() {
         if editor.draft().is_some() && editor.can_apply() {
-            return interpolate(
+            return StatusLine::message(interpolate(
                 lang.text("proxies_probe_settings_failed").as_ref(),
                 &[("reason", failure.message.as_str())],
-            );
+            ));
         }
-        return format!(
+        return StatusLine::message(format!(
             "{}: {}",
             lang.text("proxy_probe_settings_unavailable"),
             failure.message
-        );
+        ));
     }
     if let Some(validation) = editor.validation() {
-        return validation.message.clone();
+        return StatusLine::message(validation.message.clone());
     }
     if editor.is_pending() {
-        return lang.text("proxy_probe_settings_pending").into_owned();
+        return StatusLine::message(lang.text("proxy_probe_settings_pending").into_owned());
     }
     match notice {
-        ProbeNotice::Observed => lang.text("proxies_probe_settings_observed").into_owned(),
-        ProbeNotice::Refreshed => lang.text("proxies_probe_settings_refreshed").into_owned(),
-        ProbeNotice::Updated(settings) => {
-            let value = format!("{} · {} ms", settings.url(), settings.timeout_ms());
-            interpolate(
-                lang.text("proxies_probe_settings_applied").as_ref(),
-                &[("value", value.as_str())],
-            )
+        ProbeNotice::Observed => {
+            StatusLine::message(lang.text("proxies_probe_settings_observed").into_owned())
         }
+        ProbeNotice::Refreshed => {
+            StatusLine::message(lang.text("proxies_probe_settings_refreshed").into_owned())
+        }
+        ProbeNotice::Updated(settings) => StatusLine {
+            message: interpolate(
+                lang.text("proxies_probe_settings_applied").as_ref(),
+                &[("value", settings.url())],
+            ),
+            timeout_ms: Some(settings.timeout_ms()),
+        },
     }
 }
 
@@ -232,6 +260,12 @@ fn card(
     let pending = computed(move || editor.with(RuntimeProbeSettingsEditor::is_pending));
     let retrying =
         computed(move || editor.with(|model| model.failure().is_some() && model.can_apply()));
+    // One status readback, computed once: the sentence and its timeout fact
+    // are read from the same value so the chip can never disagree with it.
+    let status = computed(move || {
+        let locale = store::locale();
+        editor.with(|model| review.with(|current| status_text(&locale, model, &current.notice)))
+    });
     view()
         .test_id(ids.editor)
         .flex_col()
@@ -278,20 +312,41 @@ fn card(
                 .text_color(|| theme().muted_foreground),
         )
         .child(
-            text(move || {
-                let locale = store::locale();
-                editor.with(|model| {
-                    review.with(|current| status_text(&locale, model, &current.notice))
-                })
-            })
-            .test_id(ids.status)
-            .text_color(move || {
-                if editor.with(|model| model.failure().is_some() || model.validation().is_some()) {
-                    theme().destructive
-                } else {
-                    theme().muted_foreground
-                }
-            }),
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(move || status.with(|line| line.message.clone()))
+                        .test_id(ids.status)
+                        .text_color(move || {
+                            if editor.with(|model| {
+                                model.failure().is_some() || model.validation().is_some()
+                            }) {
+                                theme().destructive
+                            } else {
+                                theme().muted_foreground
+                            }
+                        }),
+                )
+                .child(when(
+                    move || status.with(|line| line.timeout_ms.is_some()),
+                    move || {
+                        ui_widgets::numeric_action_label(
+                            IconSemantic::Activity,
+                            TextRole::NumericSmall,
+                            || theme().muted_foreground,
+                            move || {
+                                status.with(|line| {
+                                    line.timeout_ms
+                                        .map(|ms| format!("{ms} ms"))
+                                        .unwrap_or_default()
+                                })
+                            },
+                        )
+                    },
+                )),
         )
         .child(
             when(
@@ -445,6 +500,10 @@ mod tests {
         assert_eq!(review.notice, ProbeNotice::Observed);
     }
 
+    fn line(message: &str) -> StatusLine {
+        StatusLine::message(message.to_owned())
+    }
+
     #[test]
     fn status_text_reports_pending_refusal_and_applied_notice() {
         let original = RuntimeProbeSettings::default();
@@ -452,13 +511,13 @@ mod tests {
         editor.observe(&RuntimeProbeSettingsState::Available { settings: original });
         assert_eq!(
             status_text("en-US", &editor, &ProbeNotice::Observed),
-            "Probe settings observed from the host"
+            line("Probe settings observed from the host")
         );
         editor.edit_timeout("7500".into());
         let pending = editor.begin().expect("edited draft is applicable");
         assert_eq!(
             status_text("en-US", &editor, &ProbeNotice::Observed),
-            "Saving…"
+            line("Saving…")
         );
         editor.finish(
             pending.token,
@@ -466,7 +525,7 @@ mod tests {
         );
         assert_eq!(
             status_text("en-US", &editor, &ProbeNotice::Observed),
-            "Probe settings were not updated: denied"
+            line("Probe settings were not updated: denied")
         );
 
         let applied =
@@ -477,7 +536,11 @@ mod tests {
         });
         assert_eq!(
             status_text("en-US", &ready, &ProbeNotice::Updated(applied)),
-            "Probe settings updated: https://probe.example.test/updated · 7500 ms"
+            StatusLine {
+                message: "Probe settings updated: https://probe.example.test/updated".to_owned(),
+                timeout_ms: Some(7500),
+            },
+            "the applied notice keeps its sentence and its timeout as separate fields"
         );
     }
 }

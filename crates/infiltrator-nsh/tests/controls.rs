@@ -96,7 +96,7 @@ fn lifecycle_and_dns_draft_survive_navigation_resize_poll_and_rejection() {
     });
     queue_host(owner.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
-    app.wait_for("concord · 内核版本 0.80").unwrap();
+    app.wait_for("内核版本 0.80").unwrap();
     app.press("启动内核").unwrap();
     app.wait_for("停止内核").unwrap();
     app.press("停止内核").unwrap();

@@ -46,14 +46,22 @@ GATE_FAILURES="$GATE_LOG_DIR/failures.tsv"
 GATE_SKIP_CODE="$(python3 scripts/quality/structure_gate_ownership.py --skip-code)"
 
 gate() {
-  local name log rc signature reason
+  local name log rc signature reason started elapsed
   name="$(printf '%q ' "$@")"
   name="${name% }"
   GATE_INDEX=$((GATE_INDEX + 1))
   log="$GATE_LOG_DIR/$GATE_INDEX.log"
+  started="$(date +%s)"
   # The leg's own output stays on stdout, exactly as before; the marker line is
   # appended so the exit status survives the pipeline.
   { "$@" 2>&1; echo "__gate_rc__$?"; } | tee "$log" | { grep -v '^__gate_rc__[0-9]*$' || true; }
+  elapsed=$(( $(date +%s) - started ))
+  # A leg that takes minutes is a defect in the leg, not patience: report it
+  # loudly so a quadratic scan cannot silently turn the structure gate into a
+  # never-finishing job.
+  if [ "$elapsed" -gt 5 ]; then
+    printf 'structure gate: SLOW leg %ss: %s\n' "$elapsed" "$name" >&2
+  fi
   rc="$(sed -n 's/^__gate_rc__\([0-9]*\)$/\1/p' "$log" | tail -n 1)"
   if [ "${rc:-missing}" = "$GATE_SKIP_CODE" ]; then
     # The leg read its own tree and found no facts. Honour that as a skip: it is
@@ -202,6 +210,22 @@ gate python3 scripts/quality/slint-viewport-tier-guard.py --mode enforce
 gate python3 scripts/quality/slint-viewport-tier-guard.py --self-test
 gate python3 scripts/quality/slint-list-page-guard.py --mode enforce
 gate python3 scripts/quality/slint-list-page-guard.py --self-test
+# The NSH surface's own guards: the same rules the Slint legs above hold,
+# read from the NSH source tree and the shared contract.
+gate python3 scripts/quality/nsh-list-page-guard.py --mode enforce
+gate python3 scripts/quality/nsh-list-page-guard.py --self-test
+gate python3 scripts/quality/nsh-key-freshness-guard.py --mode enforce
+gate python3 scripts/quality/nsh-key-freshness-guard.py --self-test
+gate python3 scripts/quality/nsh-accessible-name-guard.py --mode enforce
+gate python3 scripts/quality/nsh-accessible-name-guard.py --self-test
+gate python3 scripts/quality/nsh-numeric-role-guard.py --mode enforce
+gate python3 scripts/quality/nsh-numeric-role-guard.py --self-test
+gate python3 scripts/quality/nsh-meta-string-guard.py --mode enforce
+gate python3 scripts/quality/nsh-meta-string-guard.py --self-test
+gate python3 scripts/quality/nsh-surface-ladder-guard.py --mode enforce
+gate python3 scripts/quality/nsh-surface-ladder-guard.py --self-test
+gate python3 scripts/quality/nsh-flag-shape-guard.py --mode enforce
+gate python3 scripts/quality/nsh-flag-shape-guard.py --self-test
 gate python3 scripts/quality/structure_gate_ownership.py --self-test
 gate python3 scripts/quality/ci-dependencies-guard.py --self-test
 gate python3 scripts/quality/ci-dependencies-guard.py --mode enforce

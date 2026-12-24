@@ -52,25 +52,49 @@ pub(super) fn hero_facts() -> impl IntoElement {
                             ui_widgets::flag_plate(code.as_deref(), plate, 28.0)
                         }))
                         .child(
-                            text(move || {
-                                hero.with(|h| {
-                                    h.as_ref().map_or_else(
-                                        || UNKNOWN.to_owned(),
-                                        |h| {
-                                            if h.exit_country_code.is_empty() {
-                                                h.exit_ip.clone()
-                                            } else {
-                                                format!("{} · {}", h.exit_ip, h.exit_country_code)
-                                            }
-                                        },
-                                    )
-                                })
-                            })
-                            .test_id("overview-hero-egress")
-                            .text_size(ui::role_size(TextRole::Display))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .tabular_nums()
-                            .text_color(|| theme().foreground),
+                            view()
+                                .test_id("overview-hero-egress")
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                // The egress IP and its country code are two
+                                // observed facts, not one "IP · CC" clause:
+                                // each keeps its own text node and style.
+                                .child(
+                                    text(move || {
+                                        hero.with(|h| {
+                                            h.as_ref().map_or_else(
+                                                || UNKNOWN.to_owned(),
+                                                |h| h.exit_ip.clone(),
+                                            )
+                                        })
+                                    })
+                                    .text_size(ui::role_size(TextRole::Display))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .tabular_nums()
+                                    .text_color(|| theme().foreground),
+                                )
+                                .child(when(
+                                    move || {
+                                        hero.with(|h| {
+                                            h.as_ref()
+                                                .is_some_and(|h| !h.exit_country_code.is_empty())
+                                        })
+                                    },
+                                    move || {
+                                        text(move || {
+                                            hero.with(|h| {
+                                                h.as_ref().map_or_else(String::new, |h| {
+                                                    h.exit_country_code.clone()
+                                                })
+                                            })
+                                        })
+                                        .test_id("overview-hero-country")
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(|| theme().muted_foreground)
+                                    },
+                                )),
                         )
                         .child(
                             when(
@@ -335,21 +359,30 @@ fn series(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> [Series; 2] {
 
 pub(super) fn traffic_cards() -> impl IntoElement {
     let observed = computed(|| store::read(|s| series(&store::locale(), s)));
+    let rates = computed(|| store::read(|s| rates_line(&store::locale(), s)));
     view()
         .flex_col()
         .gap_2()
         .child(
             view()
+                .test_id("overview-live-traffic")
                 .flex_row()
                 .flex_wrap()
                 .items_center()
                 .gap_2()
                 .child(
-                    text(|| store::read(|s| rates_line(&store::locale(), s)))
-                        .test_id("overview-live-traffic")
+                    text(move || rates.with(|r| r.connections.clone()))
                         .text_size(ui::role_size(TextRole::Caption))
                         .text_color(|| theme().muted_foreground),
                 )
+                .child(when(
+                    move || rates.with(|r| r.failure.is_some()),
+                    move || {
+                        text(move || rates.with(|r| r.failure.clone().unwrap_or_default()))
+                            .text_size(ui::role_size(TextRole::Caption))
+                            .text_color(|| theme().destructive)
+                    },
+                ))
                 .child(ui_widgets::icon_svg(IconSemantic::Network, 13.0, || {
                     theme().muted_foreground
                 })),

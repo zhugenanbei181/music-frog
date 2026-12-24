@@ -22,8 +22,8 @@ use tokio::sync::{Semaphore, oneshot};
 
 const WAIT: Duration = Duration::from_secs(4);
 const ID: &str = "opaque-refresh-id";
-const FIRST: &str = "Juniper subscription · 订阅";
-const SECOND: &str = "Replacement owner · 订阅";
+const FIRST: &str = "Juniper subscription";
+const SECOND: &str = "Replacement owner";
 const ROW: &str = "id:profile-refresh";
 const ALL: &str = "id:profiles-refresh-all";
 const SEARCH: &str = "id:profiles-search";

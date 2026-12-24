@@ -32,6 +32,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::field::{bare_input, styled_input};
+use crate::components::page_body::{CardHeight, list_body, list_card, page_body_frame};
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::store;
@@ -106,9 +107,7 @@ pub(crate) fn rules() -> NavPage {
     });
     let has_data = computed(|| store::read(|s| s.is_some_and(|s| s.pages.rules.data.is_some())));
     nav_page().title(heading.clone()).child(
-        view()
-            .flex_col()
-            .flex_1()
+        page_body_frame()
             .child(section_switcher(tab))
             .child(
                 when(
@@ -222,8 +221,14 @@ pub(crate) fn rules() -> NavPage {
     )
 }
 
-fn pane(id: &str, content: impl IntoElement) -> impl IntoElement {
-    scroll().test_id(id).flex_1().child(content)
+/// One tab's pane: the page's frame with the tab's scrolling body inside.
+///
+/// The card is the page body's frame, never a card that happens to be as
+/// tall as this tab's content: the rows scroll inside it, and switching tabs
+/// does not move the page's bottom edge. The viewport id names the list body
+/// itself, so a test that finds the viewport finds the scroll.
+fn pane(id: &'static str, content: impl IntoElement) -> impl IntoElement {
+    list_card(CardHeight::PageBody).child(list_body(id).child(content))
 }
 
 fn section_switcher(tab: Signal<RulesTab>) -> impl IntoElement {
@@ -312,13 +317,18 @@ fn summary() -> impl IntoElement {
             })
             .text_color(|| theme().muted_foreground),
         )
-        .child(
-            text(|| {
-                let locale = store::locale();
-                store::read(|s| bounded_window(&locale, s))
-            })
-            .text_color(|| theme().muted_foreground),
-        )
+        // An untruncated window has no second fact: an empty text line
+        // still takes a line of height, so it is left out entirely.
+        .child(when(
+            move || !store::read(|s| bounded_window(&store::locale(), s)).is_empty(),
+            move || {
+                text(|| {
+                    let locale = store::locale();
+                    store::read(|s| bounded_window(&locale, s))
+                })
+                .text_color(|| theme().muted_foreground)
+            },
+        ))
 }
 
 /// The typed enable-toggle intent for one rule row.

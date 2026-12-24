@@ -71,11 +71,11 @@ pub(super) fn row_list(
                     collection_id,
                     title,
                     current_line,
-                    expanded,
                     move_up,
                     move_down,
                     preferences_available,
                     fence,
+                    ..
                 } => {
                     let mut actions = view().flex_row().flex_wrap().items_center().gap_2().child(
                         text(title)
@@ -92,6 +92,14 @@ pub(super) fn row_list(
                             ));
                         }
                     }
+                    // The toggle's word follows the owner's expansion as
+                    // it is read back, so a keyed group keeps its place
+                    // in the list and the keyboard focus with it.
+                    let expansion = signal(false);
+                    effect(move || {
+                        expansion
+                            .set(row.with(|row| matches!(row, Row::Group { expanded: true, .. })));
+                    });
                     view()
                         .col_span_full()
                         .flex_col()
@@ -99,7 +107,7 @@ pub(super) fn row_list(
                         .pt_3()
                         .child(actions.child(group_toggle_button(
                             collection_id,
-                            expanded,
+                            move || expansion.get(),
                             preferences_available,
                             fence,
                         )))

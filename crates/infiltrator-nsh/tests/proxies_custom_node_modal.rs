@@ -214,7 +214,7 @@ fn mounted_custom_node_modal_prepares_and_saves_owner_draft() {
     wait_for_text(
         &mut fixture.app,
         "the draft summary shows the owner readback",
-        "vless · Edge Node · edge.example.test:8443",
+        "Edge Node",
     );
     wait_for_text(
         &mut fixture.app,

@@ -658,6 +658,8 @@ fn rules_provider_refresh_error_retains_facts_and_retries_only_a_live_inventory(
     });
     retry.complete();
     ux.see("内核已完成规则集刷新");
-    ux.see("owner refreshed the inventory · 7");
+    // The owner's update time and the rule count are separate fields.
+    ux.see("owner refreshed the inventory");
+    ux.see("7");
     ux.no_command();
 }

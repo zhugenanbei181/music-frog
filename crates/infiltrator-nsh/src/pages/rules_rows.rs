@@ -4,6 +4,9 @@
 use super::providers::{Flow, Provider};
 use super::{move_button, toggle_button, unpack_button};
 use crate::components::ui;
+use crate::components::ui_widgets;
+use crate::store;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::rule_document::RuleRowId;
 use infiltrator_contract::rule_edit::RuleMoveDirection;
 use infiltrator_contract::surface_snapshot::{RulesPageSnapshot, SurfaceSnapshot};
@@ -87,44 +90,61 @@ pub(super) fn render_rows(
                     edit_id,
                     label,
                     highlights,
-                    detail,
+                    hits,
+                    disabled,
                     enabled,
                     can_move_up,
                     can_move_down,
-                } => view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .px_3()
-                    .py_2()
-                    .rounded(move || theme().radius)
-                    .bg(move || theme().card)
-                    .border_1()
-                    .border_color(move || theme().border)
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_1()
-                            .flex_1()
-                            .child(rule_label(label, highlights))
-                            .child(text(detail).text_color(move || theme().muted_foreground)),
-                    )
-                    .child(toggle_button(index, edit_id, enabled, editor))
-                    .child(
-                        when(
-                            move || can_move_up,
-                            move || move_button(index, edit_id, RuleMoveDirection::Up, editor),
+                } => {
+                    let mut facts = view().flex_row().flex_wrap().items_center().gap_2();
+                    if let Some(hits) = hits {
+                        facts = facts.child(ui_widgets::action_label(
+                            IconSemantic::Activity,
+                            TextRole::Micro,
+                            || theme().muted_foreground,
+                            move || hits.clone(),
+                        ));
+                    }
+                    if disabled {
+                        facts = facts.child(ui::badge(lang_disabled(), ui::Tone::Neutral));
+                    }
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_2()
+                        .rounded(move || theme().radius)
+                        .bg(move || theme().card)
+                        .border_1()
+                        .border_color(move || theme().border)
+                        .child(
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .flex_1()
+                                .child(rule_label(label, highlights))
+                                .child(facts),
                         )
-                        .otherwise(view),
-                    )
-                    .child(
-                        when(
-                            move || can_move_down,
-                            move || move_button(index, edit_id, RuleMoveDirection::Down, editor),
+                        .child(toggle_button(index, edit_id, enabled, editor))
+                        .child(
+                            when(
+                                move || can_move_up,
+                                move || move_button(index, edit_id, RuleMoveDirection::Up, editor),
+                            )
+                            .otherwise(view),
                         )
-                        .otherwise(view),
-                    ),
+                        .child(
+                            when(
+                                move || can_move_down,
+                                move || {
+                                    move_button(index, edit_id, RuleMoveDirection::Down, editor)
+                                },
+                            )
+                            .otherwise(view),
+                        )
+                }
             })
         },
     )
@@ -252,7 +272,10 @@ pub(super) enum Row {
         edit_id: Option<RuleRowId>,
         label: String,
         highlights: Vec<Range<usize>>,
-        detail: String,
+        /// The local hit count, when the owner published one.
+        hits: Option<String>,
+        /// The disabled word, when the rule is off.
+        disabled: bool,
         enabled: bool,
         can_move_up: bool,
         can_move_down: bool,
@@ -271,8 +294,20 @@ impl Row {
     fn key(&self) -> String {
         match self {
             Self::Section { title } => format!("section:{title}"),
-            Self::Rule { index, label, .. } => format!("rule:{index}:{label}"),
-            Self::Provider { label, .. } => format!("provider:{label}"),
+            // The keys carry the rows' own rendered facts: a rule or
+            // provider whose hits, state or update changed must be
+            // remade, or the list keeps the values it first rendered.
+            Self::Rule {
+                index,
+                label,
+                hits,
+                disabled,
+                ..
+            } => format!(
+                "rule:{index}:{label}:{}:{disabled}",
+                hits.as_deref().unwrap_or_default()
+            ),
+            Self::Provider { label, detail, .. } => format!("provider:{label}:{detail}"),
             Self::Notice { text } => format!("notice:{text}"),
         }
     }
@@ -316,16 +351,12 @@ pub(super) fn rule_rows_for(
     let last_index = data.rules.len() - 1;
     for index in indices {
         let rule = &data.rules[index];
-        let mut detail_parts: Vec<String> = Vec::new();
-        if let Some(hits) = rule.hit_count {
-            detail_parts.push(interpolate(
+        let hits = rule.hit_count.map(|hits| {
+            interpolate(
                 lang.text("rule_local_hits").as_ref(),
                 &[("count", &hits.to_string())],
-            ));
-        }
-        if !rule.is_enabled {
-            detail_parts.push(lang.text("disabled").into_owned());
-        }
+            )
+        });
         let label = rule.view_rule_search();
         let highlights = highlight_ranges(&label, needle);
         rows.push(Row::Rule {
@@ -333,13 +364,19 @@ pub(super) fn rule_rows_for(
             edit_id: rule.edit_id,
             label,
             highlights,
-            detail: detail_parts.join(" · "),
+            hits,
+            disabled: !rule.is_enabled,
             enabled: rule.is_enabled,
             can_move_up: index > 0,
             can_move_down: index < last_index,
         });
     }
     rows
+}
+
+/// The disabled word for the current locale, as a badge label.
+fn lang_disabled() -> String {
+    Lang(&store::locale()).text("disabled").into_owned()
 }
 
 pub(super) fn provider_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
@@ -358,21 +395,25 @@ pub(super) fn provider_rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>
     }
     let scope = snapshot.and_then(|s| s.core.scope());
     for provider in &data.providers {
+        // The provider row owns its name and rule count; the update time is
+        // a fact of its own and renders on its own line rather than being
+        // glued to the count.
         rows.push(Row::Provider {
             label: provider.name.clone(),
-            detail: if provider.updated_at.trim().is_empty() {
-                provider.rule_count.to_string()
-            } else {
-                interpolate(
-                    lang.text("rules_provider_updated_copy").as_ref(),
-                    &[("time", &provider.updated_at)],
-                ) + " · "
-                    + &provider.rule_count.to_string()
-            },
+            detail: provider.rule_count.to_string(),
             target: scope
                 .as_ref()
                 .and_then(|scope| Provider::rendered(scope, provider)),
         });
+        let updated_at = provider.updated_at.trim();
+        if !updated_at.is_empty() {
+            rows.push(Row::Notice {
+                text: interpolate(
+                    lang.text("rules_provider_updated_copy").as_ref(),
+                    &[("time", updated_at)],
+                ),
+            });
+        }
     }
     rows
 }

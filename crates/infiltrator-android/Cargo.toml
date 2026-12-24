@@ -60,7 +60,7 @@ uniffi = { workspace = true, features = ["tokio", "cli"] }
 [target.'cfg(target_os = "android")'.dependencies]
 jni = { workspace = true }
 infiltrator-nsh = { path = "../infiltrator-nsh", default-features = false, optional = true }
-nsh-android = { package = "nsh-platform-android", version = "=0.10.1", default-features = false, optional = true }
+nsh-android = { package = "nsh-platform-android", version = "=0.11.0", default-features = false, optional = true }
 infiltrator-slint = { path = "../infiltrator-slint", default-features = false, optional = true }
 slint = { workspace = true, features = ["backend-android-activity-06"], optional = true }
 reqwest = { workspace = true, default-features = false, features = ["rustls-no-provider"] }

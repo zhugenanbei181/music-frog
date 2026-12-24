@@ -217,10 +217,13 @@ fn a_pending_manual_sync_cannot_be_sent_twice_and_can_retry_the_owner_refusal() 
         .wait_for_gone("id:sync-command >> text:重试", WAIT)
         .unwrap();
     // The terminal isn't a fabricated successful connection or timestamp.
+    // The summary publishes its status and its last-sync as separate fields,
+    // so each is asserted on its own rather than as one glued line.
     fixture
         .app
-        .wait_for("text:数据同步 · 已配置 · 连接未验证 · 最近同步: 未观测")
+        .wait_for("数据同步 · 已配置 · 连接未验证")
         .unwrap();
+    fixture.app.wait_for("最近同步: 未观测").unwrap();
     fixture.expect_no_call();
 }
 

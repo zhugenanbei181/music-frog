@@ -209,6 +209,13 @@ fn status(app: &mut Headless, selector: &str, line: &str) {
     .unwrap();
 }
 
+/// The provider row's two facts are separate text nodes: the update line
+/// and the rule count are each waited for on their own.
+fn provider_line(app: &mut Headless, updated: &str, count: usize) {
+    app.wait_for(&format!("text:更新: {updated}")).unwrap();
+    app.wait_for(&format!("text:{count}")).unwrap();
+}
+
 fn completed(id: u64) -> CommandResult {
     CommandResult::Completed {
         request_id: RequestId::new(id),
@@ -279,7 +286,7 @@ fn mounted_rule_provider_selects_one_retries_fenced_and_waits_for_owner_readback
         })
         .unwrap();
     status(&mut app, WEST_STATUS, "fixture provider offline");
-    app.wait_for("更新: west before · 4").unwrap();
+    provider_line(&mut app, "west before", 4);
     press(&mut app, WEST_RETRY);
     let retry = call(&calls, &old, "west", 2);
     owner.observe(|s| s.pages.rules.status = PageStatus::Loading);
@@ -290,7 +297,7 @@ fn mounted_rule_provider_selects_one_retries_fenced_and_waits_for_owner_readback
         s.pages.rules = PageData::ready(page(3, "east before", "west owner readback", 7))
     });
     status(&mut app, WEST_STATUS, "内核已完成规则集刷新");
-    app.wait_for("更新: west owner readback · 7").unwrap();
+    provider_line(&mut app, "west owner readback", 7);
 
     press(&mut app, EAST);
     press(&mut app, EAST_REVIEW);
@@ -301,7 +308,7 @@ fn mounted_rule_provider_selects_one_retries_fenced_and_waits_for_owner_readback
     });
     let new = owner.snapshot.lock().unwrap().core.scope().unwrap();
     assert_ne!(old, new);
-    app.wait_for("更新: new activation · 3").unwrap();
+    provider_line(&mut app, "new activation", 3);
     press(&mut app, EAST);
     late.reply.send(completed(3)).unwrap();
     status(&mut app, EAST_STATUS, "从当前内核刷新以下规则集：east");

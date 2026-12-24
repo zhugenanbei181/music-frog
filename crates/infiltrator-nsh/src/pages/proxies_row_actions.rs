@@ -19,14 +19,16 @@ use nsh_core::prelude::*;
 /// press makes from the rendered expansion.
 pub(super) fn group_toggle_button(
     group_id: OutboundId,
-    expanded: bool,
+    expanded: impl Fn() -> bool + Copy + 'static,
     preferences_available: bool,
     fence: InventoryFence,
 ) -> impl IntoElement {
-    let key = if expanded {
-        "rules_collapse"
-    } else {
-        "rules_expand"
+    let ink = move || {
+        if expanded() {
+            ui::tone_ink(Tone::Accent)
+        } else {
+            theme().muted_foreground
+        }
     };
     button()
         .disabled(!preferences_available)
@@ -39,7 +41,7 @@ pub(super) fn group_toggle_button(
         .py(px(2.0))
         .rounded(px(999.0))
         .bg(move || {
-            if expanded {
+            if expanded() {
                 ui::tint(Tone::Accent)
             } else {
                 theme().background
@@ -47,7 +49,7 @@ pub(super) fn group_toggle_button(
         })
         .border_1()
         .border_color(move || {
-            if expanded {
+            if expanded() {
                 ui::tone_border(Tone::Accent)
             } else {
                 theme().border
@@ -56,14 +58,14 @@ pub(super) fn group_toggle_button(
         .child(ui_widgets::action_label(
             IconSemantic::Expand,
             TextRole::Micro,
+            ink,
             move || {
-                if expanded {
-                    ui::tone_ink(Tone::Accent)
+                store::tr(if expanded() {
+                    "rules_collapse"
                 } else {
-                    theme().muted_foreground
-                }
+                    "rules_expand"
+                })
             },
-            move || store::tr(key),
         ))
 }
 

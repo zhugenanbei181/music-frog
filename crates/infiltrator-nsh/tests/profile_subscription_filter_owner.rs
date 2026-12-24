@@ -39,8 +39,8 @@ use std::time::{Duration, SystemTime};
 
 const WAIT: Duration = Duration::from_secs(4);
 const ID: &str = "synthetic-filter-same-profile";
-const FIRST: &str = "text:First filter fixture · Sub";
-const REPLACEMENT: &str = "text:Replacement filter fixture · Sub";
+const FIRST: &str = "text:First filter fixture";
+const REPLACEMENT: &str = "text:Replacement filter fixture";
 const FILTER: &str = "text:Filter";
 const INCLUDE: &str = "text:Include keywords (regex, comma-separated, empty = all)";
 const APPLY: &str = "text:Apply Filter";

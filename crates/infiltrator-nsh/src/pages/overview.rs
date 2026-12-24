@@ -93,14 +93,7 @@ pub(crate) fn overview() -> NavPage {
                                                     .text_color(|| ui::tone_ink(lifecycle_tone())),
                                                 ),
                                         )
-                                        .child(
-                                            text(|| {
-                                                store::read(|s| version_line(&store::locale(), s))
-                                            })
-                                            .text_size(ui::role_size(TextRole::Caption))
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(|| theme().muted_foreground),
-                                        )
+                                        .child(version_readout())
                                         .child(compact_entry()),
                                 )
                                 .child(
@@ -113,6 +106,7 @@ pub(crate) fn overview() -> NavPage {
                                         .child(ui_widgets::mascot_emblem(60.0)),
                                 ),
                         )
+                        .child(lifecycle_details())
                         .child(reconnect_status())
                         .child(dashboard::hero_facts()),
                 )
@@ -228,17 +222,29 @@ fn project_control(snapshot: Option<&SurfaceSnapshot>, pending: bool) -> CoreCon
     )
 }
 
-/// Lifecycle copy plus any observed failure reason. No snapshot at all
-/// reads as unobserved, never as stopped: an unpublished snapshot is not
+/// The observed lifecycle as two independent facts: the state word the
+/// status pill shows, and the details that belong beside it. No snapshot at
+/// all reads as unobserved, never as stopped: an unpublished snapshot is not
 /// a stopped core.
-pub(super) fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+struct LifecycleFacts {
+    state: String,
+    detail: Option<String>,
+}
+
+fn lifecycle_facts(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> LifecycleFacts {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
+        return LifecycleFacts {
+            state: lang.text("shell_readout_unknown").into_owned(),
+            detail: None,
+        };
     };
     if snapshot.surface == SurfaceKind::NshAndroid {
         let readback = vpn(&snapshot.vpn, &lang);
-        return format!("{} · {}", readback.status, readback.details);
+        return LifecycleFacts {
+            state: readback.status,
+            detail: (!readback.details.is_empty()).then_some(readback.details),
+        };
     }
     let lifecycle = &snapshot.core.lifecycle;
     let state = lifecycle_copy(lifecycle, &lang);
@@ -252,72 +258,57 @@ pub(super) fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -
         &lang,
     );
     if reason.is_empty() {
-        state
+        LifecycleFacts {
+            state,
+            detail: None,
+        }
     } else {
-        format!("{state}: {reason}")
-    }
-}
-
-/// The dashboard names the routing readback through the shared projection.
-fn routing_line(locale: &str, readback: &RoutingIntentSnapshot) -> String {
-    let lang = Lang(locale);
-    let title = lang.text("overview_routing_intent_title");
-    let status = routing_intent_status_copy(readback, &lang);
-    format!("{title} · {status}")
-}
-
-/// The three live readouts' labels, resolved from the shared copy owner.
-/// The traffic card's own series carry the upload/download figures, so this
-/// line shows only the connection count: one fact, one home.
-pub(crate) fn traffic_labels(locale: &str) -> TrafficLabels {
-    let lang = Lang(locale);
-    TrafficLabels {
-        upload: lang.tr("overview_upload").into_owned(),
-        download: lang.tr("overview_download").into_owned(),
-        connections: lang.tr("overview_connections").into_owned(),
-    }
-}
-
-/// The shared labels for the dashboard's live readouts.
-pub(crate) struct TrafficLabels {
-    pub(crate) upload: String,
-    pub(crate) download: String,
-    pub(crate) connections: String,
-}
-
-/// The live connection count and the readout's failure reason, formatted
-/// with the shared copy. The upload/download rates live on the traffic
-/// card's own series, so this line never repeats them: one fact, one home.
-fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    // OverviewPageSnapshot is available even before sampling. Its
-    // default numbers aren't measurements; the shell observation is.
-    let live = snapshot
-        .filter(|s| {
-            s.shell_readout.generation == s.core.generation
-                && s.shell_readout.session_token == s.core.session_token
-        })
-        .map(|s| &s.shell_readout);
-    let connections = live
-        .filter(|s| s.connections.value().is_some())
-        .map_or_else(|| "—".into(), |s| count_copy(s, PageId::Connections, &lang));
-    let mut summary = format!("{} {connections}", traffic_labels(locale).connections);
-    if let Some(s) = live {
-        let failure = rate_status(s, &lang);
-        if !failure.is_empty() {
-            summary.push_str(" · ");
-            summary.push_str(&failure);
+        LifecycleFacts {
+            state: format!("{state}: {reason}"),
+            detail: None,
         }
     }
-    summary
 }
 
-/// The observed core version. A snapshot that observed no version says
-/// so through the shared source copy; no snapshot at all is unobserved.
-pub(super) fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+/// The lifecycle state word alone: the pill's fact and the Runtime row's.
+pub(super) fn lifecycle_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    lifecycle_facts(locale, snapshot).state
+}
+
+/// The Android VPN readback's details, rendered beside the pill as its own
+/// text node instead of being glued onto the status word.
+fn lifecycle_details() -> impl IntoElement {
+    when(
+        || store::read(|s| lifecycle_facts(&store::locale(), s).detail.is_some()),
+        || {
+            text(|| {
+                store::read(|s| {
+                    lifecycle_facts(&store::locale(), s)
+                        .detail
+                        .unwrap_or_default()
+                })
+            })
+            .text_size(ui::role_size(TextRole::Micro))
+            .text_color(|| theme().muted_foreground)
+        },
+    )
+}
+
+/// The observed core version as two independent facts: the engine that
+/// answered and the version detail.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct VersionFacts {
+    engine: Option<String>,
+    detail: String,
+}
+
+fn observed_version(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> VersionFacts {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
+        return VersionFacts {
+            engine: None,
+            detail: lang.text("shell_readout_unknown").into_owned(),
+        };
     };
     let version = snapshot
         .pages
@@ -346,9 +337,107 @@ pub(super) fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> 
         Some(version) => format!("{} {version}", lang.tr("core_version")),
         None => lang.text("core_source_live_unknown_version").into_owned(),
     };
-    match &snapshot.core.identity {
-        Some(identity) => format!("{} · {detail}", identity.engine.as_str()),
-        None => detail,
+    VersionFacts {
+        engine: snapshot
+            .core
+            .identity
+            .as_ref()
+            .map(|identity| identity.engine.as_str().to_owned()),
+        detail,
+    }
+}
+
+/// The engine and the version as separate text nodes in the header.
+fn version_readout() -> impl IntoElement {
+    let facts = computed(|| store::read(|s| observed_version(&store::locale(), s)));
+    view()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .child(
+            when(
+                move || facts.with(|f| f.engine.is_some()),
+                move || {
+                    text(move || facts.with(|f| f.engine.clone().unwrap_or_default()))
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(|| theme().muted_foreground)
+                },
+            )
+            .otherwise(view),
+        )
+        .child(
+            text(move || facts.with(|f| f.detail.clone()))
+                .text_size(ui::role_size(TextRole::Caption))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(|| theme().muted_foreground),
+        )
+}
+
+/// The Runtime facts grid has one detail field per row; the engine and the
+/// version keep their own lines inside it.
+pub(super) fn version_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+    let facts = observed_version(locale, snapshot);
+    match facts.engine {
+        Some(engine) => format!("{engine}\n{}", facts.detail),
+        None => facts.detail,
+    }
+}
+
+/// The routing readback's status as one fact; the card's target icon and
+/// segmented choices already name the mode.
+fn routing_line(locale: &str, readback: &RoutingIntentSnapshot) -> String {
+    routing_intent_status_copy(readback, &Lang(locale))
+}
+
+/// The three live readouts' labels, resolved from the shared copy owner.
+/// The traffic card's own series carry the upload/download figures, so this
+/// line shows only the connection count: one fact, one home.
+pub(crate) fn traffic_labels(locale: &str) -> TrafficLabels {
+    let lang = Lang(locale);
+    TrafficLabels {
+        upload: lang.tr("overview_upload").into_owned(),
+        download: lang.tr("overview_download").into_owned(),
+        connections: lang.tr("overview_connections").into_owned(),
+    }
+}
+
+/// The shared labels for the dashboard's live readouts.
+pub(crate) struct TrafficLabels {
+    pub(crate) upload: String,
+    pub(crate) download: String,
+    pub(crate) connections: String,
+}
+
+/// The live traffic readout's facts: the connection count and, when the
+/// rate observation failed, that failure as its own field. The upload and
+/// download rates live on the traffic card's own series, so this readout
+/// never repeats them: one fact, one home.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct RatesReadout {
+    pub(crate) connections: String,
+    pub(crate) failure: Option<String>,
+}
+
+fn rates_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> RatesReadout {
+    let lang = Lang(locale);
+    // OverviewPageSnapshot is available even before sampling. Its
+    // default numbers aren't measurements; the shell observation is.
+    let live = snapshot
+        .filter(|s| {
+            s.shell_readout.generation == s.core.generation
+                && s.shell_readout.session_token == s.core.session_token
+        })
+        .map(|s| &s.shell_readout);
+    let connections = live
+        .filter(|s| s.connections.value().is_some())
+        .map_or_else(|| "—".into(), |s| count_copy(s, PageId::Connections, &lang));
+    RatesReadout {
+        connections: format!("{} {connections}", traffic_labels(locale).connections),
+        failure: live
+            .map(|s| rate_status(s, &lang))
+            .filter(|failure| !failure.is_empty()),
     }
 }
 
@@ -423,13 +512,10 @@ mod tests {
         );
         assert_eq!(
             routing_intent::observed_line("zh-CN", None),
-            format!(
-                "{} · {}",
-                lang.tr("overview_routing_intent_title"),
-                lang.text("shell_readout_unknown")
-            )
+            lang.text("shell_readout_unknown")
         );
-        assert!(rates_line("zh-CN", None).contains('—'));
+        assert!(rates_line("zh-CN", None).connections.contains('—'));
+        assert_eq!(rates_line("zh-CN", None).failure, None);
         assert_eq!(
             version_line("zh-CN", None),
             lang.text("shell_readout_unknown")
@@ -439,7 +525,11 @@ mod tests {
     #[test]
     fn an_unavailable_snapshot_keeps_its_observed_stopped_fact() {
         let mut snapshot = unavailable_snapshot();
-        assert!(rates_line("zh-CN", Some(&snapshot)).contains('—'));
+        assert!(
+            rates_line("zh-CN", Some(&snapshot))
+                .connections
+                .contains('—')
+        );
         snapshot.core.lifecycle = CoreLifecycle::Stopped;
         snapshot.core.failure = None;
         let lang = Lang("zh-CN");
@@ -447,13 +537,20 @@ mod tests {
             lifecycle_line("zh-CN", Some(&snapshot)),
             lang.tr("status_stopped")
         );
-        assert!(
-            routing_intent::observed_line("zh-CN", Some(&snapshot))
-                .ends_with(&*lang.text("shell_readout_unknown"))
+        assert_eq!(
+            routing_intent::observed_line("zh-CN", Some(&snapshot)),
+            lang.text("shell_readout_unknown")
         );
         assert_eq!(
             version_line("zh-CN", Some(&snapshot)),
             lang.text("core_source_live_unknown_version")
+        );
+        assert_eq!(
+            observed_version("zh-CN", Some(&snapshot)),
+            VersionFacts {
+                engine: None,
+                detail: lang.text("core_source_live_unknown_version").into_owned(),
+            }
         );
     }
 

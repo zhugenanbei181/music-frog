@@ -151,7 +151,7 @@ fn start() -> Fixture {
     let mut app = Headless::start(EngineConfig::new(Root::of::<App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Origin catalog · 订阅").unwrap();
+    app.wait_for("Origin catalog").unwrap();
     Fixture {
         app,
         owner,

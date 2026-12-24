@@ -1,6 +1,7 @@
 //! Search the desktop shell's local page destinations. The shared catalogue
 //! supplies names and matching, but no owner command handler enters this view.
 
+use crate::components::ui;
 use crate::route::Route;
 use crate::{nav, store};
 use infiltrator_contract::command_catalogue::{CommandCatalogue, CommandTarget, ShellPage};
@@ -10,7 +11,6 @@ use infiltrator_presentation::command_palette_projection::filtered_indices;
 use infiltrator_shared::fuzzy_search::pinyin_fuzzy_match;
 use infiltrator_shared::locales::{Lang, Localizer};
 use nsh_base::{button, dialog, input, theme};
-use nsh_core::Color;
 use nsh_core::keymap::When;
 use nsh_core::prelude::*;
 
@@ -88,7 +88,7 @@ pub(super) fn preview(open: Signal<bool>, opener: ElementRef) -> impl IntoElemen
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(Color::rgba(0, 0, 0, 128))
+                .bg(move || ui::modal_scrim())
                 .child(
                     view()
                         .w_full()

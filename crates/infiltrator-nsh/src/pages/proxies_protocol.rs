@@ -332,12 +332,14 @@ fn settle<T>(
     }
 }
 
+/// The draft's identity as one fact: its name, or its node type while an
+/// imported draft is still unnamed. The type, server and port are published
+/// by the form's own fields and the share-link preview, so this header never
+/// glues them into a second line.
 fn draft_summary(locale: &str, studio: Option<&ProtocolStudioSnapshot>) -> String {
     match studio.and_then(|studio| studio.draft.as_ref()) {
-        Some(draft) => format!(
-            "{} · {} · {}:{}",
-            draft.node_type, draft.name, draft.server, draft.port
-        ),
+        Some(draft) if !draft.name.trim().is_empty() => draft.name.trim().to_owned(),
+        Some(draft) => draft.node_type.clone(),
         None => Lang(locale).text("protocol_form_no_draft").into_owned(),
     }
 }

@@ -173,7 +173,7 @@ fn the_editor_opens_the_loaded_document_from_the_profiles_page() {
     // Editor, which seeds its draft from the published readback.
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("Alpha").unwrap();
     app.wait_for("编辑").unwrap();
     app.press("编辑").unwrap();
     app.wait_for("text:mixed-port: 7890").unwrap();
@@ -193,7 +193,7 @@ fn editor_tabs_load_the_selected_profile_through_the_host() {
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("Alpha").unwrap();
     app.press("编辑").unwrap();
     app.wait_for("text:mixed-port: 7890").unwrap();
     app.press("覆写 Mixin").unwrap();
@@ -235,7 +235,7 @@ fn catalog_delete_requires_confirmation_and_cancel_never_submits() {
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("Alpha").unwrap();
     assert!(app.screen().enabled("text:删除").unwrap());
     app.press("text:删除").unwrap();
     app.wait_for("text:配置“Alpha”将被永久删除。").unwrap();
@@ -255,7 +255,7 @@ fn catalog_delete_without_current_scope_is_visibly_disabled_and_sends_nothing() 
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("Alpha").unwrap();
     app.wait_for("text:删除").unwrap();
     let was_enabled = app.screen().enabled("text:删除").unwrap();
     let press = app.press("text:删除");
@@ -276,7 +276,7 @@ fn aggregation_preview_and_save_use_the_same_catalog_identity() {
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
     app.wait_for("核心概览").unwrap();
     app.press("配置订阅").unwrap();
-    app.wait_for("Alpha · 本地").unwrap();
+    app.wait_for("Alpha").unwrap();
     app.press("多订阅配置聚合器").unwrap();
     app.wait_for("id:aggregation-target").unwrap();
     app.type_text("id:aggregation-target", "Beta").unwrap();

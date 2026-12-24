@@ -1,10 +1,12 @@
 //! Explicit, owner-fenced history actions shared by the editor and Sync.
 //! Never reuse an unrelated global diff or a prior review to authorize a write.
 
+use crate::components::{ui, ui_widgets};
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{FontFamilyToken, IconSemantic, TextRole};
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
-use infiltrator_contract::yaml_ast_diff::YamlAstDiffSnapshot;
+use infiltrator_contract::yaml_ast_diff::{DiffKind, YamlAstDiffSnapshot};
 use infiltrator_presentation::diff::project_diff_chunks;
 use infiltrator_presentation::profile_preview::redact_profile_preview_bounded;
 use infiltrator_presentation::snapshot_restore_projection::project_restore;
@@ -36,50 +38,276 @@ fn diff_intent(target: &SnapshotRestoreTarget) -> CommandIntent {
     }
 }
 
-fn diff_body(diff: &YamlAstDiffSnapshot, lang: &Lang<'_>) -> String {
+fn kind_label(kind: DiffKind) -> &'static str {
+    match kind {
+        DiffKind::Insert => "diff_kind_added",
+        DiffKind::Delete => "diff_kind_removed",
+        DiffKind::Modify => "diff_kind_modified",
+        DiffKind::Equal => "snapshot_diff_identical",
+    }
+}
+
+fn kind_icon(kind: DiffKind) -> IconSemantic {
+    match kind {
+        DiffKind::Insert => IconSemantic::Plus,
+        DiffKind::Delete => IconSemantic::Minus,
+        DiffKind::Modify => IconSemantic::Edit,
+        DiffKind::Equal => IconSemantic::Check,
+    }
+}
+
+fn kind_tone(kind: DiffKind) -> ui::Tone {
+    match kind {
+        DiffKind::Insert => ui::Tone::Success,
+        DiffKind::Delete => ui::Tone::Danger,
+        DiffKind::Modify => ui::Tone::Warning,
+        DiffKind::Equal => ui::Tone::Neutral,
+    }
+}
+
+/// One labelled change count from the diff statistics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DiffCount {
+    kind: DiffKind,
+    count: usize,
+}
+
+impl DiffCount {
+    /// The one-line form for the review disclosure: a labelled figure.
+    fn line(self) -> String {
+        format!(
+            "{} {}{}",
+            store::tr(kind_label(self.kind)),
+            self.kind.symbol(),
+            self.count
+        )
+    }
+}
+
+/// One changed block of a diff: an opaque payload descriptor with its own
+/// line ranges and span.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct DiffBlock {
+    kind: DiffKind,
+    old_line: Option<usize>,
+    new_line: Option<usize>,
+    lines: usize,
+}
+
+fn range(line: Option<usize>) -> String {
+    line.map(|line| line.to_string())
+        .unwrap_or_else(|| "—".into())
+}
+
+impl DiffBlock {
+    /// The one-line payload form: kind, source range, target range, span.
+    fn line(self) -> String {
+        format!(
+            "{}  {} → {}  ({} ×)",
+            self.kind.symbol(),
+            range(self.old_line),
+            range(self.new_line),
+            self.lines
+        )
+    }
+}
+
+/// The diff body split into the facts it publishes: the no-changes word,
+/// one labelled count per change kind, and one payload line per block.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct DiffBody {
+    identical: Option<String>,
+    counts: Vec<DiffCount>,
+    blocks: Vec<DiffBlock>,
+}
+
+fn diff_body(diff: &YamlAstDiffSnapshot, lang: &Lang<'_>) -> DiffBody {
     let stats = diff.stats;
     if stats.is_identical() {
-        return lang.text("snapshot_diff_no_changes").into_owned();
+        return DiffBody {
+            identical: Some(lang.text("snapshot_diff_no_changes").into_owned()),
+            ..DiffBody::default()
+        };
     }
     // Raw, partial YAML lines do not retain nesting, so redacting each
     // changed line alone can expose a secret nested under an unchanged
-    // parent. Display precise source/target line ranges; the approved
+    // parent. Publish precise source/target line ranges; the approved
     // review shows the two independently masked complete documents.
-    let mut summary = format!(
-        "{} +{} · {} −{} · {} ~{}",
-        lang.text("diff_kind_added"),
-        stats.additions,
-        lang.text("diff_kind_removed"),
-        stats.deletions,
-        lang.text("diff_kind_modified"),
-        stats.modifications
-    );
-    for chunk in project_diff_chunks(&diff.unified_lines) {
-        let line = |n: Option<usize>| n.map(|n| n.to_string()).unwrap_or_else(|| "—".into());
-        summary.push_str(&format!(
-            "\n{}  {} → {}  ({} ×)",
-            chunk.kind.symbol(),
-            line(chunk.old_line),
-            line(chunk.new_line),
-            chunk.lines
-        ));
+    DiffBody {
+        identical: None,
+        counts: vec![
+            DiffCount {
+                kind: DiffKind::Insert,
+                count: stats.additions,
+            },
+            DiffCount {
+                kind: DiffKind::Delete,
+                count: stats.deletions,
+            },
+            DiffCount {
+                kind: DiffKind::Modify,
+                count: stats.modifications,
+            },
+        ],
+        blocks: project_diff_chunks(&diff.unified_lines)
+            .into_iter()
+            .map(|chunk| DiffBlock {
+                kind: chunk.kind,
+                old_line: chunk.old_line,
+                new_line: chunk.new_line,
+                lines: chunk.lines,
+            })
+            .collect(),
     }
-    summary
 }
 
-fn comparison_text(comparison: &Comparison, lang: &Lang<'_>) -> String {
+/// One comparison disclosure split into fields: the target identity, the
+/// status word, the diff body and whether it can be dismissed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ComparisonView {
+    profile: String,
+    snapshot: String,
+    notice: String,
+    body: DiffBody,
+    close: bool,
+}
+
+fn comparison_view(comparison: &Comparison, lang: &Lang<'_>) -> ComparisonView {
     match comparison {
-        Comparison::Closed => String::new(),
-        Comparison::Loading(_) => lang.text("snapshot_diff_loading").into_owned(),
-        Comparison::Failed(failure) => failure_message(failure, lang),
-        Comparison::Loaded(target, diff) => {
-            let body = diff
+        Comparison::Closed => ComparisonView::default(),
+        Comparison::Loading(_) => ComparisonView {
+            notice: lang.text("snapshot_diff_loading").into_owned(),
+            ..ComparisonView::default()
+        },
+        Comparison::Failed(failure) => ComparisonView {
+            notice: failure_message(failure, lang),
+            close: true,
+            ..ComparisonView::default()
+        },
+        Comparison::Loaded(target, diff) => ComparisonView {
+            profile: target.profile.clone(),
+            snapshot: target.snapshot_id.clone(),
+            notice: if diff.is_none() {
+                lang.text("snapshot_diff_empty").into_owned()
+            } else {
+                String::new()
+            },
+            body: diff
                 .as_ref()
                 .map(|diff| diff_body(diff, lang))
-                .unwrap_or_else(|| lang.text("snapshot_diff_empty").into_owned());
-            format!("{} · {}\n{body}", target.profile, target.snapshot_id)
-        }
+                .unwrap_or_default(),
+            close: true,
+        },
     }
+}
+
+fn diff_count_chip(count: DiffCount) -> impl IntoElement {
+    let tone = kind_tone(count.kind);
+    view()
+        .flex_row()
+        .items_center()
+        .gap(px(5.0))
+        .px_2()
+        .py(px(2.0))
+        .rounded(px(999.0))
+        .bg(move || ui::tint(tone))
+        .border_1()
+        .border_color(move || ui::tone_border(tone))
+        .child(ui_widgets::icon_svg(
+            kind_icon(count.kind),
+            12.0,
+            move || ui::tone_ink(tone),
+        ))
+        .child(
+            text(move || store::tr(kind_label(count.kind)))
+                .text_size(ui::role_size(TextRole::Micro))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || ui::tone_ink(tone)),
+        )
+        .child(
+            text(count.count.to_string())
+                .text_size(ui::role_size(TextRole::NumericSmall))
+                .font_weight(FontWeight::SEMIBOLD)
+                .tabular_nums()
+                .text_color(move || ui::tone_ink(tone)),
+        )
+}
+
+/// One changed block as its own monospaced payload row: the line ranges and
+/// span are opaque positions, so they stay one verbatim line with no label
+/// glued beside them.
+fn diff_block_row(block: DiffBlock) -> impl IntoElement {
+    view()
+        .px_2()
+        .py_1()
+        .rounded(move || theme().radius)
+        .bg(move || theme().background)
+        .border_l(px(2.0))
+        .border_l_color(move || ui::tone_ink(kind_tone(block.kind)))
+        .child(
+            text(block.line())
+                .font_family(FontFamilyToken::Mono.as_str())
+                .text_size(ui::role_size(TextRole::MonoMicro))
+                .text_color(move || theme().muted_foreground),
+        )
+}
+
+fn comparison_panel(shown: ComparisonView, comparison: Signal<Comparison>) -> impl IntoElement {
+    let ComparisonView {
+        profile,
+        snapshot,
+        notice,
+        body,
+        close,
+    } = shown;
+    let mut panel = view().flex_col().gap_2();
+    if !profile.is_empty() || !snapshot.is_empty() {
+        panel = panel.child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(profile)
+                        .text_size(ui::role_size(TextRole::Caption))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(move || theme().foreground),
+                )
+                .child(ui_widgets::action_label(
+                    IconSemantic::Target,
+                    TextRole::Micro,
+                    || theme().muted_foreground,
+                    move || snapshot.clone(),
+                )),
+        );
+    }
+    if !notice.is_empty() {
+        panel = panel.child(text(notice).text_color(move || theme().muted_foreground));
+    }
+    if let Some(identical) = body.identical {
+        panel = panel.child(text(identical).text_color(move || theme().muted_foreground));
+    }
+    if !body.counts.is_empty() {
+        let mut counts = view().flex_row().flex_wrap().items_center().gap_2();
+        for count in body.counts {
+            counts = counts.child(diff_count_chip(count));
+        }
+        panel = panel.child(counts);
+    }
+    if !body.blocks.is_empty() {
+        let mut blocks = view().flex_col().gap_1();
+        for block in body.blocks {
+            blocks = blocks.child(diff_block_row(block));
+        }
+        panel = panel.child(blocks);
+    }
+    if close {
+        panel = panel.child(action("sync_diff_close", move || {
+            comparison.set(Comparison::Closed)
+        }));
+    }
+    panel
 }
 
 #[derive(Clone, Copy)]
@@ -179,38 +407,13 @@ impl ReviewPanel {
         view()
             .flex_col()
             .gap_2()
-            .child(
-                when(
-                    move || self.comparison.with(|s| !matches!(s, Comparison::Closed)),
-                    move || {
-                        view()
-                            .gap_2()
-                            .child(
-                                text(move || {
-                                    self.comparison
-                                        .with(|v| comparison_text(v, &Lang(&store::locale())))
-                                })
-                                .text_color(move || theme().foreground),
-                            )
-                            .child(
-                                when(
-                                    move || {
-                                        !self
-                                            .comparison
-                                            .with(|v| matches!(v, Comparison::Loading(_)))
-                                    },
-                                    move || {
-                                        action("sync_diff_close", move || {
-                                            self.comparison.set(Comparison::Closed)
-                                        })
-                                    },
-                                )
-                                .otherwise(view),
-                            )
-                    },
+            .child(dynamic(move || {
+                comparison_panel(
+                    comparison_view(&self.comparison.get(), &Lang(&store::locale())),
+                    self.comparison,
                 )
-                .otherwise(view),
-            )
+                .into_element()
+            }))
             .child(dynamic(move || {
                 Some(review_body(opening.get()?, self.source))
             }))
@@ -227,21 +430,66 @@ fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
         .child(text(move || store::tr(key)).text_color(move || theme().foreground))
 }
 
-fn review_text(model: &SnapshotRestoreWorkbench, lang: &Lang<'_>) -> String {
+/// One row of the restore review disclosure: exactly one fact per row.
+enum ReviewLine {
+    Status(String),
+    Detail(String),
+    Identical(String),
+    Count(DiffCount),
+    Block(DiffBlock),
+    Heading(&'static str),
+    Payload(String),
+}
+
+fn review_lines(model: &SnapshotRestoreWorkbench, lang: &Lang<'_>) -> Vec<ReviewLine> {
     let projection = project_restore(model, lang);
-    let mut text = projection.status;
-    if let Some(review) = model.review() {
-        text.push_str(&format!(
-            "\n{}\n{}\n{}\n{}\n{}\n{}",
-            projection.details,
-            diff_body(&review.difference, lang),
-            lang.text("snapshot_restore_before"),
-            redact_profile_preview_bounded(&review.before_yaml, 100),
-            lang.text("snapshot_restore_after"),
-            redact_profile_preview_bounded(&review.restored_yaml, 100)
-        ));
+    let mut lines = vec![ReviewLine::Status(projection.status)];
+    let Some(review) = model.review() else {
+        return lines;
+    };
+    lines.push(ReviewLine::Detail(projection.details));
+    let body = diff_body(&review.difference, lang);
+    if let Some(identical) = body.identical {
+        lines.push(ReviewLine::Identical(identical));
     }
-    text
+    lines.extend(body.counts.into_iter().map(ReviewLine::Count));
+    lines.extend(body.blocks.into_iter().map(ReviewLine::Block));
+    lines.push(ReviewLine::Heading("snapshot_restore_before"));
+    lines.push(ReviewLine::Payload(redact_profile_preview_bounded(
+        &review.before_yaml,
+        100,
+    )));
+    lines.push(ReviewLine::Heading("snapshot_restore_after"));
+    lines.push(ReviewLine::Payload(redact_profile_preview_bounded(
+        &review.restored_yaml,
+        100,
+    )));
+    lines
+}
+
+fn review_line(line: ReviewLine) -> impl IntoElement {
+    match line {
+        ReviewLine::Status(value) => text(value).text_color(move || theme().foreground),
+        ReviewLine::Detail(value) => text(value)
+            .text_size(ui::role_size(TextRole::Micro))
+            .text_color(move || theme().muted_foreground),
+        ReviewLine::Identical(value) => text(value).text_color(move || theme().muted_foreground),
+        ReviewLine::Count(count) => text(count.line())
+            .text_size(ui::role_size(TextRole::MonoMicro))
+            .tabular_nums()
+            .text_color(move || ui::tone_ink(kind_tone(count.kind))),
+        ReviewLine::Block(block) => text(block.line())
+            .font_family(FontFamilyToken::Mono.as_str())
+            .text_size(ui::role_size(TextRole::MonoMicro))
+            .text_color(move || theme().muted_foreground),
+        ReviewLine::Heading(key) => text(move || store::tr(key))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(move || theme().foreground),
+        ReviewLine::Payload(value) => text(value)
+            .font_family(FontFamilyToken::Mono.as_str())
+            .text_size(ui::role_size(TextRole::MonoMicro))
+            .text_color(move || theme().muted_foreground),
+    }
 }
 
 fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
@@ -253,26 +501,34 @@ fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(move || theme().foreground),
         )
-        .child(
-            scroll().h(px(216.0)).child(
-                text(move || match authority::visibility(opening, viewing) {
-                    Some(Visibility::Verified) => authority::with_model(opening, |model| {
-                        review_text(model, &Lang(&store::locale()))
-                    })
-                    .unwrap_or_default(),
-                    Some(Visibility::Committed) => store::tr("snapshot_restore_committed"),
-                    Some(Visibility::AwaitingHistory) => {
-                        store::tr("snapshot_restore_history_unverified")
-                    }
-                    Some(Visibility::EditorWorkspaceChanged) => {
-                        store::tr("snapshot_restore_editor_workspace_changed")
-                    }
-                    Some(Visibility::Retired) => store::tr("snapshot_restore_scope_retired"),
-                    None => String::new(),
+        .child(scroll().h(px(216.0)).child(dynamic(move || {
+            let lines = match authority::visibility(opening, viewing) {
+                Some(Visibility::Verified) => authority::with_model(opening, |model| {
+                    review_lines(model, &Lang(&store::locale()))
                 })
-                .text_color(move || theme().foreground),
-            ),
-        )
+                .unwrap_or_default(),
+                Some(Visibility::Committed) => {
+                    vec![ReviewLine::Status(store::tr("snapshot_restore_committed"))]
+                }
+                Some(Visibility::AwaitingHistory) => vec![ReviewLine::Status(store::tr(
+                    "snapshot_restore_history_unverified",
+                ))],
+                Some(Visibility::EditorWorkspaceChanged) => vec![ReviewLine::Status(store::tr(
+                    "snapshot_restore_editor_workspace_changed",
+                ))],
+                Some(Visibility::Retired) => {
+                    vec![ReviewLine::Status(store::tr(
+                        "snapshot_restore_scope_retired",
+                    ))]
+                }
+                None => Vec::new(),
+            };
+            let mut column = view().flex_col().gap_1();
+            for line in lines {
+                column = column.child(review_line(line));
+            }
+            column
+        })))
         .child(
             view()
                 .flex_row()
@@ -342,8 +598,25 @@ mod tests {
                 .validate_for(&intent)
                 .is_ok()
         );
-        let text = diff_body(&diff, &Lang("zh-CN"));
-        assert!(text.contains("+1") && text.contains("→ 3") && !text.contains("secret"));
+        let body = diff_body(&diff, &Lang("zh-CN"));
+        assert!(
+            body.counts
+                .iter()
+                .any(|count| count.kind == DiffKind::Insert && count.count == 1),
+            "{body:?}"
+        );
+        assert!(
+            body.blocks
+                .iter()
+                .any(|block| block.kind == DiffKind::Insert
+                    && block.old_line.is_none()
+                    && block.new_line == Some(3)),
+            "{body:?}"
+        );
+        assert!(
+            !format!("{body:?}").contains("secret"),
+            "changed content is never published in the block payload"
+        );
         diff.source_path = Some("different".into());
         assert!(
             CommandOutput::SnapshotDiffLoaded(Some(Box::new(diff)))

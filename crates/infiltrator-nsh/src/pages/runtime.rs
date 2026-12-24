@@ -104,17 +104,21 @@ pub(crate) fn runtime() -> NavPage {
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
-                    |row, _| match row.get_untracked() {
-                        Row::Section { title } => view().child(
-                            text(title)
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(|| theme().foreground),
-                        ),
-                        Row::Facts { items } => {
-                            let mut grid = view().flex_row().flex_wrap().gap_2();
-                            for fact in items {
-                                grid = grid.child(
-                                    ui::row_card()
+                    // The row's content is built inside `dynamic`, so a fact
+                    // the owner changes is read again when the row's item
+                    // signal changes: the row keeps its identity and its
+                    // place in the list, and only the text it shows moves.
+                    move |row, _| {
+                        dynamic(move || match row.get() {
+                            Row::Section { title } => view().child(
+                                text(title)
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(|| theme().foreground),
+                            ),
+                            Row::Facts { items } => {
+                                let mut grid = view().flex_row().flex_wrap().gap_2();
+                                for fact in items {
+                                    let mut card = ui::row_card()
                                         .flex_col()
                                         .flex_1()
                                         .min_w(px(180.0))
@@ -126,101 +130,110 @@ pub(crate) fn runtime() -> NavPage {
                                                 .text_size(ui::role_size(TextRole::Micro))
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(|| theme().muted_foreground),
-                                        )
-                                        .child(
+                                        );
+                                    if let Some(context) = fact.context {
+                                        card = card.child(
+                                            text(context)
+                                                .text_size(ui::role_size(TextRole::Micro))
+                                                .text_color(|| theme().muted_foreground),
+                                        );
+                                    }
+                                    grid = grid.child(
+                                        card.child(
                                             text(fact.detail)
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .tabular_nums()
                                                 .text_color(|| theme().foreground),
                                         ),
-                                );
+                                    );
+                                }
+                                grid
                             }
-                            grid
-                        }
-                        Row::Offline { label, facts } => ui::row_card()
-                            .flex_col()
-                            .gap_2()
-                            .px_3()
-                            .py_2()
-                            .child(text(label).text_color(|| theme().foreground))
-                            .child(
-                                view()
-                                    .grid()
-                                    .grid_cols(3u16)
-                                    .gap_2()
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Shield,
-                                        Tone::Accent,
-                                        "core_offline_policy_label",
-                                        move || facts.policy.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Activity,
-                                        Tone::Success,
-                                        "core_offline_state_title",
-                                        move || facts.state.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::FileText,
-                                        Tone::Neutral,
-                                        "core_offline_config_title",
-                                        move || facts.config.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Server,
-                                        Tone::Warning,
-                                        "core_offline_binary_title",
-                                        move || facts.binary.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Globe,
-                                        Tone::Neutral,
-                                        "core_offline_geoip_title",
-                                        move || facts.geoip.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Network,
-                                        Tone::Neutral,
-                                        "core_offline_remote_title",
-                                        move || facts.remote.clone(),
-                                    )),
-                            ),
-                        Row::Resources { label, facts } => ui::row_card()
-                            .flex_col()
-                            .gap_2()
-                            .px_3()
-                            .py_2()
-                            .child(text(label).text_color(|| theme().foreground))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .gap_2()
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Server,
-                                        Tone::Accent,
-                                        "settings_core_memory_title",
-                                        move || facts.memory.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Activity,
-                                        Tone::Success,
-                                        "settings_core_cpu_title",
-                                        move || facts.cpu.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Target,
-                                        Tone::Neutral,
-                                        "settings_core_memory_limit_title",
-                                        move || facts.memory_limit.clone(),
-                                    ))
-                                    .child(ui_widgets::metric_card(
-                                        IconSemantic::Refresh,
-                                        Tone::Warning,
-                                        "settings_core_gc_title",
-                                        move || facts.gc.clone(),
-                                    )),
-                            ),
+                            Row::Offline { label, facts } => ui::row_card()
+                                .flex_col()
+                                .gap_2()
+                                .px_3()
+                                .py_2()
+                                .child(text(label).text_color(|| theme().foreground))
+                                .child(
+                                    view()
+                                        .grid()
+                                        .grid_cols(3u16)
+                                        .gap_2()
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Shield,
+                                            Tone::Accent,
+                                            "core_offline_policy_label",
+                                            move || facts.policy.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Activity,
+                                            Tone::Success,
+                                            "core_offline_state_title",
+                                            move || facts.state.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::FileText,
+                                            Tone::Neutral,
+                                            "core_offline_config_title",
+                                            move || facts.config.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Server,
+                                            Tone::Warning,
+                                            "core_offline_binary_title",
+                                            move || facts.binary.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Globe,
+                                            Tone::Neutral,
+                                            "core_offline_geoip_title",
+                                            move || facts.geoip.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Network,
+                                            Tone::Neutral,
+                                            "core_offline_remote_title",
+                                            move || facts.remote.clone(),
+                                        )),
+                                ),
+                            Row::Resources { label, facts } => ui::row_card()
+                                .flex_col()
+                                .gap_2()
+                                .px_3()
+                                .py_2()
+                                .child(text(label).text_color(|| theme().foreground))
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .gap_2()
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Server,
+                                            Tone::Accent,
+                                            "settings_core_memory_title",
+                                            move || facts.memory.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Activity,
+                                            Tone::Success,
+                                            "settings_core_cpu_title",
+                                            move || facts.cpu.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Target,
+                                            Tone::Neutral,
+                                            "settings_core_memory_limit_title",
+                                            move || facts.memory_limit.clone(),
+                                        ))
+                                        .child(ui_widgets::metric_card(
+                                            IconSemantic::Refresh,
+                                            Tone::Warning,
+                                            "settings_core_gc_title",
+                                            move || facts.gc.clone(),
+                                        )),
+                                ),
+                        })
                     },
                 )),
         ),
@@ -351,19 +364,35 @@ fn version_actions() -> impl IntoElement {
                 .py_2()
                 .rounded(|| theme().radius)
                 .child(
-                    text(move || {
-                        armed.with(|a| {
-                            a.as_ref().map_or_else(String::new, |a| {
-                                format!(
-                                    "{} · {} → {}",
-                                    store::tr("core_rollback_action"),
-                                    a.current.as_deref().unwrap_or("—"),
-                                    a.target
-                                )
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_1()
+                        .child(
+                            text(move || {
+                                armed.with(|a| {
+                                    a.as_ref().map_or_else(String::new, |_| {
+                                        store::tr("core_rollback_action")
+                                    })
+                                })
                             })
-                        })
-                    })
-                    .text_color(|| theme().destructive),
+                            .text_color(|| theme().destructive),
+                        )
+                        .child(
+                            text(move || {
+                                armed.with(|a| {
+                                    a.as_ref().map_or_else(String::new, |a| {
+                                        format!(
+                                            "{} → {}",
+                                            a.current.as_deref().unwrap_or("—"),
+                                            a.target
+                                        )
+                                    })
+                                })
+                            })
+                            .text_color(|| theme().destructive),
+                        ),
                 ),
         )
         .child(
@@ -387,6 +416,9 @@ fn version_actions() -> impl IntoElement {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Fact {
     label: String,
+    /// A second named fact qualifying the row (a release channel beside its
+    /// engine), rendered between the label and the detail.
+    context: Option<String>,
     detail: String,
 }
 
@@ -413,9 +445,20 @@ enum Row {
 }
 
 impl Row {
+    /// The key names the row, not its facts: a keyed list keeps the element
+    /// that holds the keyboard focus, and a fact that changes while the row
+    /// stays mounted is read again at render time (the row's content is
+    /// built inside `dynamic`), so the row need not be remade to show it.
+    ///
+    /// A key that carried the values would remake the row on every
+    /// readback, and a remade row drops the focus and retires whatever the
+    /// user had open in it.
     fn key(&self) -> String {
         match self {
             Self::Section { title } => format!("section:{title}"),
+            // The facts of one grid share a tile grid, so the grid is one
+            // row: its identity is the set of labels it shows, and each
+            // label's value is read again when the owner publishes it.
             Self::Facts { items } => format!(
                 "facts:{}",
                 items
@@ -433,12 +476,22 @@ impl Row {
 /// Append one fact to the trailing grid, or open a new one when the last
 /// row is not a fact grid.
 fn push_fact(rows: &mut Vec<Row>, label: String, detail: String) {
+    push_item(
+        rows,
+        Fact {
+            label,
+            context: None,
+            detail,
+        },
+    );
+}
+
+/// Append one already-assembled fact, keeping the trailing grid together.
+fn push_item(rows: &mut Vec<Row>, fact: Fact) {
     if let Some(Row::Facts { items }) = rows.last_mut() {
-        items.push(Fact { label, detail });
+        items.push(fact);
     } else {
-        rows.push(Row::Facts {
-            items: vec![Fact { label, detail }],
-        });
+        rows.push(Row::Facts { items: vec![fact] });
     }
 }
 
@@ -480,10 +533,13 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                 CoreChannelStatus::Ready { release } => release.version.clone(),
                 CoreChannelStatus::Failed { failure } => redact_line(&failure.message, &[]),
             };
-            push_fact(
+            push_item(
                 &mut rows,
-                channel.engine_id.as_str().to_owned(),
-                format!("{} · {detail}", channel.channel.channel_id.as_str()),
+                Fact {
+                    label: channel.engine_id.as_str().to_owned(),
+                    context: Some(channel.channel.channel_id.as_str().to_owned()),
+                    detail,
+                },
             );
         }
     }

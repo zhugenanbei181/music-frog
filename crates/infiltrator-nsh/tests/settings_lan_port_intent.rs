@@ -206,13 +206,22 @@ fn reveal_in_scroll(app: &mut Headless, selector: &str) {
     );
 }
 
+/// The row `selector` names reads `text`: its accessible name, or the
+/// description it publishes for the state that is no longer glued onto the
+/// name (the switch's own checked state is the policy fact).
 fn see_at(app: &mut Headless, selector: &str, text: &str) {
     app.wait_until(&format!("{selector} contains {text}"), WAIT, |screen| {
         screen
             .accessibility(Some(selector))
             .ok()
             .flatten()
-            .is_some_and(|node| node.name.contains(text))
+            .is_some_and(|node| {
+                node.name.contains(text)
+                    || node
+                        .description
+                        .as_deref()
+                        .is_some_and(|description| description.contains(text))
+            })
     })
     .unwrap();
 }
@@ -237,7 +246,7 @@ fn lan_security_row_submits_the_inverted_policy_and_renders_the_owner_readback()
     let mut app = start(owner.clone());
     open_settings(&mut app, LAN_ROW);
     reveal_in_scroll(&mut app, LAN_ROW);
-    see_at(&mut app, LAN_ROW, "HTTP 基本认证 · 已关闭");
+    see_at(&mut app, LAN_ROW, "已关闭");
     app.press(LAN_ROW).unwrap();
     app.wait_until("the owner received the LAN security toggle", WAIT, |_| {
         owner.submitted.lock().unwrap().len() == 1
@@ -255,7 +264,7 @@ fn lan_security_row_submits_the_inverted_policy_and_renders_the_owner_readback()
             credentials: None,
         }
     );
-    see_at(&mut app, LAN_ROW, "HTTP 基本认证 · 已开启");
+    see_at(&mut app, LAN_ROW, "已开启");
     assert_eq!(owner.submitted.lock().unwrap().len(), 1);
 }
 
@@ -283,7 +292,7 @@ fn lan_security_refusal_reaches_the_notice_and_keeps_the_published_policy() {
     let mut app = start(owner.clone());
     open_settings(&mut app, LAN_ROW);
     reveal_in_scroll(&mut app, LAN_ROW);
-    see_at(&mut app, LAN_ROW, "HTTP 基本认证 · 已关闭");
+    see_at(&mut app, LAN_ROW, "已关闭");
     app.press(LAN_ROW).unwrap();
     app.wait_until("the owner refused the LAN security toggle", WAIT, |_| {
         owner.submitted.lock().unwrap().len() == 1
@@ -299,7 +308,7 @@ fn lan_security_refusal_reaches_the_notice_and_keeps_the_published_policy() {
         }
     ));
     app.wait_for("text:/LAN security write refused/").unwrap();
-    see_at(&mut app, LAN_ROW, "HTTP 基本认证 · 已关闭");
+    see_at(&mut app, LAN_ROW, "已关闭");
     assert_eq!(owner.submitted.lock().unwrap().len(), 1);
 }
 

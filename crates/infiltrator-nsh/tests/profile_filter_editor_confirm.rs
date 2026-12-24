@@ -38,7 +38,7 @@ use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(5);
 const ID: &str = "synthetic-filter-confirm-profile";
-const CARD: &str = "text:Filter confirm fixture · Sub";
+const CARD: &str = "text:Filter confirm fixture";
 const FILTER: &str = "text:Filter";
 const INCLUDE: &str = "text:Include keywords (regex, comma-separated, empty = all)";
 const APPLY: &str = "text:Apply Filter";

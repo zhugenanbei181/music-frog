@@ -2,6 +2,8 @@
 //! control can read or write secret material. Probe results and PAC state
 //! are displayed from the host independently of in-flight actions.
 use crate::components::field::styled_input;
+use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::pages::probe_settings;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
@@ -9,6 +11,7 @@ use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::controller_policy::{
     ControllerBinding, ControllerEndpointIntent, ControllerSecretIntent,
 };
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::mtu::MtuProbeState;
 use infiltrator_contract::pac::PacServiceState;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
@@ -134,17 +137,27 @@ pub(super) fn controller() -> impl IntoElement {
                 .text_color(|| theme().foreground),
         )
         .child(
-            text(|| {
-                store::read(|s| {
-                    let status = s
-                        .map(|s| {
-                            format_controller_auth(&s.controller_auth, &Lang(&store::locale()))
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(|| store::tr("settings_controller_auth_title"))
+                        .text_color(|| theme().muted_foreground),
+                )
+                .child(
+                    text(|| {
+                        store::read(|s| {
+                            s.map(|s| {
+                                format_controller_auth(&s.controller_auth, &Lang(&store::locale()))
+                            })
+                            .unwrap_or_else(|| store::tr("shell_readout_unknown"))
                         })
-                        .unwrap_or_else(|| store::tr("shell_readout_unknown"));
-                    format!("{} · {status}", store::tr("settings_controller_auth_title"))
-                })
-            })
-            .text_color(|| theme().muted_foreground),
+                    })
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(|| theme().foreground),
+                ),
         )
         .child(
             when(
@@ -154,17 +167,27 @@ pub(super) fn controller() -> impl IntoElement {
                         .flex_col()
                         .gap_2()
                         .child(
-                            text(move || {
-                                format!(
-                                    "{} · {}",
-                                    store::tr("settings_controller_port_label"),
-                                    seed.with(|s| s
-                                        .as_ref()
-                                        .map(|s| s.port.to_string())
-                                        .unwrap_or_default())
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    text(|| store::tr("settings_controller_port_label"))
+                                        .text_color(|| theme().foreground),
                                 )
-                            })
-                            .text_color(|| theme().foreground),
+                                .child(ui_widgets::numeric_action_label(
+                                    IconSemantic::Plug,
+                                    TextRole::NumericSmall,
+                                    || theme().muted_foreground,
+                                    move || {
+                                        seed.with(|s| {
+                                            s.as_ref()
+                                                .map(|s| s.port.to_string())
+                                                .unwrap_or_default()
+                                        })
+                                    },
+                                )),
                         )
                         .child(
                             styled_input()
@@ -589,18 +612,31 @@ pub(super) fn pac_editor() -> impl IntoElement {
                                 .rounded(|| theme().radius)
                                 .bg(|| theme().sidebar_accent)
                                 .child(
-                                    text(move || {
-                                        format!(
-                                            "{} · {}",
-                                            store::tr("pac_enable_service"),
-                                            store::tr(if enabled.get() {
-                                                "enabled"
-                                            } else {
-                                                "disabled"
-                                            })
+                                    view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            text(|| store::tr("pac_enable_service"))
+                                                .text_color(|| theme().foreground),
                                         )
-                                    })
-                                    .text_color(|| theme().foreground),
+                                        .child(ui::reactive_badge(
+                                            move || {
+                                                store::tr(if enabled.get() {
+                                                    "enabled"
+                                                } else {
+                                                    "disabled"
+                                                })
+                                            },
+                                            move || {
+                                                if enabled.get() {
+                                                    ui::Tone::Success
+                                                } else {
+                                                    ui::Tone::Neutral
+                                                }
+                                            },
+                                        )),
                                 ),
                         )
                         .child(

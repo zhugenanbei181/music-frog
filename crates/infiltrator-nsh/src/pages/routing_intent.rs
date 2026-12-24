@@ -98,6 +98,15 @@ pub(super) fn card() -> impl IntoElement {
                             Tone::Accent,
                             32.0,
                         ))
+                        // The card's title and its current mode are two facts,
+                        // each in its own text node: the mode also appears in
+                        // the segmented choices, so only the titled pair names
+                        // the readback unambiguously.
+                        .child(
+                            text(|| store::tr("overview_routing_intent_title"))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(|| theme().muted_foreground),
+                        )
                         .child(
                             text(move || {
                                 readback.with(|readback| routing_line(&store::locale(), readback))
@@ -191,17 +200,23 @@ fn panel_contents(
         Panel::Idle => panel_body,
         Panel::Review(target) => panel_body
             .child(
-                text(move || {
-                    let locale = store::locale();
-                    let lang = Lang(&locale);
-                    format!(
-                        "{} · {}",
-                        lang.text("routing_intent_change_action"),
-                        routing_intent_copy(&target, &lang),
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        text(|| store::tr("routing_intent_change_action"))
+                            .test_id("routing-review")
+                            .text_color(|| theme().foreground),
                     )
-                })
-                .test_id("routing-review")
-                .text_color(|| theme().foreground),
+                    .child(ui::reactive_badge(
+                        move || {
+                            let locale = store::locale();
+                            routing_intent_copy(&target, &Lang(&locale))
+                        },
+                        || Tone::Accent,
+                    )),
             )
             .child(
                 view()

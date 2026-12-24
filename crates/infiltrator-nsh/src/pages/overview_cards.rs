@@ -2,22 +2,16 @@
 //! and the shared-card facts. The surface never derives the next order:
 //! every press submits a typed intent and renders the owner's readback.
 
-use infiltrator_contract::active_exit::ActiveExitStatus;
 use infiltrator_contract::command::CommandIntent;
 use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::overview_layout::{
     OverviewCardKind, OverviewCardMoveDirection, OverviewLayoutSnapshot,
 };
-use infiltrator_contract::public_ip::PublicIpProbeStatus;
 use infiltrator_contract::resources::{CoreGcStatus, CoreResourceSnapshot, ResourceAvailability};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::settings_status_projection::format_core_gc_status;
-use infiltrator_presentation::subscription_quota_projection::project_quota;
-use infiltrator_presentation::traffic_topology_projection::status_label;
-use infiltrator_shared::country_flags::{node_flag_code, node_plate_label};
 use infiltrator_shared::locales::{Lang, Localizer};
-use lurker_core_contract::redact::redact_line;
-use lurker_ui_presentation::copy::{TextCatalog, interpolate};
+use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -26,6 +20,10 @@ use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::design_resources::IconSemantic;
+
+#[path = "overview_card_facts.rs"]
+mod facts;
+use facts::{active_exit_body, public_ip_body, quota_body};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CardSlot {
@@ -249,80 +247,6 @@ fn body(kind: OverviewCardKind) -> impl IntoElement {
     }
 }
 
-fn active_exit_body() -> impl IntoElement {
-    let flag = computed(|| store::read(|s| s.and_then(|s| s.active_exit.name.clone())));
-    view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .child(dynamic(move || {
-            let name = flag.get().unwrap_or_default();
-            ui_widgets::flag_plate(node_flag_code(&name), node_plate_label(&name), 22.0)
-        }))
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(line_body("overview-active-exit", active_exit_line)),
-        )
-}
-
-fn public_ip_body() -> impl IntoElement {
-    let code = computed(|| {
-        store::read(|s| {
-            s.and_then(|s| s.public_ip.country_code.clone())
-                .filter(|c| !c.trim().is_empty())
-        })
-    });
-    view()
-        .flex_row()
-        .items_center()
-        .gap_2()
-        .child(dynamic(move || {
-            let code = code.get();
-            let plate = code.as_deref().unwrap_or("—");
-            ui_widgets::flag_plate(code.as_deref(), plate, 22.0)
-        }))
-        .child(
-            view()
-                .flex_1()
-                .min_w(px(0.0))
-                .child(line_body("overview-public-ip", public_ip_line)),
-        )
-}
-
-fn quota_body() -> impl IntoElement {
-    let frac = computed(|| {
-        store::read(|s| {
-            let q = &s?.subscription_quota;
-            let used = q.used_bytes? as f32;
-            let total = q.total_bytes.filter(|t| *t > 0)? as f32;
-            Some((used / total).clamp(0.0, 1.0))
-        })
-    });
-    view()
-        .flex_col()
-        .gap_2()
-        .child(ui_widgets::progress_bar(
-            move || frac.get().unwrap_or(0.0),
-            Tone::Success,
-            6.0,
-        ))
-        .child(line_body("overview-quota", quota_line))
-}
-
-fn line_body(
-    id: &'static str,
-    line: fn(&str, Option<&SurfaceSnapshot>) -> String,
-) -> impl IntoElement {
-    text(move || {
-        let locale = store::locale();
-        store::read(|s| line(&locale, s))
-    })
-    .test_id(id)
-    .text_color(|| theme().muted_foreground)
-}
-
 fn metrics_body() -> impl IntoElement {
     let stats = computed(|| {
         store::read(|s| match s.map(|s| &s.resources) {
@@ -542,118 +466,6 @@ fn card_slots(snapshot: Option<&SurfaceSnapshot>) -> Vec<CardSlot> {
         .collect()
 }
 
-fn active_exit_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let exit = &snapshot.active_exit;
-    match &exit.status {
-        ActiveExitStatus::Ready { .. } if exit.is_drawable() => {
-            let mut parts = Vec::new();
-            if let Some(name) = exit.name.as_deref().filter(|name| !name.is_empty()) {
-                parts.push(name.to_owned());
-            }
-            if let Some(group) = exit.group.as_deref().filter(|group| !group.is_empty()) {
-                parts.push(format!("{} {group}", lang.tr("overview_active_exit_group")));
-            }
-            if let Some(protocol) = exit.protocol.as_deref().filter(|p| !p.is_empty()) {
-                parts.push(protocol.to_owned());
-            }
-            if let Some(delay) = exit.delay_ms {
-                parts.push(format!("{delay} ms"));
-            }
-            parts.join(" · ")
-        }
-        ActiveExitStatus::Ready { .. } | ActiveExitStatus::Unknown => {
-            lang.text("overview_active_exit_unknown").into_owned()
-        }
-        ActiveExitStatus::Empty => lang.text("overview_active_exit_empty").into_owned(),
-        ActiveExitStatus::Unsupported => lang.text("overview_active_exit_unavailable").into_owned(),
-        ActiveExitStatus::Failed => match exit.failure.as_deref().filter(|f| !f.is_empty()) {
-            Some(reason) => format!(
-                "{}: {}",
-                lang.text("overview_active_exit_unavailable"),
-                redact_line(reason, &[])
-            ),
-            None => lang.text("overview_active_exit_unavailable").into_owned(),
-        },
-    }
-}
-
-fn public_ip_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let probe = &snapshot.public_ip;
-    match probe.status {
-        PublicIpProbeStatus::Unknown => lang.text("public_ip_unobserved").into_owned(),
-        PublicIpProbeStatus::Ready if probe.is_drawable() => {
-            let mut parts = Vec::new();
-            if let Some(ip) = probe.ip.as_deref().filter(|ip| !ip.is_empty()) {
-                parts.push(ip.to_owned());
-            }
-            if let Some(country) = probe.country_code.as_deref().filter(|c| !c.is_empty()) {
-                parts.push(country.to_owned());
-            }
-            if let Some(city) = probe.city.as_deref().filter(|c| !c.is_empty()) {
-                parts.push(city.to_owned());
-            }
-            if let Some(isp) = probe.isp.as_deref().filter(|i| !i.is_empty()) {
-                parts.push(isp.to_owned());
-            }
-            format!("{}{}", lang.text("public_ip_ready"), {
-                if parts.is_empty() {
-                    String::new()
-                } else {
-                    format!(" · {}", parts.join(" · "))
-                }
-            })
-        }
-        PublicIpProbeStatus::Ready | PublicIpProbeStatus::Empty => {
-            lang.text("public_ip_empty").into_owned()
-        }
-        PublicIpProbeStatus::Probing => lang.text("public_ip_probing").into_owned(),
-        PublicIpProbeStatus::Unsupported => lang.text("public_ip_unsupported").into_owned(),
-        PublicIpProbeStatus::Failed => match probe.failure.as_deref().filter(|f| !f.is_empty()) {
-            Some(reason) => format!(
-                "{}: {}",
-                lang.text("public_ip_failed"),
-                redact_line(reason, &[])
-            ),
-            None => lang.text("public_ip_failed").into_owned(),
-        },
-    }
-}
-
-fn topology_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let topology = &snapshot.traffic_topology;
-    let status = status_label(topology, &lang);
-    let summary = lang.tr("overview_topology_summary_pattern");
-    let summary = interpolate(
-        &summary,
-        &[
-            ("nodes", &topology.nodes.len().to_string()),
-            ("links", &topology.links.len().to_string()),
-        ],
-    );
-    format!("{status} · {summary}")
-}
-
-fn quota_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
-    let lang = Lang(locale);
-    let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
-    };
-    let quota = project_quota(&snapshot.subscription_quota, &lang);
-    format!("{} · {} · {}", quota.profile, quota.status, quota.metrics)
-}
-
 #[path = "overview_topology.rs"]
 mod topology;
 #[cfg(test)]
@@ -671,23 +483,14 @@ mod tests {
     }
 
     #[test]
-    fn unobserved_cards_read_as_unobserved_not_as_zero() {
+    fn an_unobserved_topology_reads_as_unobserved_not_as_zero() {
         let lang = Lang("zh-CN");
         let snapshot = unavailable();
-        assert_eq!(
-            active_exit_line("zh-CN", Some(&snapshot)),
-            lang.text("overview_active_exit_unknown")
-        );
-        assert_eq!(
-            public_ip_line("zh-CN", Some(&snapshot)),
-            lang.text("public_ip_unobserved")
-        );
+        let (status, summary) = topology::topology_facts("zh-CN", Some(&snapshot));
+        assert!(status.starts_with(&*lang.text("overview_topology_unknown")));
         assert!(
-            topology_line("zh-CN", Some(&snapshot))
-                .starts_with(&*lang.text("overview_topology_unknown"))
-        );
-        assert!(
-            quota_line("zh-CN", Some(&snapshot)).contains(&*lang.text("quota_status_unobserved"))
+            summary.is_some(),
+            "an unobserved topology still names its shape"
         );
     }
 

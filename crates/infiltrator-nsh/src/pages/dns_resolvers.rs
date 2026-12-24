@@ -12,6 +12,7 @@ use nsh_core::prelude::*;
 
 use super::{ready_configuration, workspace_status};
 use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::store;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -277,44 +278,51 @@ fn resolver_controls(
         .rounded(|| theme().radius)
         .bg(|| theme().card)
         .child(
-            text(move || {
-                format!(
-                    "{}: {}",
-                    store::tr(field_label_key(DnsFormField::BootstrapNameserver)),
-                    draft.with(|f| f.bootstrap_nameserver.clone())
-                )
-            })
-            .text_color(|| theme().muted_foreground),
+            text(move || store::tr(field_label_key(DnsFormField::BootstrapNameserver)))
+                .text_color(|| theme().muted_foreground),
+        )
+        .child(
+            text(move || draft.with(|f| f.bootstrap_nameserver.clone()))
+                .text_color(|| theme().foreground),
         );
     for field in TEXT_FIELDS {
         if field == DnsFormField::FallbackGeoipCode {
             form = form.child(
-                button()
-                    .self_start()
-                    .px_3()
-                    .py_2()
-                    .bg(|| theme().sidebar_accent)
-                    .selected(move || draft.with(|f| f.fallback_policy.geoip))
-                    .disabled(move || !editable.get())
-                    .on_press(move || {
-                        if editable.get() {
-                            draft.update(|f| f.fallback_policy.geoip = !f.fallback_policy.geoip);
-                        }
-                    })
+                view()
+                    .flex_row()
+                    .items_center()
+                    .gap_2()
                     .child(
-                        text(move || {
-                            format!(
-                                "{}: {}",
-                                store::tr(field_label_key(DnsFormField::FallbackGeoip)),
-                                store::tr(if draft.with(|f| f.fallback_policy.geoip) {
-                                    "enabled"
-                                } else {
-                                    "disabled"
+                        button()
+                            .px_3()
+                            .py_2()
+                            .bg(|| theme().sidebar_accent)
+                            .selected(move || draft.with(|f| f.fallback_policy.geoip))
+                            .disabled(move || !editable.get())
+                            .on_press(move || {
+                                if editable.get() {
+                                    draft.update(|f| {
+                                        f.fallback_policy.geoip = !f.fallback_policy.geoip
+                                    });
+                                }
+                            })
+                            .child(
+                                text(move || {
+                                    store::tr(field_label_key(DnsFormField::FallbackGeoip))
                                 })
-                            )
-                        })
-                        .text_color(|| theme().foreground),
-                    ),
+                                .text_color(|| theme().foreground),
+                            ),
+                    )
+                    .child(ui::reactive_badge(
+                        move || {
+                            store::tr(if draft.with(|f| f.fallback_policy.geoip) {
+                                "enabled"
+                            } else {
+                                "disabled"
+                            })
+                        },
+                        || ui::Tone::Neutral,
+                    )),
             );
         }
         let key = field_label_key(field);
@@ -418,6 +426,7 @@ fn resolver_controls(
 #[cfg(test)]
 mod tests {
     use super::super::tests::fixture_snapshot;
+
     use super::*;
     use infiltrator_contract::dns_hosts::DnsHostsProfile;
     use lurker_core_contract::identity::{CoreIdentity, CoreInstanceId, EngineId};

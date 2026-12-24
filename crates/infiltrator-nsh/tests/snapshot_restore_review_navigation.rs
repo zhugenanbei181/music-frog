@@ -337,16 +337,20 @@ impl Fixture {
                 "the exact prepared review and its available control",
                 WAIT,
                 |screen| {
-                    pressable_confirm(screen)
-                        && screen.layout_nodes().iter().any(|node| {
-                            !node.hidden
-                                && node.text.as_ref().is_some_and(|view| {
-                                    let text = view.text.visible_text();
-                                    text.contains(SNAPSHOT_ID)
-                                        && text.contains(BEFORE.trim())
-                                        && text.contains(AFTER.trim())
-                                })
-                        })
+                    // The review publishes each fact in its own field, so
+                    // each is asserted where it appears instead of requiring
+                    // all three inside one glued sentence.
+                    pressable_confirm(screen) && {
+                        let shows = |needle: &str| {
+                            screen.layout_nodes().iter().any(|node| {
+                                !node.hidden
+                                    && node.text.as_ref().is_some_and(|view| {
+                                        view.text.visible_text().contains(needle)
+                                    })
+                            })
+                        };
+                        shows(SNAPSHOT_ID) && shows(BEFORE.trim()) && shows(AFTER.trim())
+                    }
                 },
             )
             .unwrap();

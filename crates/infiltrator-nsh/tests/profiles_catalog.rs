@@ -428,14 +428,16 @@ fn edit_south_rename(app: &mut Headless) {
     app.wait_for(SOUTH).unwrap();
     app.press(RENAME_SOUTH).unwrap();
     app.wait_for(SAVE_RENAME).unwrap();
-    let seed = format!("text:{DUPLICATE_NAME}");
+    // The rename editor is addressed by its own field id: two cards share
+    // the same name, and the name text is no longer glued to the profile
+    // kind, so a text selector would match several views.
+    let seed = "id:profiles-rename-input-opaque-south".to_owned();
     assert_eq!(
         app.screen().input_field_text(&seed).unwrap(),
         Some(DUPLICATE_NAME),
         "the second identically named card's rename editor did not mount"
     );
-    // For a filled input the driver matches its value, not its placeholder.
-    // Keep this real field's view ID as typing changes that value.
+    // Keep this real field's view ID as typing changes its value.
     let field = format!("view:{}", app.screen().id(&seed).unwrap());
     app.clear(&field).unwrap();
     app.type_text(&field, PROPOSED_NAME).unwrap();
@@ -521,7 +523,7 @@ fn inline_rename_a_completed_terminal_without_the_name_readback_keeps_the_form_o
         screen
             .texts()
             .iter()
-            .any(|text| text.starts_with("Renamed South · "))
+            .any(|text| text.starts_with("Renamed South"))
     })
     .unwrap();
     app.wait_for_gone(SAVE_RENAME, WAIT).unwrap();
@@ -761,7 +763,7 @@ fn catalog_delete_a_renamed_row_needs_a_new_confirmation_even_on_the_same_core()
         screen
             .texts()
             .iter()
-            .any(|text| text.starts_with("Current Name from Owner · "))
+            .any(|text| text.starts_with("Current Name from Owner"))
     })
     .unwrap();
     app.wait_for_gone(CONFIRM_DELETE, WAIT).unwrap();

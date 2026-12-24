@@ -5,7 +5,7 @@
 //! history is the typed `ClearTrafficHistory` intent, shown only when the owner recorded data.
 
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::traffic_history::TrafficBarSnapshot;
 use infiltrator_presentation::traffic_readout::{
@@ -107,15 +107,20 @@ pub(crate) fn traffic() -> NavPage {
                     move || rows.get(),
                     |row: &Row| row.key(),
                     |row, _depth| match row.get_untracked() {
-                        Row::Section { title } => view().pt_1().child(
-                            text(title)
-                                .text_size(ui::role_size(TextRole::Caption))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(move || theme().muted_foreground),
-                        ),
+                        Row::Section { title, figures } => view()
+                            .pt_1()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                text(title)
+                                    .text_size(ui::role_size(TextRole::Caption))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(move || theme().muted_foreground),
+                            )
+                            .child(figure_row(figures)),
                         Row::Entry {
                             label,
-                            detail,
+                            figures,
                             bars,
                         } => ui::row_card()
                             .flex_col()
@@ -135,11 +140,7 @@ pub(crate) fn traffic() -> NavPage {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(move || theme().foreground),
                                     )
-                                    .child(
-                                        text(detail)
-                                            .text_size(ui::role_size(TextRole::Micro))
-                                            .text_color(move || theme().muted_foreground),
-                                    ),
+                                    .child(figure_row(figures)),
                             )
                             .when_some(bars, |v, bars| v.child(history_chart(bars))),
                     },
@@ -446,15 +447,61 @@ fn clear_button(confirmation: Signal<Option<ClearReview>>) -> impl IntoElement {
         )
 }
 
-/// One rendered line: a section header or one history bucket entry.
+/// One direction of a traffic figure. The direction is the typed fact; the
+/// formatted byte count is its value, and each renders in its own chip.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum TrafficDirection {
+    Upload,
+    Download,
+}
+
+impl TrafficDirection {
+    const fn icon(self) -> IconSemantic {
+        match self {
+            Self::Upload => IconSemantic::ArrowUp,
+            Self::Download => IconSemantic::ArrowDown,
+        }
+    }
+
+    const fn tone(self) -> Tone {
+        match self {
+            Self::Upload => Tone::Accent,
+            Self::Download => Tone::Success,
+        }
+    }
+}
+
+/// One traffic figure: a direction and its formatted byte count.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TrafficFigure {
+    direction: TrafficDirection,
+    bytes: String,
+}
+
+fn figures(upload: String, download: String) -> Vec<TrafficFigure> {
+    vec![
+        TrafficFigure {
+            direction: TrafficDirection::Upload,
+            bytes: upload,
+        },
+        TrafficFigure {
+            direction: TrafficDirection::Download,
+            bytes: download,
+        },
+    ]
+}
+
+/// One rendered line: a section header with its totals, or one history
+/// bucket entry with its own figure fields.
 #[derive(Clone, Debug, PartialEq)]
 enum Row {
     Section {
         title: String,
+        figures: Vec<TrafficFigure>,
     },
     Entry {
         label: String,
-        detail: String,
+        figures: Vec<TrafficFigure>,
         bars: Option<Bars>,
     },
 }
@@ -462,14 +509,28 @@ enum Row {
 impl Row {
     fn key(&self) -> String {
         match self {
-            Self::Section { title } => format!("section:{title}"),
+            Self::Section { title, figures } => format!("section:{title}:{figures:?}"),
             Self::Entry {
                 label,
-                detail,
+                figures,
                 bars,
-            } => format!("entry:{label}:{detail}:{bars:?}"),
+            } => format!("entry:{label}:{figures:?}:{bars:?}"),
         }
     }
+}
+
+fn figure_row(figures: Vec<TrafficFigure>) -> impl IntoElement {
+    let mut row = view().flex_row().flex_wrap().items_center().gap_2();
+    for figure in figures {
+        let TrafficFigure { direction, bytes } = figure;
+        row = row.child(ui_widgets::numeric_action_label(
+            direction.icon(),
+            TextRole::NumericSmall,
+            move || ui::tone_ink(direction.tone()),
+            move || bytes.clone(),
+        ));
+    }
+    row
 }
 
 /// The typed intent that clears the owner's recorded history.
@@ -499,19 +560,16 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         return vec![Row::Entry {
             bars: None,
             label: lang.text("traffic_no_stats").into_owned(),
-            detail: String::new(),
+            figures: Vec::new(),
         }];
     }
     let mut rows = Vec::new();
     if history.today_has_data && !history.today_bars.is_empty() {
         rows.push(Row::Section {
-            title: format!(
-                "{} · {} {} · {} {}",
-                lang.text("traffic_24h"),
-                lang.text("overview_upload"),
+            title: lang.text("traffic_24h").into_owned(),
+            figures: figures(
                 format_bytes(history.today_upload_bytes),
-                lang.text("overview_download"),
-                format_bytes(history.today_download_bytes)
+                format_bytes(history.today_download_bytes),
             ),
         });
         for bar in &history.today_bars {
@@ -520,13 +578,10 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
     }
     if history.week_has_data && !history.week_bars.is_empty() {
         rows.push(Row::Section {
-            title: format!(
-                "{} · {} {} · {} {}",
-                lang.text("traffic_7d"),
-                lang.text("overview_upload"),
+            title: lang.text("traffic_7d").into_owned(),
+            figures: figures(
                 format_bytes(history.week_upload_bytes),
-                lang.text("overview_download"),
-                format_bytes(history.week_download_bytes)
+                format_bytes(history.week_download_bytes),
             ),
         });
         for bar in &history.week_bars {
@@ -535,10 +590,9 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         rows.push(Row::Entry {
             bars: None,
             label: lang.text("traffic_week_average").into_owned(),
-            detail: format!(
-                "\u{2191} {} \u{00b7} \u{2193} {}",
+            figures: figures(
                 format_bytes(history.week_average_upload_bytes),
-                format_bytes(history.week_average_download_bytes)
+                format_bytes(history.week_average_download_bytes),
             ),
         });
     }
@@ -549,10 +603,9 @@ fn bar_row(bar: &TrafficBarSnapshot) -> Row {
     Row::Entry {
         bars: Some(Bars::new(bar.upload_fraction, bar.download_fraction)),
         label: bar.label.clone(),
-        detail: format!(
-            "↑ {} · ↓ {}",
+        figures: figures(
             format_bytes(bar.upload_bytes),
-            format_bytes(bar.download_bytes)
+            format_bytes(bar.download_bytes),
         ),
     }
 }
@@ -619,15 +672,22 @@ mod tests {
         let rows = rows_for("zh-CN", Some(&snapshot));
         assert_eq!(rows.len(), 2);
         match &rows[0] {
-            Row::Section { title } => {
-                assert!(title.contains("KB"), "{title}");
+            Row::Section { title, figures } => {
+                assert_eq!(*title, Lang("zh-CN").text("traffic_24h"));
+                assert!(
+                    figures.iter().any(|fact| fact.bytes.contains("KB")),
+                    "{figures:?}"
+                );
             }
             other => panic!("first row must be the today section: {other:?}"),
         }
         match &rows[1] {
-            Row::Entry { label, detail, .. } => {
+            Row::Entry { label, figures, .. } => {
                 assert_eq!(label, "08:00");
-                assert!(detail.contains("512 B"), "{detail}");
+                assert!(
+                    figures.iter().any(|fact| fact.bytes.contains("512 B")),
+                    "{figures:?}"
+                );
             }
             other => panic!("second row must be the bar: {other:?}"),
         }
@@ -682,8 +742,13 @@ mod tests {
         assert!(history_has_data(&snapshot));
         assert!(matches!(
             &rows_for("en", Some(&snapshot))[15],
-            Row::Entry { label, detail, bars: Some(_) }
-                if label == "14:00" && detail == "↑ 0 B · ↓ 0 B"
+            Row::Entry { label, figures, bars: Some(_) }
+                if label == "14:00"
+                    && figures.len() == 2
+                    && figures[0].direction == TrafficDirection::Upload
+                    && figures[0].bytes == "0 B"
+                    && figures[1].direction == TrafficDirection::Download
+                    && figures[1].bytes == "0 B"
         ));
     }
 
@@ -704,7 +769,8 @@ mod tests {
         assert_eq!(rows.len(), 3, "{rows:?}");
         assert!(matches!(
             &rows[1],
-            Row::Entry { label, detail, .. } if label == "Yesterday" && detail.contains("KB")
+            Row::Entry { label, figures, .. }
+                if label == "Yesterday" && figures.iter().any(|fact| fact.bytes.contains("KB"))
         ));
     }
 
@@ -719,13 +785,19 @@ mod tests {
         snapshot.traffic_history.week_bars = vec![bar("Mon", 1000, 2000)];
         let rows = rows_for("zh-CN", Some(&snapshot));
         match rows.last() {
-            Some(Row::Entry { label, detail, .. }) => {
+            Some(Row::Entry { label, figures, .. }) => {
                 assert_eq!(
                     *label,
                     Lang("zh-CN").text("traffic_week_average").into_owned()
                 );
-                assert!(detail.contains("1000 B"), "{detail}");
-                assert!(detail.contains("1.95 KB"), "{detail}");
+                assert!(
+                    figures.iter().any(|fact| fact.bytes.contains("1000 B")),
+                    "{figures:?}"
+                );
+                assert!(
+                    figures.iter().any(|fact| fact.bytes.contains("1.95 KB")),
+                    "{figures:?}"
+                );
             }
             other => panic!("last row must be the week average: {other:?}"),
         }

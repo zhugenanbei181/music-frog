@@ -1,12 +1,19 @@
+use super::index::index_rows;
 use super::palette::{draft_intent, parse_seed, save_intent};
+use super::services::{
+    port_conflict_intent, port_conflict_lines, service_mode_actionable, service_mode_intent,
+    service_mode_line,
+};
 use super::switchers::{
     log_level_intent, published_log_level_raw, published_tun_stack_raw, tun_stack_intent,
 };
 use super::*;
+use crate::route::Route;
 use infiltrator_contract::command::CoreLogLevel;
 use infiltrator_contract::lan::{LanSecuritySnapshot, LanSharingSnapshot};
 use infiltrator_contract::palette_preference::PalettePreferenceSnapshot;
 use infiltrator_contract::palette_preference::SeedColorSource;
+use infiltrator_contract::port_conflict::PortConflictSnapshot;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
 use infiltrator_contract::surface_snapshot::SettingsPageSnapshot;
 use infiltrator_contract::theme::ThemeSkin;
@@ -110,6 +117,14 @@ fn lan_rows_carry_the_readback_and_presses_preserve_it() {
         });
     }
     let rows = rows_for("zh-CN", Some(&snapshot));
+    assert_eq!(
+        rows[5].listener,
+        Some(LanListener {
+            bind_address: "0.0.0.0".to_owned(),
+            mixed_port: 7890,
+        }),
+        "the listener's address and port are their own fields, not one glued line"
+    );
     assert_eq!(rows[5].observed, Some(false));
     assert_eq!(
         press_intent(rows[5].action.clone(), rows[5].observed),

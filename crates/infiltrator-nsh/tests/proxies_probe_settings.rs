@@ -264,7 +264,12 @@ fn mounted_proxies_probe_settings_success_path() {
     wait_for_text(
         &mut fixture.app,
         "the owner readback updates the editor",
-        "Probe settings updated: https://probe.example.test/changed · 7500 ms",
+        "Probe settings updated: https://probe.example.test/changed",
+    );
+    wait_for_text(
+        &mut fixture.app,
+        "the applied timeout is rendered",
+        "7500 ms",
     );
     fixture
         .app
@@ -381,7 +386,12 @@ fn mounted_proxies_probe_settings_retry_path() {
     wait_for_text(
         &mut fixture.app,
         "the retried write reaches the readback",
-        "Probe settings updated: https://probe.example.test/changed · 5000 ms",
+        "Probe settings updated: https://probe.example.test/changed",
+    );
+    wait_for_text(
+        &mut fixture.app,
+        "the retried timeout is rendered",
+        "5000 ms",
     );
     let calls = owner.submitted.lock().unwrap().clone();
     assert_eq!(calls.len(), 2);

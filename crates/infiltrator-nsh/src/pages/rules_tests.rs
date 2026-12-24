@@ -91,16 +91,21 @@ fn rows_carry_rules_hits_disabled_and_providers() {
     let rows = rule_rows_for("zh-CN", Some(&snapshot), "", &RuleListEditor::default());
     assert_eq!(rows.len(), 2);
     match &rows[0] {
-        Row::Rule { label, detail, .. } => {
+        Row::Rule { label, hits, .. } => {
             assert!(label.contains("DOMAIN-SUFFIX,example.com"), "{label}");
-            assert!(detail.contains('3'), "{detail}");
+            assert!(
+                hits.as_deref().is_some_and(|hits| hits.contains('3')),
+                "{hits:?}"
+            );
         }
         other => panic!("first row must be the first rule: {other:?}"),
     }
     match &rows[1] {
-        Row::Rule { label, detail, .. } => {
+        Row::Rule {
+            label, disabled, ..
+        } => {
             assert!(label.contains("10.0.0.0/8"), "{label}");
-            assert!(!detail.is_empty(), "disabled fact must be shown");
+            assert!(disabled, "the disabled fact must be shown");
         }
         other => panic!("second row must be the disabled rule: {other:?}"),
     }

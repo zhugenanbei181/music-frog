@@ -2,8 +2,9 @@
 //! snapshot. The shared recovery reducer correlates one gesture with
 //! its terminal. Only the owner's observation supplies diagnostic facts.
 
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::doctor::{DoctorAction, DoctorStatus};
-use infiltrator_contract::surface_snapshot::{DoctorCheckSnapshot, SurfaceSnapshot};
+use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_presentation::doctor_actions::{DoctorActionPhase, DoctorActionState};
 use infiltrator_presentation::doctor_projection::watchdog_status_text;
 use infiltrator_shared::locales::Lang;
@@ -16,6 +17,7 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 
 pub(crate) fn doctor() -> NavPage {
@@ -25,6 +27,7 @@ pub(crate) fn doctor() -> NavPage {
         page: Owner::current(),
     };
     let rows = computed(|| store::read(|snapshot| rows_for(&store::locale(), snapshot)));
+    let summary = computed(|| store::read(|snapshot| summary_line(&store::locale(), snapshot)));
     let any_fixable = computed(move || {
         store::snapshot().is_some_and(|snapshot| {
             snapshot
@@ -50,12 +53,14 @@ pub(crate) fn doctor() -> NavPage {
                         .child(action_button(
                             recovery,
                             "doctor-diagnose",
+                            IconSemantic::Activity,
                             "doctor_diagnose_action",
                             DoctorAction::Diagnose,
                         ))
                         .child(action_button(
                             recovery,
                             "doctor-bootstrap",
+                            IconSemantic::Start,
                             "doctor_btn_bootstrap",
                             DoctorAction::Bootstrap,
                         ))
@@ -66,6 +71,7 @@ pub(crate) fn doctor() -> NavPage {
                                     action_button(
                                         recovery,
                                         "doctor-repair-all",
+                                        IconSemantic::Zap,
                                         "doctor_btn_fix",
                                         DoctorAction::RepairAll,
                                     )
@@ -80,8 +86,19 @@ pub(crate) fn doctor() -> NavPage {
                         .gap_2()
                         .p_4()
                         .child(
-                            text(|| store::read(|s| summary_line(&store::locale(), s)))
-                                .text_color(move || theme().muted_foreground),
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    text(move || summary.with(|line| line.last_run.clone()))
+                                        .text_color(move || theme().muted_foreground),
+                                )
+                                .child(
+                                    text(move || summary.with(|line| line.checks.clone()))
+                                        .text_color(move || theme().muted_foreground),
+                                ),
                         )
                         .child(
                             text(store::tr("doctor_suite_title"))
@@ -106,17 +123,7 @@ pub(crate) fn doctor() -> NavPage {
                 .child(each(
                     move || rows.get(),
                     |row: &Row| row.key(),
-                    move |row, _depth| {
-                        dynamic(move || {
-                            let Row {
-                                check_id,
-                                label,
-                                detail,
-                                fix_available,
-                            } = row.get();
-                            check_row(recovery, check_id, label, detail, fix_available)
-                        })
-                    },
+                    move |row, _depth| dynamic(move || check_row(recovery, row.get())),
                 )),
         ),
     )
@@ -128,47 +135,91 @@ pub(crate) fn doctor() -> NavPage {
 struct Row {
     check_id: String,
     label: String,
+    state: DoctorStatus,
+    /// The state word resolved for the current locale; it lives in the
+    /// row so a locale change rebuilds the badge like every other fact.
+    state_word: String,
+    category: String,
     detail: String,
+    hint: Option<String>,
     fix_available: bool,
 }
 
 impl Row {
     fn key(&self) -> String {
-        format!("doctor:{}", self.check_id)
+        // The key carries the row's own rendered facts: a check whose
+        // state, detail or fixability changed must be remade, or the
+        // list keeps the values it first rendered.
+        format!(
+            "doctor:{}:{}:{}:{}:{}:{}",
+            self.check_id,
+            self.label,
+            self.state_word,
+            self.category,
+            self.detail,
+            self.fix_available
+        )
     }
 }
 
-fn check_row(
-    recovery: Recovery,
-    check_id: String,
-    label: String,
-    detail: String,
-    fix_available: bool,
-) -> impl IntoElement {
-    let mut row = ui::row_card()
+fn doctor_tone(state: DoctorStatus) -> ui::Tone {
+    match state {
+        DoctorStatus::Pass => ui::Tone::Success,
+        DoctorStatus::Warn => ui::Tone::Warning,
+        DoctorStatus::Fail => ui::Tone::Danger,
+        DoctorStatus::Skip => ui::Tone::Neutral,
+    }
+}
+
+fn check_row(recovery: Recovery, row: Row) -> impl IntoElement {
+    let Row {
+        check_id,
+        label,
+        state,
+        state_word,
+        category,
+        detail,
+        hint,
+        fix_available,
+    } = row;
+    let tone = doctor_tone(state);
+    let mut head = view()
         .flex_row()
         .flex_wrap()
         .items_center()
-        .justify_between()
-        .gap_3()
-        .px_3()
-        .py_2()
+        .gap_2()
         .child(
-            view()
-                .flex_col()
-                .gap_1()
-                .child(text(label).text_color(move || theme().foreground))
-                .child(text(detail).text_color(move || theme().muted_foreground)),
+            text(label)
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(move || theme().foreground),
+        )
+        .child(ui::badge(state_word, tone))
+        .child(
+            text(category)
+                .text_size(ui::role_size(TextRole::Micro))
+                .text_color(move || theme().muted_foreground),
         );
     if fix_available {
-        row = row.child(action_button(
+        head = head.child(action_button(
             recovery,
             &format!("doctor-repair-{check_id}"),
+            IconSemantic::Zap,
             "doctor_repair_row",
             DoctorAction::RepairOne(check_id),
         ));
     }
-    row
+    let mut card = ui::row_card().flex_col().gap_1().px_3().py_2().child(head);
+    if !detail.is_empty() {
+        card = card.child(text(detail).text_color(move || theme().muted_foreground));
+    }
+    if let Some(hint) = hint {
+        card = card.child(
+            text(hint)
+                .text_size(ui::role_size(TextRole::Micro))
+                .text_color(move || theme().muted_foreground),
+        );
+    }
+    card
 }
 
 /// A retry belongs to the same rendered owner generation and the same check.
@@ -270,6 +321,7 @@ fn can_act(action: &DoctorAction) -> bool {
 fn action_button(
     recovery: Recovery,
     id: &str,
+    icon: IconSemantic,
     copy: &'static str,
     action: DoctorAction,
 ) -> impl IntoElement + use<> {
@@ -284,7 +336,12 @@ fn action_button(
         .bg(|| theme().sidebar_accent)
         .border_1()
         .border_color(|| theme().border)
-        .child(text(move || store::tr(copy)).text_color(|| theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Body,
+            || theme().foreground,
+            move || store::tr(copy),
+        ))
 }
 
 fn recovery_feedback(recovery: Recovery) -> impl IntoElement {
@@ -330,15 +387,25 @@ fn recovery_feedback(recovery: Recovery) -> impl IntoElement {
         )
 }
 
-/// Last-run time plus pass count over the observed checks.
-fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+/// Last-run time and pass count over the observed checks, each its own
+/// field: the row renders them as separate lines, never one glued sentence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SummaryLine {
+    last_run: String,
+    checks: String,
+}
+
+fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> SummaryLine {
     let lang = Lang(locale);
     let Some(snapshot) = snapshot else {
-        return lang.text("shell_readout_unknown").into_owned();
+        return SummaryLine {
+            last_run: lang.text("shell_readout_unknown").into_owned(),
+            checks: String::new(),
+        };
     };
     let page = &snapshot.pages.doctor;
     let Some(data) = page.data.as_ref() else {
-        return match &page.status {
+        let last_run = match &page.status {
             PageStatus::Unavailable { failure } | PageStatus::Failed { failure } => {
                 format!(
                     "{}: {}",
@@ -347,6 +414,10 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
                 )
             }
             _ => lang.text("shell_readout_unknown").into_owned(),
+        };
+        return SummaryLine {
+            last_run,
+            checks: String::new(),
         };
     };
     let passed = data
@@ -362,7 +433,10 @@ fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
             &[("time", data.last_run.trim())],
         )
     };
-    format!("{last_run} · {passed}/{}", data.checks.len())
+    SummaryLine {
+        last_run,
+        checks: format!("{passed}/{}", data.checks.len()),
+    }
 }
 
 /// Every check row in snapshot order.
@@ -379,7 +453,16 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         .map(|check| Row {
             check_id: check.id.clone(),
             label: check.name.clone(),
-            detail: row_detail(check, &lang),
+            state: check.state,
+            state_word: status_word(&lang, check.state),
+            category: check.category.clone(),
+            detail: check.detail.trim().to_owned(),
+            hint: check
+                .hint
+                .as_deref()
+                .map(str::trim)
+                .filter(|hint| !hint.is_empty())
+                .map(str::to_owned),
             fix_available: check.fix_available,
         })
         .collect()
@@ -395,31 +478,11 @@ fn status_word(lang: &Lang<'_>, status: DoctorStatus) -> String {
     lang.text(key).into_owned()
 }
 
-fn row_detail(check: &DoctorCheckSnapshot, lang: &Lang<'_>) -> String {
-    let mut parts = vec![format!(
-        "{} · {}",
-        status_word(lang, check.state),
-        check.category
-    )];
-    if !check.detail.trim().is_empty() {
-        parts.push(check.detail.trim().to_owned());
-    }
-    if let Some(hint) = check
-        .hint
-        .as_deref()
-        .map(str::trim)
-        .filter(|h| !h.is_empty())
-    {
-        parts.push(hint.to_owned());
-    }
-    parts.join(" · ")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use infiltrator_contract::surface::{HostKind, SurfaceKind};
-    use infiltrator_contract::surface_snapshot::DoctorPageSnapshot;
+    use infiltrator_contract::surface_snapshot::{DoctorCheckSnapshot, DoctorPageSnapshot};
     use lurker_core_contract::page::PageData;
 
     fn check(id: &str, state: DoctorStatus, fix_available: bool) -> DoctorCheckSnapshot {
@@ -464,22 +527,33 @@ mod tests {
         let rows = rows_for("zh-CN", Some(&snapshot));
         assert_eq!(rows.len(), 2);
         assert_eq!(rows[0].check_id, "binary");
-        assert!(rows[0].detail.contains("通过"), "{}", rows[0].detail);
+        assert_eq!(rows[0].state, DoctorStatus::Pass);
+        assert!(
+            rows[0].state_word.contains("通过"),
+            "{}",
+            rows[0].state_word
+        );
+        assert_eq!(rows[0].detail, "observed detail");
+        assert_eq!(rows[0].hint, None);
         assert!(!rows[0].fix_available);
         assert_eq!(rows[1].check_id, "ports");
-        assert!(rows[1].detail.contains("失败"), "{}", rows[1].detail);
+        assert_eq!(rows[1].state, DoctorStatus::Fail);
+        assert!(
+            rows[1].state_word.contains("失败"),
+            "{}",
+            rows[1].state_word
+        );
         assert!(rows[1].fix_available);
         let line = summary_line("zh-CN", Some(&snapshot));
-        assert!(line.contains("1/2"), "{line}");
-        assert!(line.contains("2026-12-11"), "{line}");
+        assert!(line.checks.contains("1/2"), "{line:?}");
+        assert!(line.last_run.contains("2026-12-11"), "{line:?}");
     }
 
     #[test]
     fn without_a_snapshot_the_page_is_honestly_empty() {
         assert!(rows_for("zh-CN", None).is_empty());
-        assert_eq!(
-            summary_line("zh-CN", None),
-            Lang("zh-CN").text("shell_readout_unknown")
-        );
+        let line = summary_line("zh-CN", None);
+        assert_eq!(line.last_run, Lang("zh-CN").text("shell_readout_unknown"));
+        assert!(line.checks.is_empty());
     }
 }

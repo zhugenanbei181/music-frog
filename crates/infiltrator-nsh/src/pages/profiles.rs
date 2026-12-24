@@ -215,6 +215,10 @@ struct Row {
 }
 
 impl Row {
+    /// The key names the profile, not its rendered facts: a keyed list
+    /// keeps the element that owns an open disclosure and the keyboard
+    /// focus, so remaking a profile on every readback would retire the
+    /// form the user is editing.
     fn key(&self) -> String {
         format!("profile:{}", self.profile_id)
     }
@@ -441,7 +445,9 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>, editing: Option<&s
             Row {
                 profile_id: profile.id.clone(),
                 profile_name: profile.name.clone(),
-                label: format!("{} · {kind}", profile.name),
+                // The row's label names the profile only; its kind is the
+                // separate `profile_kind` field the filter consumes.
+                label: profile.name.clone(),
                 profile_kind: kind,
                 scope: scope.clone(),
                 traffic: row_traffic(profile),

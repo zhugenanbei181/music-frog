@@ -31,6 +31,7 @@ use nsh_core::{element::NavPage, prelude::*};
 use std::ops::Range;
 use std::sync::Arc;
 
+use crate::components::page_body::{CardHeight, list_body, list_card, page_body_frame};
 use crate::components::ui::{self, Tone};
 use crate::components::ui_widgets;
 use crate::store;
@@ -42,6 +43,8 @@ mod bulk_close;
 mod close;
 #[path = "connections_details.rs"]
 mod details;
+#[path = "connections_facts.rs"]
+mod facts;
 #[path = "connections_header.rs"]
 mod header;
 #[path = "connections_highlight.rs"]
@@ -51,6 +54,7 @@ mod view_controls;
 use bulk_close::CloseAll;
 use close::{CloseActions, CloseTarget};
 use details::DetailKey;
+use facts::{ConnectionFacts, detail_lines};
 use header::{HeaderFacts, header_facts};
 
 pub(crate) fn connections() -> NavPage {
@@ -93,215 +97,285 @@ pub(crate) fn connections() -> NavPage {
     nav_page()
         .title(heading.clone())
         .child(
-            scroll().test_id("connections-viewport").flex_1().child(
-                view()
-                    .flex_col()
-                    .gap_2()
-                    .p_4()
-                    .child(
+            page_body_frame().child(
+                list_card(CardHeight::PageBody).child(
+                    list_body("connections-viewport").child(
                         view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .justify_between()
-                            .gap_3()
-                            .child(header::header_cards(phase))
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(close_all.control())
-                                    .child(
-                                        when(
-                                            move || paused.get() || has_data.get(),
-                                            move || {
-                                                button()
-                                                    .test_id("connections-feed-toggle")
-                                                    .selected(move || paused.get())
-                                                    .on_press(move || {
-                                                        let locale = store::locale();
-                                                        let snapshot = store::snapshot();
-                                                        let live_rows = rows_for(
-                                                            &locale,
-                                                            snapshot.as_ref(),
-                                                            &query.get(),
-                                                            selected.get().as_ref(),
-                                                            sort_key.get(),
-                                                            grouping.get(),
-                                                        );
-                                                        let next = toggled_phase(
-                                                            &phase.get(),
-                                                            live_rows,
-                                                            header_facts(
-                                                                &locale,
-                                                                snapshot.as_ref(),
-                                                            ),
-                                                            search_summary_line(
-                                                                &locale,
-                                                                snapshot.as_ref(),
-                                                                &query.get(),
-                                                            ),
-                                                        );
-                                                        phase.set(next);
-                                                    })
-                                                    .px_3()
-                                                    .py(px(5.0))
-                                                    .rounded(px(999.0))
-                                                    .bg(move || {
-                                                        if paused.get() {
-                                                            ui::tint(Tone::Warning)
-                                                        } else {
-                                                            theme().card
-                                                        }
-                                                    })
-                                                    .border_1()
-                                                    .border_color(move || {
-                                                        if paused.get() {
-                                                            ui::tone_border(Tone::Warning)
-                                                        } else {
-                                                            theme().border
-                                                        }
-                                                    })
-                                                    .child(
-                                                        text(move || {
-                                                            store::tr(if paused.get() {
-                                                                "connections_resume_action"
-                                                            } else {
-                                                                "connections_pause_action"
-                                                            })
-                                                        })
-                                                        .text_size(ui::role_size(TextRole::Caption))
-                                                        .text_color(move || {
-                                                            if paused.get() {
-                                                                ui::tone_ink(Tone::Warning)
-                                                            } else {
-                                                                theme().foreground
-                                                            }
-                                                        }),
-                                                    )
-                                            },
-                                        )
-                                        .otherwise(view),
-                                    ),
-                            ),
-                    )
-                    .child(close_all.feedback())
-                    .child(
-                        ui::surface_card()
-                            .gap_2()
-                            .p_3()
-                            .child(view_controls::search_control(query, paused))
-                            .child(
-                                text(move || match phase.get() {
-                                    FeedPhase::Paused { search, .. } => search,
-                                    FeedPhase::Live => {
-                                        let locale = store::locale();
-                                        let query = query.get();
-                                        store::read(|snapshot| {
-                                            search_summary_line(&locale, snapshot, &query)
-                                        })
-                                    }
-                                })
-                                .text_size(ui::role_size(TextRole::Caption))
-                                .text_color(move || theme().muted_foreground),
-                            )
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(view_controls::sort_switcher(sort_key, paused))
-                                    .child(view_controls::grouping_switcher(grouping, paused)),
-                            )
-                            .child(view_controls::connection_view_controls(paused)),
-                    )
-                    .child(
-                        when(
-                            move || has_closed.get() && !paused.get(),
-                            move || {
-                                button()
-                                    .test_id("connections-clear-history")
-                                    .on_press(move || {
-                                        if !phase.with_untracked(FeedPhase::is_paused) {
-                                            dispatch_intent(clear_closed_intent());
-                                        }
-                                    })
-                                    .px_3()
-                                    .py_1()
-                                    .rounded(move || theme().radius)
-                                    .bg(move || theme().sidebar_accent)
-                                    .child(
-                                        text(store::tr("common_clear"))
-                                            .text_color(move || theme().foreground),
-                                    )
-                            },
-                        )
-                        .otherwise(view),
-                    )
-                    .child(
-                        view()
-                            .test_id("connections-rows")
-                            .w_full()
                             .flex_col()
                             .gap_2()
-                            .child(each(
-                                move || rows.get(),
-                                |row: &Row| row.key(),
-                                move |row, _depth| {
-                                    dynamic(move || match row.get() {
-                                        live @ Row::Connection { .. } => {
-                                            view().child(connection_row(live, selected, close))
-                                        }
-                                        Row::Section { title } => view().child(
-                                            text(title)
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(move || theme().foreground),
-                                        ),
-                                        Row::Group { label, detail, .. } => view()
-                                            .flex_col()
-                                            .gap_1()
-                                            .px_3()
-                                            .py_2()
-                                            .child(
-                                                text(label)
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(move || theme().foreground),
-                                            )
-                                            .child(
-                                                text(detail)
-                                                    .text_color(move || theme().muted_foreground),
-                                            ),
-                                        Row::Closed { id, label, detail } => ui::row_card()
+                            .p_4()
+                            .child(
+                                view()
+                                    .flex_row()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_3()
+                                    .child(header::header_cards(phase))
+                                    .child(
+                                        view()
                                             .flex_row()
                                             .flex_wrap()
                                             .items_center()
-                                            .gap_3()
-                                            .px_3()
-                                            .py_2()
+                                            .gap_2()
+                                            .child(close_all.control())
                                             .child(
-                                                view()
-                                                    .flex_col()
-                                                    .gap_1()
-                                                    .flex_1()
+                                                when(
+                                                    move || paused.get() || has_data.get(),
+                                                    move || {
+                                                        button()
+                                                            .test_id("connections-feed-toggle")
+                                                            .selected(move || paused.get())
+                                                            .on_press(move || {
+                                                                let locale = store::locale();
+                                                                let snapshot = store::snapshot();
+                                                                let live_rows = rows_for(
+                                                                    &locale,
+                                                                    snapshot.as_ref(),
+                                                                    &query.get(),
+                                                                    selected.get().as_ref(),
+                                                                    sort_key.get(),
+                                                                    grouping.get(),
+                                                                );
+                                                                let next = toggled_phase(
+                                                                    &phase.get(),
+                                                                    live_rows,
+                                                                    header_facts(
+                                                                        &locale,
+                                                                        snapshot.as_ref(),
+                                                                    ),
+                                                                    search_summary_line(
+                                                                        &locale,
+                                                                        snapshot.as_ref(),
+                                                                        &query.get(),
+                                                                    ),
+                                                                );
+                                                                phase.set(next);
+                                                            })
+                                                            .px_3()
+                                                            .py(px(5.0))
+                                                            .rounded(px(999.0))
+                                                            .bg(move || {
+                                                                if paused.get() {
+                                                                    ui::tint(Tone::Warning)
+                                                                } else {
+                                                                    theme().card
+                                                                }
+                                                            })
+                                                            .border_1()
+                                                            .border_color(move || {
+                                                                if paused.get() {
+                                                                    ui::tone_border(Tone::Warning)
+                                                                } else {
+                                                                    theme().border
+                                                                }
+                                                            })
+                                                            .child(
+                                                                text(move || {
+                                                                    store::tr(if paused.get() {
+                                                                        "connections_resume_action"
+                                                                    } else {
+                                                                        "connections_pause_action"
+                                                                    })
+                                                                })
+                                                                .text_size(ui::role_size(
+                                                                    TextRole::Caption,
+                                                                ))
+                                                                .text_color(move || {
+                                                                    if paused.get() {
+                                                                        ui::tone_ink(Tone::Warning)
+                                                                    } else {
+                                                                        theme().foreground
+                                                                    }
+                                                                }),
+                                                            )
+                                                    },
+                                                )
+                                                .otherwise(view),
+                                            ),
+                                    ),
+                            )
+                            .child(close_all.feedback())
+                            .child(
+                                ui::surface_card()
+                                    .gap_2()
+                                    .p_3()
+                                    .child(view_controls::search_control(query, paused))
+                                    .child(
+                                        text(move || match phase.get() {
+                                            FeedPhase::Paused { search, .. } => search,
+                                            FeedPhase::Live => {
+                                                let locale = store::locale();
+                                                let query = query.get();
+                                                store::read(|snapshot| {
+                                                    search_summary_line(&locale, snapshot, &query)
+                                                })
+                                            }
+                                        })
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(move || theme().muted_foreground),
+                                    )
+                                    .child(
+                                        view()
+                                            .flex_row()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap_2()
+                                            .child(view_controls::sort_switcher(sort_key, paused))
+                                            .child(view_controls::grouping_switcher(
+                                                grouping, paused,
+                                            )),
+                                    )
+                                    .child(view_controls::connection_view_controls(paused)),
+                            )
+                            .child(
+                                when(
+                                    move || has_closed.get() && !paused.get(),
+                                    move || {
+                                        button()
+                                            .test_id("connections-clear-history")
+                                            .on_press(move || {
+                                                if !phase.with_untracked(FeedPhase::is_paused) {
+                                                    dispatch_intent(clear_closed_intent());
+                                                }
+                                            })
+                                            .px_3()
+                                            .py_1()
+                                            .rounded(move || theme().radius)
+                                            .bg(move || theme().sidebar_accent)
+                                            .child(
+                                                text(store::tr("common_clear"))
+                                                    .text_color(move || theme().foreground),
+                                            )
+                                    },
+                                )
+                                .otherwise(view),
+                            )
+                            .child(
+                                view()
+                                    .test_id("connections-rows")
+                                    .w_full()
+                                    .flex_col()
+                                    .gap_2()
+                                    .child(each(
+                                        move || rows.get(),
+                                        |row: &Row| row.key(),
+                                        move |row, _depth| {
+                                            dynamic(move || match row.get() {
+                                                live @ Row::Connection { .. } => view()
+                                                    .child(connection_row(live, selected, close)),
+                                                Row::Section { title } => view().child(
+                                                    text(title)
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(move || theme().foreground),
+                                                ),
+                                                Row::Group {
+                                                    label,
+                                                    count,
+                                                    traffic,
+                                                    ..
+                                                } => view()
+                                                    .flex_row()
+                                                    .flex_wrap()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .px_3()
+                                                    .py_2()
                                                     .child(
                                                         text(label)
+                                                            .font_weight(FontWeight::SEMIBOLD)
                                                             .text_color(move || theme().foreground),
                                                     )
-                                                    .child(text(detail).text_color(move || {
-                                                        theme().muted_foreground
-                                                    })),
-                                            )
-                                            .child(when(
-                                                move || !paused.get(),
-                                                move || closed_delete_button(id.clone(), phase),
-                                            )),
-                                    })
-                                },
-                            )),
+                                                    .child(ui::badge(
+                                                        count.to_string(),
+                                                        ui::Tone::Neutral,
+                                                    ))
+                                                    .child(
+                                                        text(traffic)
+                                                            .text_size(ui::role_size(
+                                                                TextRole::Micro,
+                                                            ))
+                                                            .text_color(move || {
+                                                                theme().muted_foreground
+                                                            }),
+                                                    ),
+                                                Row::Closed {
+                                                    id,
+                                                    label,
+                                                    outbound,
+                                                    rule,
+                                                    upload,
+                                                    download,
+                                                } => {
+                                                    let mut facts = view()
+                                                        .flex_row()
+                                                        .flex_wrap()
+                                                        .items_center()
+                                                        .gap_2();
+                                                    if let Some(outbound) = outbound {
+                                                        facts =
+                                                            facts.child(ui_widgets::action_label(
+                                                                IconSemantic::Network,
+                                                                TextRole::Micro,
+                                                                || theme().muted_foreground,
+                                                                move || outbound.clone(),
+                                                            ));
+                                                    }
+                                                    if let Some(rule) = rule {
+                                                        facts =
+                                                            facts.child(ui_widgets::action_label(
+                                                                IconSemantic::Shield,
+                                                                TextRole::Micro,
+                                                                || theme().muted_foreground,
+                                                                move || rule.clone(),
+                                                            ));
+                                                    }
+                                                    facts = facts
+                                                        .child(ui_widgets::numeric_action_label(
+                                                            IconSemantic::ArrowUp,
+                                                            TextRole::Micro,
+                                                            || theme().muted_foreground,
+                                                            move || upload.clone(),
+                                                        ))
+                                                        .child(ui_widgets::numeric_action_label(
+                                                            IconSemantic::ArrowDown,
+                                                            TextRole::Micro,
+                                                            || theme().muted_foreground,
+                                                            move || download.clone(),
+                                                        ));
+                                                    ui::row_card()
+                                                        .flex_row()
+                                                        .flex_wrap()
+                                                        .items_center()
+                                                        .gap_3()
+                                                        .px_3()
+                                                        .py_2()
+                                                        .child(
+                                                            view()
+                                                                .flex_col()
+                                                                .gap_1()
+                                                                .flex_1()
+                                                                .child(text(label).text_color(
+                                                                    move || theme().foreground,
+                                                                ))
+                                                                .child(facts),
+                                                        )
+                                                        .child(when(
+                                                            move || !paused.get(),
+                                                            move || {
+                                                                closed_delete_button(
+                                                                    id.clone(),
+                                                                    phase,
+                                                                )
+                                                            },
+                                                        ))
+                                                }
+                                            })
+                                        },
+                                    )),
+                            ),
                     ),
+                ),
             ),
         )
         .child(close_all.dialog())
@@ -317,6 +391,7 @@ enum Row {
         target: Option<CloseTarget>,
         detail_key: Arc<DetailKey>,
         label: String,
+        process: Option<String>,
         endpoint_marks: Vec<Range<usize>>,
         facts: ConnectionFacts,
         expanded: bool,
@@ -328,24 +403,56 @@ enum Row {
     Group {
         key: String,
         label: String,
-        detail: String,
+        count: usize,
+        traffic: String,
     },
     Closed {
         id: String,
         label: String,
-        detail: String,
+        outbound: Option<String>,
+        rule: Option<String>,
+        upload: String,
+        download: String,
     },
 }
 
 impl Row {
     fn key(&self) -> String {
         match self {
-            Self::Connection { connection_id, .. } => {
-                format!("connection:{connection_id}")
-            }
+            // The keys carry the rows' own rendered facts: a connection,
+            // group or closed record whose facts changed must be remade,
+            // or the list keeps the values it first rendered.
+            Self::Connection {
+                connection_id,
+                label,
+                facts,
+                expanded,
+                ..
+            } => format!(
+                "connection:{connection_id}:{label}:{}:{}:{expanded}",
+                facts.chain.as_deref().unwrap_or_default(),
+                facts.upload
+            ),
             Self::Section { title } => format!("section:{title}"),
-            Self::Group { key, .. } => format!("group:{key}"),
-            Self::Closed { id, .. } => format!("closed:{id}"),
+            Self::Group {
+                key,
+                label,
+                count,
+                traffic,
+                ..
+            } => format!("group:{key}:{label}:{count}:{traffic}"),
+            Self::Closed {
+                id,
+                label,
+                outbound,
+                rule,
+                upload,
+                download,
+            } => format!(
+                "closed:{id}:{label}:{}:{}:{upload}:{download}",
+                outbound.as_deref().unwrap_or_default(),
+                rule.as_deref().unwrap_or_default()
+            ),
         }
     }
 }
@@ -366,6 +473,7 @@ fn connection_row(
         target,
         detail_key,
         label,
+        process,
         endpoint_marks,
         facts,
         expanded,
@@ -442,6 +550,17 @@ fn connection_row(
                                 .child(
                                     highlight::headline(label, endpoint_marks).test_id(&label_id),
                                 )
+                                .child(when(
+                                    {
+                                        let process = process.clone();
+                                        move || process.is_some()
+                                    },
+                                    move || {
+                                        text(process.clone().unwrap_or_default())
+                                            .text_size(ui::role_size(TextRole::Micro))
+                                            .text_color(move || theme().muted_foreground)
+                                    },
+                                ))
                                 .child(fact_row),
                         ),
                 )
@@ -602,7 +721,8 @@ fn connection_data(
         connection_id: connection.id.clone(),
         target: scope.and_then(|scope| CloseTarget::rendered(scope, connection)),
         detail_key: Arc::new(detail_key),
-        label: row_label(endpoint, &connection.process),
+        label: endpoint.to_owned(),
+        process: non_empty(&connection.process),
         endpoint_marks: highlight::endpoint_ranges(endpoint, search),
         facts: ConnectionFacts::of(connection),
         expanded,
@@ -675,7 +795,8 @@ fn rows_for(
                 rows.push(Row::Group {
                     key: group.key.clone(),
                     label: group.key.clone(),
-                    detail: format!("{} · {}", group.count, group.traffic),
+                    count: group.count,
+                    traffic: group.traffic.clone(),
                 });
                 for connection in ordered
                     .iter()
@@ -695,7 +816,10 @@ fn rows_for(
             rows.push(Row::Closed {
                 id: record.id.clone(),
                 label: closed_label(record),
-                detail: closed_detail(record),
+                outbound: non_empty(&record.outbound),
+                rule: non_empty(&record.rule),
+                upload: format_bytes(record.upload_bytes),
+                download: format_bytes(record.download_bytes),
             });
         }
     }
@@ -710,111 +834,21 @@ fn closed_label(record: &ClosedConnectionSnapshot) -> String {
     }
 }
 
-fn closed_detail(record: &ClosedConnectionSnapshot) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for part in [&record.outbound, &record.rule] {
-        let part = part.trim();
-        if !part.is_empty() {
-            parts.push(part.to_owned());
-        }
-    }
-    parts.push(format!(
-        "↑ {} · ↓ {}",
-        format_bytes(record.upload_bytes),
-        format_bytes(record.download_bytes)
-    ));
-    parts.join(" · ")
+/// One trimmed fact, or none when the owner published no value for it.
+fn non_empty(value: &str) -> Option<String> {
+    let trimmed = value.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 /// One expanded row's labeled detail facts. A fact line appears
 /// only when the snapshot published its value; totals are always
 /// published counters, so they always render.
-fn detail_lines(lang: &Lang<'_>, connection: &ConnectionSnapshot) -> Vec<String> {
-    let mut lines = Vec::new();
-    let labeled = |lines: &mut Vec<String>, key: &str, value: &str| {
-        let value = value.trim();
-        if !value.is_empty() {
-            lines.push(format!("{}: {value}", lang.text(key)));
-        }
-    };
-    labeled(&mut lines, "conn_drawer_matched_rule", &connection.rule);
-    labeled(
-        &mut lines,
-        "conn_drawer_rule_payload",
-        &connection.rule_payload,
-    );
-    let local = join_endpoint(&connection.source_ip, &connection.source_port);
-    labeled(&mut lines, "conn_drawer_local_addr", &local);
-    let remote = join_endpoint(&connection.destination_ip, &connection.destination_port);
-    labeled(&mut lines, "conn_drawer_remote_addr", &remote);
-    labeled(&mut lines, "conn_drawer_network", &connection.network);
-    lines.push(format!(
-        "{}: {}",
-        lang.text("conn_drawer_total_upload"),
-        format_bytes(connection.upload_total)
-    ));
-    lines.push(format!(
-        "{}: {}",
-        lang.text("conn_drawer_total_download"),
-        format_bytes(connection.download_total)
-    ));
-    lines
-}
-
-/// `ip:port` endpoint text from whichever halves were published.
-fn join_endpoint(ip: &str, port: &str) -> String {
-    let ip = ip.trim();
-    let port = port.trim();
-    match (ip.is_empty(), port.is_empty()) {
-        (true, true) => String::new(),
-        (false, true) => ip.to_owned(),
-        (true, false) => format!(":{port}"),
-        (false, false) => format!("{ip}:{port}"),
-    }
-}
-
 fn visible_endpoint(connection: &ConnectionSnapshot) -> &str {
     let host = connection.host.trim();
     if host.is_empty() {
         connection.destination_host.trim()
     } else {
         host
-    }
-}
-
-fn row_label(endpoint: &str, process: &str) -> String {
-    let process = process.trim();
-    if process.is_empty() {
-        endpoint.to_owned()
-    } else {
-        format!("{endpoint} · {process}")
-    }
-}
-
-/// The observed facts under a connection's headline. Each fact keeps its
-/// own field so the row renders separate chips instead of one joined
-/// sentence: the outbound chain, then the live upload and download rates.
-#[derive(Clone, Debug, PartialEq, Eq)]
-struct ConnectionFacts {
-    /// The outbound chain, when the owner published one.
-    chain: Option<String>,
-    upload: String,
-    download: String,
-}
-
-impl ConnectionFacts {
-    fn of(connection: &ConnectionSnapshot) -> Self {
-        let chain = if !connection.chains.is_empty() {
-            connection.chains.join(" → ")
-        } else {
-            connection.chain.clone()
-        };
-        let rate = |bps: f64| format!("{}/s", format_bytes(bps.max(0.0) as u64));
-        Self {
-            chain: (!chain.trim().is_empty()).then_some(chain),
-            upload: format!("↑ {}", rate(connection.upload_bps)),
-            download: format!("↓ {}", rate(connection.download_bps)),
-        }
     }
 }
 

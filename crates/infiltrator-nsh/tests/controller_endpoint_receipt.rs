@@ -221,7 +221,13 @@ fn see_scope_marker(app: &mut Headless, expected: &str) {
                 .accessibility(Some(SCOPE_MARKER))
                 .ok()
                 .flatten()
-                .is_some_and(|value| value.name.contains(expected))
+                .is_some_and(|value| {
+                    value.name.contains(expected)
+                        || value
+                            .description
+                            .as_deref()
+                            .is_some_and(|description| description.contains(expected))
+                })
         },
     )
     .unwrap();

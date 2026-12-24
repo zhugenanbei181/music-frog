@@ -25,6 +25,7 @@ use nsh_core::{element::NavPage, prelude::*};
 use std::collections::HashSet;
 
 use crate::components::field::bare_input;
+use crate::components::page_body::{CardHeight, list_body, list_card, page_body_frame};
 use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
@@ -48,10 +49,8 @@ pub(crate) fn logs() -> NavPage {
         store::snapshot().is_some_and(|snapshot| snapshot.pages.logs.data.is_some())
     });
     nav_page().title(heading.clone()).child(
-        view()
-            .flex_1()
-            .gap_2()
-            .p_4()
+        page_body_frame()
+            .gap_0()
             .child(
                 text(move || {
                     let snapshot = store::snapshot();
@@ -130,64 +129,79 @@ pub(crate) fn logs() -> NavPage {
             )
             .child(export.panel())
             .child(
-                scroll()
-                    .element_ref(&viewport)
-                    .test_id("log-viewport")
-                    .flex_1()
-                    .on_scroll(move |event: &ScrollEvent| {
-                        follow.update(|state| {
-                            state.observe_viewport(
-                                event.offset.y.0,
-                                event.content_size.height.0,
-                                event.size.height.0,
-                            )
-                        });
-                    })
-                    .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
-                    .child(
-                        view()
-                            .flex_col()
-                            .gap_2()
-                            .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
-                            .child(each(
-                                move || rows.get(),
-                                |row: &Row| row.key(),
-                                |row, _depth| {
-                                    let Row { label, detail, .. } = row.get_untracked();
-                                    let mut parts = label.split_whitespace();
-                                    let ts = parts.next().unwrap_or_default().to_owned();
-                                    let lvl = parts.next().unwrap_or_default().to_owned();
-                                    let tag = parts.collect::<Vec<_>>().join(" ");
-                                    let tone = ui::log_level_tone(&lvl);
-                                    let mut meta =
-                                        view().flex_row().flex_wrap().items_center().gap_2();
-                                    if !ts.is_empty() {
-                                        meta = meta.child(
-                                            text(ts)
-                                                .text_size(ui::role_size(TextRole::Micro))
-                                                .text_color(move || theme().muted_foreground),
-                                        );
-                                    }
-                                    if !lvl.is_empty() {
-                                        meta = meta.child(ui::badge(lvl.to_uppercase(), tone));
-                                    }
-                                    if !tag.is_empty() {
-                                        meta = meta.child(
-                                            text(tag)
-                                                .text_size(ui::role_size(TextRole::Micro))
-                                                .text_color(move || theme().muted_foreground),
-                                        );
-                                    }
-                                    ui::row_card()
-                                        .flex_col()
-                                        .gap_1()
-                                        .px_3()
-                                        .py_2()
-                                        .child(meta)
-                                        .child(text(detail).text_color(move || theme().foreground))
-                                },
-                            )),
-                    ),
+                // The list is the page body: the card fills what the
+                // controls above leave, and entries scroll inside it.
+                list_card(CardHeight::PageBody).child(
+                    list_body("log-viewport")
+                        .element_ref(&viewport)
+                        .on_scroll(move |event: &ScrollEvent| {
+                            follow.update(|state| {
+                                state.observe_viewport(
+                                    event.offset.y.0,
+                                    event.content_size.height.0,
+                                    event.size.height.0,
+                                )
+                            });
+                        })
+                        .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                        .child(
+                            view()
+                                .flex_col()
+                                .on_layout(move |_: &Bounds<Points>| follow_tail(viewport, follow))
+                                .child(each(
+                                    move || rows.get(),
+                                    |row: &Row| row.key(),
+                                    |row, _depth| {
+                                        let Row { label, detail, .. } = row.get_untracked();
+                                        let mut parts = label.split_whitespace();
+                                        let ts = parts.next().unwrap_or_default().to_owned();
+                                        let lvl = parts.next().unwrap_or_default().to_owned();
+                                        let tag = parts.collect::<Vec<_>>().join(" ");
+                                        let tone = ui::log_level_tone(&lvl);
+                                        let mut meta =
+                                            view().flex_row().flex_wrap().items_center().gap_2();
+                                        if !ts.is_empty() {
+                                            meta = meta.child(
+                                                text(ts)
+                                                    .text_size(ui::role_size(TextRole::Micro))
+                                                    .text_color(move || theme().muted_foreground),
+                                            );
+                                        }
+                                        if !lvl.is_empty() {
+                                            meta = meta.child(ui::badge(lvl.to_uppercase(), tone));
+                                        }
+                                        if !tag.is_empty() {
+                                            meta = meta.child(
+                                                text(tag)
+                                                    .text_size(ui::role_size(TextRole::Micro))
+                                                    .text_color(move || theme().muted_foreground),
+                                            );
+                                        }
+                                        view()
+                                            .flex_col()
+                                            .gap_1()
+                                            .px_3()
+                                            .py_2()
+                                            .border_b_1()
+                                            .border_b_color(move || theme().border)
+                                            .child(meta)
+                                            .child(when(
+                                                {
+                                                    let has_detail = !detail.is_empty();
+                                                    move || has_detail
+                                                },
+                                                {
+                                                    let detail = detail.clone();
+                                                    move || {
+                                                        text(detail.clone())
+                                                            .text_color(move || theme().foreground)
+                                                    }
+                                                },
+                                            ))
+                                    },
+                                )),
+                        ),
+                ),
             ),
     )
 }

@@ -4,8 +4,11 @@
 //! stack and never submits a business write.
 
 use infiltrator_contract::design_resources::TextRole;
+use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::traffic_topology::TrafficTopologyStage;
-use infiltrator_presentation::traffic_topology_projection::page_for_stage;
+use infiltrator_presentation::traffic_topology_projection::{page_for_stage, status_label};
+use infiltrator_shared::locales::{Lang, Localizer};
+use lurker_ui_presentation::copy::{TextCatalog, interpolate};
 use nsh_base::{button, theme};
 use nsh_core::prelude::*;
 
@@ -19,12 +22,31 @@ pub(super) fn body() -> impl IntoElement {
         .flex_col()
         .gap_2()
         .child(
-            text(|| {
-                let locale = store::locale();
-                store::read(|s| super::topology_line(&locale, s))
-            })
-            .test_id("overview-topology")
-            .text_color(|| theme().muted_foreground),
+            view()
+                .flex_col()
+                .gap(px(2.0))
+                .test_id("overview-topology")
+                .child(
+                    text(|| {
+                        let locale = store::locale();
+                        store::read(|s| topology_facts(&locale, s).0)
+                    })
+                    .text_color(|| theme().muted_foreground),
+                )
+                .child(when(
+                    move || {
+                        let locale = store::locale();
+                        store::read(|s| topology_facts(&locale, s).1.is_some())
+                    },
+                    move || {
+                        text(move || {
+                            let locale = store::locale();
+                            store::read(|s| topology_facts(&locale, s).1.unwrap_or_default())
+                        })
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .text_color(|| theme().muted_foreground)
+                    },
+                )),
         )
         .child(when(move || drawable.get(), stage_chain).otherwise(view))
 }
@@ -168,4 +190,28 @@ const fn stage_title_key(stage: TrafficTopologyStage) -> &'static str {
         TrafficTopologyStage::ProxyGroup => "overview_topology_stage_proxy_group",
         TrafficTopologyStage::Outbound => "overview_topology_stage_outbound",
     }
+}
+
+/// The topology card's two facts: the shared status word and the
+/// node/link summary. They stay separate so neither is glued to the other
+/// and each keeps its own style; `SurfaceSnapshot` owns both.
+pub(super) fn topology_facts(
+    locale: &str,
+    snapshot: Option<&SurfaceSnapshot>,
+) -> (String, Option<String>) {
+    let lang = Lang(locale);
+    let Some(snapshot) = snapshot else {
+        return (lang.text("shell_readout_unknown").into_owned(), None);
+    };
+    let topology = &snapshot.traffic_topology;
+    let status = status_label(topology, &lang);
+    let summary = lang.tr("overview_topology_summary_pattern");
+    let summary = interpolate(
+        &summary,
+        &[
+            ("nodes", &topology.nodes.len().to_string()),
+            ("links", &topology.links.len().to_string()),
+        ],
+    );
+    (status, Some(summary))
 }

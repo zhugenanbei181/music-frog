@@ -201,7 +201,7 @@ fn mounted_uri_import_preview_success_renders_owner_readback() {
     wait_for_text(
         &mut fixture.app,
         "the owner draft summary is rendered",
-        "vless · Imported-Node · node.example.test:443",
+        "Imported-Node",
     );
     assert!(fixture.app.screen().matches(PREVIEW).unwrap());
     assert!(fixture.app.screen().matches(DRAFT).unwrap());

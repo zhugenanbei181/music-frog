@@ -1,3 +1,4 @@
+use super::facts::join_endpoint;
 use super::*;
 use infiltrator_contract::connection::ConnectionRateObservation;
 use infiltrator_contract::surface::{HostKind, SurfaceKind};
@@ -69,11 +70,13 @@ fn rows_carry_endpoint_process_chain_and_rates() {
         Row::Connection {
             connection_id,
             label,
+            process,
             facts,
             ..
         } => {
             assert_eq!(connection_id, "c1");
-            assert_eq!(label, "a.example · chrome");
+            assert_eq!(label, "a.example");
+            assert_eq!(process.as_deref(), Some("chrome"));
             assert_eq!(facts.chain.as_deref(), Some("PROXY → DIRECT"));
             assert!(facts.upload.contains("KB"), "{}", facts.upload);
             assert!(facts.download.contains("KB"), "{}", facts.download);
@@ -206,11 +209,20 @@ fn closed_history_renders_after_live_rows_with_its_intents() {
     assert_eq!(rows.len(), 4, "{rows:?}");
     assert!(matches!(rows[2], Row::Section { .. }));
     match &rows[3] {
-        Row::Closed { id, label, detail } => {
+        Row::Closed {
+            id,
+            label,
+            outbound,
+            rule,
+            upload,
+            download,
+        } => {
             assert_eq!(id, "x1");
             assert_eq!(label, "old.example");
-            assert!(detail.contains("PROXY"), "{detail}");
-            assert!(detail.contains("KB"), "{detail}");
+            assert_eq!(outbound.as_deref(), Some("PROXY"));
+            assert_eq!(rule.as_deref(), Some("DOMAIN-SUFFIX"));
+            assert!(upload.contains("KB"), "{upload}");
+            assert!(download.contains("KB"), "{download}");
         }
         other => panic!("last row must be the closed record: {other:?}"),
     }
@@ -358,10 +370,12 @@ fn grouped_by_process_renders_headers_then_their_members() {
     );
     assert_eq!(rows.len(), 4, "{rows:?}");
     match &rows[0] {
-        Row::Group { key, label, detail } => {
+        Row::Group {
+            key, label, count, ..
+        } => {
             assert_eq!(key, "chrome");
             assert_eq!(label, "chrome");
-            assert!(detail.starts_with('1'), "{detail}");
+            assert_eq!(*count, 1);
         }
         other => panic!("first row must be the chrome group: {other:?}"),
     }
@@ -392,9 +406,9 @@ fn grouped_by_host_collects_every_member_under_one_header() {
     );
     assert_eq!(rows.len(), 3, "{rows:?}");
     match &rows[0] {
-        Row::Group { key, detail, .. } => {
+        Row::Group { key, count, .. } => {
             assert_eq!(key, "dest.example");
-            assert!(detail.starts_with('2'), "{detail}");
+            assert_eq!(*count, 2);
         }
         other => panic!("first row must be the shared host group: {other:?}"),
     }
@@ -425,6 +439,7 @@ fn sample_row(id: &str) -> Row {
         target: None,
         detail_key: Arc::new(DetailKey::rendered(None, &connection(id, id, ""))),
         label: id.to_owned(),
+        process: None,
         endpoint_marks: Vec::new(),
         facts: ConnectionFacts {
             chain: None,

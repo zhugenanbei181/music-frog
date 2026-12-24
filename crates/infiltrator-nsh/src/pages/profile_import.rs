@@ -1,6 +1,7 @@
 //! The import dialog owns its draft and review, never the owner's catalog.
 use super::{action, import_intent};
 use crate::components::field::styled_input;
+use crate::components::ui;
 use crate::store;
 use infiltrator_contract::command::CommandResult;
 use infiltrator_contract::design_resources::IconSemantic;
@@ -9,7 +10,7 @@ use lurker_core_contract::identity::CoreScope;
 use lurker_ui_presentation::copy::interpolate;
 use lurker_ui_presentation::failure_projection::{FailureLocalizationProjection, project_failure};
 use nsh_base::{button, dialog, theme};
-use nsh_core::{Color, prelude::*};
+use nsh_core::prelude::*;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Phase {
@@ -128,7 +129,7 @@ pub(super) fn modal(open: Signal<bool>) -> impl IntoElement {
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(Color::rgba(0, 0, 0, 128))
+                .bg(ui::modal_scrim)
                 .child(
                     view()
                         .w_full()

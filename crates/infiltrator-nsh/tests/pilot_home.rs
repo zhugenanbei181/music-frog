@@ -270,7 +270,8 @@ fn overview_shows_measured_hero_and_traffic_and_never_reuses_an_old_waveform() {
         s.traffic_history.today_upload_bytes = 4_096;
         s.traffic_history.today_download_bytes = 8_192;
     });
-    f.see_at("id:overview-hero-egress", "203.0.113.9 · CN");
+    f.see_at("id:overview-hero-egress", "203.0.113.9");
+    f.see_at("id:overview-hero-country", "CN");
     f.see_at("id:overview-hero-uptime", "00:01:02");
     f.see_at("id:overview-hero-organization", "Fixture Transit");
     f.see_at("id:overview-live-traffic", "连接数 3");

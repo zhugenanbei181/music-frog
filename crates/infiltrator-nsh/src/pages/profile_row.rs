@@ -65,6 +65,13 @@ pub(super) fn profile_row(
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(move || theme().foreground),
                 )
+                // The profile's kind (subscription or local) is its own field:
+                // it used to be glued onto the name, and when the name was
+                // split out it must not vanish from the row.
+                .child(ui::reactive_badge(
+                    move || row.get().profile_kind,
+                    || Tone::Neutral,
+                ))
                 .child(
                     when(
                         move || row.with(|r| r.is_active),

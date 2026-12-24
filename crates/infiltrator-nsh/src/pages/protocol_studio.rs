@@ -27,6 +27,26 @@ fn dispatch(intent: CommandIntent) {
     });
 }
 
+/// One draft field read from the owner's published draft, empty when the
+/// owner published none. Each call reads one fact, so the readback line
+/// renders them as separate fields instead of one glued string.
+fn draft_field(
+    observed: Memo<Option<ProtocolStudioSnapshot>>,
+    field: fn(&ProtocolDraft) -> String,
+) -> String {
+    observed.with(|studio| {
+        studio
+            .as_ref()
+            .and_then(|studio| studio.draft.as_ref())
+            .map(field)
+            .unwrap_or_default()
+    })
+}
+
+fn draft_published(observed: Memo<Option<ProtocolStudioSnapshot>>) -> bool {
+    observed.with(|studio| studio.as_ref().is_some_and(|studio| studio.draft.is_some()))
+}
+
 pub(super) fn protocol_panel() -> impl IntoElement {
     let observed = computed(|| store::read(studio));
     let uri = signal(String::new());
@@ -78,22 +98,56 @@ pub(super) fn protocol_panel() -> impl IntoElement {
                 ),
         )
         .child(
-            text(move || {
-                observed.with(|studio| {
-                    studio
-                        .as_ref()
-                        .and_then(|studio| studio.draft.as_ref())
-                        .map(|draft| {
-                            format!(
-                                "{} · {} · {}:{}",
-                                draft.node_type, draft.name, draft.server, draft.port
-                            )
-                        })
-                        .unwrap_or_else(|| store::tr("protocol_form_no_draft"))
-                })
-            })
-            .test_id("protocol-studio-draft")
-            .text_color(|| theme().foreground),
+            view()
+                .test_id("protocol-studio-draft")
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    when(
+                        move || draft_published(observed),
+                        move || {
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(ui::reactive_badge(
+                                    move || draft_field(observed, |draft| draft.node_type.clone()),
+                                    || Tone::Accent,
+                                ))
+                                .child(
+                                    text(move || draft_field(observed, |draft| draft.name.clone()))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(|| theme().foreground),
+                                )
+                                .child(ui_widgets::action_label(
+                                    IconSemantic::Globe,
+                                    TextRole::Micro,
+                                    || theme().muted_foreground,
+                                    move || draft_field(observed, |draft| draft.server.clone()),
+                                ))
+                                .child(ui_widgets::numeric_action_label(
+                                    IconSemantic::Plug,
+                                    TextRole::NumericSmall,
+                                    || theme().muted_foreground,
+                                    move || draft_field(observed, |draft| draft.port.to_string()),
+                                ))
+                        },
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || !draft_published(observed),
+                        || {
+                            text(|| store::tr("protocol_form_no_draft"))
+                                .text_color(|| theme().foreground)
+                        },
+                    )
+                    .otherwise(view),
+                ),
         )
         .child(
             text(move || {

@@ -180,8 +180,10 @@ const SYNTHETIC_PROCESS: &str = "/fixture/privacy-probe/client.exe";
 const HIDDEN_RULE_PAYLOAD: &str = "sentinel-hidden-fixture-rule-tail";
 const HIDDEN_ONLY_QUERY: &str = " HiDDEN-FIXTURE-RULE ";
 
+/// The endpoint headline is its own text node; the process is a separate
+/// field, so the headline is the displayed endpoint alone.
 fn headline(host: &str) -> String {
-    format!("{} · {SYNTHETIC_PROCESS}", display_endpoint(host, "8443"))
+    display_endpoint(host, "8443")
 }
 
 fn mounted_headline(app: &Headless, expected: &str) -> Arc<AttributedText> {

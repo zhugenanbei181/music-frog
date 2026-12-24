@@ -24,7 +24,7 @@ use std::time::Duration;
 
 const TIMEOUT: Duration = Duration::from_secs(3);
 const ORIGIN: &str = "origin-profile-id";
-const ORIGIN_CARD: &str = "Origin catalog · 订阅";
+const ORIGIN_CARD: &str = "id:profile-activate-origin-profile-id";
 const OLD_TIME: &str = "2026-07-10T01:00:00Z";
 const NEW_TIME: &str = "2026-07-10T02:00:00Z";
 const IMPORT_OPEN: &str = "多渠道导入 (URL / 本地 / 剪贴板)";
@@ -364,7 +364,7 @@ fn profiles_import_modal_success_submits_and_shows_the_owner_catalog() {
     app.press(CONFIRM).unwrap();
 
     app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
-    app.wait_for("Imported by the owner · 订阅").unwrap();
+    app.wait_for("Imported by the owner").unwrap();
     assert_eq!(
         owner.submitted(),
         [import_request("New catalog ID", GOOD_URL)]
@@ -426,7 +426,7 @@ fn profiles_import_modal_retired_core_success_cannot_dismiss_or_resubmit() {
     app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
     type_import(&mut app, "Fresh owner draft", GOOD_URL);
     app.press(CONFIRM).unwrap();
-    app.wait_for("Imported by the owner · 订阅").unwrap();
+    app.wait_for("Imported by the owner").unwrap();
     assert_eq!(
         owner.submitted(),
         [
@@ -450,7 +450,7 @@ fn profiles_import_modal_clipboard_is_authoritative_only_on_confirm() {
 
     app.press(CONFIRM).unwrap();
     app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
-    app.wait_for("Owner's clipboard · 本地").unwrap();
+    app.wait_for("Owner's clipboard").unwrap();
     assert_eq!(
         owner.submitted(),
         [CommandIntent::ImportSubscription {
@@ -521,7 +521,7 @@ fn profiles_aggregator_preview_success_saves_the_owner_reviewed_draft() {
     app.press(CREATE).unwrap();
 
     app.wait_for_gone(TARGET, TIMEOUT).unwrap();
-    app.wait_for("Created by the owner · 本地").unwrap();
+    app.wait_for("Created by the owner").unwrap();
     let commands = owner.submitted();
     let [
         CommandIntent::PreviewProfileAggregation { draft },
@@ -667,8 +667,7 @@ fn profiles_import_diagnostics_keep_the_exact_input_for_one_explicit_retry() {
 
     app.press(CONFIRM).unwrap();
     app.wait_for_gone(IMPORT, TIMEOUT).unwrap();
-    app.wait_for("Imported after a manual retry · 订阅")
-        .unwrap();
+    app.wait_for("Imported after a manual retry").unwrap();
     let request = import_request("Explicit retry draft", ECHO_URL);
     assert_eq!(owner.submitted(), [request.clone(), request]);
     assert_eq!(owner.catalog_len(), 2);

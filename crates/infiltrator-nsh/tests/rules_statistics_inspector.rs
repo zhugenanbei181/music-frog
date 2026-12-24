@@ -435,7 +435,23 @@ fn mounted_rules_statistics_inspector_success_path() {
     assert!(screen_has(screen, "1661"));
     assert!(screen_has(screen, "18.5µs"));
     assert!(screen_has(screen, "Profile: rules-statistics-fixture.yaml"));
-    assert!(screen_has(screen, "Most Recent Hit · GEOIP,CN,DIRECT"));
+    // The last-hit line is two fields: the label and the matched rule.
+    let last_hit = fixture
+        .app
+        .screen()
+        .accessibility(Some("id:rules-stats-last-hit"))
+        .unwrap()
+        .expect("the last-hit line");
+    assert!(
+        last_hit.name.contains("Most Recent Hit"),
+        "{}",
+        last_hit.name
+    );
+    assert!(
+        last_hit.name.contains("GEOIP,CN,DIRECT"),
+        "{}",
+        last_hit.name
+    );
     assert!(screen_has(screen, "Page 1/1 · 0 rows"));
     assert!(screen.enabled(INSPECT).unwrap());
     assert!(screen.enabled(RESET).unwrap());

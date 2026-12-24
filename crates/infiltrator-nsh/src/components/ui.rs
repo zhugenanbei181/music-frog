@@ -5,7 +5,9 @@
 use crate::shell::navigation_form;
 use crate::store;
 use infiltrator_contract::design_resources::{TextRole, typeface};
-use infiltrator_contract::design_tokens::{RgbaToken, SkinCorePalette, skin_core};
+use infiltrator_contract::design_tokens::{
+    RgbaToken, SkinCorePalette, skin_core, skin_interaction,
+};
 use infiltrator_contract::responsive_viewport::{PAGE_PADDING_PX, ViewportTier, card_spacing_px};
 use infiltrator_contract::theme::ThemeSkin;
 use nsh_base::theme;
@@ -185,6 +187,25 @@ pub(crate) fn active_nav_bg() -> AdaptiveColor {
 pub(crate) fn accent_indicator() -> AdaptiveColor {
     let (core, _) = core_and_dark();
     to_rgba(core.accent, 1.0).into()
+}
+
+/// The modal veil behind every dialog: the interaction palette's published
+/// `scrim` for the active skin.
+///
+/// `SkinInteractionPalette::scrim` in
+/// `infiltrator_contract::design_tokens` is the single owner of this fact.
+/// The live value is the owner's readback palette
+/// (`theme_readback.palette.interaction.scrim`); before the first snapshot the
+/// documented cold-start skin (dark) supplies the same token. No page may
+/// paint its own black veil.
+pub(crate) fn modal_scrim() -> AdaptiveColor {
+    let token = store::read(|snapshot| {
+        snapshot.map_or_else(
+            || skin_interaction(ThemeSkin::Dark).scrim,
+            |snapshot| snapshot.theme_readback.palette.interaction.scrim,
+        )
+    });
+    to_rgba(token, token.a).into()
 }
 
 /// Standard bordered surface card container.

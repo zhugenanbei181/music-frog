@@ -13,8 +13,8 @@ use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use nsh_base::{button, dialog, theme};
+use nsh_core::AccessibilityRole;
 use nsh_core::prelude::*;
-use nsh_core::{AccessibilityRole, Color};
 
 fn modal_shell(
     id: &'static str,
@@ -37,7 +37,7 @@ fn modal_shell(
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(Color::rgba(0, 0, 0, 96))
+                .bg(ui::modal_scrim)
                 .child(
                     view()
                         .w_full()

@@ -10,6 +10,7 @@ use infiltrator_contract::app_routing::{
     AppRoutingMode, AppRoutingPackageSelection, AppRoutingRule,
 };
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::surface_snapshot::{AppSnapshot, SurfaceSnapshot};
 use infiltrator_contract::uwp::{UwpLoopbackAvailability, UwpPackageSnapshot};
 use infiltrator_presentation::app_routing_page_model::AppRoutingPageModel;
@@ -214,18 +215,28 @@ fn rule_slug(rule: AppRoutingRule) -> &'static str {
     }
 }
 
-/// One app row: name/process plus the three rule choices with the
-/// observed rule selected.
+/// One app row: its name (and process, when distinct) plus the three rule
+/// choices with the observed rule selected.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
     app_id: String,
-    label: String,
+    name: String,
+    process: Option<String>,
     rule: AppRoutingRule,
 }
 
 impl Row {
     fn key(&self) -> String {
-        format!("app:{}", self.app_id)
+        // The key carries the row's own rendered facts: an app whose
+        // name, process or observed rule changed must be remade, or the
+        // list keeps the values it first rendered.
+        format!(
+            "app:{}:{}:{}:{:?}",
+            self.app_id,
+            self.name,
+            self.process.as_deref().unwrap_or_default(),
+            self.rule
+        )
     }
 }
 
@@ -246,7 +257,7 @@ fn app_row(
                 .on_press(move || {
                     let current = row.get();
                     state.update(|model| {
-                        model.stage_rule(&current.app_id, &current.label, candidate);
+                        model.stage_rule(&current.app_id, &current.name, candidate);
                     });
                 })
                 .px_2()
@@ -277,7 +288,20 @@ fn app_row(
         .gap_3()
         .px_3()
         .py_2()
-        .child(text(move || row.get().label).text_color(move || theme().foreground))
+        .child(
+            view()
+                .flex_col()
+                .gap(px(1.0))
+                .child(text(move || row.get().name).text_color(move || theme().foreground))
+                .child(when(
+                    move || row.with(|row| row.process.is_some()),
+                    move || {
+                        text(move || row.with(|row| row.process.clone().unwrap_or_default()))
+                            .text_size(ui::role_size(TextRole::Micro))
+                            .text_color(move || theme().muted_foreground)
+                    },
+                )),
+        )
         .child(choices)
         .child(
             when(
@@ -640,14 +664,12 @@ fn uwp_controls() -> impl IntoElement {
 }
 
 fn row_for(app: &AppSnapshot) -> Row {
-    let label = if app.process_name.trim().is_empty() || app.process_name == app.name {
-        app.name.clone()
-    } else {
-        format!("{} · {}", app.name, app.process_name)
-    };
+    let process = (!app.process_name.trim().is_empty() && app.process_name != app.name)
+        .then(|| app.process_name.clone());
     Row {
         app_id: app.id.clone(),
-        label,
+        name: app.name.clone(),
+        process,
         rule: app.rule,
     }
 }

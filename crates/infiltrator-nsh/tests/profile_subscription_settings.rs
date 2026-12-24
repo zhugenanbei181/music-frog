@@ -22,8 +22,8 @@ use std::time::Duration;
 
 const WAIT: Duration = Duration::from_secs(4);
 const ID: &str = "fixture-settings-id";
-const FIRST: &str = "Juniper settings fixture · 订阅";
-const SECOND: &str = "Replacement settings fixture · 订阅";
+const FIRST: &str = "Juniper settings fixture";
+const SECOND: &str = "Replacement settings fixture";
 const FIXTURE_ORIGIN: &str = "https://fixture-origin.example.test/…";
 const FIXTURE_URL: &str = "https://fixture-user:fixture-password@fixture-origin.example.test/fixture-path?custom=fixture-query#fixture-fragment";
 const NEW_URL: &str = "https://new-origin.example.test/replacement-path?custom=replacement-query";

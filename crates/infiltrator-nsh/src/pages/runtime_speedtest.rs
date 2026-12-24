@@ -9,8 +9,8 @@ use infiltrator_presentation::speedtest_summary_projection::{history_lines, metr
 use infiltrator_shared::locales::Lang;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, dialog, theme};
+use nsh_core::AccessibilityRole;
 use nsh_core::prelude::*;
-use nsh_core::{AccessibilityRole, Color};
 
 use crate::components::ui;
 use crate::components::ui_widgets;
@@ -186,7 +186,7 @@ fn details_dialog(open_dialog: Signal<SpeedtestDialog>, copy: Memo<String>) -> i
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(Color::rgba(0, 0, 0, 128))
+                .bg(ui::modal_scrim)
                 .child(
                     view()
                         .w_full()
@@ -238,7 +238,7 @@ fn history_dialog(
                 .items_center()
                 .justify_center()
                 .p_4()
-                .bg(Color::rgba(0, 0, 0, 128))
+                .bg(ui::modal_scrim)
                 .child(
                     view()
                         .w_full()

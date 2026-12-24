@@ -7,7 +7,7 @@ use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::IconSemantic;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::profile_editor_read::ProfileEditorSnapshot;
 use infiltrator_contract::snapshot_history::{SNAPSHOT_DEFAULT_KEEP, SnapshotHistorySnapshot};
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
@@ -150,6 +150,35 @@ fn history_for(
         .cloned()
 }
 
+/// One snapshot-history row: the restore target plus the two facts the row
+/// publishes. The stamp and the content hash stay separate fields so each
+/// keeps its own style and order instead of one glued label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct HistoryRow {
+    target: SnapshotRestoreTarget,
+    stamp: String,
+    hash: String,
+}
+
+fn history_rows(history: Option<SnapshotHistorySnapshot>) -> Vec<HistoryRow> {
+    history
+        .map(|history| {
+            history
+                .entries
+                .into_iter()
+                .map(|entry| HistoryRow {
+                    target: SnapshotRestoreTarget {
+                        profile: history.profile.clone(),
+                        snapshot_id: entry.id.clone(),
+                    },
+                    stamp: entry.stamp_label(),
+                    hash: entry.short_hash().to_owned(),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 fn history_panel(editor: Memo<ProfileEditorSnapshot>, review: ReviewPanel) -> impl IntoElement {
     let history = computed(move || {
         let selected = editor.with(selected_id);
@@ -168,49 +197,94 @@ fn history_panel(editor: Memo<ProfileEditorSnapshot>, review: ReviewPanel) -> im
             },
         ))
         .child(
-            text(move || match history.get() {
-                Some(history) if history.entries.is_empty() => store::tr("editor_history_empty"),
-                Some(history) => format!(
-                    "{} · {} / {}",
-                    history.profile,
-                    history.entries.len(),
-                    history.keep_limit
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(
+                    text(move || match history.get() {
+                        Some(history) if history.entries.is_empty() => {
+                            store::tr("editor_history_empty")
+                        }
+                        Some(history) => history.profile,
+                        None => store::tr("shell_readout_unknown"),
+                    })
+                    .text_size(ui::role_size(TextRole::Caption))
+                    .text_color(move || theme().muted_foreground),
+                )
+                .child(
+                    when(
+                        move || {
+                            history
+                                .get()
+                                .is_some_and(|history| !history.entries.is_empty())
+                        },
+                        move || {
+                            view()
+                                .flex_row()
+                                .items_center()
+                                .gap_2()
+                                .child(ui_widgets::numeric_action_label(
+                                    IconSemantic::FileText,
+                                    TextRole::NumericSmall,
+                                    || theme().muted_foreground,
+                                    move || {
+                                        history
+                                            .get()
+                                            .map(|history| history.entries.len().to_string())
+                                            .unwrap_or_default()
+                                    },
+                                ))
+                                .child(ui_widgets::action_label(
+                                    IconSemantic::Pin,
+                                    TextRole::Micro,
+                                    || theme().muted_foreground,
+                                    move || {
+                                        history
+                                            .get()
+                                            .map(|history| {
+                                                format!(
+                                                    "{} {}",
+                                                    store::tr("editor_prune_keep"),
+                                                    history.keep_limit
+                                                )
+                                            })
+                                            .unwrap_or_default()
+                                    },
+                                ))
+                        },
+                    )
+                    .otherwise(view),
                 ),
-                None => store::tr("shell_readout_unknown"),
-            })
-            .text_color(move || theme().muted_foreground),
         )
         .child(each(
-            move || {
-                history
-                    .get()
-                    .map(|history| {
-                        history
-                            .entries
-                            .into_iter()
-                            .map(|entry| {
-                                (
-                                    SnapshotRestoreTarget {
-                                        profile: history.profile.clone(),
-                                        snapshot_id: entry.id.clone(),
-                                    },
-                                    format!("{} · {}", entry.stamp_label(), entry.short_hash()),
-                                )
-                            })
-                            .collect::<Vec<_>>()
-                    })
-                    .unwrap_or_default()
-            },
-            |(target, _): &(SnapshotRestoreTarget, String)| {
-                (target.profile.clone(), target.snapshot_id.clone())
-            },
+            move || history_rows(history.get()),
+            |row: &HistoryRow| (row.target.profile.clone(), row.target.snapshot_id.clone()),
             move |row, _| {
-                let (target, _) = row.get_untracked();
+                let target = row.get_untracked().target;
                 view()
                     .flex_col()
                     .gap_1()
                     .p_2()
-                    .child(text(move || row.get().1).text_color(move || theme().foreground))
+                    .child(
+                        view()
+                            .flex_row()
+                            .flex_wrap()
+                            .items_center()
+                            .gap_2()
+                            .child(
+                                text(move || row.with(|row| row.stamp.clone()))
+                                    .text_size(ui::role_size(TextRole::Micro))
+                                    .text_color(move || theme().muted_foreground),
+                            )
+                            .child(ui_widgets::action_label(
+                                IconSemantic::Code2,
+                                TextRole::MonoMicro,
+                                || theme().muted_foreground,
+                                move || row.with(|row| row.hash.clone()),
+                            )),
+                    )
                     .child(review.actions(target))
             },
         ))

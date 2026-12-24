@@ -1,44 +1,41 @@
 //! Settings delegates persistence to the owner. Unobserved values never
 //! become default switches; tools remain reachable without a connection.
 
-use super::{runtime::entry, workspace_status};
+use super::workspace_status;
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::command_catalogue::ShellPage;
 use infiltrator_contract::design_resources::TextRole;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::palette_preference::PaletteStylePreference;
-use infiltrator_contract::port_conflict::PortConflictSnapshot;
-use infiltrator_contract::service_mode::{ServiceModeSnapshot, ServiceModeState};
-use infiltrator_contract::shell_navigation::pages_folded_under;
 use infiltrator_contract::shell_sidebar_preference::{
     SidebarExpansionIntent, SidebarExpansionPreference,
 };
 use infiltrator_contract::surface_snapshot::{SettingsPageSnapshot, SurfaceSnapshot};
 use infiltrator_contract::system_toggle::SystemToggleState;
 use infiltrator_contract::theme::ThemePreference;
-use infiltrator_presentation::settings_status_projection::{
-    format_port_conflicts, format_service_mode,
-};
 use infiltrator_presentation::system_toggle_projection;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::page::PageStatus;
 use lurker_core_contract::redact::redact_line;
 use lurker_ui_presentation::copy::TextCatalog;
 use nsh_base::{button, nav_page, theme};
-use nsh_core::{element::NavPage, prelude::*};
+use nsh_core::{AccessibilityRole, AccessibilityState, Checked, element::NavPage, prelude::*};
 
-use crate::components::ui::{self, Tone};
+use crate::components::ui;
 use crate::components::ui_widgets;
-use crate::nav;
-use crate::route::Route;
 use crate::store;
 use infiltrator_contract::design_resources::IconSemantic;
 
+#[path = "settings_index.rs"]
+mod index;
+use self::index::index_links;
 #[path = "settings_palette.rs"]
 mod palette;
 use self::palette::{palette_editor, seed_text};
 #[path = "settings_network.rs"]
 mod network;
+#[path = "settings_services.rs"]
+mod services;
+use self::services::{port_conflict_lines, port_conflict_section, service_mode_section};
 #[path = "settings_switchers.rs"]
 mod switchers;
 #[path = "settings_tun_permission.rs"]
@@ -176,120 +173,6 @@ fn field_label(key: &'static str) -> impl IntoElement {
         .text_color(|| theme().muted_foreground)
 }
 
-fn index_links() -> impl IntoElement {
-    let mut links = view().flex_col().gap(px(2.0)).child(entry());
-    for IndexRow { label_key, route } in index_rows() {
-        let opener = element_ref();
-        let (icon, tone, sub_key) = route_meta(route);
-        links = links.child(ui_widgets::hairline()).child(
-            button()
-                .test_id(&format!("settings-link-{label_key}"))
-                .element_ref(&opener)
-                .on_press(move || {
-                    nav::push_from(route, opener);
-                })
-                .w_full()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .gap_3()
-                .px_2()
-                .py(px(10.0))
-                .rounded(|| theme().radius)
-                .focus_visible(|style| {
-                    style
-                        .bg(|| theme().sidebar_accent)
-                        .ring(px(2.0))
-                        .ring_color(|| theme().ring)
-                })
-                .child(
-                    view()
-                        .flex_row()
-                        .items_center()
-                        .gap_3()
-                        .flex_1()
-                        .min_w(px(0.0))
-                        .child(ui_widgets::icon_tile(icon, tone, 34.0))
-                        .child(
-                            view()
-                                .flex_col()
-                                .gap(px(2.0))
-                                .flex_1()
-                                .min_w(px(0.0))
-                                .child(
-                                    text(move || store::tr(label_key))
-                                        .text_size(ui::role_size(TextRole::Body))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(|| theme().foreground),
-                                )
-                                .child(
-                                    text(move || store::tr(sub_key))
-                                        .text_size(ui::role_size(TextRole::Caption))
-                                        .text_color(|| theme().muted_foreground),
-                                ),
-                        ),
-                )
-                .child(ui_widgets::icon_svg(
-                    IconSemantic::ChevronRight,
-                    16.0,
-                    || theme().muted_foreground,
-                )),
-        );
-    }
-    links
-}
-
-fn route_meta(route: Route) -> (IconSemantic, Tone, &'static str) {
-    match route {
-        Route::Dns => (IconSemantic::Globe, Tone::Accent, "settings_sub_dns"),
-        Route::Doctor => (IconSemantic::Activity, Tone::Success, "settings_sub_doctor"),
-        Route::AppRouting => (
-            IconSemantic::Network,
-            Tone::Warning,
-            "settings_sub_app_routing",
-        ),
-        Route::Sync => (IconSemantic::Refresh, Tone::Accent, "settings_sub_sync"),
-        Route::Tools => (IconSemantic::Code2, Tone::Warning, "settings_sub_tools"),
-        Route::About => (IconSemantic::Shield, Tone::Neutral, "settings_sub_about"),
-        Route::Disclaimer => (
-            IconSemantic::FileText,
-            Tone::Neutral,
-            "settings_sub_disclaimer",
-        ),
-        Route::Licenses => (
-            IconSemantic::ListChecks,
-            Tone::Neutral,
-            "settings_sub_licenses",
-        ),
-        Route::Runtime => (IconSemantic::Server, Tone::Accent, "settings_sub_runtime"),
-        _ => (
-            IconSemantic::Settings,
-            Tone::Neutral,
-            "settings_sub_default",
-        ),
-    }
-}
-
-/// One entry in the folded-destination index below the switches.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct IndexRow {
-    label_key: &'static str,
-    route: Route,
-}
-
-/// The folded destinations Settings indexes, in registry order.
-/// These are the pages the sidebar folds under Settings; each label
-/// key comes from the shared navigation owner for that route.
-fn index_rows() -> Vec<IndexRow> {
-    pages_folded_under(ShellPage::Settings)
-        .into_iter()
-        .map(|page| IndexRow {
-            label_key: page.title_key(),
-            route: Route::from_shell_page(page),
-        })
-        .collect()
-}
-
 /// What pressing a row does, as a typed fact: nothing (read-only or
 /// unobserved), or one of the owner's switch paths.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -332,13 +215,23 @@ impl SettingKey {
     }
 }
 
+/// The LAN listener an observed LAN-sharing readback publishes: the bind
+/// address and the mixed proxy port, each rendered as its own fact.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct LanListener {
+    bind_address: String,
+    mixed_port: u16,
+}
+
 /// One switch row: label, observed state word, and its typed action.
-/// `detail` is resolved at fold time so the row is pure display data.
+/// `detail` is the one state word and `listener` the extra listener facts;
+/// both are resolved at fold time so the row is pure display data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
     key: &'static str,
     label: String,
     detail: String,
+    listener: Option<LanListener>,
     observed: Option<bool>,
     action: RowAction,
 }
@@ -370,8 +263,23 @@ fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
         .child(
             button()
                 .test_id(&format!("setting-{}", row.get_untracked().key))
-                .accessibility_label(move || {
-                    row.with(|row| Some(format!("{} · {}", row.label, row.detail).into()))
+                // The row's name is its action; the observed state is the
+                // switch's own checked state and the detail its description,
+                // so no two facts share one string.
+                .role(AccessibilityRole::Switch)
+                .accessibility_label(move || Some(row.with(|row| row.label.clone()).into()))
+                .accessibility_description(move || row.with(|row| row.detail.clone()))
+                .accessibility_state(move || AccessibilityState {
+                    checked: row.with(|row| {
+                        row.observed.map(|observed| {
+                            if observed {
+                                Checked::True
+                            } else {
+                                Checked::False
+                            }
+                        })
+                    }),
+                    ..AccessibilityState::default()
                 })
                 .disabled(move || !actionable.get())
                 .busy(move || busy.get())
@@ -398,9 +306,59 @@ fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
                         .ring_color(|| theme().ring)
                 })
                 .child(
-                    text(move || row.with(|row| row.detail.clone()))
-                        .text_size(ui::role_size(TextRole::Caption))
-                        .text_color(|| theme().muted_foreground),
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(
+                            text(move || row.with(|row| row.detail.clone()))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(|| theme().muted_foreground),
+                        )
+                        .child(
+                            when(
+                                move || row.with(|row| row.listener.is_some()),
+                                move || {
+                                    view()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(ui_widgets::action_label(
+                                            IconSemantic::Globe,
+                                            TextRole::Micro,
+                                            || theme().muted_foreground,
+                                            move || {
+                                                row.with(|row| {
+                                                    row.listener
+                                                        .as_ref()
+                                                        .map(|listener| {
+                                                            listener.bind_address.clone()
+                                                        })
+                                                        .unwrap_or_default()
+                                                })
+                                            },
+                                        ))
+                                        .child(ui_widgets::numeric_action_label(
+                                            IconSemantic::Plug,
+                                            TextRole::NumericSmall,
+                                            || theme().muted_foreground,
+                                            move || {
+                                                row.with(|row| {
+                                                    row.listener
+                                                        .as_ref()
+                                                        .map(|listener| {
+                                                            listener.mixed_port.to_string()
+                                                        })
+                                                        .unwrap_or_default()
+                                                })
+                                            },
+                                        ))
+                                },
+                            )
+                            .otherwise(view),
+                        ),
                 )
                 .child(ui_widgets::switch_track(checked, move || actionable.get())),
         )
@@ -563,8 +521,8 @@ fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -
     let mut switcher = ui_widgets::segmented_track();
     for choice in SidebarExpansionPreference::ALL {
         let label_key = match choice {
-            SidebarExpansionPreference::Expanded => "nav_sidebar_toggle_expand",
-            SidebarExpansionPreference::Collapsed => "nav_sidebar_toggle_collapse",
+            SidebarExpansionPreference::Expanded => "nav_sidebar_show",
+            SidebarExpansionPreference::Collapsed => "nav_sidebar_hide",
         };
         switcher = switcher.child(ui_widgets::segmented_item(
             move || store::tr(label_key),
@@ -574,122 +532,6 @@ fn sidebar_switcher(current_sidebar: Memo<Option<SidebarExpansionPreference>>) -
         ));
     }
     switcher
-}
-
-/// The typed port-conflict probe/repair intent.
-fn port_conflict_intent() -> CommandIntent {
-    CommandIntent::RepairPortConflicts
-}
-
-/// The shared port-conflict formatter's lines: one line per
-/// probed binding, or the single not-probed line when the owner
-/// has not probed yet.
-fn port_conflict_lines(locale: &str, snapshot: &PortConflictSnapshot) -> Vec<String> {
-    format_port_conflicts(snapshot, &Lang(locale))
-        .lines()
-        .map(str::to_owned)
-        .collect()
-}
-
-/// The port-conflict section: title, the probe/repair button, and
-/// one line per formatted conflict from the owner readback.
-fn port_conflict_section(lines: Memo<Vec<String>>) -> impl IntoElement {
-    let busy = signal(false);
-    view()
-        .flex_col()
-        .gap_2()
-        .child(
-            view()
-                .flex_row()
-                .flex_wrap()
-                .items_center()
-                .gap_3()
-                .child(
-                    text(move || store::tr("settings_port_conflict_title"))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(move || theme().foreground),
-                )
-                .child(
-                    button()
-                        .disabled(move || busy.get() || !store::read(|s| s.is_some()))
-                        .on_press(move || store::run_once(busy, port_conflict_intent()))
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
-                        .child(
-                            text(move || store::tr("settings_port_conflict_probe_action"))
-                                .text_color(move || theme().foreground),
-                        ),
-                ),
-        )
-        .child(each(
-            move || lines.get(),
-            |line: &String| line.clone(),
-            |line, _depth| text(line.get_untracked()).text_color(move || theme().muted_foreground),
-        ))
-}
-
-/// The typed service-mode preparation intent.
-fn service_mode_intent() -> CommandIntent {
-    CommandIntent::PrepareServiceMode
-}
-
-/// The shared service-mode formatter over one readback.
-fn service_mode_line(locale: &str, snapshot: &ServiceModeSnapshot) -> String {
-    format_service_mode(snapshot, &Lang(locale))
-}
-
-/// Do not offer preparation on unsupported or unavailable hosts.
-fn service_mode_actionable(snapshot: &ServiceModeSnapshot) -> bool {
-    !matches!(
-        snapshot.state,
-        ServiceModeState::Ready | ServiceModeState::Unavailable | ServiceModeState::Unsupported
-    )
-}
-
-/// The service-mode section: the formatted platform/state line
-/// plus the preparation button while the readback is not Ready.
-fn service_mode_section() -> impl IntoElement {
-    let busy = signal(false);
-    let line = computed(move || {
-        store::snapshot()
-            .map(|snapshot| service_mode_line(&store::locale(), &snapshot.service_mode))
-    });
-    let actionable = computed(move || {
-        store::snapshot().is_some_and(|snapshot| service_mode_actionable(&snapshot.service_mode))
-    });
-    view()
-        .flex_row()
-        .flex_wrap()
-        .items_center()
-        .gap_3()
-        .child(
-            text(move || {
-                line.get()
-                    .unwrap_or_else(|| store::tr("shell_readout_unknown"))
-            })
-            .text_color(move || theme().muted_foreground),
-        )
-        .child(
-            when(
-                move || actionable.get(),
-                move || {
-                    button()
-                        .disabled(move || busy.get())
-                        .on_press(move || store::run_once(busy, service_mode_intent()))
-                        .px_3()
-                        .py_1()
-                        .rounded(move || theme().radius)
-                        .bg(move || theme().sidebar_accent)
-                        .child(
-                            text(move || store::tr("core_prepare_service_action"))
-                                .text_color(move || theme().foreground),
-                        )
-                },
-            )
-            .otherwise(view),
-        )
 }
 
 fn settings_status(snapshot: Option<&SurfaceSnapshot>) -> PageStatus {
@@ -733,6 +575,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "settings_close_to_tray",
             label: lang.text("settings_close_to_tray").into_owned(),
             detail: state_word(&lang, data.close_to_tray),
+            listener: None,
             observed: data.close_to_tray,
             action: if data.close_to_tray.is_some() {
                 RowAction::UpdateSetting {
@@ -746,6 +589,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "settings_notifications",
             label: lang.text("settings_notifications").into_owned(),
             detail: state_word(&lang, data.notifications_enabled),
+            listener: None,
             observed: data.notifications_enabled,
             action: if data.notifications_enabled.is_some() {
                 RowAction::UpdateSetting {
@@ -759,6 +603,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "system_proxy",
             label: lang.text("system_proxy").into_owned(),
             detail: system_toggle_projection::status_label(&proxy, &lang),
+            listener: None,
             observed: proxy_enabled,
             action: if proxy_enabled.is_some() {
                 RowAction::SetSystemProxy
@@ -770,6 +615,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "settings_tun_mode_title",
             label: lang.text("settings_tun_mode_title").into_owned(),
             detail: state_word(&lang, data.tun_enabled),
+            listener: None,
             observed: data.tun_enabled,
             action: if data.tun_enabled.is_some() {
                 RowAction::ToggleTun
@@ -784,6 +630,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             // publishes what the host confirmed and offers the typed write
             // only when the host answered.
             detail: state_word(&lang, data.autostart),
+            listener: None,
             observed: data.autostart,
             action: if data.autostart.is_some() {
                 RowAction::SetAutostart
@@ -794,15 +641,14 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
         Row {
             key: "lan_sharing_enable",
             label: lang.text("lan_sharing_enable").into_owned(),
-            detail: match &data.lan_sharing {
-                Some(sharing) => format!(
-                    "{} · {}:{}",
-                    state_word(&lang, Some(sharing.enabled)),
-                    sharing.bind_address,
-                    sharing.mixed_port
-                ),
-                None => state_word(&lang, None),
-            },
+            detail: state_word(
+                &lang,
+                data.lan_sharing.as_ref().map(|sharing| sharing.enabled),
+            ),
+            listener: data.lan_sharing.as_ref().map(|sharing| LanListener {
+                bind_address: sharing.bind_address.clone(),
+                mixed_port: sharing.mixed_port,
+            }),
             observed: data.lan_sharing.as_ref().map(|sharing| sharing.enabled),
             action: match &data.lan_sharing {
                 Some(sharing) => RowAction::SetLanSharing {
@@ -821,6 +667,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
                     .as_ref()
                     .map(|security| security.authentication_enabled),
             ),
+            listener: None,
             observed: data
                 .lan_security
                 .as_ref()
@@ -838,6 +685,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "tun_auto_route",
             label: lang.text("tun_auto_route").into_owned(),
             detail: state_word(&lang, data.tun_auto_route),
+            listener: None,
             observed: data.tun_auto_route,
             action: if data.tun_auto_route.is_some() {
                 RowAction::ToggleTunAutoRoute
@@ -849,6 +697,7 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             key: "tun_strict_route",
             label: lang.text("tun_strict_route").into_owned(),
             detail: state_word(&lang, data.tun_strict_route),
+            listener: None,
             observed: data.tun_strict_route,
             action: if data.tun_strict_route.is_some() {
                 RowAction::ToggleTunStrictRoute

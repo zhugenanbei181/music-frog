@@ -45,6 +45,10 @@ pub(crate) fn sidebar(form: SidebarForm, toggle_available: bool) -> impl IntoEle
         // it sits above the first group heading so it reads as chrome
         // rather than as another destination.
         let collapsed = form == SidebarForm::Rail;
+        // The shell's own toggle names the navigation column it moves,
+        // not a bare "Collapse": a content disclosure on the same screen
+        // (a proxy group, a rule section) has its own collapse word, and
+        // two different actions must not share one accessible name.
         view()
             .flex_col()
             .gap_1()
@@ -61,9 +65,9 @@ pub(crate) fn sidebar(form: SidebarForm, toggle_available: bool) -> impl IntoEle
                     .accessibility_label(move || {
                         Some(
                             store::tr(if collapsed {
-                                "nav_sidebar_toggle_expand"
+                                "nav_sidebar_show"
                             } else {
-                                "nav_sidebar_toggle_collapse"
+                                "nav_sidebar_hide"
                             })
                             .into(),
                         )
@@ -81,7 +85,7 @@ pub(crate) fn sidebar(form: SidebarForm, toggle_available: bool) -> impl IntoEle
                         when(
                             move || form != SidebarForm::Rail,
                             move || {
-                                text(|| store::tr("nav_sidebar_toggle_collapse"))
+                                text(|| store::tr("nav_sidebar_hide"))
                                     .text_size(ui::role_size(TextRole::Micro))
                                     .text_color(|| theme().muted_foreground)
                             },

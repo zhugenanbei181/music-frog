@@ -17,6 +17,7 @@ use infiltrator_presentation::dns_cache_projection::project_cache;
 use infiltrator_presentation::dns_latency_projection::project_dns_latency;
 use infiltrator_presentation::dns_leak_projection::{LeakRow, LeakTone, project_leak};
 use infiltrator_presentation::stun_projection::project_stun;
+use infiltrator_shared::dns_observation::DnsObservationTone;
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_ports::error::PortError;
@@ -148,23 +149,42 @@ pub(super) fn stun_probe_intent() -> CommandIntent {
     CommandIntent::RunStunProbe
 }
 
-/// The latency report as display lines: the shared summary first,
-/// then one line per probed server, or the shared empty line when
-/// nothing was probed yet.
+/// The latency report as display lines: the shared summary first, then the
+/// shared empty line when nothing was probed yet. Each probed server is
+/// rendered by `latency_rows` as three fields of its own, so no address
+/// appears twice.
 pub(super) fn latency_display_lines(locale: &str, report: &DnsLatencyReport) -> Vec<String> {
     let display = project_dns_latency(report, &Lang(locale));
     let mut lines = vec![display.summary];
     if display.rows.is_empty() {
         lines.push(display.empty);
-    } else {
-        lines.extend(
-            display
-                .rows
-                .iter()
-                .map(|row| format!("{} [{}] {}", row.address, row.tier, row.outcome)),
-        );
     }
     lines
+}
+
+/// The latency report as its rows: each server's address, tier and outcome
+/// are three fields of their own, so a slow server reads as a slow server
+/// and not as one sentence that glues three facts together.
+fn latency_rows(locale: &str, report: &DnsLatencyReport) -> Vec<LatencyRowView> {
+    let display = project_dns_latency(report, &Lang(locale));
+    display
+        .rows
+        .iter()
+        .map(|row| LatencyRowView {
+            address: row.address.clone(),
+            tier: row.tier.clone(),
+            outcome: row.outcome.clone(),
+            tone: row.tone,
+        })
+        .collect()
+}
+
+/// One probed server's three facts, each one a field of its own.
+struct LatencyRowView {
+    address: String,
+    tier: String,
+    outcome: String,
+    tone: DnsObservationTone,
 }
 
 /// The STUN report as display lines: the shared status first,
@@ -216,10 +236,41 @@ pub(super) fn probe_section(data: &DnsPageSnapshot) -> impl IntoElement {
     for line in latency_display_lines(&store::locale(), &data.latency) {
         section = section.child(text(line).text_color(move || theme().muted_foreground));
     }
+    for row in latency_rows(&store::locale(), &data.latency) {
+        let mut facts = view()
+            .flex_row()
+            .flex_wrap()
+            .items_center()
+            .gap_2()
+            .child(
+                text(row.address.clone())
+                    .text_size(ui::role_size(TextRole::Micro))
+                    .text_color(move || theme().foreground),
+            )
+            .child(ui::badge(row.tier.clone(), observation_tone(row.tone)));
+        if !row.outcome.is_empty() {
+            facts = facts.child(
+                text(row.outcome.clone())
+                    .text_size(ui::role_size(TextRole::Micro))
+                    .text_color(move || theme().muted_foreground),
+            );
+        }
+        section = section.child(facts);
+    }
     for line in stun_display_lines(&store::locale(), &data.stun) {
         section = section.child(text(line).text_color(move || theme().muted_foreground));
     }
     section
+}
+
+/// The shared observation tone as the surface's semantic tone.
+fn observation_tone(tone: DnsObservationTone) -> Tone {
+    match tone {
+        DnsObservationTone::Neutral => Tone::Neutral,
+        DnsObservationTone::Success => Tone::Success,
+        DnsObservationTone::Warning => Tone::Warning,
+        DnsObservationTone::Danger => Tone::Danger,
+    }
 }
 
 /// Independent from the profile-backed page: a failed DNS configuration
@@ -332,35 +383,40 @@ pub(super) fn leak_section() -> impl IntoElement {
                         display.with(|d| d.as_ref().map(|d| d.rows.clone()).unwrap_or_default())
                     },
                     |row: &LeakRow| format!("{}:{}", row.resolver, row.authority),
+                    // The key names the row (resolver:authority); every fact it
+                    // shows is read inside `dynamic`, so a changed outcome or
+                    // tone under the same key re-renders instead of freezing.
                     |row, _| {
-                        let row = row.get_untracked();
-                        let key = row.resolver.replace(['.', ':'], "-");
-                        let authority_id = format!("dns-leak-authority-{key}");
-                        let resolver_id = format!("dns-leak-resolver-{key}");
-                        view()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(ui::status_dot(move || leak_tone(row.tone)))
-                            .child(
-                                text(row.authority.clone())
-                                    .test_id(&authority_id)
-                                    .text_size(ui::role_size(TextRole::Micro))
-                                    .font_weight(FontWeight::MEDIUM)
-                                    .text_color(move || theme().foreground),
-                            )
-                            .child(
-                                text(row.resolver.clone())
-                                    .test_id(&resolver_id)
-                                    .text_size(ui::role_size(TextRole::Micro))
-                                    .text_color(|| theme().muted_foreground),
-                            )
-                            .child(
-                                text(row.outcome.clone())
-                                    .text_size(ui::role_size(TextRole::Micro))
-                                    .text_color(|| theme().muted_foreground),
-                            )
+                        dynamic(move || {
+                            let row = row.get();
+                            let key = row.resolver.replace(['.', ':'], "-");
+                            let authority_id = format!("dns-leak-authority-{key}");
+                            let resolver_id = format!("dns-leak-resolver-{key}");
+                            view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(ui::status_dot(move || leak_tone(row.tone)))
+                                .child(
+                                    text(row.authority.clone())
+                                        .test_id(&authority_id)
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(
+                                    text(row.resolver.clone())
+                                        .test_id(&resolver_id)
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .text_color(|| theme().muted_foreground),
+                                )
+                                .child(
+                                    text(row.outcome.clone())
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .text_color(|| theme().muted_foreground),
+                                )
+                        })
                     },
                 ))),
         )

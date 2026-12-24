@@ -8,6 +8,7 @@
 //! yet.
 
 use infiltrator_contract::command::CommandIntent;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
 use infiltrator_contract::sync_snapshot::SyncPageSnapshot;
 use infiltrator_presentation::sync_projection;
@@ -20,6 +21,8 @@ use nsh_base::{button, nav_page, theme};
 use nsh_core::{element::NavPage, prelude::*};
 
 use super::workspace_status;
+use crate::components::ui;
+use crate::components::ui_widgets;
 use crate::store;
 use infiltrator_contract::snapshot_restore::SnapshotRestoreTarget;
 #[path = "sync_archive.rs"]
@@ -68,6 +71,7 @@ pub(crate) fn sync() -> NavPage {
                                 .gap_2()
                                 .child(manual.button())
                                 .child(header_button(
+                                    IconSemantic::Copy,
                                     "common_create_backup",
                                     backup_snapshot_intent(),
                                 ))
@@ -90,12 +94,26 @@ pub(crate) fn sync() -> NavPage {
                                 .flex_col()
                                 .gap_2()
                                 .child(
-                                    text(move || {
-                                        let locale = store::locale();
-                                        store::read(|s| summary_line(&locale, s))
-                                    })
-                                    .test_id("sync-summary")
-                                    .text_color(|| theme().foreground),
+                                    view()
+                                        .test_id("sync-summary")
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            text(move || {
+                                                let locale = store::locale();
+                                                store::read(|s| summary_line(&locale, s).status)
+                                            })
+                                            .text_color(|| theme().foreground),
+                                        )
+                                        .child(
+                                            text(move || {
+                                                let locale = store::locale();
+                                                store::read(|s| summary_line(&locale, s).last_sync)
+                                            })
+                                            .text_color(|| theme().muted_foreground),
+                                        ),
                                 )
                                 .child(manual.feedback())
                                 .child(review.panel())
@@ -107,19 +125,51 @@ pub(crate) fn sync() -> NavPage {
                     move || rows.get(),
                     |row: &Row| row.key(),
                     move |row, _depth| match row.get_untracked() {
-                        Row::Snapshot { target, detail } => view()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_1()
-                            .child(
-                                text(target.profile.clone()).text_color(move || theme().foreground),
-                            )
-                            .child(text(detail).text_color(move || theme().muted_foreground))
-                            .child(when(
-                                move || history.allows_actions(),
-                                move || review.actions(target.clone()),
-                            )),
+                        Row::Snapshot {
+                            target,
+                            timestamp,
+                            device,
+                            size,
+                        } => {
+                            let mut facts = view()
+                                .flex_row()
+                                .flex_wrap()
+                                .items_center()
+                                .gap_2()
+                                .child(
+                                    text(timestamp)
+                                        .text_size(ui::role_size(TextRole::Micro))
+                                        .text_color(move || theme().muted_foreground),
+                                )
+                                .child(ui_widgets::action_label(
+                                    IconSemantic::Server,
+                                    TextRole::Micro,
+                                    || theme().muted_foreground,
+                                    move || device.clone(),
+                                ));
+                            if let Some(size) = size {
+                                facts = facts.child(ui_widgets::action_label(
+                                    IconSemantic::FileText,
+                                    TextRole::Micro,
+                                    || theme().muted_foreground,
+                                    move || size.clone(),
+                                ));
+                            }
+                            view()
+                                .flex_col()
+                                .gap_1()
+                                .px_3()
+                                .py_1()
+                                .child(
+                                    text(target.profile.clone())
+                                        .text_color(move || theme().foreground),
+                                )
+                                .child(facts)
+                                .child(when(
+                                    move || history.allows_actions(),
+                                    move || review.actions(target.clone()),
+                                ))
+                        }
                         Row::History { .. } => view()
                             .flex_col()
                             .gap_2()
@@ -157,6 +207,7 @@ pub(crate) fn sync() -> NavPage {
                             )
                             .otherwise(move || {
                                 conflict_local_button(
+                                    IconSemantic::ChevronRight,
                                     "sync-conflict-open",
                                     "sync_conflict_title",
                                     move || conflict_review.set(ConflictReview::Open),
@@ -170,9 +221,12 @@ pub(crate) fn sync() -> NavPage {
                     when(
                         move || history.allows_actions(),
                         move || {
-                            header_button_when("editor_prune_now", prune_intent(), move || {
-                                history.allows_actions()
-                            })
+                            header_button_when(
+                                IconSemantic::Delete,
+                                "editor_prune_now",
+                                prune_intent(),
+                                move || history.allows_actions(),
+                            )
                         },
                     )
                     .otherwise(view),
@@ -219,16 +273,19 @@ fn conflict_detail(review: Signal<ConflictReview>) -> impl IntoElement {
                 .flex_wrap()
                 .gap_2()
                 .child(conflict_action(
+                    IconSemantic::Check,
                     "sync-conflict-keep-local",
                     "sync_conflict_keep_local",
                     keep_local_intent(),
                 ))
                 .child(conflict_action(
+                    IconSemantic::ArrowDown,
                     "sync-conflict-take-remote",
                     "sync_conflict_take_remote",
                     take_remote_intent(),
                 ))
                 .child(conflict_local_button(
+                    IconSemantic::Close,
                     "sync-conflict-cancel",
                     "btn_cancel",
                     move || review.set(ConflictReview::Collapsed),
@@ -255,6 +312,7 @@ fn conflict_line() -> String {
 }
 
 fn conflict_action(
+    icon: IconSemantic,
     test_id: &'static str,
     label_key: &'static str,
     intent: CommandIntent,
@@ -270,10 +328,16 @@ fn conflict_action(
         .py_1()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Caption,
+            || theme().foreground,
+            move || store::tr(label_key),
+        ))
 }
 
 fn conflict_local_button(
+    icon: IconSemantic,
     test_id: &'static str,
     label_key: &'static str,
     press: impl Fn() + 'static,
@@ -285,7 +349,12 @@ fn conflict_local_button(
         .py_1()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Caption,
+            || theme().foreground,
+            move || store::tr(label_key),
+        ))
 }
 
 /// One rendered line: a section header or one observed sync fact.
@@ -293,7 +362,9 @@ fn conflict_local_button(
 enum Row {
     Snapshot {
         target: SnapshotRestoreTarget,
-        detail: String,
+        timestamp: String,
+        device: String,
+        size: Option<String>,
     },
     Section {
         title: String,
@@ -310,7 +381,12 @@ enum Row {
 impl Row {
     fn key(&self) -> String {
         match self {
-            Self::Snapshot { target, detail } => format!("snapshot:{target:?}:{detail}"),
+            Self::Snapshot {
+                target,
+                timestamp,
+                device,
+                size,
+            } => format!("snapshot:{target:?}:{timestamp}:{device}:{size:?}"),
             Self::Section { title } => format!("section:{title}"),
             Self::History { .. } => "history".into(),
             Self::Entry { label, detail } => format!("entry:{label}:{detail}"),
@@ -349,11 +425,16 @@ fn dispatch_intent(intent: CommandIntent) {
 }
 
 /// One header/conflict-row action button over a typed intent.
-fn header_button(label_key: &'static str, intent: CommandIntent) -> impl IntoElement {
-    header_button_when(label_key, intent, || true)
+fn header_button(
+    icon: IconSemantic,
+    label_key: &'static str,
+    intent: CommandIntent,
+) -> impl IntoElement {
+    header_button_when(icon, label_key, intent, || true)
 }
 
 fn header_button_when(
+    icon: IconSemantic,
     label_key: &'static str,
     intent: CommandIntent,
     can_press: impl Fn() -> bool + 'static,
@@ -369,7 +450,12 @@ fn header_button_when(
         .px_3()
         .py_1()
         .rounded(move || theme().radius)
-        .child(text(move || store::tr(label_key)).text_color(move || theme().foreground))
+        .child(ui_widgets::action_label(
+            icon,
+            TextRole::Caption,
+            || theme().foreground,
+            move || store::tr(label_key),
+        ))
 }
 
 fn action_allowed(intent: &CommandIntent, snapshot: Option<&SurfaceSnapshot>) -> bool {
@@ -401,17 +487,26 @@ fn history_notice(status: &PageStatus, lang: &Lang<'_>) -> String {
     sync_projection::history_notice(&status, lang)
 }
 
-/// Status summary plus last-sync time through the shared projection.
-fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> String {
+/// The sync header as independent facts: the connection status word and the
+/// last-sync time, each rendered as its own field.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct SummaryFacts {
+    status: String,
+    last_sync: String,
+}
+
+fn summary_line(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> SummaryFacts {
     let lang = Lang(locale);
     let Some(data) = ready_page(snapshot) else {
-        return lang.text("shell_readout_unknown").into_owned();
+        return SummaryFacts {
+            status: lang.text("shell_readout_unknown").into_owned(),
+            last_sync: String::new(),
+        };
     };
-    format!(
-        "{} · {}",
-        sync_projection::summary(data.status, &lang),
-        sync_projection::last_sync(data.last_sync.as_deref(), &lang)
-    )
+    SummaryFacts {
+        status: sync_projection::summary(data.status, &lang),
+        last_sync: sync_projection::last_sync(data.last_sync.as_deref(), &lang),
+    }
 }
 
 /// Server/account/auto facts, the conflict headline when present,
@@ -461,16 +556,14 @@ fn rows_for(locale: &str, snapshot: Option<&SurfaceSnapshot>) -> Vec<Row> {
             title: lang.text("editor_history").into_owned(),
         });
         for item in &data.snapshots {
-            let size = match item.size_bytes {
-                Some(bytes) => format_bytes(bytes),
-                None => "—".to_owned(),
-            };
             rows.push(Row::Snapshot {
                 target: SnapshotRestoreTarget {
                     profile: item.profile.clone(),
                     snapshot_id: item.id.clone(),
                 },
-                detail: format!("{} · {} · {size}", item.timestamp, item.device),
+                timestamp: item.timestamp.clone(),
+                device: item.device.clone(),
+                size: item.size_bytes.map(format_bytes),
             });
         }
     }
@@ -540,16 +633,25 @@ mod tests {
             other => panic!("fourth row must be the history notice: {other:?}"),
         }
         match &rows[5] {
-            Row::Snapshot { target, detail } => {
+            Row::Snapshot {
+                target,
+                timestamp,
+                device,
+                size,
+            } => {
                 assert_eq!(target.profile, "Alpha");
                 assert_eq!(target.snapshot_id, "snap-1");
-                assert!(detail.contains("desktop"), "{detail}");
-                assert!(detail.contains("KB"), "{detail}");
+                assert_eq!(timestamp, "2026-12-11 09:00");
+                assert_eq!(device, "desktop");
+                assert!(
+                    size.as_deref().is_some_and(|size| size.contains("KB")),
+                    "{size:?}"
+                );
             }
             other => panic!("last row must be the snapshot history: {other:?}"),
         }
         let line = summary_line("zh-CN", Some(&snapshot));
-        assert!(line.contains("2026-12-11"), "{line}");
+        assert!(line.last_sync.contains("2026-12-11"), "{line:?}");
         assert_eq!(
             backup_snapshot_intent(),
             CommandIntent::CreateBackupSnapshot { profile: None },
@@ -574,7 +676,7 @@ mod tests {
     fn without_a_snapshot_the_page_is_honestly_empty() {
         assert!(rows_for("zh-CN", None).is_empty());
         assert_eq!(
-            summary_line("zh-CN", None),
+            summary_line("zh-CN", None).status,
             Lang("zh-CN").text("shell_readout_unknown")
         );
     }

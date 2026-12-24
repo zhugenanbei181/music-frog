@@ -30,9 +30,9 @@ use std::time::Duration;
 use tokio::sync::Notify;
 
 const WAIT: Duration = Duration::from_secs(5);
-const CURRENT_RULES: &str = "流量路由意图 · 规则模式";
-const CURRENT_GLOBAL: &str = "流量路由意图 · 全局模式";
-const CURRENT_DIRECT: &str = "流量路由意图 · 直连模式";
+const CURRENT_RULES: &str = "规则模式";
+const CURRENT_GLOBAL: &str = "全局模式";
+const CURRENT_DIRECT: &str = "直连模式";
 const PRIVATE_DIAGNOSTIC: &str = "internal-controller-token-value";
 
 enum Reply {
@@ -211,8 +211,31 @@ fn fixture(supported: bool, replies: Vec<Reply>) -> (Headless, Arc<Owner>) {
     });
     queue_host(owner.clone());
     let mut app = Headless::start(EngineConfig::new(Root::of::<infiltrator_nsh::App>())).unwrap();
-    app.wait_for(CURRENT_RULES).unwrap();
+    wait_current(&mut app, CURRENT_RULES);
     (app, owner)
+}
+
+/// The routing card's current-mode readout: its `routing-current` node
+/// publishes only the mode word (the card title is a separate fact), so
+/// the current mode is read there rather than from a glued composite.
+fn current_mode(app: &Headless) -> String {
+    app.screen()
+        .accessibility(Some("id:routing-current"))
+        .ok()
+        .flatten()
+        .map(|node| node.name)
+        .unwrap_or_default()
+}
+
+fn wait_current(app: &mut Headless, mode: &str) {
+    app.wait_until(&format!("routing current mode is {mode}"), WAIT, |screen| {
+        screen
+            .accessibility(Some("id:routing-current"))
+            .ok()
+            .flatten()
+            .is_some_and(|node| node.name == mode)
+    })
+    .unwrap();
 }
 
 fn readback(intent: RoutingIntent) -> RoutingIntentSnapshot {
@@ -231,7 +254,8 @@ fn desired() -> CommandIntent {
 
 fn review(app: &mut Headless) {
     app.press("id:routing-mode-global").unwrap();
-    app.wait_for("切换路由意图 · 全局模式").unwrap();
+    app.wait_for("切换路由意图").unwrap();
+    app.wait_for("全局模式").unwrap();
 }
 
 fn request_write(app: &mut Headless) {
@@ -240,8 +264,8 @@ fn request_write(app: &mut Headless) {
 }
 
 fn current_rules(app: &mut Headless) {
-    app.wait_for(CURRENT_RULES).unwrap();
-    assert!(!app.screen().matches(CURRENT_GLOBAL).unwrap());
+    wait_current(app, CURRENT_RULES);
+    assert_ne!(current_mode(app), CURRENT_GLOBAL);
 }
 
 fn authentication_failure() -> Failure {
@@ -267,7 +291,7 @@ fn shell_routing_intent_control_success() {
     current_rules(&mut app);
     owner.assert_submitted(&[]);
     app.press("id:routing-confirm").unwrap();
-    app.wait_for(CURRENT_GLOBAL).unwrap();
+    wait_current(&mut app, CURRENT_GLOBAL);
     app.wait_for_gone("id:routing-review", WAIT).unwrap();
     owner.assert_submitted(&[(owner.scope(), desired())]);
 }
@@ -295,7 +319,7 @@ fn shell_routing_intent_control_retry() {
         .unwrap();
     current_rules(&mut app);
     app.press("id:routing-retry").unwrap();
-    app.wait_for(CURRENT_GLOBAL).unwrap();
+    wait_current(&mut app, CURRENT_GLOBAL);
     app.wait_for_gone("id:routing-error", WAIT).unwrap();
     owner.assert_submitted(&[(owner.scope(), desired()), (owner.scope(), desired())]);
 }
@@ -316,7 +340,7 @@ fn shell_routing_intent_control_stale() {
     review(&mut app);
     owner.replace_activation();
     app.wait_for("id:routing-stale").unwrap();
-    app.wait_for(CURRENT_DIRECT).unwrap();
+    wait_current(&mut app, CURRENT_DIRECT);
     assert!(!app.screen().matches("id:routing-confirm").unwrap());
     app.press("id:routing-dismiss").unwrap();
     app.wait_for_gone("id:routing-stale", WAIT).unwrap();
@@ -335,10 +359,10 @@ fn shell_routing_intent_control_late_receipt_is_not_rebound_to_new_scope() {
     })
     .unwrap();
     owner.replace_activation();
-    app.wait_for(CURRENT_DIRECT).unwrap();
+    wait_current(&mut app, CURRENT_DIRECT);
     released.notify_one();
     app.wait_for("id:routing-stale").unwrap();
-    assert!(!app.screen().matches(CURRENT_GLOBAL).unwrap());
+    assert_ne!(current_mode(&app), CURRENT_GLOBAL);
     owner.assert_submitted(&[(old_scope, desired())]);
 }
 
@@ -351,10 +375,10 @@ fn shell_routing_intent_control_refresh() {
     // Only the direct, typed Get receipt knows this mode until the next
     // owner sample. A generic snapshot refresh cannot pass this test.
     app.press("id:routing-refresh").unwrap();
-    app.wait_for(CURRENT_DIRECT).unwrap();
+    wait_current(&mut app, CURRENT_DIRECT);
     owner.assert_submitted(&[(owner.scope(), CommandIntent::GetRoutingIntent)]);
     owner.observe(RoutingIntent::RouteAllThroughProxy);
-    app.wait_for(CURRENT_GLOBAL).unwrap();
+    wait_current(&mut app, CURRENT_GLOBAL);
 }
 
 #[test]
@@ -364,12 +388,12 @@ fn shell_routing_intent_control_pending() {
     request_write(&mut app);
     app.wait_for("正在更新流量路由").unwrap();
     assert!(!app.screen().matches("id:routing-confirm").unwrap());
-    assert!(!app.screen().matches(CURRENT_GLOBAL).unwrap());
+    assert_ne!(current_mode(&app), CURRENT_GLOBAL);
     // Attempting another gesture while pending must not submit again.
     let _ = app.press("id:routing-mode-direct");
     let _ = app.press("id:routing-refresh");
     released.notify_one();
-    app.wait_for(CURRENT_GLOBAL).unwrap();
+    wait_current(&mut app, CURRENT_GLOBAL);
     app.wait_for_gone("id:routing-pending", WAIT).unwrap();
     owner.assert_submitted(&[(owner.scope(), desired())]);
 }
@@ -408,7 +432,7 @@ fn shell_routing_intent_authentication_error() {
     let (mut app, owner) = fixture(true, vec![Reply::Read(failure)]);
     request_rejected_read(&mut app);
     assert!(!app.screen().matches("id:routing-retry").unwrap());
-    assert!(!app.screen().matches(CURRENT_GLOBAL).unwrap());
+    assert_ne!(current_mode(&app), CURRENT_GLOBAL);
     owner.assert_submitted(&[(owner.scope(), CommandIntent::GetRoutingIntent)]);
 }
 

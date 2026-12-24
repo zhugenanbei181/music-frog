@@ -164,119 +164,132 @@ pub(super) fn section() -> impl IntoElement {
             move || overrides.get(),
             |row: &NamedOverride| row.id.as_str().to_owned(),
             move |row, _| {
-                let item = row.get_untracked();
-                let id = item.id.as_str().to_owned();
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .gap_2()
-                    .child(text(item.name.clone()).text_color(move || theme().foreground))
-                    .child(
-                        text(item.updated_at.clone()).text_color(move || theme().muted_foreground),
-                    )
-                    .child(
-                        button()
-                            .test_id(&format!("profile-override-edit-{id}"))
-                            .on_press({
-                                let id = id.clone();
-                                let content = item.content.clone();
-                                move || {
-                                    edit_id.set(Some(id.clone()));
-                                    edit_content.set(content.clone());
-                                }
-                            })
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(
-                                text(|| store::tr("profiles_named_override_edit"))
-                                    .text_color(move || theme().foreground),
-                            ),
-                    )
-                    .child(
-                        button()
-                            .test_id(&format!("profile-override-bind-{id}"))
-                            .disabled(move || active.get().is_none())
-                            .on_press({
-                                let id = id.clone();
-                                move || toggle_binding(&id)
-                            })
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(
-                                text({
-                                    let value = id.clone();
+                // The key is the override id; the row body reads every fact
+                // through `dynamic`, so a rename, update or rebind under the
+                // same id re-renders instead of keeping the first snapshot.
+                dynamic(move || {
+                    let item = row.get();
+                    let id = item.id.as_str().to_owned();
+                    view()
+                        .flex_row()
+                        .flex_wrap()
+                        .items_center()
+                        .gap_2()
+                        .child(text(item.name.clone()).text_color(move || theme().foreground))
+                        .child(
+                            text(item.updated_at.clone())
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            button()
+                                .test_id(&format!("profile-override-edit-{id}"))
+                                .on_press({
+                                    let id = id.clone();
+                                    let content = item.content.clone();
                                     move || {
-                                        let bound = active_bindings.with(|bindings| {
-                                            bindings.iter().any(|(bound_id, enabled)| {
-                                                bound_id == &value && *enabled
-                                            })
-                                        });
-                                        format!(
-                                            "{} {}",
-                                            if bound { "✓" } else { "○" },
-                                            store::tr("profiles_named_override_bind")
-                                        )
+                                        edit_id.set(Some(id.clone()));
+                                        edit_content.set(content.clone());
                                     }
                                 })
-                                .text_color(move || theme().foreground),
-                            ),
-                    )
-                    .child(
-                        button()
-                            .test_id(&format!("profile-override-up-{id}"))
-                            .disabled({
-                                let value = id.clone();
-                                move || !can_move(&active_bindings.get_untracked(), &value, true)
-                            })
-                            .on_press({
-                                let id = id.clone();
-                                move || move_binding(&id, true)
-                            })
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(text("↑").text_color(move || theme().foreground)),
-                    )
-                    .child(
-                        button()
-                            .test_id(&format!("profile-override-down-{id}"))
-                            .disabled({
-                                let value = id.clone();
-                                move || !can_move(&active_bindings.get_untracked(), &value, false)
-                            })
-                            .on_press({
-                                let id = id.clone();
-                                move || move_binding(&id, false)
-                            })
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(text("↓").text_color(move || theme().foreground)),
-                    )
-                    .child(
-                        button()
-                            .test_id(&format!("profile-override-delete-{id}"))
-                            .on_press({
-                                let id = id.clone();
-                                move || {
-                                    dispatch(CommandIntent::DeleteNamedOverride { id: id.clone() });
-                                }
-                            })
-                            .px_2()
-                            .py_1()
-                            .rounded(move || theme().radius)
-                            .bg(move || theme().sidebar_accent)
-                            .child(
-                                text(|| store::tr("delete")).text_color(move || theme().foreground),
-                            ),
-                    )
+                                .px_2()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(
+                                    text(|| store::tr("profiles_named_override_edit"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            button()
+                                .test_id(&format!("profile-override-bind-{id}"))
+                                .disabled(move || active.get().is_none())
+                                .on_press({
+                                    let id = id.clone();
+                                    move || toggle_binding(&id)
+                                })
+                                .px_2()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(
+                                    text({
+                                        let value = id.clone();
+                                        move || {
+                                            let bound = active_bindings.with(|bindings| {
+                                                bindings.iter().any(|(bound_id, enabled)| {
+                                                    bound_id == &value && *enabled
+                                                })
+                                            });
+                                            format!(
+                                                "{} {}",
+                                                if bound { "✓" } else { "○" },
+                                                store::tr("profiles_named_override_bind")
+                                            )
+                                        }
+                                    })
+                                    .text_color(move || theme().foreground),
+                                ),
+                        )
+                        .child(
+                            button()
+                                .test_id(&format!("profile-override-up-{id}"))
+                                .disabled({
+                                    let value = id.clone();
+                                    move || {
+                                        !can_move(&active_bindings.get_untracked(), &value, true)
+                                    }
+                                })
+                                .on_press({
+                                    let id = id.clone();
+                                    move || move_binding(&id, true)
+                                })
+                                .px_2()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(text("↑").text_color(move || theme().foreground)),
+                        )
+                        .child(
+                            button()
+                                .test_id(&format!("profile-override-down-{id}"))
+                                .disabled({
+                                    let value = id.clone();
+                                    move || {
+                                        !can_move(&active_bindings.get_untracked(), &value, false)
+                                    }
+                                })
+                                .on_press({
+                                    let id = id.clone();
+                                    move || move_binding(&id, false)
+                                })
+                                .px_2()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(text("↓").text_color(move || theme().foreground)),
+                        )
+                        .child(
+                            button()
+                                .test_id(&format!("profile-override-delete-{id}"))
+                                .on_press({
+                                    let id = id.clone();
+                                    move || {
+                                        dispatch(CommandIntent::DeleteNamedOverride {
+                                            id: id.clone(),
+                                        });
+                                    }
+                                })
+                                .px_2()
+                                .py_1()
+                                .rounded(move || theme().radius)
+                                .bg(move || theme().sidebar_accent)
+                                .child(
+                                    text(|| store::tr("delete"))
+                                        .text_color(move || theme().foreground),
+                                ),
+                        )
+                })
             },
         ))
 }

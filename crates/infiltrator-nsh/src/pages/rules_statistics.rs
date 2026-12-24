@@ -296,23 +296,23 @@ pub(super) fn panel(
                 )
                 .child(
                     view()
+                        .test_id("rules-stats-last-hit")
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .gap(px(5.0))
                         .child(ui_widgets::icon_svg(IconSemantic::Activity, 13.0, || {
                             theme().muted_foreground
                         }))
                         .child(
-                            text(move || {
-                                format!(
-                                    "{} · {}",
-                                    store::tr("rule_hit_last_hit"),
-                                    projection(stats, editor, |p, _| p.last_hit.clone())
-                                )
-                            })
-                            .test_id("rules-stats-last-hit")
-                            .text_size(ui::role_size(TextRole::Caption))
-                            .text_color(move || theme().muted_foreground),
+                            text(move || store::tr("rule_hit_last_hit"))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(move || theme().muted_foreground),
+                        )
+                        .child(
+                            text(move || projection(stats, editor, |p, _| p.last_hit.clone()))
+                                .text_size(ui::role_size(TextRole::Caption))
+                                .text_color(move || theme().muted_foreground),
                         ),
                 ),
         )
@@ -338,48 +338,55 @@ pub(super) fn panel(
                         })
                     },
                     |row: &RowView| row.key.clone(),
+                    // The key names the row (the domain key); every rendered
+                    // fact is read inside `dynamic`, so a changed count,
+                    // detail or raw line re-renders under the same key.
                     |row, _| {
-                        let row = row.get_untracked();
-                        ui::row_card()
-                            .flex_col()
-                            .gap_1()
-                            .px_3()
-                            .py_2()
-                            .child(
-                                view()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_2()
-                                    .child(
-                                        view()
-                                            .px_2()
-                                            .py(px(2.0))
-                                            .rounded(px(6.0))
-                                            .bg(move || ui::tint(Tone::Accent))
-                                            .border_1()
-                                            .border_color(move || ui::tone_border(Tone::Accent))
-                                            .child(
-                                                text(row.ordinal.clone())
-                                                    .text_size(ui::role_size(TextRole::Micro))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(move || ui::tone_ink(Tone::Accent)),
-                                            ),
-                                    )
-                                    .child(
-                                        text(row.raw.clone())
-                                            .flex_1()
-                                            .min_w(px(0.0))
-                                            .text_size(ui::role_size(TextRole::Mono))
-                                            .tabular_nums()
-                                            .text_color(move || theme().foreground),
-                                    )
-                                    .child(ui::badge(row.count.clone(), Tone::Neutral)),
-                            )
-                            .child(
-                                text(row.detail.clone())
-                                    .text_size(ui::role_size(TextRole::Caption))
-                                    .text_color(move || theme().muted_foreground),
-                            )
+                        dynamic(move || {
+                            let row = row.get();
+                            ui::row_card()
+                                .flex_col()
+                                .gap_1()
+                                .px_3()
+                                .py_2()
+                                .child(
+                                    view()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap_2()
+                                        .child(
+                                            view()
+                                                .px_2()
+                                                .py(px(2.0))
+                                                .rounded(px(6.0))
+                                                .bg(move || ui::tint(Tone::Accent))
+                                                .border_1()
+                                                .border_color(move || ui::tone_border(Tone::Accent))
+                                                .child(
+                                                    text(row.ordinal.clone())
+                                                        .text_size(ui::role_size(TextRole::Micro))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(move || {
+                                                            ui::tone_ink(Tone::Accent)
+                                                        }),
+                                                ),
+                                        )
+                                        .child(
+                                            text(row.raw.clone())
+                                                .flex_1()
+                                                .min_w(px(0.0))
+                                                .text_size(ui::role_size(TextRole::Mono))
+                                                .tabular_nums()
+                                                .text_color(move || theme().foreground),
+                                        )
+                                        .child(ui::badge(row.count.clone(), Tone::Neutral)),
+                                )
+                                .child(
+                                    text(row.detail.clone())
+                                        .text_size(ui::role_size(TextRole::Caption))
+                                        .text_color(move || theme().muted_foreground),
+                                )
+                        })
                     },
                 ))
                 .child(

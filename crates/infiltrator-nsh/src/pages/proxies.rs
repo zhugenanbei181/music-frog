@@ -267,7 +267,14 @@ enum Row {
 impl Row {
     fn key(&self) -> String {
         match self {
+            // The key names the group, not its rendered facts: a keyed
+            // list keeps the element that holds the keyboard focus, so
+            // remaking a group on every readback would drop the focus.
             Self::Group { collection_id, .. } => format!("group:{collection_id:?}"),
+            // The key names the member and the fence it rendered under,
+            // not its facts: a keyed list keeps the element that holds
+            // the keyboard focus, so remaking a member on every readback
+            // would drop the focus.
             Self::Member {
                 collection_id,
                 outbound_id,
@@ -610,10 +617,7 @@ fn rows_for(
                 None => "—".to_owned(),
             };
             let latency_ms = facts.latency_ms;
-            let latency = match latency_ms {
-                Some(ms) => format!("{ms} ms"),
-                None => "—".to_owned(),
-            };
+            let member_name = name_of(member_id);
             let is_expanded = expanded_detail.is_some_and(|target| {
                 &target.scope == fence.scope()
                     && target.collection == collection.id
@@ -630,8 +634,10 @@ fn rows_for(
                 row: Row::Member {
                     collection_id: collection.id.clone(),
                     outbound_id: member_id.clone(),
-                    label: format!("{} · {chip} · {latency}", name_of(member_id)),
-                    name: name_of(member_id),
+                    // The label names the member; the protocol chip and the
+                    // latency are their own fields, rendered separately.
+                    label: member_name.clone(),
+                    name: member_name,
                     protocol_chip: chip,
                     latency_ms,
                     selected: matches!(&collection.selection, OutboundSelectionState::Ready { selected } if selected == member_id),

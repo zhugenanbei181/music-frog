@@ -33,7 +33,7 @@ const WAIT: Duration = Duration::from_secs(5);
 const OPEN_RUNTIME: &str = "id:workspace-open-runtime";
 const ROLLBACK: &str = "id:runtime-rollback";
 const CONFIRM: &str = "id:runtime-confirm";
-const ARMED: &str = "立即回滚 · 1.19.12 → 1.19.10";
+const ARMED: &str = "1.19.12 → 1.19.10";
 
 enum Reply {
     Accept,
@@ -176,7 +176,7 @@ fn rollback_arms_confirms_once_and_reads_the_owner_activation() {
     let mut app = start(owner.clone());
     open_runtime(&mut app);
     app.wait_for("可回滚至 1.19.10").unwrap();
-    app.wait_for("mihomo · 内核版本 1.19.12").unwrap();
+    app.wait_for("mihomo\n内核版本 1.19.12").unwrap();
     assert!(!app.screen().enabled(CONFIRM).unwrap());
     app.press(ROLLBACK).unwrap();
     app.wait_for(ARMED).unwrap();
@@ -189,7 +189,7 @@ fn rollback_arms_confirms_once_and_reads_the_owner_activation() {
     let (scope, intent) = owner.submitted.lock().unwrap()[0].clone();
     assert_eq!(scope, Some(expected_scope));
     assert_eq!(intent, CommandIntent::RollbackCore);
-    app.wait_for("mihomo · 内核版本 1.19.10").unwrap();
+    app.wait_for("mihomo\n内核版本 1.19.10").unwrap();
     app.wait_for("没有可回滚的本地内核").unwrap();
     assert!(!app.screen().enabled(CONFIRM).unwrap());
     assert_eq!(owner.submitted.lock().unwrap().len(), 1);
@@ -235,7 +235,7 @@ fn rollback_refusal_reaches_the_notice_and_keeps_the_candidate() {
     assert_eq!(scope, Some(expected_scope));
     assert_eq!(intent, CommandIntent::RollbackCore);
     app.wait_for("text:/rollback is not permitted/").unwrap();
-    app.wait_for("mihomo · 内核版本 1.19.12").unwrap();
+    app.wait_for("mihomo\n内核版本 1.19.12").unwrap();
     app.wait_for("可回滚至 1.19.10").unwrap();
     app.wait_until("the rollback control is available again", WAIT, |screen| {
         screen.enabled(ROLLBACK).unwrap_or(false)

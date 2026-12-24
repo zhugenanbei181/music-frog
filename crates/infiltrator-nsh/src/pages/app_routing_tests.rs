@@ -38,15 +38,17 @@ fn fixture_snapshot() -> SurfaceSnapshot {
 }
 
 #[test]
-fn rows_carry_ids_labels_and_rules() {
+fn rows_carry_ids_names_processes_and_rules() {
     let snapshot = fixture_snapshot();
     let rows = rows_for(Some(&snapshot), "", SystemRows::HostDefault);
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0].app_id, "app-chrome");
-    assert_eq!(rows[0].label, "Chrome · chrome.exe");
+    assert_eq!(rows[0].name, "Chrome");
+    assert_eq!(rows[0].process.as_deref(), Some("chrome.exe"));
     assert_eq!(rows[0].rule, AppRoutingRule::Proxy);
-    // Process repeats the display name: shown once, not duplicated.
-    assert_eq!(rows[1].label, "Terminal");
+    // Process repeats the display name: no second fact to show.
+    assert_eq!(rows[1].name, "Terminal");
+    assert_eq!(rows[1].process, None);
     assert_eq!(rows[1].rule, AppRoutingRule::Direct);
     let line = summary_line("zh-CN", Some(&snapshot));
     assert!(line.contains('2'), "{line}");

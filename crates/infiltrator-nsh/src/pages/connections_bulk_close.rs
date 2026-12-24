@@ -3,6 +3,7 @@
 
 use super::close::{Phase, can_close, observed_rows, same_activation};
 use super::{FeedPhase, close_all_intent};
+use crate::components::ui;
 use crate::components::ui_widgets;
 use crate::store;
 use crate::store::local;
@@ -13,7 +14,7 @@ use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
 use nsh_base::{button, dialog, theme};
 use nsh_core::element::AccessibilityRole;
-use nsh_core::{Color, prelude::*};
+use nsh_core::prelude::*;
 use std::collections::{HashMap, HashSet};
 
 type ObservedConnections = HashMap<String, HashSet<String>>;
@@ -318,7 +319,7 @@ impl CloseAll {
                             .items_center()
                             .justify_center()
                             .p_4()
-                            .bg(Color::rgba(0, 0, 0, 128))
+                            .bg(ui::modal_scrim)
                             .child(
                                 view()
                                     .w_full()

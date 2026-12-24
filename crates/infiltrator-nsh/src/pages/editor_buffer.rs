@@ -7,7 +7,7 @@ use super::snippets::{self, SnippetPhase};
 use crate::components::ui;
 use crate::store::{self, OutputFailure};
 use infiltrator_contract::command::CommandIntent;
-use infiltrator_contract::design_resources::IconSemantic;
+use infiltrator_contract::design_resources::{IconSemantic, TextRole};
 use infiltrator_contract::profile_editor_read::{
     ProfileEditStatusFact, ProfileEditorSnapshot, ProfileReadStatus,
 };
@@ -19,7 +19,7 @@ use infiltrator_presentation::{
         ProfileEditSession,
     },
     profile_edit_status_projection,
-    profile_editor_projection::{protection_action, protection_banner, title},
+    profile_editor_projection::{protection_action, protection_hint, protection_label, title},
 };
 use infiltrator_shared::locales::Lang;
 use lurker_core_contract::error::{ErrorCode, Failure};
@@ -156,6 +156,15 @@ fn is_definite_rejection(failure: &Failure) -> bool {
             failure.code,
             ErrorCode::Permission | ErrorCode::Configuration
         )
+}
+
+/// The buffer status as independent facts: the owner's status word and
+/// whether the unsent draft cannot be retained after leaving the editor.
+/// Each fact renders as its own field, never as one glued line.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct StatusFacts {
+    status: String,
+    retention_unavailable: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -462,7 +471,7 @@ impl Buffer {
         }
     }
 
-    fn status(self) -> String {
+    fn status(self) -> StatusFacts {
         let fact = self.session.with(|s| s.status_fact(&self.draft.get()));
         let fact = match fact {
             ProfileEditStatusFact::SourceUnobserved => {
@@ -477,19 +486,13 @@ impl Buffer {
             }
             other => other,
         };
-        let status = profile_edit_status_projection::status(&fact, &Lang(&store::locale()));
-        if self.target == ProfileEditReadTarget::Document
-            && self.retained.with(Option::is_none)
-            && self
-                .session
-                .with(|s| s.can_edit() && s.dirty(&self.draft.get()))
-        {
-            format!(
-                "{status} · {}",
-                store::tr("editor_draft_retention_unavailable")
-            )
-        } else {
-            status
+        StatusFacts {
+            status: profile_edit_status_projection::status(&fact, &Lang(&store::locale())),
+            retention_unavailable: self.target == ProfileEditReadTarget::Document
+                && self.retained.with(Option::is_none)
+                && self
+                    .session
+                    .with(|s| s.can_edit() && s.dirty(&self.draft.get())),
         }
     }
 
@@ -511,23 +514,65 @@ impl Buffer {
             .flex_col()
             .gap_1()
             .child(
+                view()
+                    .flex_row()
+                    .flex_wrap()
+                    .items_center()
+                    .gap_2()
+                    .child(
+                        text(move || {
+                            self.editor.with(|snapshot| {
+                                snapshot
+                                    .document
+                                    .as_ref()
+                                    .map(|doc| title(doc.line_count, &Lang(&store::locale())))
+                                    .unwrap_or_default()
+                            })
+                        })
+                        .text_size(ui::role_size(TextRole::Micro))
+                        .text_color(move || theme().muted_foreground),
+                    )
+                    .child(ui::reactive_badge(
+                        move || {
+                            self.editor.with(|snapshot| {
+                                snapshot
+                                    .document
+                                    .as_ref()
+                                    .map(|doc| {
+                                        protection_label(
+                                            doc.write_protection,
+                                            &Lang(&store::locale()),
+                                        )
+                                    })
+                                    .unwrap_or_default()
+                            })
+                        },
+                        move || {
+                            self.editor.with(|snapshot| {
+                                snapshot.document.as_ref().map_or(ui::Tone::Neutral, |doc| {
+                                    if doc.write_protection.is_protected() {
+                                        ui::Tone::Warning
+                                    } else {
+                                        ui::Tone::Success
+                                    }
+                                })
+                            })
+                        },
+                    )),
+            )
+            .child(
                 text(move || {
                     self.editor.with(|snapshot| {
                         snapshot
                             .document
                             .as_ref()
                             .map(|doc| {
-                                let lang = store::locale();
-                                let lang = Lang(&lang);
-                                format!(
-                                    "{} · {}",
-                                    title(doc.line_count, &lang),
-                                    protection_banner(doc.write_protection, None, &lang)
-                                )
+                                protection_hint(doc.write_protection, &Lang(&store::locale()))
                             })
                             .unwrap_or_default()
                     })
                 })
+                .text_size(ui::role_size(TextRole::Micro))
                 .text_color(move || theme().muted_foreground),
             )
             .child(
@@ -590,64 +635,82 @@ impl Buffer {
                 "editor_apply_mixin"
             }
         };
-        body.child(text(move || self.status()).text_color(move || theme().foreground))
-            .child(
-                view()
-                    .w_full()
-                    .h(px(300.0))
-                    .rounded(|| theme().radius)
-                    .border_1()
-                    .border_color(|| theme().border)
-                    .bg(|| theme().card)
-                    .overflow_hidden()
-                    .child(
-                        nsh_base::editor()
-                            .component_ref(&self.editor_handle)
-                            .value(move || SharedString::from(self.draft.get()))
-                            .read_only(move || !self.writable())
-                            .on_change(move |edited: &SharedString| {
-                                if self.writable() {
-                                    self.edit(edited.to_string());
-                                }
-                            })
-                            .diagnostics(move || {
-                                if self.target == ProfileEditReadTarget::Document {
-                                    inspection::markers(self.editor)
-                                } else {
-                                    Vec::new()
-                                }
-                            })
-                            .language("yaml")
-                            .size_full(),
-                    ),
-            )
-            .child(
-                view()
-                    .flex_row()
-                    .flex_wrap()
-                    .gap_2()
-                    .child(
-                        when(
-                            move || self.writable() && self.busy(),
-                            move || action(IconSemantic::Check, save_label, move || self.save()),
-                        )
-                        .otherwise(view),
+        body.child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .items_center()
+                .gap_2()
+                .child(text(move || self.status().status).text_color(move || theme().foreground))
+                .child(
+                    when(
+                        move || self.status().retention_unavailable,
+                        move || {
+                            ui::reactive_badge(
+                                || store::tr("editor_draft_retention_unavailable"),
+                                || ui::Tone::Warning,
+                            )
+                        },
                     )
-                    .child(
-                        when(
-                            move || {
-                                self.session.with(|s| {
-                                    s.can_edit() && (s.stale() || s.dirty(&self.draft.get()))
-                                })
-                            },
-                            move || {
-                                action(IconSemantic::Close, "editor_discard_draft", move || {
-                                    self.discard()
-                                })
-                            },
-                        )
-                        .otherwise(view),
-                    ),
-            )
+                    .otherwise(view),
+                ),
+        )
+        .child(
+            view()
+                .w_full()
+                .h(px(300.0))
+                .rounded(|| theme().radius)
+                .border_1()
+                .border_color(|| theme().border)
+                .bg(|| theme().card)
+                .overflow_hidden()
+                .child(
+                    nsh_base::editor()
+                        .component_ref(&self.editor_handle)
+                        .value(move || SharedString::from(self.draft.get()))
+                        .read_only(move || !self.writable())
+                        .on_change(move |edited: &SharedString| {
+                            if self.writable() {
+                                self.edit(edited.to_string());
+                            }
+                        })
+                        .diagnostics(move || {
+                            if self.target == ProfileEditReadTarget::Document {
+                                inspection::markers(self.editor)
+                            } else {
+                                Vec::new()
+                            }
+                        })
+                        .language("yaml")
+                        .size_full(),
+                ),
+        )
+        .child(
+            view()
+                .flex_row()
+                .flex_wrap()
+                .gap_2()
+                .child(
+                    when(
+                        move || self.writable() && self.busy(),
+                        move || action(IconSemantic::Check, save_label, move || self.save()),
+                    )
+                    .otherwise(view),
+                )
+                .child(
+                    when(
+                        move || {
+                            self.session
+                                .with(|s| s.can_edit() && (s.stale() || s.dirty(&self.draft.get())))
+                        },
+                        move || {
+                            action(IconSemantic::Close, "editor_discard_draft", move || {
+                                self.discard()
+                            })
+                        },
+                    )
+                    .otherwise(view),
+                ),
+        )
     }
 }
