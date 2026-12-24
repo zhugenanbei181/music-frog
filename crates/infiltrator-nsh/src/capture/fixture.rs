@@ -274,5 +274,24 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
     // Slint demo's explicit demo origin. This does not alter the Slint demo.
     snapshot.origin = SurfaceOrigin::Live;
     snapshot.revision = 1;
+
+    // These two captures exercise owner-readback branches rather than merely
+    // rendering the healthy demo baseline. Publish the facts the real owner
+    // would publish before the gesture: a failed doctor observation and a
+    // running, scoped log stream with records available for export.
+    match settings.scenario.name() {
+        Some("doctor-failure-recovery") => {
+            snapshot.pages.doctor = PageData::failed(Failure::new(
+                ErrorCode::Permission,
+                "Allow diagnostic access, then retry this check.",
+                false,
+            ));
+        }
+        Some("logs-redacted-export") => {
+            snapshot.core.lifecycle = lurker_core_contract::lifecycle::CoreLifecycle::Running;
+            snapshot.pages.logs = PageData::ready(capture_fixtures::demo_pages::logs_page());
+        }
+        _ => {}
+    }
     snapshot
 }
