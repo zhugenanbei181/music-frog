@@ -89,6 +89,14 @@ impl ExportWorkbench {
                 .py_1()
                 .rounded(|| theme().radius)
                 .bg(|| theme().sidebar_accent)
+                .border_1()
+                .border_color(move || {
+                    if self.state.with(|state| state.review.is_some()) {
+                        theme().primary
+                    } else {
+                        theme().border
+                    }
+                })
                 .child(ui_widgets::action_label(
                     IconSemantic::ArrowUp,
                     TextRole::Caption,
