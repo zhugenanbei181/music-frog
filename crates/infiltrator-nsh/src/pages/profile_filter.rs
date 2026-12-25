@@ -103,7 +103,9 @@ pub(super) fn retire_inline_on_owner_change(selection: Signal<RowAction>) {
 }
 
 pub(super) fn trigger(row: ReadSignal<Row>, selection: Signal<RowAction>) -> impl IntoElement {
+    let profile_id = row.with(|row| row.profile_id.clone());
     button()
+        .test_id(&format!("profile-filter-open-{profile_id}"))
         .disabled(move || row.with(|row| current_row_origin(row).is_none()))
         .on_press(move || {
             let row = row.get();
@@ -151,6 +153,7 @@ pub(super) fn inline_panel(profile: String, selection: Signal<RowAction>) -> imp
         let submit = opening.clone();
         Some(
             view()
+                .test_id("profile-filter-editor")
                 .flex_col()
                 .gap_2()
                 .child(controls_with(editor, move || {
@@ -266,6 +269,16 @@ fn field_key(field: FilterField) -> &'static str {
     }
 }
 
+fn field_test_id(field: FilterField) -> &'static str {
+    match field {
+        FilterField::Include => "profile-filter-include",
+        FilterField::Exclude => "profile-filter-exclude",
+        FilterField::Protocols => "profile-filter-protocols",
+        FilterField::Renames => "profile-filter-renames",
+        FilterField::Advanced => "profile-filter-advanced",
+    }
+}
+
 pub(in crate::pages) fn model(source: Memo<Source>) -> Signal<SubscriptionFilterEditor> {
     let editor = signal(SubscriptionFilterEditor::default());
     effect(move || {
@@ -303,6 +316,7 @@ fn controls_with(
     for field in FilterField::ALL {
         form = form.child(
             styled_input()
+                .test_id(field_test_id(field))
                 .value(move || editor.with(|e| field.value(&e.draft).to_owned()))
                 .disabled(move || !editor.with(SubscriptionFilterEditor::can_edit))
                 .placeholder(move || store::tr(field_key(field)))

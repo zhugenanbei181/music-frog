@@ -1,6 +1,6 @@
 //! The same fixed directive-DSL workbench as Slint. No VM or file access
 //! lives here; preview, confirmation and cancellation all use the host.
-use super::super::profiles::action;
+use super::super::profiles::{action, action_id};
 use crate::store;
 use infiltrator_contract::design_resources::IconSemantic;
 use infiltrator_contract::script_export::ScriptExportKind;
@@ -112,9 +112,12 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
             when(
                 move || ready() && has_code(),
                 move || {
-                    action(IconSemantic::Start, "script_sandbox_run", move || {
-                        step(state, ScriptWorkbench::run)
-                    })
+                    action_id(
+                        IconSemantic::Start,
+                        "script-sandbox-run",
+                        "script_sandbox_run",
+                        move || step(state, ScriptWorkbench::run),
+                    )
                 },
             )
             .otherwise(view),
@@ -131,8 +134,9 @@ fn commands(state: Signal<ScriptWorkbench>) -> impl IntoElement {
             when(
                 move || ready() && has_code(),
                 move || {
-                    action(
+                    action_id(
                         IconSemantic::ArrowUp,
+                        "script-export-prepare",
                         "script_export_review_action",
                         move || step(state, prepare),
                     )
@@ -188,6 +192,7 @@ pub(super) fn panel(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         let selected = move || state.with(|s| s.selected_preset() == Some(id));
         presets = presets.child(
             button()
+                .test_id(&format!("script-preset-{id}"))
                 .disabled(locked)
                 .selected(selected)
                 .on_press(move || state.update(|s| s.select_preset(id)))
@@ -211,6 +216,7 @@ pub(super) fn panel(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         );
     }
     view()
+        .test_id("script-workbench-panel")
         .flex_col()
         .gap_2()
         .child(
@@ -225,6 +231,7 @@ pub(super) fn panel(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         .child(
             view().w_full().h(px(160.0)).child(
                 nsh_base::editor()
+                    .test_id("script-code-input")
                     .value(move || state.with(|s| SharedString::from(s.script_code().to_owned())))
                     .read_only(locked)
                     .on_change(move |value: &SharedString| {
@@ -240,6 +247,7 @@ pub(super) fn panel(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         .child(
             view().w_full().h(px(140.0)).child(
                 nsh_base::editor()
+                    .test_id("script-input-input")
                     .value(move || state.with(|s| SharedString::from(s.input_yaml().to_owned())))
                     .read_only(locked)
                     .on_change(move |value: &SharedString| {
@@ -251,6 +259,7 @@ pub(super) fn panel(state: Signal<ScriptWorkbench>) -> impl IntoElement {
         )
         .child(
             text(move || state.with(|s| report(s, &Lang(&store::locale()))))
+                .test_id("script-workbench-report")
                 .text_color(move || theme().foreground),
         )
         .child(commands(state))

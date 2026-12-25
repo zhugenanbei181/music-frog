@@ -2,37 +2,43 @@
 
 use super::CaptureSettings;
 use crate::store::{NshHost, ProfileSnippetRequest};
-use infiltrator_composition::capture_fixtures::{self, demo_pages::logs_page, demo_snapshot};
-use infiltrator_contract::android_control::{
-    VpnOwnerCoreReadback, VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceFact,
-    VpnOwnerResourceKind, VpnOwnerResourceState, VpnOwnerSnapshot,
-};
+use infiltrator_composition::capture_fixtures::{self, demo, demo_snapshot};
+use infiltrator_contract::aggregator::AggregationDraft;
 use infiltrator_contract::app_routing::AppRoutingMode;
-use infiltrator_contract::capability::{Availability, CapabilityStatus};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::dns::DnsSettingsPatch;
 use infiltrator_contract::language::LanguagePreference;
-use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
-use infiltrator_contract::surface::HostKind;
+use infiltrator_contract::script_export::{ScriptExportOutcome, ScriptExportSnapshot};
+use infiltrator_contract::script_export_review::{
+    ScriptExportDraft, ScriptExportIdentity, ScriptExportReview,
+};
+use infiltrator_contract::script_run::{ScriptRunRequest, ScriptRunResult};
+use infiltrator_contract::script_sandbox::ScriptSandboxStatus;
+use infiltrator_contract::snapshot_restore::{
+    SnapshotRestoreIdentity, SnapshotRestoreReceipt, SnapshotRestoreReview, SnapshotRestoreTarget,
+};
+use infiltrator_contract::subscription_filter_result::{FilterReport, SubscriptionFilterApplied};
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
-use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
-use lurker_core_contract::capability::Capability;
+use infiltrator_contract::yaml_ast_diff::YamlAstDiffSnapshot;
+use infiltrator_domain::profile_source::hash_document_bytes;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
-use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
     OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
 };
 use lurker_core_contract::page::{PageData, PageStatus, SurfaceOrigin};
-use lurker_core_contract::session::SessionToken;
+use lurker_core_contract::profile_document_identity::ProfileDocumentRevision;
 use lurker_core_ports::error::PortError;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 use std::sync::{Arc, Mutex};
+
+#[path = "fixture_scenarios.rs"]
+mod fixture_scenarios;
 
 /// The capture owner answers reads with the deterministic fixture snapshot.
 /// It only answers the typed `SetSearchQuery` preference readback needed by
@@ -300,6 +306,335 @@ impl CaptureHost {
         let request_id = RequestId(snapshot.revision);
         Ok(CommandResult::Completed { request_id })
     }
+
+    /// The capture owner publishes the real subscription-refresh refusal so
+    /// the row's retry affordance and error text come from the owner.
+    fn reject_subscription_update(
+        &self,
+        scope: Option<CoreScope>,
+    ) -> Result<CommandResult, PortError> {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "subscription update")?;
+        Err(PortError::Rejected(Failure::new(
+            ErrorCode::Network,
+            "Subscription host refused the refresh.",
+            true,
+        )))
+    }
+
+    /// The capture owner removes exactly the reviewed profile row and
+    /// publishes the shorter catalog the surface must read back.
+    fn delete_profile(
+        &self,
+        scope: Option<CoreScope>,
+        profile_id: String,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "profile deletion")?;
+        let page = snapshot
+            .pages
+            .profiles
+            .data
+            .as_mut()
+            .ok_or_else(|| rejected("NSH native capture fixture has no profile catalog"))?;
+        let before = page.profiles.len();
+        page.profiles.retain(|profile| profile.id != profile_id);
+        if page.profiles.len() == before {
+            return Err(rejected(
+                "NSH native capture fixture profile deletion target is absent",
+            ));
+        }
+        snapshot.revision += 1;
+        Ok(CommandResult::Completed {
+            request_id: RequestId(snapshot.revision),
+        })
+    }
+
+    /// The capture owner publishes the actual filter write readback.
+    fn save_subscription_filter(
+        &self,
+        scope: Option<CoreScope>,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let core_scope = rendered_scope(&snapshot, scope.as_ref(), "subscription filter")?;
+        let profile = snapshot
+            .pages
+            .profiles
+            .data
+            .as_mut()
+            .and_then(|page| page.profiles.iter_mut().find(|p| p.id == "profile-1"))
+            .ok_or_else(|| rejected("NSH native capture fixture has no profile-1 row"))?;
+        if profile.filter_source.is_err() {
+            return Err(rejected(
+                "NSH native capture fixture profile-1 has no observed filter source",
+            ));
+        }
+        profile.filter.include = "example.com".to_owned();
+        let workspace = profile
+            .filter_source
+            .clone()
+            .map_err(|error| rejected(format!("invalid filter source: {error}")))?;
+        let _ = core_scope;
+        snapshot.revision += 1;
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision),
+            output: Box::new(CommandOutput::SubscriptionFilterApplied(
+                SubscriptionFilterApplied {
+                    workspace_identity: workspace,
+                    report: FilterReport {
+                        total_input: 24,
+                        passed: 21,
+                        ..Default::default()
+                    },
+                },
+            )),
+        })
+    }
+
+    /// The capture owner returns the shared aggregation preview report for
+    /// the exact draft the wizard rendered.
+    fn preview_aggregation(
+        &self,
+        scope: Option<CoreScope>,
+        draft: AggregationDraft,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "aggregation preview")?;
+        let page = snapshot
+            .pages
+            .profiles
+            .data
+            .as_mut()
+            .ok_or_else(|| rejected("NSH native capture fixture has no profile catalog"))?;
+        let mut report = demo::aggregation_report();
+        report.draft = draft;
+        page.aggregation = Some(report);
+        snapshot.revision += 1;
+        Ok(CommandResult::Completed {
+            request_id: RequestId(snapshot.revision),
+        })
+    }
+
+    /// The capture owner returns the correlated directive-DSL sandbox result.
+    fn run_script_sandbox(
+        &self,
+        scope: Option<CoreScope>,
+        request: ScriptRunRequest,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "script sandbox")?;
+        let mut result = ScriptRunResult {
+            operation: request.operation,
+            revision: snapshot.revision + 1,
+            snapshot: demo::script_sandbox(),
+        };
+        result.snapshot.script_code = request.script_code;
+        result.snapshot.input_yaml = request.input_yaml;
+        result.snapshot.selected_preset = request.preset;
+        result.snapshot.status = ScriptSandboxStatus::Success;
+        result.snapshot.error_detail = None;
+        snapshot.script_sandbox = Some(result.snapshot.clone());
+        snapshot.revision += 1;
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision),
+            output: Box::new(CommandOutput::ScriptSandboxRun(Box::new(result))),
+        })
+    }
+
+    /// The capture owner publishes the frozen export review the workbench
+    /// requires before any save is offered. The review echoes the exact
+    /// draft the workbench rendered, so the owner's readback confirms it.
+    fn prepare_script_export(
+        &self,
+        scope: Option<CoreScope>,
+        draft: ScriptExportDraft,
+    ) -> Result<CommandResult, PortError> {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "script export")?;
+        let review = ScriptExportReview {
+            identity: ScriptExportIdentity {
+                owner: 21,
+                sequence: 1,
+                sha256: "c".repeat(64),
+            },
+            draft: draft.clone(),
+            snapshot: ScriptExportSnapshot {
+                kind: draft.kind,
+                profile: draft.profile.clone(),
+                file_name: "profile-script.js".to_owned(),
+                media_type: "text/javascript".to_owned(),
+                content: format!("{}\n", draft.script_code),
+                checksum: None,
+                honest_note: "the artifact was composed and is ready for the review".to_owned(),
+                outcome: ScriptExportOutcome::Prepared,
+            },
+        };
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision + 1),
+            output: Box::new(CommandOutput::ScriptExportPrepared(Box::new(review))),
+        })
+    }
+
+    /// The capture owner publishes the exact AST diff of the reviewed
+    /// snapshot so the diff panel shows real changed blocks.
+    fn load_snapshot_diff(
+        &self,
+        scope: Option<CoreScope>,
+        profile: Option<String>,
+        snapshot_id: Option<String>,
+    ) -> Result<CommandResult, PortError> {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "snapshot diff")?;
+        let expected = snapshot
+            .profile_editor
+            .verified_snapshot_history()
+            .and_then(|history| {
+                history
+                    .entries
+                    .iter()
+                    .find(|entry| snapshot_id.as_deref().is_none_or(|id| entry.id == id))
+                    .map(|entry| (history.profile.clone(), entry.id.clone()))
+            })
+            .ok_or_else(|| rejected("NSH native capture fixture has no matching snapshot"))?;
+        if profile.is_some_and(|profile| profile != expected.0)
+            || snapshot_id.is_some_and(|id| id != expected.1)
+        {
+            return Err(rejected(
+                "NSH native capture fixture diff target does not match the rendered history",
+            ));
+        }
+        let mut diff = YamlAstDiffSnapshot::demo_fixture().with_source_path(expected.1);
+        diff.target_id = expected.0;
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision + 1),
+            output: Box::new(CommandOutput::SnapshotDiffLoaded(Some(Box::new(diff)))),
+        })
+    }
+
+    /// The capture owner publishes the frozen restore review bound to the
+    /// exact history entry the user opened.
+    fn prepare_snapshot_restore(
+        &self,
+        scope: Option<CoreScope>,
+        target: SnapshotRestoreTarget,
+    ) -> Result<CommandResult, PortError> {
+        let snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let core_scope = rendered_scope(&snapshot, scope.as_ref(), "snapshot restore")?;
+        let workspace = snapshot
+            .profile_editor
+            .read
+            .verified_workspace()
+            .ok_or_else(|| rejected("NSH native capture fixture has no verified workspace"))?;
+        if workspace.document.profile_id.as_str() != target.profile {
+            return Err(rejected(
+                "NSH native capture fixture restore target belongs to another workspace",
+            ));
+        }
+        // The real owner freezes the reviewed document bytes and their
+        // content-hash revision into the review identity, so the workbench
+        // can prove the review still matches what the user reviewed. The
+        // capture fixture does the same: the before bytes are the editor's
+        // published document, and the workspace identity is that document's
+        // own identity (whose revision is the content hash).
+        let before_yaml = snapshot
+            .profile_editor
+            .document
+            .as_ref()
+            .map(|doc| doc.content.clone())
+            .unwrap_or_else(|| "mixed-port: 7890\n".to_owned());
+        let identity_workspace = snapshot
+            .profile_editor
+            .document
+            .as_ref()
+            .map(|doc| doc.workspace_identity.clone())
+            .unwrap_or_else(|| workspace.clone());
+        if identity_workspace.document.revision.as_str() != hash_document_bytes(&before_yaml) {
+            return Err(rejected(
+                "NSH native capture fixture editor revision does not match its document bytes",
+            ));
+        }
+        if identity_workspace != *workspace {
+            return Err(rejected(
+                "NSH native capture fixture reviewed document belongs to another workspace",
+            ));
+        }
+        let restored_yaml = "mixed-port: 7891\n".to_owned();
+        let mut difference =
+            YamlAstDiffSnapshot::demo_fixture().with_source_path(&target.snapshot_id);
+        difference.target_id = target.profile.clone();
+        let review = SnapshotRestoreReview {
+            identity: SnapshotRestoreIdentity {
+                owner: 21,
+                sequence: 1,
+                snapshot_hash: hash_document_bytes(&restored_yaml),
+                workspace_identity: identity_workspace,
+            },
+            target,
+            before_yaml,
+            restored_yaml: restored_yaml.clone(),
+            difference,
+        };
+        let _ = core_scope;
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision + 1),
+            output: Box::new(CommandOutput::SnapshotRestorePrepared(Box::new(review))),
+        })
+    }
+
+    /// The capture owner commits the reviewed restore and publishes its
+    /// new document revision so the restore terminal is real readback.
+    fn confirm_snapshot_restore(
+        &self,
+        scope: Option<CoreScope>,
+        identity: SnapshotRestoreIdentity,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "snapshot restore confirm")?;
+        let mut committed = identity.workspace_identity.clone();
+        committed.document.revision = ProfileDocumentRevision::new(&identity.snapshot_hash)
+            .map_err(|error| rejected(format!("invalid committed revision: {error}")))?;
+        if let Some(document) = snapshot.profile_editor.document.as_mut() {
+            document.content = "mixed-port: 7891\n".to_owned();
+            document.workspace_identity = committed.clone();
+        }
+        snapshot.profile_editor.read.verified_workspace_identity = Some(committed.clone());
+        snapshot.profile_editor.read.observed_workspace_identity = Some(committed.clone());
+        snapshot.revision += 1;
+        Ok(CommandResult::Produced {
+            request_id: RequestId(snapshot.revision),
+            output: Box::new(CommandOutput::SnapshotRestored(SnapshotRestoreReceipt {
+                identity,
+                committed,
+            })),
+        })
+    }
 }
 
 #[async_trait::async_trait]
@@ -334,6 +669,26 @@ impl NshHost for CaptureHost {
             CommandIntent::ApplyDnsSettings { patch } => self.apply_dns_settings(scope, patch),
             CommandIntent::RepairPortConflicts => self.repair_port_conflicts(),
             CommandIntent::CheckVpnAuthorization => self.check_vpn_authorization(scope),
+            CommandIntent::UpdateProfile { .. } => self.reject_subscription_update(scope),
+            CommandIntent::DeleteProfile { profile_id } => self.delete_profile(scope, profile_id),
+            CommandIntent::SaveSubscriptionFilter { .. } => self.save_subscription_filter(scope),
+            CommandIntent::PreviewProfileAggregation { draft } => {
+                self.preview_aggregation(scope, draft)
+            }
+            CommandIntent::RunScriptSandbox { request } => self.run_script_sandbox(scope, request),
+            CommandIntent::PrepareScriptExport { draft } => {
+                self.prepare_script_export(scope, draft)
+            }
+            CommandIntent::LoadSnapshotDiff {
+                profile,
+                snapshot_id,
+            } => self.load_snapshot_diff(scope, profile, snapshot_id),
+            CommandIntent::PrepareSnapshotRestore { target } => {
+                self.prepare_snapshot_restore(scope, target)
+            }
+            CommandIntent::ConfirmSnapshotRestore { identity } => {
+                self.confirm_snapshot_restore(scope, identity)
+            }
             _ => Err(unsupported()),
         }
     }
@@ -391,77 +746,9 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
     // value; the owner has to confirm persistence before any intent is built).
     snapshot.language_settings.can_persist = true;
 
-    // These two captures exercise owner-readback branches rather than merely
-    // rendering the healthy demo baseline. Publish the facts the real owner
-    // would publish before the gesture: a failed doctor observation and a
-    // running, scoped log stream with records available for export.
-    match settings.scenario.name() {
-        Some("doctor-failure-recovery") => {
-            snapshot.pages.doctor = PageData::failed(Failure::new(
-                ErrorCode::Permission,
-                "Allow diagnostic access, then retry this check.",
-                true,
-            ));
-        }
-        Some("logs-redacted-export") => {
-            snapshot.core.lifecycle = CoreLifecycle::Running;
-            snapshot.core.session_token = Some(SessionToken::new(1));
-            snapshot.pages.logs = PageData::ready(logs_page());
-        }
-        Some("settings-port-conflict-repair") => {
-            // Publish a real occupied binding so the repair section shows a
-            // conflict line and the repair button is a meaningful action.
-            snapshot.port_conflicts = PortConflictSnapshot {
-                revision: 1,
-                conflicts: vec![PortConflict {
-                    binding: PortBinding::MixedProxy,
-                    port: 7890,
-                    available: false,
-                    owner_pid: Some(1234),
-                    owner_name: Some("some-process".to_owned()),
-                    can_release: true,
-                }],
-            };
-        }
-        Some("settings-tun-permission") => {
-            // The tun-permission business is an Android-owner flow: the panel
-            // only offers consent checks on an Android host with a VpnService
-            // capability and a valid owner binding (the same readback the
-            // headless scenario anchor mounts). Publish that owner readback
-            // so the real panel exercises Review -> confirm -> terminal.
-            let core = snapshot.core.lifecycle_snapshot();
-            snapshot.capabilities.host = HostKind::Android;
-            snapshot.capabilities.entries.push(CapabilityStatus {
-                capability: Capability::VpnService,
-                availability: Availability::Supported,
-            });
-            snapshot.vpn = VpnSurfaceObservation::from_android_owner(VpnOwnerSnapshot {
-                owner_session_id: "android-vpn-capture".into(),
-                revision: 4,
-                vpn_generation: VpnGeneration::new(8),
-                vpn_state: VpnOwnerLifecycle::PermissionRequired,
-                readiness: VpnOwnerReadiness::PermissionRequired,
-                resources: [
-                    VpnOwnerResourceKind::PreparedConfiguration,
-                    VpnOwnerResourceKind::Worker,
-                    VpnOwnerResourceKind::TunnelDescriptor,
-                    VpnOwnerResourceKind::RoutingLease,
-                ]
-                .into_iter()
-                .map(|kind| VpnOwnerResourceFact {
-                    kind,
-                    state: VpnOwnerResourceState::Absent,
-                })
-                .collect(),
-                foreground: false,
-                mtu: None,
-                route_count: 0,
-                dns_servers: Vec::new(),
-                ipv6: false,
-                core: VpnOwnerCoreReadback::Available(core),
-            });
-        }
-        _ => {}
-    }
+    // Each capture exercises one owner-readback branch rather than merely
+    // rendering the healthy demo baseline. The per-business facts the real
+    // owner publishes before the gesture live in their own module.
+    fixture_scenarios::apply(&mut snapshot, settings);
     snapshot
 }

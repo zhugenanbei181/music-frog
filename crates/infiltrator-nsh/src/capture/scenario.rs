@@ -363,6 +363,88 @@ impl CaptureScenario {
                 target: "dns-host-apply",
             },
         ];
+        static PROFILES_IMPORT: [Step; 1] = [Step::Press {
+            target: "profiles-import-open",
+        }];
+        static PROFILES_DELETE: [Step; 2] = [
+            Step::Press {
+                target: "profiles-delete-open-profile-2",
+            },
+            Step::Press {
+                target: "profiles-delete-confirm-profile-2",
+            },
+        ];
+        static PROFILES_SUBSCRIPTION_ERROR: [Step; 1] = [Step::Press {
+            target: "profile-refresh",
+        }];
+        static PROFILES_FILTER_EDIT: [Step; 2] = [
+            Step::Press {
+                target: "profile-filter-open-profile-2",
+            },
+            Type {
+                target: "profile-filter-include",
+                value: "example.com",
+            },
+        ];
+        static PROFILES_AGGREGATOR_OPEN: [Step; 1] = [Step::Press {
+            target: "profiles-aggregator-open",
+        }];
+        static PROFILES_AGGREGATOR_PREVIEW: [Step; 3] = [
+            Step::Press {
+                target: "profiles-aggregator-open",
+            },
+            Type {
+                target: "aggregation-target",
+                value: "Capture Merge",
+            },
+            Step::Press {
+                target: "aggregation-preview-run",
+            },
+        ];
+        static PROFILES_SCRIPT_SANDBOX: [Step; 3] = [
+            Step::Press {
+                target: "editor-tab-script",
+            },
+            Step::Press {
+                target: "script-preset-streaming-groups",
+            },
+            Step::Press {
+                target: "script-sandbox-run",
+            },
+        ];
+        static PROFILES_SCRIPT_EXPORT: [Step; 3] = [
+            Step::Press {
+                target: "editor-tab-script",
+            },
+            Step::Press {
+                target: "script-preset-streaming-groups",
+            },
+            Step::Press {
+                target: "script-export-prepare",
+            },
+        ];
+        static PROFILES_DIFF: [Step; 2] = [
+            Step::Press {
+                target: "editor-tab-history",
+            },
+            Step::Press {
+                target: "snapshot-diff-profile-1-snap-20261020",
+            },
+        ];
+        static PROFILES_RESTORE: [Step; 3] = [
+            Step::Press {
+                target: "editor-tab-history",
+            },
+            Step::Press {
+                target: "snapshot-restore-profile-1-snap-20261020",
+            },
+            Step::Press {
+                target: "snapshot-restore-confirm",
+            },
+        ];
+        static EDITOR_LARGE_DOCUMENT: [Step; 1] = [Step::Press {
+            target: "editor-diagnostic-0",
+        }];
         match self {
             Self::ConnectionsSearchHighlight => Some(ScenarioPlan {
                 steps: &CONNECTIONS_SEARCH,
@@ -542,6 +624,72 @@ impl CaptureScenario {
                 steps: &DNS_HOSTS_EDITOR,
                 outcome: Changed {
                     anchor: "dns-host-apply",
+                },
+            }),
+            Self::ProfilesImportModal => Some(ScenarioPlan {
+                steps: &PROFILES_IMPORT,
+                outcome: Outcome::Visible {
+                    anchor: "profile-import-modal",
+                },
+            }),
+            Self::ProfilesDeleteConfirm => Some(ScenarioPlan {
+                steps: &PROFILES_DELETE,
+                outcome: Changed {
+                    anchor: "profiles-catalog-rows",
+                },
+            }),
+            Self::ProfilesSubscriptionError => Some(ScenarioPlan {
+                steps: &PROFILES_SUBSCRIPTION_ERROR,
+                outcome: Outcome::Visible {
+                    anchor: "profile-refresh-result",
+                },
+            }),
+            Self::ProfilesFilterEditor => Some(ScenarioPlan {
+                steps: &PROFILES_FILTER_EDIT,
+                outcome: Changed {
+                    anchor: "profile-filter-editor",
+                },
+            }),
+            Self::ProfilesAggregatorWizard => Some(ScenarioPlan {
+                steps: &PROFILES_AGGREGATOR_OPEN,
+                outcome: Outcome::Visible {
+                    anchor: "profiles-aggregator-wizard",
+                },
+            }),
+            Self::ProfilesAggregatorPreview => Some(ScenarioPlan {
+                steps: &PROFILES_AGGREGATOR_PREVIEW,
+                outcome: Changed {
+                    anchor: "aggregation-preview",
+                },
+            }),
+            Self::ProfilesScriptSandbox => Some(ScenarioPlan {
+                steps: &PROFILES_SCRIPT_SANDBOX,
+                outcome: Changed {
+                    anchor: "script-workbench-report",
+                },
+            }),
+            Self::ProfilesScriptExportReview => Some(ScenarioPlan {
+                steps: &PROFILES_SCRIPT_EXPORT,
+                outcome: Changed {
+                    anchor: "script-workbench-report",
+                },
+            }),
+            Self::ProfilesDiffViewer => Some(ScenarioPlan {
+                steps: &PROFILES_DIFF,
+                outcome: Outcome::Visible {
+                    anchor: "snapshot-diff-panel",
+                },
+            }),
+            Self::ProfilesSnapshotRestoreConfirm => Some(ScenarioPlan {
+                steps: &PROFILES_RESTORE,
+                outcome: Changed {
+                    anchor: "snapshot-restore-review",
+                },
+            }),
+            Self::EditorLargeDocumentWindow => Some(ScenarioPlan {
+                steps: &EDITOR_LARGE_DOCUMENT,
+                outcome: Changed {
+                    anchor: "editor-buffer-panel",
                 },
             }),
             _ => None,

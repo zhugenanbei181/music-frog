@@ -363,6 +363,178 @@ fn editor_snippet_plan_presses_the_catalogue_and_changes_the_editor() {
 }
 
 #[test]
+fn batch_three_profiles_and_editor_plans_use_real_controls() {
+    let cases: [(&str, CaptureScenario, &[Step], Outcome); 11] = [
+        (
+            "import",
+            CaptureScenario::ProfilesImportModal,
+            &[Step::Press {
+                target: "profiles-import-open",
+            }],
+            Outcome::Visible {
+                anchor: "profile-import-modal",
+            },
+        ),
+        (
+            "delete",
+            CaptureScenario::ProfilesDeleteConfirm,
+            &[
+                Step::Press {
+                    target: "profiles-delete-open-profile-2",
+                },
+                Step::Press {
+                    target: "profiles-delete-confirm-profile-2",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "profiles-catalog-rows",
+            },
+        ),
+        (
+            "subscription error",
+            CaptureScenario::ProfilesSubscriptionError,
+            &[Step::Press {
+                target: "profile-refresh",
+            }],
+            Outcome::Visible {
+                anchor: "profile-refresh-result",
+            },
+        ),
+        (
+            "filter",
+            CaptureScenario::ProfilesFilterEditor,
+            &[
+                Step::Press {
+                    target: "profile-filter-open-profile-2",
+                },
+                Step::Type {
+                    target: "profile-filter-include",
+                    value: "example.com",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "profile-filter-editor",
+            },
+        ),
+        (
+            "aggregator open",
+            CaptureScenario::ProfilesAggregatorWizard,
+            &[Step::Press {
+                target: "profiles-aggregator-open",
+            }],
+            Outcome::Visible {
+                anchor: "profiles-aggregator-wizard",
+            },
+        ),
+        (
+            "aggregator preview",
+            CaptureScenario::ProfilesAggregatorPreview,
+            &[
+                Step::Press {
+                    target: "profiles-aggregator-open",
+                },
+                Step::Type {
+                    target: "aggregation-target",
+                    value: "Capture Merge",
+                },
+                Step::Press {
+                    target: "aggregation-preview-run",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "aggregation-preview",
+            },
+        ),
+        (
+            "script sandbox",
+            CaptureScenario::ProfilesScriptSandbox,
+            &[
+                Step::Press {
+                    target: "editor-tab-script",
+                },
+                Step::Press {
+                    target: "script-preset-streaming-groups",
+                },
+                Step::Press {
+                    target: "script-sandbox-run",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "script-workbench-report",
+            },
+        ),
+        (
+            "script export",
+            CaptureScenario::ProfilesScriptExportReview,
+            &[
+                Step::Press {
+                    target: "editor-tab-script",
+                },
+                Step::Press {
+                    target: "script-preset-streaming-groups",
+                },
+                Step::Press {
+                    target: "script-export-prepare",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "script-workbench-report",
+            },
+        ),
+        (
+            "diff",
+            CaptureScenario::ProfilesDiffViewer,
+            &[
+                Step::Press {
+                    target: "editor-tab-history",
+                },
+                Step::Press {
+                    target: "snapshot-diff-profile-1-snap-20261020",
+                },
+            ],
+            Outcome::Visible {
+                anchor: "snapshot-diff-panel",
+            },
+        ),
+        (
+            "restore",
+            CaptureScenario::ProfilesSnapshotRestoreConfirm,
+            &[
+                Step::Press {
+                    target: "editor-tab-history",
+                },
+                Step::Press {
+                    target: "snapshot-restore-profile-1-snap-20261020",
+                },
+                Step::Press {
+                    target: "snapshot-restore-confirm",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "snapshot-restore-review",
+            },
+        ),
+        (
+            "large document",
+            CaptureScenario::EditorLargeDocumentWindow,
+            &[Step::Press {
+                target: "editor-diagnostic-0",
+            }],
+            Outcome::Changed {
+                anchor: "editor-buffer-panel",
+            },
+        ),
+    ];
+    for (label, scenario, steps, outcome) in cases {
+        let plan = scenario
+            .plan()
+            .unwrap_or_else(|| panic!("{label} plan missing"));
+        assert_eq!(plan.steps, steps, "{label} steps");
+        assert_eq!(plan.outcome, outcome, "{label} outcome");
+    }
+}
+
+#[test]
 fn search_plans_anchor_result_regions_not_the_search_input() {
     for (scenario, anchor) in [
         (

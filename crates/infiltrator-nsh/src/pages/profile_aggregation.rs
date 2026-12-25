@@ -1,6 +1,6 @@
 //! Profile aggregation: the owner computes the preview. Never derive a
 //! merged config here or submit an old preview after editing the wizard.
-use super::{action, operation_failure};
+use super::{action, action_id, operation_failure};
 use crate::components::field::styled_input;
 use crate::store;
 use infiltrator_contract::aggregator::{AggregationDraft, AggregationReport, AggregationTemplate};
@@ -289,6 +289,7 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
         ));
     }
     view()
+        .test_id("profiles-aggregator-wizard")
         .flex_col()
         .gap_2()
         .p_3()
@@ -369,9 +370,12 @@ pub(super) fn wizard(open: Signal<bool>) -> impl IntoElement {
                     when(
                         move || request.with(Option::is_some) && state.get() != State::Busy,
                         move || {
-                            action(IconSemantic::Search, "aggregator_btn_preview", move || {
-                                submit(Operation::Preview)
-                            })
+                            action_id(
+                                IconSemantic::Search,
+                                "aggregation-preview-run",
+                                "aggregator_btn_preview",
+                                move || submit(Operation::Preview),
+                            )
                         },
                     )
                     .otherwise(view),

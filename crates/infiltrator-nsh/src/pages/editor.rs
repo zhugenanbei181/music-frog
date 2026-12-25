@@ -185,6 +185,7 @@ fn history_panel(editor: Memo<ProfileEditorSnapshot>, review: ReviewPanel) -> im
         store::read(|s| history_for(s, selected.as_deref()))
     });
     view()
+        .test_id("editor-history-panel")
         .flex_col()
         .gap_2()
         .child(action(
@@ -330,27 +331,37 @@ pub(crate) fn editor() -> NavPage {
         Tab::History,
         Tab::Script,
     ] {
-        tabs = tabs.child(ui_widgets::segmented_item(
-            move || store::tr(pane.key()),
-            move || tab.get() == pane,
-            move || pane != Tab::Script && editor.with(selected_id).is_none(),
-            move || {
-                tab.set(pane);
-                if let Some(id) = editor.with(selected_id) {
-                    let needs_read = editor.with(|s| match pane {
-                        Tab::Document => !buffer::current(s, ProfileEditReadTarget::Document),
-                        Tab::Mixin | Tab::Filter => {
-                            !buffer::current(s, ProfileEditReadTarget::Options)
+        let tab_id = match pane {
+            Tab::Document => "editor-tab-document",
+            Tab::Mixin => "editor-tab-mixin",
+            Tab::Filter => "editor-tab-filter",
+            Tab::History => "editor-tab-history",
+            Tab::Script => "editor-tab-script",
+        };
+        tabs = tabs.child(
+            ui_widgets::segmented_item(
+                move || store::tr(pane.key()),
+                move || tab.get() == pane,
+                move || pane != Tab::Script && editor.with(selected_id).is_none(),
+                move || {
+                    tab.set(pane);
+                    if let Some(id) = editor.with(selected_id) {
+                        let needs_read = editor.with(|s| match pane {
+                            Tab::Document => !buffer::current(s, ProfileEditReadTarget::Document),
+                            Tab::Mixin | Tab::Filter => {
+                                !buffer::current(s, ProfileEditReadTarget::Options)
+                            }
+                            Tab::History => true,
+                            Tab::Script => false,
+                        });
+                        if needs_read {
+                            load(pane, id);
                         }
-                        Tab::History => true,
-                        Tab::Script => false,
-                    });
-                    if needs_read {
-                        load(pane, id);
                     }
-                }
-            },
-        ));
+                },
+            )
+            .test_id(tab_id),
+        );
     }
     nav_page().title(store::tr("tools_editor_title")).child(
         scroll().flex_1().child(

@@ -260,7 +260,7 @@ fn comparison_panel(shown: ComparisonView, comparison: Signal<Comparison>) -> im
         body,
         close,
     } = shown;
-    let mut panel = view().flex_col().gap_2();
+    let mut panel = view().test_id("snapshot-diff-panel").flex_col().gap_2();
     if !profile.is_empty() || !snapshot.is_empty() {
         panel = panel.child(
             view()
@@ -361,6 +361,8 @@ impl ReviewPanel {
                     .with(|v| matches!(v, Comparison::Loading(_)))
         };
         let row = target.clone();
+        let ids = snapshot_test_id(&row, "diff");
+        let restore_id = snapshot_test_id(&row, "restore");
         let rendered = computed(move || self.source.bind(&row));
         view()
             .flex_row()
@@ -368,6 +370,7 @@ impl ReviewPanel {
             .gap_2()
             .child(
                 button()
+                    .test_id(&ids)
                     .disabled(busy)
                     .on_press(move || self.load(source.clone()))
                     .px_3()
@@ -384,6 +387,7 @@ impl ReviewPanel {
                 let target = target.clone();
                 let unavailable = origin.is_none();
                 button()
+                    .test_id(&restore_id)
                     .disabled(move || unavailable || busy())
                     .on_press(move || {
                         if let Some(origin) = origin.clone() {
@@ -421,13 +425,34 @@ impl ReviewPanel {
 }
 
 fn action(key: &'static str, press: impl Fn() + 'static) -> impl IntoElement {
-    button()
+    action_with_id(None, key, press)
+}
+
+/// The same labelled action, with the stable capture identity the real
+/// widget exposes to the native receipt driver.
+fn action_with_id(
+    test_id: Option<&'static str>,
+    key: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let mut button = button();
+    if let Some(test_id) = test_id {
+        button = button.test_id(test_id);
+    }
+    button
         .px_3()
         .py_2()
         .rounded(move || theme().radius)
         .bg(move || theme().sidebar_accent)
         .on_press(press)
         .child(text(move || store::tr(key)).text_color(move || theme().foreground))
+}
+
+fn snapshot_test_id(target: &SnapshotRestoreTarget, action: &str) -> String {
+    format!(
+        "snapshot-{action}-{}-{}",
+        target.profile, target.snapshot_id
+    )
 }
 
 /// One row of the restore review disclosure: exactly one fact per row.
@@ -494,6 +519,7 @@ fn review_line(line: ReviewLine) -> impl IntoElement {
 
 fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
     view()
+        .test_id("snapshot-restore-review")
         .flex_col()
         .gap_2()
         .child(
@@ -539,18 +565,21 @@ fn review_body(opening: u64, viewing: HistorySource) -> impl IntoElement {
                     viewing,
                     Action::Confirm,
                     "snapshot_restore_confirm",
+                    true,
                 ))
                 .child(review_action(
                     opening,
                     viewing,
                     Action::Retry,
                     "snapshot_restore_retry",
+                    false,
                 ))
                 .child(review_action(
                     opening,
                     viewing,
                     Action::Cancel,
                     "snapshot_restore_cancel",
+                    false,
                 )),
         )
 }
@@ -560,10 +589,16 @@ fn review_action(
     viewing: HistorySource,
     step: Action,
     label: &'static str,
+    confirm: bool,
 ) -> impl IntoElement {
     when(
         move || authority::allows(opening, viewing, step),
-        move || action(label, move || authority::act(opening, viewing, step)),
+        move || {
+            let test_id = confirm.then_some("snapshot-restore-confirm");
+            action_with_id(test_id, label, move || {
+                authority::act(opening, viewing, step)
+            })
+        },
     )
     .otherwise(view)
 }

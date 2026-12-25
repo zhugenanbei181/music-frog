@@ -121,8 +121,9 @@ pub(crate) fn profiles() -> NavPage {
                                         || store::tr("profiles_import_channels_title"),
                                     )),
                             )
-                            .child(action(
+                            .child(action_id(
                                 IconSemantic::LayoutGrid,
+                                "profiles-aggregator-open",
                                 "aggregator_title",
                                 move || aggregating.set(true),
                             )),
@@ -141,6 +142,7 @@ pub(crate) fn profiles() -> NavPage {
                         view()
                             .w_full()
                             .min_w(px(0.0))
+                            .test_id("profiles-catalog-rows")
                             .on_layout(move |bounds: &Bounds<Points>| {
                                 let width = bounds.size.width.0.max(0.0) as u16;
                                 if body_width.get_untracked() != width {
@@ -247,8 +249,31 @@ pub(super) fn action(
     label: &'static str,
     press: impl Fn() + 'static,
 ) -> impl IntoElement {
-    button()
-        .on_press(press)
+    action_element(icon, None, label, press)
+}
+
+/// The same labelled action, with the stable capture identity the real
+/// widget exposes to the native receipt driver.
+pub(super) fn action_id(
+    icon: IconSemantic,
+    test_id: &'static str,
+    label: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    action_element(icon, Some(test_id), label, press)
+}
+
+fn action_element(
+    icon: IconSemantic,
+    test_id: Option<&'static str>,
+    label: &'static str,
+    press: impl Fn() + 'static,
+) -> impl IntoElement {
+    let mut element = button().on_press(press);
+    if let Some(test_id) = test_id {
+        element = element.test_id(test_id);
+    }
+    element
         .px_2()
         .py(px(4.0))
         .rounded(move || theme().radius)
