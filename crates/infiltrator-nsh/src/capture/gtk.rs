@@ -9,7 +9,7 @@ use super::CaptureSettings;
 use super::chrome;
 use super::keyboard;
 use super::render::{RenderedFrame, render_frame};
-use super::scenario::{Outcome, ScenarioPlan, Step};
+use super::scenario::{Outcome, Step};
 use crate::route::Route;
 use crate::shell;
 use infiltrator_contract::responsive_viewport::SidebarForm;
@@ -28,7 +28,8 @@ const WAITING_TIMEOUT: Duration = Duration::from_secs(20);
 const SETTLING_TIMEOUT: Duration = Duration::from_secs(10);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(29);
 const BYTES_PER_PIXEL: usize = 4;
-const MAX_SCROLL_STEPS: u32 = 8;
+const MAX_SCROLL_STEPS: u32 = 30;
+const MAX_WAIT_ATTEMPTS: u32 = 2;
 
 static TEMP_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
@@ -47,6 +48,12 @@ enum Phase {
         last_frame: Option<RenderedFrame>,
         last_issue: String,
         scroll_attempts: u32,
+        /// Consecutive `Wait` retries (the target has not rendered and is not
+        /// known to be offscreen). After this count the driver scrolls, so a
+        /// control that is offscreen-culled and will never render in place is
+        /// still reached, while a freshly opened panel is given a settle to
+        /// draw before the page is moved.
+        wait_attempts: u32,
         /// Index of the next plan step to perform. A step that is not
         /// reachable on one frame (the panel a previous press opened has
         /// not rendered yet, or the control is below the fold) resumes
@@ -54,6 +61,10 @@ enum Phase {
         /// replaying a press whose control the first press replaced would
         /// fail on a control that no longer exists.
         next_step: usize,
+        /// The settled frame and anchor bounds captured immediately before
+        /// step 0, so the outcome compares the settled page before any
+        /// gesture with the page after the last one.
+        baseline: Option<(RenderedFrame, Option<Bounds>)>,
     },
     Awaiting {
         deadline: Instant,
@@ -105,7 +116,9 @@ impl Driver {
                 last_frame: None,
                 last_issue: "capture window not ready".to_owned(),
                 scroll_attempts: 0,
+                wait_attempts: 0,
                 next_step: 0,
+                baseline: None,
             },
         }
     }
@@ -278,7 +291,9 @@ impl Driver {
                 last_frame,
                 last_issue,
                 scroll_attempts,
+                wait_attempts,
                 next_step,
+                baseline,
             } => {
                 if now >= *deadline {
                     return Next::Failed(format!("timed out waiting for {last_issue}"));
@@ -296,33 +311,65 @@ impl Driver {
                     return Next::Pending;
                 }
                 if let Some(plan) = plan {
-                    let baseline_anchor = anchor_bounds(&content, plan_anchor(plan.outcome));
-                    match perform_steps(&content, plan, *next_step) {
-                        StepOutcome::Complete => {
-                            log::info!("native capture: activated {scenario_name}");
-                            Next::Activated {
-                                baseline: frame,
-                                baseline_anchor,
-                                outcome: plan.outcome,
-                                deadline: (now + SETTLING_TIMEOUT).min(total_deadline),
+                    if *next_step == 0 {
+                        let anchor = anchor_bounds(&content, plan_anchor(plan.outcome));
+                        *baseline = Some((frame.clone(), anchor));
+                    }
+                    let step = plan.steps[*next_step];
+                    match perform_step(&content, step) {
+                        Ok(()) => {
+                            if *next_step + 1 >= plan.steps.len() {
+                                let (baseline, baseline_anchor) =
+                                    baseline.clone().expect("step zero captured a baseline");
+                                log::info!("native capture: activated {scenario_name}");
+                                Next::Activated {
+                                    baseline,
+                                    baseline_anchor,
+                                    outcome: plan.outcome,
+                                    deadline: (now + SETTLING_TIMEOUT).min(total_deadline),
+                                }
+                            } else {
+                                *next_step += 1;
+                                *scroll_attempts = 0;
+                                *wait_attempts = 0;
+                                *stable = 0;
+                                *last_frame = None;
+                                *last_issue = format!("step {} to settle", *next_step);
+                                Next::Pending
                             }
                         }
-                        StepOutcome::RetryAt { index, target } => {
-                            if *scroll_attempts >= MAX_SCROLL_STEPS {
+                        Err(StepError::Wait(target)) => {
+                            *stable = 0;
+                            *last_frame = None;
+                            if *wait_attempts >= MAX_WAIT_ATTEMPTS {
+                                if !scroll_toward(&window, scroll_attempts) {
+                                    return Next::Failed(format!(
+                                        "scenario {scenario_name} could not execute: control \
+                                         {target:?} is not reachable after scrolling"
+                                    ));
+                                }
+                                *wait_attempts = 0;
+                                *last_issue = format!("control {target:?} to scroll into view");
+                            } else {
+                                *wait_attempts += 1;
+                                *last_issue = format!("control {target:?} to render");
+                            }
+                            Next::Pending
+                        }
+                        Err(StepError::NeedsScroll(target)) => {
+                            if !scroll_toward(&window, scroll_attempts) {
                                 return Next::Failed(format!(
                                     "scenario {scenario_name} could not execute: control \
                                      {target:?} is not reachable after scrolling"
                                 ));
                             }
-                            *scroll_attempts += 1;
-                            *next_step = index;
-                            keyboard::page_down(&window);
+                            *wait_attempts = 0;
                             *stable = 0;
                             *last_frame = None;
                             *last_issue = format!("control {target:?} to scroll into view");
                             Next::Pending
                         }
-                        StepOutcome::Failed { reason, .. } => {
+                        Err(StepError::Failed(reason)) => {
                             log::warn!("native capture: {scenario_name}: {reason}");
                             Next::Failed(format!(
                                 "scenario {scenario_name} could not execute: {reason}"
@@ -528,46 +575,46 @@ fn anchor_changed(
 }
 
 enum StepError {
-    /// The target is culled or clipped out of the current scroll viewport;
+    /// The target exists but is clipped out of the current scroll viewport;
     /// the driver scrolls the page and retries after the next stable frame.
     NeedsScroll(String),
+    /// The target has not rendered yet (a panel opened by the previous step
+    /// is still flushing). Wait for the next stable frame without scrolling,
+    /// so a control that is already in view is not pushed off screen.
+    Wait(String),
     Failed(String),
 }
 
-/// The result of performing plan steps from a resume index.
-enum StepOutcome {
-    /// Every step was performed.
-    Complete,
-    /// Step `index` is not reachable on this frame (its panel has not
-    /// rendered yet, or it lies below the fold); scroll, settle, and
-    /// resume at that step without replaying the completed prefix.
-    RetryAt { index: usize, target: String },
-    /// Step `index` refused permanently.
-    Failed { reason: String },
+/// Perform one plan step on a settled frame.
+fn perform_step(content: &gtk4::Widget, step: Step) -> Result<(), StepError> {
+    match step {
+        Step::Type { target, value } => type_into(content, target, value),
+        Step::Press { target } => press(content, target),
+    }
 }
 
-fn perform_steps(content: &gtk4::Widget, plan: ScenarioPlan, start: usize) -> StepOutcome {
-    for (index, step) in plan.steps.iter().enumerate().skip(start) {
-        let result = match *step {
-            Step::Type { target, value } => type_into(content, target, value),
-            Step::Press { target } => press(content, target),
-        };
-        if let Err(error) = result {
-            return match error {
-                StepError::NeedsScroll(target) => StepOutcome::RetryAt { index, target },
-                StepError::Failed(reason) => StepOutcome::Failed { reason },
-            };
-        }
+/// Scroll the page toward a control with the surface's own Page Down key
+/// path. A focused text field consumes Page Down, so the keyboard focus is
+/// cleared first: the surface then scrolls the view under the pointer, or the
+/// root center when the pointer is outside the window. The control's NshView
+/// is not GTK-focusable, so `grab_focus` cannot move focus off the text field.
+/// Returns false once the scroll budget is spent.
+fn scroll_toward(window: &gtk4::Window, scroll_attempts: &mut u32) -> bool {
+    if *scroll_attempts >= MAX_SCROLL_STEPS {
+        return false;
     }
-    StepOutcome::Complete
+    *scroll_attempts += 1;
+    RootExt::set_focus(window, Option::<&gtk4::Widget>::None);
+    keyboard::page_down(window);
+    true
 }
 
 fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
     let Some(widget) = find_widget(content, target) else {
-        return Err(StepError::NeedsScroll(target.to_owned()));
+        return Err(StepError::Wait(target.to_owned()));
     };
     if !(widget.is_visible() && widget.is_mapped()) {
-        return Err(StepError::NeedsScroll(target.to_owned()));
+        return Err(StepError::Wait(target.to_owned()));
     }
     // A widget inside a scrolled window stays GTK-visible even when its
     // allocation lies below the visible viewport, so visibility flags alone
@@ -575,7 +622,7 @@ fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
     // rendered bounds to intersect the viewport before pressing, and let the
     // driver scroll until they do.
     let Some(bounds) = bounds_in(content, &widget) else {
-        return Err(StepError::NeedsScroll(target.to_owned()));
+        return Err(StepError::Wait(target.to_owned()));
     };
     if clip_to_viewport(bounds, (content.width(), content.height())).is_none() {
         return Err(StepError::NeedsScroll(target.to_owned()));
@@ -594,8 +641,9 @@ fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), St
     else {
         // The target may not exist yet on this tick: a preceding `Press`
         // that opened a panel renders its form on the next flush. Mirror
-        // `press` and let the driver retry after the frame settles.
-        return Err(StepError::NeedsScroll(target.to_owned()));
+        // `press` and let the driver wait for the next settled frame without
+        // scrolling the newly rendered form out of view.
+        return Err(StepError::Wait(target.to_owned()));
     };
     let widgets = descendants(&host);
     if let Some(text) = widgets.iter().find_map(|w| w.downcast_ref::<gtk4::Text>()) {

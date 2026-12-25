@@ -2,7 +2,7 @@
 
 use super::CaptureSettings;
 use crate::store::{NshHost, ProfileSnippetRequest};
-use infiltrator_composition::capture_fixtures::{self, demo_snapshot};
+use infiltrator_composition::capture_fixtures::{self, demo_pages::logs_page, demo_snapshot};
 use infiltrator_contract::android_control::{
     VpnOwnerCoreReadback, VpnOwnerLifecycle, VpnOwnerReadiness, VpnOwnerResourceFact,
     VpnOwnerResourceKind, VpnOwnerResourceState, VpnOwnerSnapshot,
@@ -11,7 +11,9 @@ use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::capability::{Availability, CapabilityStatus};
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
-use infiltrator_contract::port_conflict::PortConflictSnapshot;
+use infiltrator_contract::dns::DnsSettingsPatch;
+use infiltrator_contract::language::LanguagePreference;
+use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
 use infiltrator_contract::surface::HostKind;
@@ -20,6 +22,7 @@ use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::CoreScope;
+use lurker_core_contract::lifecycle::CoreLifecycle;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
@@ -209,10 +212,7 @@ impl CaptureHost {
     /// The capture owner answers the language preference write: it publishes
     /// the chosen preference as the owner readback so the switcher's
     /// selection moves (the fixture never touches user configuration).
-    fn set_language(
-        &self,
-        preference: infiltrator_contract::language::LanguagePreference,
-    ) -> Result<CommandResult, PortError> {
+    fn set_language(&self, preference: LanguagePreference) -> Result<CommandResult, PortError> {
         let mut snapshot = self
             .snapshot
             .lock()
@@ -224,6 +224,38 @@ impl CaptureHost {
         }
         snapshot.language_settings.preference = Some(preference);
         snapshot.language_settings.can_persist = true;
+        snapshot.revision += 1;
+        let request_id = RequestId(snapshot.revision);
+        Ok(CommandResult::Completed { request_id })
+    }
+
+    /// The capture owner answers the hosts save: it publishes the applied
+    /// entries back into the hosts profile so the editor's readback and
+    /// feedback move from pending to saved.
+    fn apply_dns_settings(
+        &self,
+        scope: Option<CoreScope>,
+        patch: DnsSettingsPatch,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "DNS settings")?;
+        let Some(entries) = patch.hosts.or_else(|| patch.clear_hosts.then(Vec::new)) else {
+            return Err(rejected(
+                "NSH native capture fixture hosts save carries no hosts patch",
+            ));
+        };
+        let Some(profile) = snapshot.dns_hosts.data.as_mut() else {
+            return Err(rejected(
+                "NSH native capture fixture hosts profile is not ready",
+            ));
+        };
+        profile.entries = entries;
+        if patch.remove_legacy_hosts {
+            profile.legacy_entries.clear();
+        }
         snapshot.revision += 1;
         let request_id = RequestId(snapshot.revision);
         Ok(CommandResult::Completed { request_id })
@@ -299,6 +331,7 @@ impl NshHost for CaptureHost {
                 self.set_runtime_probe_settings(scope, settings)
             }
             CommandIntent::SetLanguage { preference } => self.set_language(preference),
+            CommandIntent::ApplyDnsSettings { patch } => self.apply_dns_settings(scope, patch),
             CommandIntent::RepairPortConflicts => self.repair_port_conflicts(),
             CommandIntent::CheckVpnAuthorization => self.check_vpn_authorization(scope),
             _ => Err(unsupported()),
@@ -371,17 +404,17 @@ pub fn snapshot(settings: &CaptureSettings) -> SurfaceSnapshot {
             ));
         }
         Some("logs-redacted-export") => {
-            snapshot.core.lifecycle = lurker_core_contract::lifecycle::CoreLifecycle::Running;
+            snapshot.core.lifecycle = CoreLifecycle::Running;
             snapshot.core.session_token = Some(SessionToken::new(1));
-            snapshot.pages.logs = PageData::ready(capture_fixtures::demo_pages::logs_page());
+            snapshot.pages.logs = PageData::ready(logs_page());
         }
         Some("settings-port-conflict-repair") => {
             // Publish a real occupied binding so the repair section shows a
             // conflict line and the repair button is a meaningful action.
             snapshot.port_conflicts = PortConflictSnapshot {
                 revision: 1,
-                conflicts: vec![infiltrator_contract::port_conflict::PortConflict {
-                    binding: infiltrator_contract::port_conflict::PortBinding::MixedProxy,
+                conflicts: vec![PortConflict {
+                    binding: PortBinding::MixedProxy,
                     port: 7890,
                     available: false,
                     owner_pid: Some(1234),
