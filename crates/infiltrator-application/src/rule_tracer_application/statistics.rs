@@ -263,7 +263,7 @@ fn audit(statistics: &TraceStatistics, rules: &[RuleDefinition]) -> RuleHitAudit
         can_clear: total_hits > 0,
         trace_count: statistics.trace_count,
         avg_match_latency_us: (statistics.trace_count > 0)
-            .then(|| statistics.total_latency_us as f64 / statistics.trace_count as f64),
+            .then_some(statistics.total_latency_us as f64 / statistics.trace_count as f64),
         last_match_latency_us: statistics.last_latency_us,
     }
 }

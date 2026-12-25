@@ -14,6 +14,7 @@ use lurker_core_contract::identity::CoreGeneration;
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::profile_document_identity::ProfileDocumentRevision;
 use std::future::pending;
+use std::pin::pin;
 use std::task::Poll;
 
 fn request(query: &str, source_ip: Option<&str>) -> RuleTraceRequest {
@@ -108,7 +109,7 @@ async fn rule_simulation_cancel_and_duplicate_requests_preserve_last_report_and_
     let baseline = app.execution();
     app.set_override_port(Arc::new(PendingSource));
     {
-        let mut running = Box::pin(simulate_for_sample(
+        let mut running = pin!(simulate_for_sample(
             &app,
             RuleTraceOperationId(2),
             request("bilibili.com", None),

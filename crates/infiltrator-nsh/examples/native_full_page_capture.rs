@@ -191,24 +191,28 @@ mod linux {
         }
     }
 
+    struct ProfileTraffic {
+        upload: u64,
+        download: u64,
+        total: u64,
+    }
+
     fn profile(
         id: &str,
         name: &str,
         url: &str,
         is_active: bool,
         has_backup: bool,
-        upload_bytes: u64,
-        download_bytes: u64,
-        total_bytes: u64,
+        traffic: ProfileTraffic,
     ) -> ProfileSnapshot {
         ProfileSnapshot {
             id: id.into(),
             name: name.into(),
             url: url.into(),
             updated_at: "2026-12-19 09:00".into(),
-            upload_bytes: Some(upload_bytes),
-            download_bytes: Some(download_bytes),
-            total_bytes: Some(total_bytes),
+            upload_bytes: Some(traffic.upload),
+            download_bytes: Some(traffic.download),
+            total_bytes: Some(traffic.total),
             is_active,
             user_agent: String::new(),
             has_backup,
@@ -492,9 +496,11 @@ mod linux {
                     "https://example.invalid/main.yaml",
                     true,
                     true,
-                    6_240_000_000,
-                    37_000_000_000,
-                    173_470_000_000,
+                    ProfileTraffic {
+                        upload: 6_240_000_000,
+                        download: 37_000_000_000,
+                        total: 173_470_000_000,
+                    },
                 ),
                 profile(
                     "backup-home",
@@ -502,9 +508,11 @@ mod linux {
                     "",
                     false,
                     false,
-                    2_600_000_000,
-                    16_000_000_000,
-                    64_000_000_000,
+                    ProfileTraffic {
+                        upload: 2_600_000_000,
+                        download: 16_000_000_000,
+                        total: 64_000_000_000,
+                    },
                 ),
             ],
             auto_update_interval_hours: 24,

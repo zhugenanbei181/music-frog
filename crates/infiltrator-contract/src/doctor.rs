@@ -184,6 +184,41 @@ impl DoctorObservation {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoctorCheckMeta {
+    pub id: String,
+    pub category: String,
+    pub summary: String,
+    pub why: String,
+    pub fail_means: String,
+    pub hint: String,
+    pub fixable: bool,
+    pub default_enabled: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoctorFixAction {
+    pub id: String,
+    pub summary: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DoctorFixReport {
+    pub actions: Vec<DoctorFixAction>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BootstrapStep {
+    pub id: String,
+    pub executed: bool,
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BootstrapReport {
+    pub steps: Vec<BootstrapStep>,
+}
+
 #[cfg(test)]
 mod observation_tests {
     use super::{DoctorObservation, DoctorReport};
@@ -260,39 +295,4 @@ mod observation_tests {
             ErrorCode::InvalidState
         );
     }
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DoctorCheckMeta {
-    pub id: String,
-    pub category: String,
-    pub summary: String,
-    pub why: String,
-    pub fail_means: String,
-    pub hint: String,
-    pub fixable: bool,
-    pub default_enabled: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DoctorFixAction {
-    pub id: String,
-    pub summary: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct DoctorFixReport {
-    pub actions: Vec<DoctorFixAction>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BootstrapStep {
-    pub id: String,
-    pub executed: bool,
-    pub detail: String,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct BootstrapReport {
-    pub steps: Vec<BootstrapStep>,
 }

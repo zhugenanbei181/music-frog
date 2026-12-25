@@ -77,35 +77,6 @@ pub fn from_backend<E: Display>(error: E) -> InfiltratorError {
     InfiltratorError::Backend(error.to_string())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{InfiltratorError, from_backend};
-
-    #[test]
-    fn backend_error_writes_neutral_tag_and_reads_legacy_tag() {
-        let error = InfiltratorError::Backend("connection refused".to_owned());
-        let serialized = serde_json::to_string(&error).unwrap();
-        assert_eq!(serialized, r#"{"Backend":"connection refused"}"#);
-        assert_eq!(
-            serde_json::from_str::<InfiltratorError>(&serialized).unwrap(),
-            error
-        );
-        assert_eq!(
-            serde_json::from_str::<InfiltratorError>(r#"{"Mihomo":"connection refused"}"#).unwrap(),
-            error
-        );
-        assert_eq!(error.to_string(), "Backend error: connection refused");
-    }
-
-    #[test]
-    fn backend_conversion_preserves_displayed_message() {
-        assert_eq!(
-            from_backend("controller unavailable"),
-            InfiltratorError::Backend("controller unavailable".to_owned())
-        );
-    }
-}
-
 /// Stable machine-readable failure categories shared by every surface.
 ///
 /// The category is the part a program branches on; the accompanying message
@@ -217,3 +188,32 @@ impl Display for Failure {
     }
 }
 impl error::Error for Failure {}
+
+#[cfg(test)]
+mod tests {
+    use super::{InfiltratorError, from_backend};
+
+    #[test]
+    fn backend_error_writes_neutral_tag_and_reads_legacy_tag() {
+        let error = InfiltratorError::Backend("connection refused".to_owned());
+        let serialized = serde_json::to_string(&error).unwrap();
+        assert_eq!(serialized, r#"{"Backend":"connection refused"}"#);
+        assert_eq!(
+            serde_json::from_str::<InfiltratorError>(&serialized).unwrap(),
+            error
+        );
+        assert_eq!(
+            serde_json::from_str::<InfiltratorError>(r#"{"Mihomo":"connection refused"}"#).unwrap(),
+            error
+        );
+        assert_eq!(error.to_string(), "Backend error: connection refused");
+    }
+
+    #[test]
+    fn backend_conversion_preserves_displayed_message() {
+        assert_eq!(
+            from_backend("controller unavailable"),
+            InfiltratorError::Backend("controller unavailable".to_owned())
+        );
+    }
+}
