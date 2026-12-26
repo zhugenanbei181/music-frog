@@ -31,6 +31,10 @@ const TOTAL_TIMEOUT: Duration = Duration::from_secs(29);
 const BYTES_PER_PIXEL: usize = 4;
 const MAX_SCROLL_STEPS: u32 = 30;
 const MAX_WAIT_ATTEMPTS: u32 = 2;
+/// Route-only frames must outlive the host's initial snapshot hydration;
+/// compact editor pages can otherwise settle once in the default locale and
+/// once again after the owner publishes the requested capture locale.
+const ROUTE_STABLE_FRAMES: u32 = 12;
 
 static TEMP_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
 
@@ -304,7 +308,12 @@ impl Driver {
                     *stable = 0;
                     *last_frame = Some(frame.clone());
                 }
-                if *stable < 4 {
+                let required_stable = if plan.is_some() {
+                    4
+                } else {
+                    ROUTE_STABLE_FRAMES
+                };
+                if *stable < required_stable {
                     return Next::Pending;
                 }
                 if let Some(plan) = plan {
@@ -652,12 +661,19 @@ fn press(content: &gtk4::Widget, target: &str, anchor: &str) -> Result<(), StepE
     if clip_to_viewport(bounds, (content.width(), content.height())).is_none() {
         return Err(StepError::NeedsScroll(target.to_owned()));
     }
-    widget
-        .activate_action("nsh.activate", None)
-        .map_err(|error| {
-            StepError::Failed(format!("control {target:?} refused its press: {error}"))
-        })?;
-    Ok(())
+    match widget.activate_action("nsh.activate", None) {
+        Ok(()) => Ok(()),
+        Err(error) if error.to_string().contains("Action does not exist") => {
+            // Reactive NSH widgets can be replaced after the settled frame
+            // while their action table is still being attached. Re-find the
+            // same production control on the next settled frame; do not turn
+            // a transient mount race into a business failure.
+            Err(StepError::Wait(target.to_owned()))
+        }
+        Err(error) => Err(StepError::Failed(format!(
+            "control {target:?} refused its press: {error}"
+        ))),
+    }
 }
 
 fn type_into(

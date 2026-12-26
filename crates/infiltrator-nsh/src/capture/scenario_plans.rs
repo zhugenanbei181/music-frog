@@ -636,7 +636,7 @@ impl CaptureScenario {
             Self::OverviewReconnectMask => ScenarioPlan {
                 steps: &OVERVIEW_RECONNECT_MASK,
                 outcome: Changed {
-                    anchor: "overview-reconnect-status",
+                    anchor: "overview-lifecycle-readout",
                 },
             },
             Self::ProxiesGroupExpanded => ScenarioPlan {

@@ -53,6 +53,7 @@ pub(crate) fn overview() -> NavPage {
                 .p(ui::page_padding())
                 .child(
                     ui::surface_card()
+                        .test_id("overview-lifecycle-readout")
                         .gap_2()
                         .p_3()
                         .child(

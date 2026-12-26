@@ -192,7 +192,10 @@ fn start_core(
     scope: Option<CoreScope>,
 ) -> Result<CommandResult, PortError> {
     let _ = rendered_scope(snapshot, scope.as_ref(), "core start")?;
-    snapshot.core.lifecycle = CoreLifecycle::Running;
+    // Recovery publishes the owner's ready readback. The route-only fixture
+    // is already Running, so this state word is also the visible proof that
+    // the retry completed rather than merely replaying the healthy baseline.
+    snapshot.core.lifecycle = CoreLifecycle::Ready;
     snapshot.core.failure = None;
     snapshot.core.watchdog.state = CoreWatchdogState::Recovered { attempts: 1 };
     snapshot.core.watchdog.consecutive_failures = 0;

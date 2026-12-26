@@ -566,7 +566,7 @@ fn batch_four_remaining_plans_use_real_controls() {
                 target: "overview-lifecycle",
             }],
             Outcome::Changed {
-                anchor: "overview-reconnect-status",
+                anchor: "overview-lifecycle-readout",
             },
         ),
         (

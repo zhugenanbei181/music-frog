@@ -6,6 +6,7 @@
 //! mounted product widget reads the same evidence the live owner publishes.
 
 use crate::capture::CaptureSettings;
+use crate::route::Route;
 use infiltrator_composition::capture_fixtures::demo;
 use infiltrator_composition::capture_fixtures::demo_pages::logs_page;
 use infiltrator_contract::aggregator::AggregationDraft;
@@ -256,6 +257,20 @@ pub(super) fn apply(snapshot: &mut SurfaceSnapshot, settings: &CaptureSettings) 
             publish_reviewed_workspace(snapshot);
         }
         _ => {}
+    }
+
+    if settings.route == Route::Dns && settings.scenario.name().is_none() {
+        // A route-only frame is the pre-gesture owner state. The shared demo
+        // snapshot normally shows the completed DNS report for visual pages,
+        // but using that post-probe report as the DNS baseline would make the
+        // leak gesture compare equal to its own route-only frame.
+        let report = demo::dns_leak_report();
+        snapshot.dns_leak = DnsLeakReport {
+            operation: DnsLeakOperation::Idle,
+            status: DnsLeakStatus::Ready,
+            sources: report.sources,
+            observations: Vec::new(),
+        };
     }
 }
 
