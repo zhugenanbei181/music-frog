@@ -7,6 +7,7 @@
 
 use super::CaptureSettings;
 use super::chrome;
+use super::geometry::{Bounds, bounds_in, effective_bounds};
 use super::keyboard;
 use super::render::{RenderedFrame, render_frame};
 use super::scenario::{Outcome, Step};
@@ -32,14 +33,6 @@ const MAX_SCROLL_STEPS: u32 = 30;
 const MAX_WAIT_ATTEMPTS: u32 = 2;
 
 static TEMP_SEQUENCE: AtomicUsize = AtomicUsize::new(0);
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Bounds {
-    x: f32,
-    y: f32,
-    width: f32,
-    height: f32,
-}
 
 enum Phase {
     Waiting {
@@ -74,6 +67,9 @@ enum Phase {
         stable: u32,
         ticks: u32,
         outcome: Outcome,
+        /// Page-Up/Page-Down moves spent revealing a `Visible` anchor
+        /// that appeared off-viewport, capped like the Waiting budget.
+        reveal_scrolls: u32,
     },
     Finished,
 }
@@ -144,6 +140,7 @@ impl Driver {
                     stable: 0,
                     ticks: 0,
                     outcome,
+                    reveal_scrolls: 0,
                 };
                 false
             }
@@ -316,7 +313,7 @@ impl Driver {
                         *baseline = Some((frame.clone(), anchor));
                     }
                     let step = plan.steps[*next_step];
-                    match perform_step(&content, step) {
+                    match perform_step(&content, step, plan_anchor(plan.outcome)) {
                         Ok(()) => {
                             if *next_step + 1 >= plan.steps.len() {
                                 let (baseline, baseline_anchor) =
@@ -342,7 +339,12 @@ impl Driver {
                             *stable = 0;
                             *last_frame = None;
                             if *wait_attempts >= MAX_WAIT_ATTEMPTS {
-                                if !scroll_toward(&window, scroll_attempts) {
+                                if !keyboard::scroll_toward(
+                                    &window,
+                                    self.settings.route,
+                                    scroll_attempts,
+                                    MAX_SCROLL_STEPS,
+                                ) {
                                     return Next::Failed(format!(
                                         "scenario {scenario_name} could not execute: control \
                                          {target:?} is not reachable after scrolling"
@@ -357,7 +359,12 @@ impl Driver {
                             Next::Pending
                         }
                         Err(StepError::NeedsScroll(target)) => {
-                            if !scroll_toward(&window, scroll_attempts) {
+                            if !keyboard::scroll_toward(
+                                &window,
+                                self.settings.route,
+                                scroll_attempts,
+                                MAX_SCROLL_STEPS,
+                            ) {
                                 return Next::Failed(format!(
                                     "scenario {scenario_name} could not execute: control \
                                      {target:?} is not reachable after scrolling"
@@ -388,6 +395,7 @@ impl Driver {
                 stable,
                 ticks,
                 outcome,
+                reveal_scrolls,
             } => {
                 *ticks += 1;
                 if last_frame
@@ -415,6 +423,26 @@ impl Driver {
                     }
                     Outcome::Visible { .. } => raw_bounds.is_some(),
                 };
+                // A `Visible` anchor that appeared off-viewport (the
+                // gesture scrolled to reach its control, and the result
+                // renders elsewhere) is revealed by scrolling toward it,
+                // as an operator would. `Visible` holds on the anchor's
+                // existence, never a pixel diff, so this cannot fabricate
+                // the outcome; `Changed` anchors are never scrolled toward.
+                if keyboard::reveal_offscreen(
+                    &window,
+                    self.settings.route,
+                    *outcome,
+                    &raw_bounds,
+                    result_bounds.is_none(),
+                    expected.1 as f32,
+                    reveal_scrolls,
+                    MAX_SCROLL_STEPS,
+                ) {
+                    *stable = 0;
+                    *last_frame = None;
+                    return Next::Pending;
+                }
                 if now >= *deadline {
                     return Next::Failed(format!(
                         "scenario {scenario_name} did not settle within deadline \
@@ -586,41 +614,38 @@ enum StepError {
 }
 
 /// Perform one plan step on a settled frame.
-fn perform_step(content: &gtk4::Widget, step: Step) -> Result<(), StepError> {
+fn perform_step(content: &gtk4::Widget, step: Step, anchor: &str) -> Result<(), StepError> {
     match step {
-        Step::Type { target, value } => type_into(content, target, value),
-        Step::Press { target } => press(content, target),
+        Step::Type { target, value } => type_into(content, target, value, anchor),
+        Step::Press { target } => press(content, target, anchor),
     }
 }
 
-/// Scroll the page toward a control with the surface's own Page Down key
-/// path. A focused text field consumes Page Down, so the keyboard focus is
-/// cleared first: the surface then scrolls the view under the pointer, or the
-/// root center when the pointer is outside the window. The control's NshView
-/// is not GTK-focusable, so `grab_focus` cannot move focus off the text field.
-/// Returns false once the scroll budget is spent.
-fn scroll_toward(window: &gtk4::Window, scroll_attempts: &mut u32) -> bool {
-    if *scroll_attempts >= MAX_SCROLL_STEPS {
-        return false;
-    }
-    *scroll_attempts += 1;
-    RootExt::set_focus(window, Option::<&gtk4::Widget>::None);
-    keyboard::page_down(window);
-    true
-}
-
-fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
+/// The Rules ready marker is the section switcher (mounted on every
+/// tab), but its scroll container is the list pane.
+fn press(content: &gtk4::Widget, target: &str, anchor: &str) -> Result<(), StepError> {
     let Some(widget) = find_widget(content, target) else {
         return Err(StepError::Wait(target.to_owned()));
     };
     if !(widget.is_visible() && widget.is_mapped()) {
         return Err(StepError::Wait(target.to_owned()));
     }
-    // A widget inside a scrolled window stays GTK-visible even when its
-    // allocation lies below the visible viewport, so visibility flags alone
-    // would activate a control the operator cannot see. Require the target's
-    // rendered bounds to intersect the viewport before pressing, and let the
-    // driver scroll until they do.
+    // A widget inside a scrolled container stays GTK-visible and mapped
+    // even when its allocation lies below the container's visible bottom
+    // edge, where GTK clips it out of the paint entirely. When the control
+    // being pressed IS the outcome anchor, it must be painted to prove
+    // anything — a control clipped out of the paint cannot show the pixel
+    // change the anchor promises — so its *painted* region (the allocation
+    // intersected with every clipping ancestor) decides reachability and
+    // the driver scrolls until some painted part meets the viewport. When
+    // the control is separate from the anchor, the anchor itself proves
+    // the outcome, so the window-clip rule below applies exactly as
+    // before: a control whose allocation meets the window is pressed even
+    // if an inner scroll container clips a sliver of it, and scrolling
+    // would only push the separate anchor off-screen.
+    if target == anchor && effective_bounds(content, &widget).is_none() {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    }
     let Some(bounds) = bounds_in(content, &widget) else {
         return Err(StepError::Wait(target.to_owned()));
     };
@@ -635,7 +660,12 @@ fn press(content: &gtk4::Widget, target: &str) -> Result<(), StepError> {
     Ok(())
 }
 
-fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), StepError> {
+fn type_into(
+    content: &gtk4::Widget,
+    target: &str,
+    value: &str,
+    anchor: &str,
+) -> Result<(), StepError> {
     let Some(host) =
         find_widget(content, target).filter(|widget| widget.is_visible() && widget.is_mapped())
     else {
@@ -645,6 +675,15 @@ fn type_into(content: &gtk4::Widget, target: &str, value: &str) -> Result<(), St
         // scrolling the newly rendered form out of view.
         return Err(StepError::Wait(target.to_owned()));
     };
+    // Same anchor-conditional rule as `press`: when the field being typed
+    // into IS the outcome anchor, it must be painted to prove anything,
+    // so a field clipped out of the paint entirely forces a scroll. When
+    // the field is separate from the anchor, the anchor proves the
+    // outcome and the field is typed into as before, without a reachability
+    // check — scrolling would only push the separate anchor off-screen.
+    if target == anchor && effective_bounds(content, &host).is_none() {
+        return Err(StepError::NeedsScroll(target.to_owned()));
+    }
     let widgets = descendants(&host);
     if let Some(text) = widgets.iter().find_map(|w| w.downcast_ref::<gtk4::Text>()) {
         text.grab_focus();
@@ -680,12 +719,15 @@ fn capture_window() -> Option<gtk4::Window> {
         .find(|window| window.is_visible() && window.child().is_some())
 }
 
-fn ready_widget_id(route: Route) -> &'static str {
+pub(super) fn ready_widget_id(route: Route) -> &'static str {
     match route {
         Route::Overview => "overview-cards-band",
         Route::Proxies => "proxies-viewport",
         Route::Profiles => "profiles-catalog-summary",
-        Route::Rules => "rules-search",
+        // A widget mounted on the page itself, not on one tab: the rules
+        // page's three tabs replace each other, so the list's search field
+        // cannot be the readiness marker for a scenario that switches tabs.
+        Route::Rules => "rules-section-switcher",
         Route::Connections => "connections-viewport",
         Route::Logs => "log-viewport",
         Route::Traffic => "traffic-waveform",
@@ -708,7 +750,7 @@ fn ready_widget(content: &gtk4::Widget, route: Route) -> Option<gtk4::Widget> {
     find_widget(content, id).filter(|widget| widget.is_visible() && widget.is_mapped())
 }
 
-fn descendants(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
+pub(super) fn descendants(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
     let mut found = vec![root.clone()];
     let mut child = root.first_child();
     while let Some(widget) = child {
@@ -718,7 +760,7 @@ fn descendants(root: &gtk4::Widget) -> Vec<gtk4::Widget> {
     found
 }
 
-fn find_widget(root: &gtk4::Widget, name: &str) -> Option<gtk4::Widget> {
+pub(super) fn find_widget(root: &gtk4::Widget, name: &str) -> Option<gtk4::Widget> {
     if root.widget_name() == name {
         return Some(root.clone());
     }
@@ -730,17 +772,6 @@ fn find_widget(root: &gtk4::Widget, name: &str) -> Option<gtk4::Widget> {
         child = widget.next_sibling();
     }
     None
-}
-
-fn bounds_in(content: &gtk4::Widget, widget: &gtk4::Widget) -> Option<Bounds> {
-    let rect = widget.compute_bounds(content)?;
-    let bounds = Bounds {
-        x: rect.x(),
-        y: rect.y(),
-        width: rect.width(),
-        height: rect.height(),
-    };
-    (bounds.width > 0.0 && bounds.height > 0.0).then_some(bounds)
 }
 
 fn marker_number(value: f32) -> String {

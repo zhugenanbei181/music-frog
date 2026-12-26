@@ -51,7 +51,7 @@ features! {
     ProxiesCustomNodeModal => ("proxies-custom-node-modal", "proxies", "proxies_workbench", ["success", "cancel", "error"]),
     ProxiesUriImportPreview => ("proxies-uri-import-preview", "proxies", "proxies_workbench", ["success", "cancel", "error"]),
     ProxiesGroupReorder => ("proxies-group-reorder", "proxies", "proxies_workbench", ["success", "cancel", "error", "retry", "refresh"]),
-    SpeedtestProgressCancel => ("speedtest-progress-cancel", "runtime", "runtime_workbench", ["success", "cancel", "error"]),
+    SpeedtestProgressCancel => ("speedtest-progress-cancel", "proxies", "runtime_workbench", ["success", "cancel", "error"]),
     SpeedtestDetailsModal => ("speedtest-details-modal", "runtime", "runtime_workbench", ["success", "close", "unsupported"]),
     SpeedtestHistoryComparison => ("speedtest-history-comparison", "runtime", "runtime_workbench", ["success", "empty"]),
     ProfilesImportModal => ("profiles-import-modal", "profiles", "profiles", ["success", "cancel", "error"]),

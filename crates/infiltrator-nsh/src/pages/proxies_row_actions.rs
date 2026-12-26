@@ -31,6 +31,7 @@ pub(super) fn group_toggle_button(
         }
     };
     button()
+        .test_id(&format!("proxies-group-toggle-{}", group_id.value()))
         .disabled(!preferences_available)
         .on_press(move || {
             dispatch_inventory_intent(&fence, |snapshot| {
@@ -270,6 +271,11 @@ pub(super) fn focusable_details(
         })
     };
     button()
+        .test_id(&format!(
+            "proxies-detail-toggle-{}-{}",
+            collection_id.value(),
+            outbound_id.value()
+        ))
         .selected(expanded)
         .expanded(move || Some(expanded()))
         .disabled(move || rendered.with(Option::is_none))
@@ -335,6 +341,11 @@ pub(super) fn detail_toggle_button(
         "rules_expand"
     };
     button()
+        .test_id(&format!(
+            "proxies-detail-toggle-{}-{}",
+            collection_id.value(),
+            outbound_id.value()
+        ))
         .selected(expanded)
         .on_press(move || {
             toggle_member_detail(&collection_id, &outbound_id, expanded_detail, &fence)

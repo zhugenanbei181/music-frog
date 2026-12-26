@@ -109,6 +109,7 @@ pub(super) fn tracer_panel(
         );
     }
     let panel = view()
+        .test_id("rules-tracer-panel")
         .flex_col()
         .gap_2()
         .child(
@@ -123,6 +124,7 @@ pub(super) fn tracer_panel(
                 .gap_2()
                 .child(
                     styled_input()
+                        .test_id("rules-tracer-query")
                         .value(move || trace_query.get())
                         .on_change(move |text: &str| trace_query.set(text.to_owned()))
                         .placeholder(store::tr("rule_tracer_placeholder"))
@@ -131,6 +133,7 @@ pub(super) fn tracer_panel(
                 )
                 .child(
                     button()
+                        .test_id("rules-tracer-run")
                         .on_press(move || {
                             let mut pending = None;
                             trace_actions.update(|actions| {
@@ -228,6 +231,7 @@ fn override_section(
                 .gap_2()
                 .child(
                     styled_input()
+                        .test_id("rules-override-target")
                         .value(move || override_target.get())
                         .on_change(move |text: &str| override_target.set(text.to_owned()))
                         .placeholder(store::tr("tracer_override_placeholder"))
@@ -236,6 +240,7 @@ fn override_section(
                 )
                 .child(
                     button()
+                        .test_id("rules-override-prepare")
                         .on_press(move || {
                             let Some(target) = override_target_value(
                                 &override_target.get(),
@@ -330,6 +335,7 @@ fn override_confirm(trace_actions: Signal<RuleTraceActions>) -> impl IntoElement
                 .gap_2()
                 .child(
                     button()
+                        .test_id("rules-override-apply")
                         .on_press(move || {
                             let mut pending = None;
                             trace_actions.update(|actions| {

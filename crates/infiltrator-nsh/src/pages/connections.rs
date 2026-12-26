@@ -212,6 +212,7 @@ pub(crate) fn connections() -> NavPage {
                                                 })
                                             }
                                         })
+                                        .test_id("connections-search-summary")
                                         .text_size(ui::role_size(TextRole::Caption))
                                         .text_color(move || theme().muted_foreground),
                                     )

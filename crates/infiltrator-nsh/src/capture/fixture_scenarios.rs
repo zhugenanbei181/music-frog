@@ -14,17 +14,33 @@ use infiltrator_contract::android_control::{
     VpnOwnerResourceKind, VpnOwnerResourceState, VpnOwnerSnapshot,
 };
 use infiltrator_contract::capability::{Availability, CapabilityStatus};
+use infiltrator_contract::dns_leak::{DnsLeakOperation, DnsLeakReport, DnsLeakStatus};
+use infiltrator_contract::lan::LanSecuritySnapshot;
+use infiltrator_contract::overview_layout::{OverviewCardKind, OverviewLayoutSnapshot};
 use infiltrator_contract::port_conflict::{PortBinding, PortConflict, PortConflictSnapshot};
+use infiltrator_contract::privileged_network::{PrivilegedNetworkSnapshot, PrivilegedNetworkState};
 use infiltrator_contract::profile_document::{DocumentInspection, ProfileDocumentSnapshot};
 use infiltrator_contract::profile_editor_read::{ProfileEditorReadSnapshot, ProfileReadStatus};
+use infiltrator_contract::reconnect_mask::{ReconnectMaskSnapshot, ReconnectMaskStatus};
+use infiltrator_contract::rule_provider_runtime::{RuleProviderId, RuleProviderRevision};
+use infiltrator_contract::rule_provider_snapshot::{
+    RuleProviderControllerReference, RuleProviderSnapshot,
+};
+use infiltrator_contract::snapshot::CoreWatchdogState;
+use infiltrator_contract::speedtest::{
+    SpeedtestProgress, SpeedtestRounds, SpeedtestRunId, SpeedtestRunState, SpeedtestTarget,
+};
 use infiltrator_contract::surface::HostKind;
 use infiltrator_contract::surface_snapshot::SurfaceSnapshot;
+use infiltrator_contract::version::CoreRollbackSnapshot;
 use infiltrator_contract::vpn::{VpnGeneration, VpnSurfaceObservation};
 use infiltrator_domain::profile_source::hash_document_bytes;
 use lurker_core_contract::capability::Capability;
 use lurker_core_contract::error::{ErrorCode, Failure};
 use lurker_core_contract::identity::EngineId;
 use lurker_core_contract::lifecycle::CoreLifecycle;
+use lurker_core_contract::outbound::identity::OutboundId;
+use lurker_core_contract::outbound::probe::OutboundProbeBatchScope;
 use lurker_core_contract::page::PageData;
 use lurker_core_contract::profile_document::{DocumentDiagnosticSnapshot, DocumentValidation};
 use lurker_core_contract::profile_document_identity::{
@@ -133,8 +149,128 @@ pub(super) fn apply(snapshot: &mut SurfaceSnapshot, settings: &CaptureSettings) 
         Some("editor-large-document-window") => {
             publish_large_document(snapshot);
         }
+        Some("proxies-group-expanded") => {
+            // The business is a group becoming expanded, so the owner has to
+            // publish that group collapsed first: the gesture expands it and
+            // its members appear.
+            collapse_group(snapshot, "AUTO");
+        }
+        Some("settings-lan-security") => {
+            // The LAN security row is only actionable when the owner
+            // published the policy it would change, so publish that policy.
+            if let Some(page) = snapshot.pages.settings.data.as_mut() {
+                page.lan_security = Some(LanSecuritySnapshot::new(
+                    1,
+                    vec!["192.168.0.0/16".to_owned()],
+                    Vec::new(),
+                    vec!["127.0.0.1/32".to_owned()],
+                    false,
+                    0,
+                    None,
+                ));
+            }
+        }
+        Some("lifecycle-recovery-panel") => {
+            // The lifecycle recovery panel is the doctor's bootstrap action
+            // offered while the Core is down: the owner publishes the failed
+            // lifecycle and the failed watchdog the panel reads, so the
+            // bootstrap control is the reachable action.
+            publish_failed_lifecycle(snapshot);
+        }
+        Some("core-version-rollback-confirm") => {
+            // The rollback confirm is the version row's own two-step review:
+            // the owner publishes the journal it holds, so the rollback
+            // control is armed and the confirm names the exact pair.
+            publish_rollback_journal(snapshot);
+        }
+        Some("settings-permission-panel") => {
+            // The privileged-network panel offers its run command while the
+            // owner publishes the idle transaction, so the panel's action is
+            // reachable and its terminal is the owner's readback.
+            snapshot.privileged_network = PrivilegedNetworkSnapshot::unsupported(
+                1,
+                "the host has no privileged network owner",
+            );
+            snapshot.privileged_network.state = PrivilegedNetworkState::Idle;
+        }
+        Some("overview-card-reorder") => {
+            // The card band is only reorderable while the owner published
+            // its order, so publish the owner's own card order.
+            snapshot.overview_layout =
+                OverviewLayoutSnapshot::new(OverviewCardKind::DEFAULT_ORDER.to_vec());
+        }
+        Some("overview-reconnect-mask") => {
+            // The reconnect mask is the owner's own view of a Core that is
+            // restarting: the panel is only drawn while the owner publishes
+            // the reconnecting mask and the matching watchdog attempt. The
+            // surface's core control is offered while the host publishes the
+            // lifecycle capability, so that readback is published too.
+            snapshot.capabilities.entries.push(CapabilityStatus {
+                capability: Capability::CoreLifecycle,
+                availability: Availability::Supported,
+            });
+            publish_reconnecting_watchdog(snapshot);
+        }
+        Some("proxies-node-detail-drawer") => {
+            // The member detail is a per-member disclosure: the owner
+            // publishes the member's own facts (the shared fixture already
+            // does), so the toggle discloses those facts and the rows grow.
+        }
+        Some("rules-tracer-drawer") | Some("rules-override-editor") => {
+            // The tracer panel is empty until the owner evaluates the query:
+            // the run itself publishes the decision chain and the source it
+            // belongs to, and that publication is the change the receipt
+            // anchors. Nothing is pre-published here.
+        }
+        Some("rules-provider-refresh-error") => {
+            // The provider refresh is only offered while the owner published
+            // a provider inventory, so publish the providers it holds.
+            publish_providers(snapshot);
+        }
+        Some("runtime-telemetry-observation") => {
+            // The telemetry row reads the channels the update check
+            // observes, so nothing is published yet: the check itself is
+            // the publication the receipt anchors.
+        }
+        Some("speedtest-progress-cancel") => {
+            // The speedtest band offers its cancel command only while the
+            // owner published a running run, so publish that run.
+            publish_running_speedtest(snapshot);
+        }
+        Some("dns-leak-alert") => {
+            // The leak probe is offered only when the owner published a
+            // configured source, and no observation exists before the probe
+            // runs: the sources are configured, the verdict is not yet drawn.
+            let report = demo::dns_leak_report();
+            snapshot.dns_leak = DnsLeakReport {
+                operation: DnsLeakOperation::Idle,
+                status: DnsLeakStatus::Ready,
+                sources: report.sources,
+                observations: Vec::new(),
+            };
+        }
+        Some("sync-restore-confirm") => {
+            // The Sync page's restore review binds to the history the owner
+            // published there, so publish the reviewed workspace the editor
+            // owns as well.
+            publish_reviewed_workspace(snapshot);
+        }
         _ => {}
     }
+}
+
+/// Publishes the named group as collapsed in the owner's own preferences.
+fn collapse_group(snapshot: &mut SurfaceSnapshot, group: &str) {
+    let Some(page) = snapshot.outbound_ui_preferences.data.as_mut() else {
+        return;
+    };
+    let Some(engine) = snapshot.core.identity.as_ref().map(|id| id.engine.clone()) else {
+        return;
+    };
+    let Ok(id) = OutboundId::new(engine, group) else {
+        return;
+    };
+    page.collapsed_group_ids = vec![id];
 }
 
 /// Publishes the editor workspace the restore review binds to.
@@ -204,4 +340,122 @@ fn publish_large_document(snapshot: &mut SurfaceSnapshot) {
         document: ProfileReadStatus::Ready,
         ..Default::default()
     };
+}
+
+/// Publishes the Core as failed with the watchdog that observed the
+/// failure, so the doctor's bootstrap action is the reachable recovery.
+fn publish_failed_lifecycle(snapshot: &mut SurfaceSnapshot) {
+    snapshot.core.lifecycle = CoreLifecycle::Failed;
+    snapshot.core.failure = Some(Failure::new(
+        ErrorCode::Internal,
+        "the Core process exited before the watchdog could recover it",
+        true,
+    ));
+    snapshot.core.watchdog.state = CoreWatchdogState::Tripped { attempts: 3 };
+    snapshot.core.watchdog.consecutive_failures = 3;
+    snapshot.core.watchdog.session_token = snapshot.core.session_token;
+}
+
+/// Publishes the rollback journal the version row reviews: the version the
+/// Core runs and the exact version a rollback would install.
+fn publish_rollback_journal(snapshot: &mut SurfaceSnapshot) {
+    let engine = snapshot
+        .core
+        .identity
+        .as_ref()
+        .map(|identity| identity.engine.clone())
+        .or_else(|| Some(EngineId::new("mihomo").expect("valid engine id")));
+    let Some(engine) = engine else {
+        return;
+    };
+    snapshot.versions.engine_id = engine.clone();
+    snapshot.versions.rollback = CoreRollbackSnapshot {
+        engine_id: engine,
+        current: Some("v1.19.18".to_owned()),
+        target: Some("v1.19.17".to_owned()),
+        history: vec!["v1.19.17".to_owned()],
+    };
+}
+
+/// Publishes the reconnecting mask and the watchdog attempt it names, so the
+/// Overview draws the mask the owner published.
+fn publish_reconnecting_watchdog(snapshot: &mut SurfaceSnapshot) {
+    // The mask belongs to one Core session: the watchdog reports the session
+    // it is restarting, so the owner publishes a valid session token and the
+    // watchdog that names it.
+    let session = snapshot
+        .core
+        .session_token
+        .filter(|session| session.is_valid())
+        .unwrap_or_else(|| SessionToken::new(1));
+    snapshot.core.session_token = Some(session);
+    snapshot.core.lifecycle = CoreLifecycle::Failed;
+    snapshot.core.watchdog.state = CoreWatchdogState::Restarting { attempt: 2 };
+    snapshot.core.watchdog.session_token = Some(session);
+    snapshot.reconnect_mask = ReconnectMaskSnapshot {
+        status: ReconnectMaskStatus::Reconnecting,
+        reloading: true,
+        message: Some("the Core is restarting".to_owned()),
+        preserves_last_frame: true,
+        attempt: Some(2),
+        retry_in_ms: Some(0),
+    };
+}
+
+/// Publishes the provider inventory the refresh action reviews.
+fn publish_providers(snapshot: &mut SurfaceSnapshot) {
+    let Some(page) = snapshot.pages.rules.data.as_mut() else {
+        return;
+    };
+    let Some(engine) = snapshot.core.identity.as_ref().map(|id| id.engine.clone()) else {
+        return;
+    };
+    let Ok(id) = RuleProviderId::new(engine, "geosite-cn") else {
+        return;
+    };
+    page.providers = vec![RuleProviderSnapshot {
+        name: "geosite-cn".to_owned(),
+        provider_type: "http".to_owned(),
+        rule_count: 42,
+        behavior: "domain".to_owned(),
+        vehicle_type: "yaml".to_owned(),
+        updated_at: "2026-12-20 08:00:00".to_owned(),
+        controller: Some(RuleProviderControllerReference {
+            id,
+            inventory_revision: RuleProviderRevision::initial(),
+        }),
+        source_url: Some("https://example.com/geosite-cn.yaml".to_owned()),
+        refresh_interval_secs: Some(3600),
+        cache_fingerprint: None,
+    }];
+}
+
+/// Publishes the running speedtest run the cancel command reviews.
+fn publish_running_speedtest(snapshot: &mut SurfaceSnapshot) {
+    let Some(scope) = snapshot.core.scope() else {
+        return;
+    };
+    let Some(inventory) = snapshot.outbound_inventory.data.as_ref() else {
+        return;
+    };
+    let Ok(target) = SpeedtestTarget::new(
+        scope,
+        inventory.revision(),
+        OutboundProbeBatchScope::All,
+        SpeedtestRounds::DEFAULT,
+    ) else {
+        return;
+    };
+    let Ok(run_id) = SpeedtestRunId::new(1) else {
+        return;
+    };
+    snapshot.speedtest.state = SpeedtestRunState::Probing {
+        run_id,
+        target,
+        progress: SpeedtestProgress {
+            completed_targets: 1,
+            total_targets: 5,
+        },
+    };
+    snapshot.speedtest.revision = 1;
 }

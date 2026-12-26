@@ -16,9 +16,7 @@ fn catalogue_names_are_unique_and_round_trip_through_parse() {
 
 #[test]
 fn topology_plan_presses_the_rule_stage_and_anchors_the_rules_viewport() {
-    let plan = CaptureScenario::OverviewTopologyDrilldown
-        .plan()
-        .expect("topology plan exists");
+    let plan = CaptureScenario::OverviewTopologyDrilldown.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -47,7 +45,7 @@ fn speedtest_plans_open_their_owner_backed_dialogs() {
             "runtime-speedtest-history",
         ),
     ] {
-        let plan = scenario.plan().expect("speedtest plan exists");
+        let plan = scenario.plan();
         assert_eq!(plan.steps, &[Step::Press { target }]);
         assert_eq!(plan.outcome, Outcome::Visible { anchor });
     }
@@ -55,9 +53,7 @@ fn speedtest_plans_open_their_owner_backed_dialogs() {
 
 #[test]
 fn proxies_group_reorder_plan_opens_the_typed_review() {
-    let plan = CaptureScenario::ProxiesGroupReorder
-        .plan()
-        .expect("group reorder plan exists");
+    let plan = CaptureScenario::ProxiesGroupReorder.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -74,9 +70,7 @@ fn proxies_group_reorder_plan_opens_the_typed_review() {
 
 #[test]
 fn sync_conflict_plan_opens_the_local_review() {
-    let plan = CaptureScenario::SyncConflictResolver
-        .plan()
-        .expect("sync conflict plan exists");
+    let plan = CaptureScenario::SyncConflictResolver.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -93,9 +87,7 @@ fn sync_conflict_plan_opens_the_local_review() {
 
 #[test]
 fn rules_list_editor_plan_stages_a_draft_preview() {
-    let plan = CaptureScenario::RulesListEditor
-        .plan()
-        .expect("rules list editor plan exists");
+    let plan = CaptureScenario::RulesListEditor.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -112,9 +104,7 @@ fn rules_list_editor_plan_stages_a_draft_preview() {
 
 #[test]
 fn rules_statistics_inspector_plan_audits_the_observed_rows() {
-    let plan = CaptureScenario::RulesStatisticsInspector
-        .plan()
-        .expect("statistics inspector plan exists");
+    let plan = CaptureScenario::RulesStatisticsInspector.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -145,25 +135,22 @@ fn batch_one_plans_have_real_controls_and_outcomes() {
             "shell-navigation-search",
         ),
     ] {
-        let plan = scenario.plan().expect("batch one plan exists");
+        let plan = scenario.plan();
         assert!(
             plan.steps
                 .iter()
                 .any(|step| matches!(step, Step::Press { target: found } if *found == target))
         );
     }
-    assert!(CaptureScenario::ConnectionsGrouping.plan().is_none());
-    assert!(
-        CaptureScenario::RuntimeTelemetryObservation
-            .plan()
-            .is_none()
-    );
-    assert!(CaptureScenario::ShellRoutingIntentControl.plan().is_none());
-    assert!(
-        CaptureScenario::ShellRoutingIntentAuthentication
-            .plan()
-            .is_none()
-    );
+    // Every business in the catalogue carries a plan: a business the
+    // surface cannot activate has no plan at all, so an absent plan is
+    // never a fallback for an unimplemented one.
+    for scenario in super::ALL {
+        assert!(
+            !matches!(scenario.plan().outcome, Outcome::Visible { anchor: "" }),
+            "{scenario:?} must anchor a real region"
+        );
+    }
 }
 
 #[test]
@@ -260,7 +247,7 @@ fn batch_two_settings_and_dns_plans_use_verified_controls_and_anchors() {
         ),
     ];
     for (scenario, steps, outcome) in cases {
-        let plan = scenario.plan().expect("batch two plan exists");
+        let plan = scenario.plan();
         assert_eq!(plan.steps, steps);
         assert_eq!(plan.outcome, outcome);
     }
@@ -268,9 +255,7 @@ fn batch_two_settings_and_dns_plans_use_verified_controls_and_anchors() {
 
 #[test]
 fn app_routing_policy_editor_plan_presses_a_mode_and_anchors_the_feedback() {
-    let plan = CaptureScenario::AppRoutingPolicyEditor
-        .plan()
-        .expect("app routing policy editor plan exists");
+    let plan = CaptureScenario::AppRoutingPolicyEditor.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -287,9 +272,7 @@ fn app_routing_policy_editor_plan_presses_a_mode_and_anchors_the_feedback() {
 
 #[test]
 fn proxies_probe_settings_plan_opens_the_typed_editor() {
-    let plan = CaptureScenario::ProxiesProbeSettings
-        .plan()
-        .expect("probe settings plan exists");
+    let plan = CaptureScenario::ProxiesProbeSettings.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -318,7 +301,7 @@ fn proxies_custom_node_and_uri_import_plans_open_their_typed_dialogs() {
             "proxies-uri-import-modal",
         ),
     ] {
-        let plan = scenario.plan().expect("proxies protocol plan exists");
+        let plan = scenario.plan();
         assert_eq!(plan.steps, &[Step::Press { target }]);
         assert_eq!(plan.outcome, Outcome::Visible { anchor });
     }
@@ -326,9 +309,7 @@ fn proxies_custom_node_and_uri_import_plans_open_their_typed_dialogs() {
 
 #[test]
 fn editor_yaml_error_plan_jumps_to_the_first_diagnostic() {
-    let plan = CaptureScenario::EditorYamlErrorNavigation
-        .plan()
-        .expect("editor yaml error plan exists");
+    let plan = CaptureScenario::EditorYamlErrorNavigation.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -345,9 +326,7 @@ fn editor_yaml_error_plan_jumps_to_the_first_diagnostic() {
 
 #[test]
 fn editor_snippet_plan_presses_the_catalogue_and_changes_the_editor() {
-    let plan = CaptureScenario::EditorSnippetInsertion
-        .plan()
-        .expect("editor snippet plan exists");
+    let plan = CaptureScenario::EditorSnippetInsertion.plan();
     assert_eq!(
         plan.steps,
         &[Step::Press {
@@ -526,9 +505,247 @@ fn batch_three_profiles_and_editor_plans_use_real_controls() {
         ),
     ];
     for (label, scenario, steps, outcome) in cases {
-        let plan = scenario
-            .plan()
-            .unwrap_or_else(|| panic!("{label} plan missing"));
+        let plan = scenario.plan();
+        assert_eq!(plan.steps, steps, "{label} steps");
+        assert_eq!(plan.outcome, outcome, "{label} outcome");
+    }
+}
+
+#[test]
+fn batch_four_remaining_plans_use_real_controls() {
+    let cases: [(&str, CaptureScenario, &[Step], Outcome); 18] = [
+        (
+            "lifecycle recovery",
+            CaptureScenario::LifecycleRecoveryPanel,
+            &[Step::Press {
+                target: "doctor-bootstrap",
+            }],
+            Outcome::Changed {
+                anchor: "doctor-viewport",
+            },
+        ),
+        (
+            "core version rollback",
+            CaptureScenario::CoreVersionRollbackConfirm,
+            &[
+                Step::Press {
+                    target: "runtime-rollback",
+                },
+                Step::Press {
+                    target: "runtime-confirm",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "runtime-viewport",
+            },
+        ),
+        (
+            "settings permission panel",
+            CaptureScenario::SettingsPermissionPanel,
+            &[Step::Press {
+                target: "settings-permission-run",
+            }],
+            Outcome::Changed {
+                anchor: "settings-permission-panel",
+            },
+        ),
+        (
+            "settings lan security",
+            CaptureScenario::SettingsLanSecurity,
+            &[Step::Press {
+                target: "setting-lan_security_auth",
+            }],
+            Outcome::Changed {
+                anchor: "setting-row-lan_security_auth",
+            },
+        ),
+        (
+            "overview reconnect mask",
+            CaptureScenario::OverviewReconnectMask,
+            &[Step::Press {
+                target: "overview-lifecycle",
+            }],
+            Outcome::Changed {
+                anchor: "overview-reconnect-status",
+            },
+        ),
+        (
+            "overview card reorder",
+            CaptureScenario::OverviewCardReorder,
+            &[Step::Press {
+                target: "overview-card-up-metrics",
+            }],
+            Outcome::Changed {
+                anchor: "overview-cards-band",
+            },
+        ),
+        (
+            "proxies group expanded",
+            CaptureScenario::ProxiesGroupExpanded,
+            &[Step::Press {
+                target: "proxies-group-toggle-AUTO",
+            }],
+            Outcome::Changed {
+                anchor: "proxies-rows",
+            },
+        ),
+        (
+            "proxies node detail drawer",
+            CaptureScenario::ProxiesNodeDetailDrawer,
+            &[Step::Press {
+                target: "proxies-detail-toggle-AUTO-HK-01",
+            }],
+            Outcome::Changed {
+                anchor: "proxies-rows",
+            },
+        ),
+        (
+            "speedtest progress cancel",
+            CaptureScenario::SpeedtestProgressCancel,
+            &[
+                Step::Press {
+                    target: "proxies-speedtest-start",
+                },
+                Step::Press {
+                    target: "proxies-speedtest-cancel",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "proxies-speedtest-phase",
+            },
+        ),
+        (
+            "rules tracer drawer",
+            CaptureScenario::RulesTracerDrawer,
+            &[
+                Step::Press {
+                    target: "rules-tab-tracer",
+                },
+                Step::Type {
+                    target: "rules-tracer-query",
+                    value: "github.com",
+                },
+                Step::Press {
+                    target: "rules-tracer-run",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "rules-tracer-panel",
+            },
+        ),
+        (
+            "rules override editor",
+            CaptureScenario::RulesOverrideEditor,
+            &[
+                Step::Press {
+                    target: "rules-tab-tracer",
+                },
+                Step::Type {
+                    target: "rules-tracer-query",
+                    value: "github.com",
+                },
+                Step::Press {
+                    target: "rules-tracer-run",
+                },
+                Step::Press {
+                    target: "rules-override-prepare",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "rules-tracer-panel",
+            },
+        ),
+        (
+            "rules provider refresh error",
+            CaptureScenario::RulesProviderRefreshError,
+            &[
+                Step::Press {
+                    target: "rules-tab-providers",
+                },
+                Step::Press {
+                    target: "rules-provider-refresh",
+                },
+                Step::Press {
+                    target: "rules-provider-refresh-confirm",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "rules-viewport",
+            },
+        ),
+        (
+            "dns leak alert",
+            CaptureScenario::DnsLeakAlert,
+            &[Step::Press {
+                target: "dns-leak-probe",
+            }],
+            Outcome::Changed {
+                anchor: "dns-viewport",
+            },
+        ),
+        (
+            "connections grouping",
+            CaptureScenario::ConnectionsGrouping,
+            &[Step::Press {
+                target: "connections-grouping-by_host",
+            }],
+            Outcome::Changed {
+                anchor: "connections-grouping-by_host",
+            },
+        ),
+        (
+            "runtime telemetry observation",
+            CaptureScenario::RuntimeTelemetryObservation,
+            &[Step::Press {
+                target: "runtime-check",
+            }],
+            Outcome::Changed {
+                anchor: "runtime-viewport",
+            },
+        ),
+        (
+            "sync restore confirm",
+            CaptureScenario::SyncRestoreConfirm,
+            &[
+                Step::Press {
+                    target: "snapshot-restore-profile-1-snap-20261020",
+                },
+                Step::Press {
+                    target: "snapshot-restore-confirm",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "snapshot-restore-review",
+            },
+        ),
+        (
+            "shell routing intent control",
+            CaptureScenario::ShellRoutingIntentControl,
+            &[
+                Step::Press {
+                    target: "routing-mode-global",
+                },
+                Step::Press {
+                    target: "routing-confirm",
+                },
+            ],
+            Outcome::Changed {
+                anchor: "routing-current",
+            },
+        ),
+        (
+            "shell routing intent authentication",
+            CaptureScenario::ShellRoutingIntentAuthentication,
+            &[Step::Press {
+                target: "routing-refresh",
+            }],
+            Outcome::Changed {
+                anchor: "routing-current",
+            },
+        ),
+    ];
+    for (label, scenario, steps, outcome) in cases {
+        let plan = scenario.plan();
         assert_eq!(plan.steps, steps, "{label} steps");
         assert_eq!(plan.outcome, outcome, "{label} outcome");
     }
@@ -539,13 +756,13 @@ fn search_plans_anchor_result_regions_not_the_search_input() {
     for (scenario, anchor) in [
         (
             CaptureScenario::ConnectionsSearchHighlight,
-            "connections-rows",
+            "connections-search-summary",
         ),
         (CaptureScenario::LogsSearchHighlight, "log-viewport"),
         (CaptureScenario::ProxiesSearchHighlight, "proxies-rows"),
         (CaptureScenario::RulesSearchHighlight, "rules-viewport"),
     ] {
-        let plan = scenario.plan().expect("search plan exists");
+        let plan = scenario.plan();
         assert_eq!(plan.outcome, Outcome::Changed { anchor });
         assert_eq!(plan.steps.len(), 1);
         assert!(matches!(plan.steps[0], Step::Type { .. }));

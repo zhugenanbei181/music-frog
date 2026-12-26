@@ -9,10 +9,12 @@
 
 mod chrome;
 mod fixture;
+mod geometry;
 mod gtk;
 mod keyboard;
 mod render;
 mod scenario;
+mod scenario_plans;
 
 use crate::route::Route;
 use crate::store::queue_host;
@@ -59,7 +61,7 @@ impl ScenarioSelection {
 
     pub(crate) fn plan(&self) -> Option<scenario::ScenarioPlan> {
         match self {
-            Self::Known(scenario) => scenario.plan(),
+            Self::Known(scenario) => Some(scenario.plan()),
             Self::None | Self::Unknown(_) => None,
         }
     }
@@ -197,7 +199,7 @@ pub fn run() -> ExitCode {
     ACTIVE.store(true, Ordering::SeqCst);
     let settings = CaptureSettings::from_env();
     let snapshot = fixture::snapshot(&settings);
-    queue_host(fixture::host(snapshot));
+    queue_host(fixture::host(snapshot, settings.scenario.name()));
     crate::queue_initial_route(settings.route);
     gtk::install_driver(settings.clone());
     gtk::spawn_driver_thread();

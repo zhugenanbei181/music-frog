@@ -111,8 +111,8 @@ speedtest-details-modal-standard	runtime	runtime_workbench	forest	1180x780	speed
 speedtest-details-modal-compact	runtime	runtime_workbench	forest	720x480	speedtest-details-modal	expanded
 speedtest-history-comparison-standard	runtime	runtime_workbench	forest	1180x780	speedtest-history-comparison	expanded
 speedtest-history-comparison-compact	runtime	runtime_workbench	forest	720x480	speedtest-history-comparison	expanded
-speedtest-progress-cancel-standard	runtime	runtime_workbench	forest	1180x780	speedtest-progress-cancel	expanded
-speedtest-progress-cancel-compact	runtime	runtime_workbench	forest	720x480	speedtest-progress-cancel	expanded
+speedtest-progress-cancel-standard	proxies	runtime_workbench	forest	1180x780	speedtest-progress-cancel	expanded
+speedtest-progress-cancel-compact	proxies	runtime_workbench	forest	720x480	speedtest-progress-cancel	expanded
 sync-conflict-resolver-standard	sync	sync	forest	1180x780	sync-conflict-resolver	expanded
 sync-conflict-resolver-compact	sync	sync	forest	720x480	sync-conflict-resolver	expanded
 sync-restore-confirm-standard	sync	sync	forest	1180x780	sync-restore-confirm	expanded

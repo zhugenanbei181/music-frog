@@ -36,6 +36,8 @@ mod network;
 #[path = "settings_services.rs"]
 mod services;
 use self::services::{port_conflict_lines, port_conflict_section, service_mode_section};
+#[path = "settings_permission.rs"]
+mod permission;
 #[path = "settings_switchers.rs"]
 mod switchers;
 #[path = "settings_tun_permission.rs"]
@@ -144,6 +146,7 @@ pub(crate) fn settings() -> NavPage {
                         .child(switchers::tun_stack_switcher(current_tun_stack)),
                 )
                 .child(tun_permission::panel())
+                .child(permission::panel())
                 .child(palette_editor(draft_style, draft_seed))
                 .child(each(
                     move || rows.get(),
@@ -247,6 +250,7 @@ fn setting_row(row: ReadSignal<Row>, rows: Memo<Vec<Row>>) -> impl IntoElement {
     let actionable = computed(move || row.with(|row| row.intent().is_some()));
     let checked = move || row.with(|r| r.observed == Some(true));
     ui::row_card()
+        .test_id(&format!("setting-row-{}", row.get_untracked().key))
         .flex_row()
         .flex_wrap()
         .items_center()

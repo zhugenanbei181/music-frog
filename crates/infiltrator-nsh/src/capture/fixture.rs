@@ -8,6 +8,7 @@ use infiltrator_contract::app_routing::AppRoutingMode;
 use infiltrator_contract::command::{CommandIntent, CommandResult, RequestId};
 use infiltrator_contract::command_output::CommandOutput;
 use infiltrator_contract::dns::DnsSettingsPatch;
+use infiltrator_contract::lan::LanSecuritySnapshot;
 use infiltrator_contract::language::LanguagePreference;
 use infiltrator_contract::public_ip::PublicIpProbeSnapshot;
 use infiltrator_contract::runtime_settings::{RuntimeProbeSettings, RuntimeProbeSettingsState};
@@ -29,7 +30,8 @@ use lurker_core_contract::identity::CoreScope;
 use lurker_core_contract::outbound::identity::SnapshotRevision;
 use lurker_core_contract::outbound::preferences::OutboundUiPreferenceRequest;
 use lurker_core_contract::outbound::preferences::{
-    OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot, OutboundUiPreferencesValues,
+    OutboundGroupExpansion, OutboundUiPreferenceIntent, OutboundUiPreferencesSnapshot,
+    OutboundUiPreferencesValues,
 };
 use lurker_core_contract::page::{PageData, PageStatus, SurfaceOrigin};
 use lurker_core_contract::profile_document_identity::ProfileDocumentRevision;
@@ -37,6 +39,8 @@ use lurker_core_ports::error::PortError;
 use lurker_core_ports::profile_document_codec::ProfileDocumentSnippetOutcome;
 use std::sync::{Arc, Mutex};
 
+#[path = "fixture_businesses.rs"]
+mod fixture_businesses;
 #[path = "fixture_scenarios.rs"]
 mod fixture_scenarios;
 
@@ -51,6 +55,7 @@ mod fixture_scenarios;
 /// touched.
 pub struct CaptureHost {
     snapshot: Mutex<SurfaceSnapshot>,
+    scenario: Option<String>,
 }
 
 fn rejected(message: impl Into<String>) -> PortError {
@@ -59,7 +64,7 @@ fn rejected(message: impl Into<String>) -> PortError {
 
 fn unsupported() -> PortError {
     PortError::Rejected(Failure::unsupported(
-        "NSH native capture fixture only answers SetSearchQuery preferences, SetAppRoutingMode policy edits, SetRuntimeProbeSettings writes and the settings-channel readbacks exercised by the language-choice, port-conflict-repair and tun-permission captures",
+        "NSH native capture fixture answers only the owner readbacks its own capture businesses exercise: the outbound search and group preferences, the app-routing and runtime-probe policy edits, the DNS and LAN security writes, the settings-channel readbacks and the parity businesses' own owner answers",
     ))
 }
 
@@ -87,10 +92,7 @@ impl CaptureHost {
         scope: Option<CoreScope>,
         request: OutboundUiPreferenceRequest,
     ) -> Result<CommandResult, PortError> {
-        let query = match request.intent() {
-            OutboundUiPreferenceIntent::SetSearchQuery(query) => query.clone(),
-            _ => return Err(unsupported()),
-        };
+        let intent = request.intent().clone();
 
         let mut snapshot = self
             .snapshot
@@ -127,18 +129,36 @@ impl CaptureHost {
                 "NSH native capture fixture outbound preference revision exhausted",
             ));
         };
+        // The owner applies the requested change to its own published values;
+        // the surface never derives the new preference itself.
+        let mut values = OutboundUiPreferencesValues {
+            search_query: current.search_query.clone(),
+            favorite_outbound_ids: current.favorite_outbound_ids.clone(),
+            group_order: current.group_order.clone(),
+            collapsed_group_ids: current.collapsed_group_ids.clone(),
+            sort_order: current.sort_order,
+            health_filter: current.health_filter,
+            layout: current.layout,
+        };
+        match &intent {
+            OutboundUiPreferenceIntent::SetSearchQuery(query) => {
+                values.search_query = query.clone();
+            }
+            OutboundUiPreferenceIntent::SetGroupExpansion {
+                group_id,
+                expansion,
+            } => {
+                values.collapsed_group_ids.retain(|id| id != group_id);
+                if *expansion == OutboundGroupExpansion::Collapsed {
+                    values.collapsed_group_ids.push(group_id.clone());
+                }
+            }
+            _ => return Err(unsupported()),
+        }
         let applied = OutboundUiPreferencesSnapshot::new(
             core_scope.clone(),
             SnapshotRevision::new(revision),
-            OutboundUiPreferencesValues {
-                search_query: query,
-                favorite_outbound_ids: current.favorite_outbound_ids.clone(),
-                group_order: current.group_order.clone(),
-                collapsed_group_ids: current.collapsed_group_ids.clone(),
-                sort_order: current.sort_order,
-                health_filter: current.health_filter,
-                layout: current.layout,
-            },
+            values,
         )
         .map_err(|error| {
             rejected(format!(
@@ -235,9 +255,51 @@ impl CaptureHost {
         Ok(CommandResult::Completed { request_id })
     }
 
+    /// The capture owner answers the LAN security write: it publishes the
+    /// policy the surface asked for, so the row's own switch reflects the
+    /// owner's readback instead of the surface's guess.
+    fn set_lan_security(
+        &self,
+        scope: Option<CoreScope>,
+        allowed_ips: Vec<String>,
+        disallowed_ips: Vec<String>,
+        skip_auth_prefixes: Vec<String>,
+        authentication_enabled: bool,
+    ) -> Result<CommandResult, PortError> {
+        let mut snapshot = self
+            .snapshot
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let _ = rendered_scope(&snapshot, scope.as_ref(), "LAN security")?;
+        let page = snapshot
+            .pages
+            .settings
+            .data
+            .as_mut()
+            .ok_or_else(|| rejected("NSH native capture fixture has no settings page"))?;
+        let Some(current) = page.lan_security.as_ref() else {
+            return Err(rejected(
+                "NSH native capture fixture has no observed LAN security policy",
+            ));
+        };
+        let revision = current.revision + 1;
+        page.lan_security = Some(LanSecuritySnapshot::new(
+            revision,
+            allowed_ips,
+            disallowed_ips,
+            skip_auth_prefixes,
+            authentication_enabled,
+            current.authentication_user_count,
+            current.authentication_username.clone(),
+        ));
+        snapshot.revision += 1;
+        Ok(CommandResult::Completed {
+            request_id: RequestId(snapshot.revision),
+        })
+    }
+
     /// The capture owner answers the hosts save: it publishes the applied
-    /// entries back into the hosts profile so the editor's readback and
-    /// feedback move from pending to saved.
+    /// entries back into the hosts profile so the editor's readback and    /// feedback move from pending to saved.
     fn apply_dns_settings(
         &self,
         scope: Option<CoreScope>,
@@ -689,6 +751,41 @@ impl NshHost for CaptureHost {
             CommandIntent::ConfirmSnapshotRestore { identity } => {
                 self.confirm_snapshot_restore(scope, identity)
             }
+            CommandIntent::SetLanSecurity {
+                allowed_ips,
+                disallowed_ips,
+                skip_auth_prefixes,
+                authentication_enabled,
+                ..
+            } => self.set_lan_security(
+                scope,
+                allowed_ips,
+                disallowed_ips,
+                skip_auth_prefixes,
+                authentication_enabled,
+            ),
+            CommandIntent::ApplyConnectionViewPreference { .. }
+            | CommandIntent::MoveOverviewCard { .. }
+            | CommandIntent::StartCore
+            | CommandIntent::RestartCore
+            | CommandIntent::BootstrapDoctor
+            | CommandIntent::RollbackCore
+            | CommandIntent::CheckUpdates
+            | CommandIntent::RunPrivilegedNetworkRegression
+            | CommandIntent::SetRoutingIntent { .. }
+            | CommandIntent::GetRoutingIntent
+            | CommandIntent::StartSpeedtest { .. }
+            | CommandIntent::CancelSpeedtestRun { .. }
+            | CommandIntent::TestDnsLeak
+            | CommandIntent::RefreshRuleProviders
+            | CommandIntent::SimulateRuleTrace { .. }
+            | CommandIntent::ApplyTracerRuleOverride { .. } => {
+                let mut snapshot = self
+                    .snapshot
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                fixture_businesses::answer(&mut snapshot, scope, self.scenario.as_deref(), intent)
+            }
             _ => Err(unsupported()),
         }
     }
@@ -721,9 +818,15 @@ impl NshHost for CaptureHost {
     }
 }
 
-pub fn host(snapshot: SurfaceSnapshot) -> Arc<dyn NshHost> {
+/// The capture host for one scenario.
+///
+/// The scenario name travels with the host because two businesses can share
+/// one typed intent and still have different owner answers: the owner that
+/// publishes each answer is the owner of that business, not of the intent.
+pub fn host(snapshot: SurfaceSnapshot, scenario: Option<&str>) -> Arc<dyn NshHost> {
     Arc::new(CaptureHost {
         snapshot: Mutex::new(snapshot),
+        scenario: scenario.map(str::to_owned),
     })
 }
 

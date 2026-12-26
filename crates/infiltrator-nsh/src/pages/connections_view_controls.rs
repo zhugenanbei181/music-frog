@@ -73,12 +73,15 @@ pub(super) fn grouping_switcher(
     let mut switcher = ui_widgets::segmented_track();
     for mode in ConnectionGroupingMode::ALL {
         let label_key = grouping_label_key(mode);
-        switcher = switcher.child(ui_widgets::segmented_item(
-            move || store::tr(label_key),
-            move || grouping.get() == mode,
-            move || paused.get(),
-            move || grouping.set(mode),
-        ));
+        switcher = switcher.child(
+            ui_widgets::segmented_item(
+                move || store::tr(label_key),
+                move || grouping.get() == mode,
+                move || paused.get(),
+                move || grouping.set(mode),
+            )
+            .test_id(&format!("connections-grouping-{}", mode.as_str())),
+        );
     }
     switcher
 }

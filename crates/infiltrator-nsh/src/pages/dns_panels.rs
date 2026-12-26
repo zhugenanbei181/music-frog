@@ -322,6 +322,7 @@ pub(super) fn leak_section() -> impl IntoElement {
                         move || report.with(|r| r.as_ref().and_then(leak_intent).is_some()),
                         move || {
                             button()
+                                .test_id("dns-leak-probe")
                                 .px_3()
                                 .py_2()
                                 .rounded(|| theme().radius)

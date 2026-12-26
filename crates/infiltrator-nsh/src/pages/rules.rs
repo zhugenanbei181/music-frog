@@ -159,8 +159,13 @@ pub(crate) fn rules() -> NavPage {
                                         )
                                         .otherwise(view),
                                     )
-                                    .child(statistics::panel(editor, statistics))
-                                    .child(render_rows(rule_rows, refresh, editor)),
+                                    // The rules list is this tab's primary
+                                    // content; the audit statistics are
+                                    // secondary and render below it. Rows
+                                    // after the statistics panel would sit
+                                    // below the fold and unreachable.
+                                    .child(render_rows(rule_rows, refresh, editor))
+                                    .child(statistics::panel(editor, statistics)),
                             ))
                     },
                 )
