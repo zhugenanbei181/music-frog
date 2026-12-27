@@ -65,7 +65,9 @@
         "src/identity::CoreVersion::new": "pub fn new(value: impl Into<String>) -> Result<Self, CoreIdentityError>",
         "src/identity::CoreVersion::raw": "pub fn raw(&self) -> &str",
         "src/identity::EngineId": "pub struct EngineId(String)",
+        "src/identity::EngineId::CONCORD": "pub const CONCORD: &'static str =",
         "src/identity::EngineId::as_str": "pub fn as_str(&self) -> &str",
+        "src/identity::EngineId::concord": "pub fn concord() -> Self",
         "src/identity::EngineId::deserialize": "fn deserialize<D>(deserializer: D) -> Result<Self, D::Error> where D: Deserializer<'de>,",
         "src/identity::EngineId::mihomo": "pub fn mihomo() -> Self",
         "src/identity::EngineId::new": "pub fn new(value: impl Into<String>) -> Result<Self, CoreIdentityError>",
@@ -965,6 +967,7 @@
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::inventory_revision": "pub fn inventory_revision(&self) -> Option<SnapshotRevision>",
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::is_pending": "pub fn is_pending(&self) -> bool",
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::move_group": "pub fn move_group(&mut self, id: &OutboundId, direction: GroupMove) -> bool",
+        "src/proxy_group_order_editor::ProxyGroupOrderEditor::move_group_within": "pub fn move_group_within( &mut self, id: &OutboundId, direction: GroupMove, visible: &[OutboundId], ) -> bool",
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::observation_failure": "pub fn observation_failure(&self) -> Option<&Failure>",
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::observe": "pub fn observe(&mut self, observation: Result<(Vec<OutboundId>, SnapshotRevision), Failure>)",
         "src/proxy_group_order_editor::ProxyGroupOrderEditor::open": "pub fn open( &mut self, groups: Vec<OutboundId>, default_order: Vec<OutboundId>, inventory_revision: SnapshotRevision, ) -> Result<(), Failure>",
@@ -1271,6 +1274,6 @@
   },
   "generated_by": "scripts/quality/semver-compat-guard.py --mode capture",
   "schema": 1,
-  "tool_baseline_revision": "1ec9082164a7a3b12bad5783ecaeac10af1f340c",
+  "tool_baseline_revision": "3c9c3bcebe12f372c56781819b124f58d23059ab",
   "workspace_version": "1.0.0-rc.1"
 }
