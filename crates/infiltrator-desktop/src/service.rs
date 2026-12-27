@@ -23,7 +23,7 @@ use std::process::id;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fmt, result};
-use tokio::fs::{create_dir_all, read_to_string, OpenOptions};
+use tokio::fs::{OpenOptions, create_dir_all, read_to_string};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 pub mod client;
