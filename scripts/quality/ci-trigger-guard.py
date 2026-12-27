@@ -104,6 +104,10 @@ EXPECTED_EVENTS = {
     "pr-long-gate.yml": {"pull_request"},
 }
 TAG_JOB_CONDITION = "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')"
+ANDROID_REF_VALIDATOR = "validate-tag-ref"
+ANDROID_REF_VALIDATOR_CONDITION = (
+    "    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v') == false"
+)
 
 # The neutral crates.io release workflow publishes the seven neutral crates.
 # A manual dispatch is a dry-run rehearsal, so its jobs may also start from
@@ -344,6 +348,47 @@ def neutral_release_problems(text: str) -> list[str]:
     return problems
 
 
+def android_workflow_problems(text: str) -> list[str]:
+    """The manual Android gate must fail, rather than silently skip, on branches.
+
+    ``workflow_dispatch`` lets an operator select either a branch or a tag.  The
+    expensive Android job is correctly tag-gated, but a branch dispatch would
+    otherwise produce a successful workflow with no job run.  A tiny validator
+    job owns that invalid-ref result; it has no checkout or Android setup.
+    """
+    prefix = ".github/workflows/android.yml"
+    problems: list[str] = []
+    jobs = job_blocks(text)
+    validator = jobs.get(ANDROID_REF_VALIDATOR)
+    if validator is None:
+        problems.append(
+            f"{prefix} must declare {ANDROID_REF_VALIDATOR} so branch dispatches fail instead of appearing green"
+        )
+    else:
+        if [line for line in validator if line.startswith("    if:")] != [ANDROID_REF_VALIDATOR_CONDITION]:
+            problems.append(
+                f"{prefix} {ANDROID_REF_VALIDATOR} must run only for non-v* refs"
+            )
+        if [line for line in validator if line.startswith("    runs-on:")] != ["    runs-on: ubuntu-26.04"]:
+            problems.append(
+                f"{prefix} {ANDROID_REF_VALIDATOR} must use the hosted Linux runner"
+            )
+        if [line for line in validator if line.startswith("    timeout-minutes:")] != ["    timeout-minutes: 5"]:
+            problems.append(
+                f"{prefix} {ANDROID_REF_VALIDATOR} must have a five-minute bound"
+            )
+        joined = "\n".join(validator)
+        if "exit 1" not in joined:
+            problems.append(
+                f"{prefix} {ANDROID_REF_VALIDATOR} must fail loudly for a non-v* ref"
+            )
+        if "actions/checkout@" in joined or "android-actions/" in joined or "gradle/" in joined:
+            problems.append(
+                f"{prefix} {ANDROID_REF_VALIDATOR} must remain a cheap preflight without checkout or Android setup"
+            )
+    return problems
+
+
 def source_problems(root: Path = ROOT) -> list[str]:
     workflow_dir = root / ".github/workflows"
     if not workflow_dir.is_dir():
@@ -432,7 +477,11 @@ def source_problems(root: Path = ROOT) -> list[str]:
             jobs = job_blocks(text)
             if not jobs:
                 problems.append(f".github/workflows/{filename} must declare at least one job")
+            if filename == "android.yml":
+                problems.extend(android_workflow_problems(text))
             for job_name, lines in jobs.items():
+                if filename == "android.yml" and job_name == ANDROID_REF_VALIDATOR:
+                    continue
                 if TAG_JOB_CONDITION not in lines:
                     problems.append(
                         f".github/workflows/{filename} job '{job_name}' must skip non-v* refs "

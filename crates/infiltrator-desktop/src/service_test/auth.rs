@@ -3,6 +3,8 @@
 
 use super::*;
 #[cfg(unix)]
+use std::fs::{Permissions, metadata, set_permissions, write};
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 
 #[test]
@@ -47,11 +49,11 @@ async fn test_auth_token_file_permissions_are_restrictive() {
     let token_path = temp_dir.path().join("service.token");
     let token = AuthToken::new("test-token");
 
-    std::fs::write(&token_path, "old-token").unwrap();
-    std::fs::set_permissions(&token_path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    write(&token_path, "old-token").unwrap();
+    set_permissions(&token_path, Permissions::from_mode(0o644)).unwrap();
 
     token.save_to_file(&token_path).await.unwrap();
 
-    let mode = std::fs::metadata(token_path).unwrap().permissions().mode();
+    let mode = metadata(token_path).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }

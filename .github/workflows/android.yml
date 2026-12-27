@@ -3,6 +3,8 @@ name: android
 # BANDROID-018: the L0/L1 Android Rust gate. This expensive emulator workflow is
 # manually dispatched only for a version tag; ordinary pushes and PRs never
 # start Android SDK/NDK setup, Rust cross-compilation, Gradle, or an emulator.
+# A manual dispatch from a branch fails in the cheap ref-validation job instead
+# of appearing green with the Android job silently skipped.
 #
 # Scope: L0 = cargo check (aarch64 + x86_64), L1 = clippy -D warnings on
 # aarch64. It builds all registered APK flavors and runs their JVM and Android
@@ -41,6 +43,18 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  validate-tag-ref:
+    name: Reject non-version dispatch refs
+    if: github.ref_type != 'tag' || startsWith(github.ref_name, 'v') == false
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Require a version tag
+        shell: bash
+        run: |
+          echo "::error::android.yml must be dispatched from a v* version tag (selected ref: $GITHUB_REF_NAME)"
+          exit 1
+
   android:
     name: Android Rust compile + Clippy gate
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')

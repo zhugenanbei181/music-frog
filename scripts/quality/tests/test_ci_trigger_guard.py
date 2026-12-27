@@ -72,12 +72,24 @@ def write_workflows(root: Path, *, android_events: str = "  workflow_dispatch:\n
     (workflows / "release-neutral-crates.yml").write_text(
         neutral_workflow_text(), encoding="utf-8"
     )
-    for name in ("android-device.yml", "android.yml", "nsh.yml", "parity.yml"):
+    for name in ("android-device.yml", "nsh.yml", "parity.yml"):
         (workflows / name).write_text(
             f"on:\n{android_events}jobs:\n  run:\n"
             "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
             encoding="utf-8",
         )
+    (workflows / "android.yml").write_text(
+        f"on:\n{android_events}jobs:\n"
+        "  validate-tag-ref:\n"
+        f"{GUARD.ANDROID_REF_VALIDATOR_CONDITION}\n"
+        "    runs-on: ubuntu-26.04\n"
+        "    timeout-minutes: 5\n"
+        "    steps:\n"
+        "      - run: exit 1\n"
+        "  run:\n"
+        "    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')\n",
+        encoding="utf-8",
+    )
 
 
 class DevAcceptanceRules(unittest.TestCase):
@@ -178,6 +190,41 @@ class CiTriggerRules(unittest.TestCase):
             problems = GUARD.source_problems(root)
         self.assertTrue(
             any("android.yml job 'android-build'" in problem for problem in problems)
+        )
+
+    def test_android_branch_dispatch_must_have_a_failing_ref_validator(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_workflows(root)
+            android = root / ".github/workflows/android.yml"
+            android.write_text(
+                android.read_text(encoding="utf-8").replace(
+                    "  validate-tag-ref:", "  missing-validator:"
+                ),
+                encoding="utf-8",
+            )
+            problems = GUARD.source_problems(root)
+        self.assertTrue(
+            any("branch dispatches fail instead of appearing green" in problem
+                for problem in problems),
+            problems,
+        )
+
+    def test_android_ref_validator_cannot_install_android_or_checkout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_workflows(root)
+            android = root / ".github/workflows/android.yml"
+            android.write_text(
+                android.read_text(encoding="utf-8").replace(
+                    "      - run: exit 1", "      - uses: actions/checkout@v7.0.1"
+                ),
+                encoding="utf-8",
+            )
+            problems = GUARD.source_problems(root)
+        self.assertTrue(
+            any("cheap preflight without checkout" in problem for problem in problems),
+            problems,
         )
 
 

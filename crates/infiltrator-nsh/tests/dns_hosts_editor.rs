@@ -30,6 +30,7 @@ const SETTINGS: &str = "id:shell-side-settings";
 const DNS_LINK: &str = "id:settings-link-cmd_nav_dns";
 const DNS_VIEWPORT: &str = "id:dns-viewport";
 const OPEN: &str = "role:button[Edit Hosts mappings]";
+const EDIT: &str = "role:button[Edit mapping]";
 const DOMAIN: &str = "id:dns-host-domain";
 const ADDRESS: &str = "id:dns-host-address";
 const COMMIT: &str = "id:dns-host-commit";
@@ -263,6 +264,59 @@ fn mounted_hosts_editor_applies_an_added_mapping_through_the_owner() {
     app.wait_for(SUMMARY_ONE).unwrap();
     app.wait_for(SAVED).unwrap();
     app.wait_for("text:work.example → 192.0.2.1").unwrap();
+}
+
+#[test]
+fn mounted_hosts_editor_edits_an_existing_mapping_through_the_owner() {
+    let owner = fixture_with(PageData::ready(profile(
+        &[("live.example", "192.0.2.1")],
+        &[],
+    )));
+    let expected_scope = owner.snapshot.lock().unwrap().core.scope().unwrap();
+    let mut app = start(owner.clone());
+    app.wait_for(SUMMARY_ONE).unwrap();
+    open_hosts(&mut app);
+    press_visible(&mut app, EDIT);
+    assert_eq!(
+        app.screen().input_text(DOMAIN).unwrap(),
+        Some("live.example".into())
+    );
+    assert_eq!(
+        app.screen().input_text(ADDRESS).unwrap(),
+        Some("192.0.2.1".into())
+    );
+
+    reveal_in_scroll(&mut app, ADDRESS);
+    app.clear(ADDRESS).unwrap();
+    app.type_text(ADDRESS, "198.51.100.8").unwrap();
+    press_visible(&mut app, COMMIT);
+    app.wait_for("text:live.example → 198.51.100.8").unwrap();
+    app.wait_for(PENDING).unwrap();
+
+    press_visible(&mut app, APPLY);
+    app.wait_until("the owner received the edited hosts write", WAIT, |_| {
+        owner.submitted.lock().unwrap().len() == 1
+    })
+    .unwrap();
+    {
+        let calls = owner.submitted.lock().unwrap();
+        assert_eq!(calls[0].0, Some(expected_scope));
+        let CommandIntent::ApplyDnsSettings { patch } = &calls[0].1 else {
+            panic!("expected ApplyDnsSettings");
+        };
+        assert_eq!(patch.expected_profile.as_deref(), Some("main"));
+        assert_eq!(
+            patch.expected_hosts.as_deref(),
+            Some(&[entry("live.example", "192.0.2.1")][..])
+        );
+        assert_eq!(
+            patch.hosts.as_deref(),
+            Some(&[entry("live.example", "198.51.100.8")][..])
+        );
+    }
+    app.wait_for(SUMMARY_ONE).unwrap();
+    app.wait_for(SAVED).unwrap();
+    app.wait_for("text:live.example → 198.51.100.8").unwrap();
 }
 
 #[test]
