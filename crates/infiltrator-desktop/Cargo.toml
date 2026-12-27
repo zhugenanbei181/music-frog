@@ -12,6 +12,7 @@ lurker-engine-runtime = { version = "1.0.0-rc.1", path = "../lurker-engine-runti
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 futures-util = { workspace = true }
+getrandom = "0.4"
 infiltrator-composition = { path = "../infiltrator-composition" }
 infiltrator-presentation = { path = "../infiltrator-presentation" }
 infiltrator-shared = { path = "../infiltrator-shared" }

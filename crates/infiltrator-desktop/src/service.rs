@@ -22,9 +22,8 @@ use std::path::{Path, PathBuf};
 use std::process::id;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fmt, result};
-use tokio::fs::{create_dir_all, read_to_string, write};
+use tokio::fs::{create_dir_all, read_to_string, OpenOptions};
 use tokio::io::{AsyncBufReadExt, AsyncWrite, AsyncWriteExt};
 
 pub mod client;
@@ -157,20 +156,16 @@ impl AuthToken {
         Self(token.into())
     }
 
-    pub fn generate() -> Self {
+    pub fn generate() -> Result<Self, ServiceError> {
         use std::fmt::Write;
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(42);
-        let pid = id();
+        let mut bytes = [0_u8; 32];
+        getrandom::fill(&mut bytes)
+            .map_err(|_| ServiceError::Io("unable to generate auth token".to_owned()))?;
         let mut s = String::with_capacity(64);
-        for i in 0..32 {
-            let val = ((now.wrapping_mul(i as u128 + 1) ^ (pid as u128).wrapping_mul(31))
-                >> (i % 8)) as u8;
-            let _ = write!(s, "{:02x}", val);
+        for byte in bytes {
+            let _ = write!(s, "{byte:02x}");
         }
-        Self(s)
+        Ok(Self(s))
     }
 
     pub fn as_str(&self) -> &str {
@@ -187,16 +182,36 @@ impl AuthToken {
 
     pub async fn save_to_file(&self, path: &Path) -> Result<(), ServiceError> {
         if let Some(parent) = path.parent() {
-            let _ = create_dir_all(parent).await;
+            create_dir_all(parent)
+                .await
+                .map_err(|e| ServiceError::Io(e.to_string()))?;
         }
-        write(path, &self.0)
+        let mut options = OpenOptions::new();
+        options.write(true).create(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(path)
             .await
             .map_err(|e| ServiceError::Io(e.to_string()))?;
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = set_permissions(path, Permissions::from_mode(0o600));
+            set_permissions(path, Permissions::from_mode(0o600))
+                .map_err(|e| ServiceError::Io(e.to_string()))?;
         }
+        file.set_len(0)
+            .await
+            .map_err(|e| ServiceError::Io(e.to_string()))?;
+        file.write_all(self.0.as_bytes())
+            .await
+            .map_err(|e| ServiceError::Io(e.to_string()))?;
+        file.flush()
+            .await
+            .map_err(|e| ServiceError::Io(e.to_string()))?;
         Ok(())
     }
 
@@ -214,7 +229,7 @@ impl AuthToken {
                 return Ok(Self(trimmed));
             }
         }
-        let token = Self::generate();
+        let token = Self::generate()?;
         token.save_to_file(path).await?;
         Ok(token)
     }
