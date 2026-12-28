@@ -551,3 +551,61 @@ fn an_unverified_profile_can_edit_while_ready_but_cannot_revive_a_suspended_draf
     f.owner.publish_dns(ready);
     retry_and_check_new_clean_form(&mut f);
 }
+
+const PROXY_FIELD: &str = "id:dns_field_proxy_nameserver";
+const DIRECT_FIELD: &str = "id:dns_field_direct_nameserver";
+
+#[test]
+fn resolver_proxy_and_direct_lists_submit_only_the_changed_fields() {
+    const PROFILE: &str = "fixture-proxy-direct-profile";
+
+    let mut ready = authoritative_readback();
+    let data = ready.data.as_mut().unwrap();
+    data.proxy_server_nameserver = vec!["1.1.1.1".into()];
+    data.direct_nameserver = vec!["9.9.9.9".into()];
+    let mut snapshot = empty_readback();
+    snapshot.pages.dns = ready;
+    snapshot.dns_hosts = PageData::ready(DnsHostsProfile {
+        profile: PROFILE.into(),
+        entries: Vec::new(),
+        legacy_entries: Vec::new(),
+    });
+
+    let mut f = Fixture::mount(snapshot, true);
+    f.app
+        .wait_until("proxy and direct resolvers observed", WAIT, |screen| {
+            screen.input_text(PROXY_FIELD) == Ok(Some("1.1.1.1"))
+                && screen.input_text(DIRECT_FIELD) == Ok(Some("9.9.9.9"))
+        })
+        .unwrap();
+
+    f.app.clear(PROXY_FIELD).unwrap();
+    f.app.type_text(PROXY_FIELD, "1.1.1.1, 8.8.8.8").unwrap();
+    f.app.clear(DIRECT_FIELD).unwrap();
+    f.app.type_text(DIRECT_FIELD, "9.9.9.9, 223.5.5.5").unwrap();
+    f.app
+        .wait_until("edited proxy and direct lists observed", WAIT, |screen| {
+            screen.input_text(PROXY_FIELD) == Ok(Some("1.1.1.1, 8.8.8.8"))
+                && screen.input_text(DIRECT_FIELD) == Ok(Some("9.9.9.9, 223.5.5.5"))
+        })
+        .unwrap();
+    assert!(f.app.screen().enabled(APPLY_RESOLVERS).unwrap());
+
+    f.app.press(APPLY_RESOLVERS).unwrap();
+    let (scope, intent) = f.calls.recv_timeout(WAIT).unwrap();
+    assert_eq!(scope.as_ref(), Some(&f.scope));
+    assert_eq!(
+        intent,
+        CommandIntent::ApplyDnsSettings {
+            patch: DnsSettingsPatch {
+                expected_profile: Some(PROFILE.into()),
+                proxy_server_nameserver: Some(vec!["1.1.1.1".into(), "8.8.8.8".into()]),
+                direct_nameserver: Some(vec!["9.9.9.9".into(), "223.5.5.5".into()]),
+                ..DnsSettingsPatch::default()
+            },
+        }
+    );
+    f.app
+        .wait_for("synthetic owner refuses DNS configuration changes")
+        .unwrap();
+}
