@@ -33,6 +33,7 @@ const WAIT: Duration = Duration::from_secs(5);
 const OPEN_RUNTIME: &str = "id:workspace-open-runtime";
 const ROLLBACK: &str = "id:runtime-rollback";
 const CONFIRM: &str = "id:runtime-confirm";
+const CHECK: &str = "id:runtime-check";
 const ARMED: &str = "1.19.12 → 1.19.10";
 
 enum Reply {
@@ -244,4 +245,77 @@ fn rollback_refusal_reaches_the_notice_and_keeps_the_candidate() {
     assert!(!app.screen().enabled(CONFIRM).unwrap());
     app.wait_for_gone(ARMED, WAIT).unwrap();
     assert_eq!(owner.submitted.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn check_updates_dispatches_the_typed_command_with_the_rendered_scope() {
+    let snapshot = runtime_snapshot();
+    let expected_scope = snapshot.core.scope().unwrap();
+    let owner = owner(snapshot, Reply::Accept);
+    let mut app = start(owner.clone());
+    open_runtime(&mut app);
+    assert!(app.screen().enabled(CHECK).unwrap());
+    app.press(CHECK).unwrap();
+    app.wait_until("the owner received the update check", WAIT, |_| {
+        owner.submitted.lock().unwrap().len() == 1
+    })
+    .unwrap();
+    let (scope, intent) = owner.submitted.lock().unwrap()[0].clone();
+    assert_eq!(scope, Some(expected_scope));
+    assert_eq!(intent, CommandIntent::CheckUpdates);
+    app.wait_until(
+        "the update check control is available again",
+        WAIT,
+        |screen| screen.enabled(CHECK).unwrap_or(false),
+    )
+    .unwrap();
+    assert_eq!(owner.submitted.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn check_updates_refusal_reaches_the_notice_and_keeps_the_runtime_readback() {
+    let owner = owner(
+        runtime_snapshot(),
+        Reply::Reject(Failure::new(
+            ErrorCode::Permission,
+            "update check refused",
+            false,
+        )),
+    );
+    let mut app = start(owner.clone());
+    open_runtime(&mut app);
+    app.press(CHECK).unwrap();
+    app.wait_until("the owner refused the update check", WAIT, |_| {
+        owner.submitted.lock().unwrap().len() == 1
+    })
+    .unwrap();
+    assert_eq!(
+        owner.submitted.lock().unwrap()[0].1,
+        CommandIntent::CheckUpdates
+    );
+    app.wait_for("text:/update check refused/").unwrap();
+    app.wait_for("mihomo\n内核版本 1.19.12").unwrap();
+    app.wait_for("可回滚至 1.19.10").unwrap();
+    app.wait_until(
+        "the update check control is available again",
+        WAIT,
+        |screen| screen.enabled(CHECK).unwrap_or(false),
+    )
+    .unwrap();
+    assert_eq!(owner.submitted.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn check_updates_is_disabled_without_the_inspect_capability() {
+    let mut snapshot = runtime_snapshot();
+    snapshot.core_capability_snapshot = PageData::unavailable(Failure::unsupported(
+        "no capability matrix for this fixture",
+    ));
+    let owner = owner(snapshot, Reply::Accept);
+    let mut app = start(owner.clone());
+    open_runtime(&mut app);
+    assert!(!app.screen().enabled(CHECK).unwrap());
+    assert!(app.press(CHECK).is_err());
+    app.wait(Duration::from_millis(150)).unwrap();
+    assert!(owner.submitted.lock().unwrap().is_empty());
 }
