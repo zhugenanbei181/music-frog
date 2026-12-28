@@ -575,6 +575,7 @@ fn uwp_controls() -> impl IntoElement {
                 )
                 .child(
                     button()
+                        .test_id("uwp-scan")
                         .px_3()
                         .py_2()
                         .on_press(move || dispatch_intent(store::read(model).scan_intent()))
@@ -622,6 +623,7 @@ fn uwp_controls() -> impl IntoElement {
                 )
                 .child(
                     styled_input()
+                        .test_id("uwp-search")
                         .placeholder(move || store::tr("uwp_search"))
                         .value(move || query.get())
                         .on_change(move |s: &str| query.set(s.to_owned()))
@@ -632,7 +634,9 @@ fn uwp_controls() -> impl IntoElement {
                     move || store::read(|s| packages(s, &query.get())),
                     |pkg: &UwpPackageSnapshot| pkg.sid.clone(),
                     |row, _| {
+                        let sid = row.get_untracked().sid;
                         button()
+                            .test_id(&format!("uwp-package-{sid}"))
                             .flex_row()
                             .flex_wrap()
                             .gap_2()
